@@ -17,6 +17,22 @@ export const systemPing = defineCommand({
   }),
 });
 
+/** What `undo` / `redo` did: the history entries it reversed or re-applied, newest first. */
+const historyResult = z.object({
+  applied: z.number().int().min(0),
+  /** The entries that were (un)done: the command that made the change and a short summary. */
+  entries: z.array(
+    z.object({
+      command: z.string(),
+      summary: z.string(),
+      /** When the original change was made. */
+      at: timestampSchema,
+    }),
+  ),
+  /** e.g. "fixture 101 was changed by someone else since; the inverse was applied to its current value". */
+  warnings: z.array(z.string()),
+});
+
 export const undo = defineCommand({
   name: 'undo',
   title: 'Undo',
@@ -29,11 +45,7 @@ export const undo = defineCommand({
   undoable: false,
   showEdit: true,
   input: z.object({ steps: z.number().int().min(1).max(50).default(1) }),
-  output: z.object({
-    applied: z.number().int().min(0),
-    /** e.g. "Cue 5 was changed by someone else since; the inverse was applied to its current value". */
-    warnings: z.array(z.string()),
-  }),
+  output: historyResult,
 });
 
 export const redo = defineCommand({
@@ -45,10 +57,7 @@ export const redo = defineCommand({
   undoable: false,
   showEdit: true,
   input: z.object({ steps: z.number().int().min(1).max(50).default(1) }),
-  output: z.object({
-    applied: z.number().int().min(0),
-    warnings: z.array(z.string()),
-  }),
+  output: historyResult,
 });
 
 const lockOutput = z.object({ locked: z.boolean() });

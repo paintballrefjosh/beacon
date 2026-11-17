@@ -133,7 +133,10 @@ describe('migration runner', () => {
     };
     openDatabase(path, options).db.close();
     const again = openDatabase(path, options);
-    expect(again.migration).toMatchObject({ from: 1, to: 1 });
+    expect(again.migration).toMatchObject({
+      from: VENUE_MIGRATIONS.length,
+      to: VENUE_MIGRATIONS.length,
+    });
     expect(again.migration.backupPath).toBeUndefined();
     again.db.close();
     expect(existsSync(options.backupDir)).toBe(false);

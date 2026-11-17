@@ -3,6 +3,8 @@ import { showCommands } from './definitions/show.js';
 import { venueCommands } from './definitions/venue.js';
 import { outputCommands } from './definitions/output.js';
 import { playbackCommands } from './definitions/playback.js';
+import { profileCommands } from './definitions/profile.js';
+import { fixtureCommands } from './definitions/fixture.js';
 import type { AnyCommandDefinition } from './define.js';
 
 export * from './actor.js';
@@ -15,6 +17,8 @@ export * from './definitions/show.js';
 export * from './definitions/venue.js';
 export * from './definitions/output.js';
 export * from './definitions/playback.js';
+export * from './definitions/profile.js';
+export * from './definitions/fixture.js';
 
 /** Every command definition shipped by `@beacon/core` (no handlers). */
 export const ALL_COMMAND_DEFINITIONS = [
@@ -23,6 +27,8 @@ export const ALL_COMMAND_DEFINITIONS = [
   ...venueCommands,
   ...outputCommands,
   ...playbackCommands,
+  ...profileCommands,
+  ...fixtureCommands,
 ] as const;
 
 export type CommandName = (typeof ALL_COMMAND_DEFINITIONS)[number]['name'];

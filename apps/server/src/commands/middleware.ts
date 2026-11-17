@@ -10,6 +10,7 @@ import type { CommandMiddleware, JsonValue, ShowId, VenueId } from '@beacon/core
 import type { ChangeInput } from '../events/bus.js';
 import { recordAudit } from './audit.js';
 import type { ServerContext } from '../services.js';
+import { eventsFromChanges } from '../undo/middleware.js';
 import { TokenBucketLimiter } from './rate-limit.js';
 import type { RateLimitOptions } from './rate-limit.js';
 
@@ -148,11 +149,19 @@ export function changesMiddleware(): CommandMiddleware<ServerContext> {
     name: 'changes',
     after(call, outcome) {
       if (!outcome.ok) return;
+      const { services, actor, recorder } = call.ctx;
+      // Commands that write through an EntityWriter are described by what they recorded.
+      if (!recorder.isEmpty) {
+        for (const event of eventsFromChanges(recorder.changes, call.ctx.showId)) {
+          services.changes.emit({ ...event, actor: summarizeActor(actor) });
+        }
+        return;
+      }
       const mapper = CHANGE_MAPPERS[call.def.name];
       if (!mapper) return;
-      call.ctx.services.changes.emit({
+      services.changes.emit({
         ...mapper(outcome.output, call.input),
-        actor: summarizeActor(call.ctx.actor),
+        actor: summarizeActor(actor),
       });
     },
   };

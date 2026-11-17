@@ -20,6 +20,8 @@ import {
 } from '@beacon/core';
 import type { AnyCommandDefinition, CommandRegistryOptions } from '@beacon/core';
 import type { ServerContext } from '../services.js';
+import { registerRigHandlers } from './handlers-rig.js';
+import { registerUndoHandlers } from './handlers-undo.js';
 
 /** Bind every command the M1 server can actually perform. */
 export function registerHandlers(registry: CommandRegistry<ServerContext>): void {
@@ -28,6 +30,9 @@ export function registerHandlers(registry: CommandRegistry<ServerContext>): void
     ...(input.echo !== undefined ? { echo: input.echo } : {}),
     serverTime: new Date(ctx.services.now()).toISOString(),
   }));
+
+  registerRigHandlers(registry);
+  registerUndoHandlers(registry);
 
   // ---- venues ------------------------------------------------------------------------------
 

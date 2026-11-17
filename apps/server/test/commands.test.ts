@@ -46,6 +46,18 @@ const REGISTERED = [
   'output.setChannelTest',
   'master.grand.set',
   'master.blackout.toggle',
+  'profile.add',
+  'profile.update',
+  'profile.delete',
+  'fixture.add',
+  'fixture.update',
+  'fixture.patch',
+  'fixture.unpatch',
+  'fixture.move',
+  'fixture.delete',
+  'fixture.renumber',
+  'undo',
+  'redo',
 ];
 
 describe('command registry', () => {
@@ -59,7 +71,7 @@ describe('command registry', () => {
     ).toEqual([...REGISTERED].sort());
     const missing = server.registry.missing(ALL_COMMAND_DEFINITIONS).map((d) => d.name);
     expect(missing).toEqual(
-      expect.arrayContaining(['cuelist.go', 'undo', 'redo', 'tempo.set', 'cuelist.setMaster']),
+      expect.arrayContaining(['cuelist.go', 'tempo.set', 'cuelist.setMaster']),
     );
     expect(missing).not.toContain('show.open');
   });
