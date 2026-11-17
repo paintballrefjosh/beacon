@@ -1,6 +1,7 @@
-import { existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { BeaconError } from '@beacon/core';
+import Database from 'better-sqlite3';
 import type { Database as Db } from 'better-sqlite3';
 import { openDatabase } from '../db/migrate.js';
 import type { DbKind, Migration } from '../db/migrate.js';
@@ -71,6 +72,36 @@ export abstract class FileRepo {
   /** The open handle for an existing file (used by snapshot/duplicate backups). */
   handle(id: string): Db {
     return this.open(id);
+  }
+
+  /**
+   * Replace an entity's file with a copy of `source` (restoring a snapshot) and reopen it, which
+   * also migrates it if the copy has an older schema. The copy is checked first (`quick_check`,
+   * and the `idTable` row must carry `id`) so a bad source never replaces a good file; the
+   * swap itself is a rename. Any open handle is closed first, so callers must re-fetch handles.
+   */
+  protected replaceFile(id: string, source: string, idTable: string): Db {
+    const key = id.toLowerCase();
+    const probe = new Database(source, { readonly: true, fileMustExist: true });
+    try {
+      const check = probe.pragma('quick_check', { simple: true });
+      const row = probe.prepare(`SELECT id FROM ${idTable} LIMIT 1`).get() as
+        { id: string } | undefined;
+      if (check !== 'ok' || row?.id.toLowerCase() !== key) {
+        throw BeaconError.conflict(`The ${this.options.kind} file in the snapshot is not usable`);
+      }
+    } finally {
+      probe.close();
+    }
+    const path = this.path(key);
+    const staged = `${path}.restoring`;
+    copyFileSync(source, staged);
+    const db = this.#handles.get(key);
+    if (db?.open) db.close();
+    this.#handles.delete(key);
+    for (const suffix of ['-wal', '-shm']) rmSync(path + suffix, { force: true });
+    renameSync(staged, path);
+    return this.open(key);
   }
 
   /** Close the handle and delete the file and its WAL/SHM companions. */

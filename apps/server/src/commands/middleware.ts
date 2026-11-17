@@ -2,6 +2,7 @@ import {
   BeaconError,
   jsonValueSchema,
   showSchema,
+  snapshotRestore,
   snapshotSchema,
   summarizeActor,
   venueSchema,
@@ -73,7 +74,10 @@ function created(
   };
 }
 
-type Mapper = (output: unknown, input: unknown) => Omit<ChangeInput, 'actor'>;
+type Mapper = (
+  output: unknown,
+  input: unknown,
+) => Omit<ChangeInput, 'actor'> | Omit<ChangeInput, 'actor'>[];
 
 const settingChange = (key: string, value: unknown): Omit<ChangeInput, 'actor'> => ({
   entity: 'settings',
@@ -131,6 +135,19 @@ const CHANGE_MAPPERS: Readonly<Record<string, Mapper>> = {
       ],
     };
   },
+  'venue.setHouseLook': (output) => {
+    const venue = venueSchema.parse(output);
+    return {
+      entity: 'venue',
+      op: 'update',
+      ids: [venue.id],
+      venueId: venue.id,
+      patch: [
+        { op: 'replace', path: '/settings/houseLook', value: toJson(venue.settings.houseLook) },
+        { op: 'replace', path: '/updatedAt', value: venue.updatedAt },
+      ],
+    };
+  },
   'venue.delete': (output) => {
     const { venueId } = output as { venueId: VenueId };
     return { entity: 'venue', op: 'delete', ids: [venueId], venueId, patch: [] };
@@ -138,6 +155,21 @@ const CHANGE_MAPPERS: Readonly<Record<string, Mapper>> = {
   'snapshot.create': (output) => {
     const snapshot = snapshotSchema.parse(output);
     return { ...created('snapshot', snapshot.id, snapshot), showId: snapshot.showId };
+  },
+  'snapshot.restore': (output) => {
+    const { show, safetySnapshot } = snapshotRestore.output.parse(output);
+    return [
+      { ...created('snapshot', safetySnapshot.id, safetySnapshot), showId: show.id },
+      // An update with an empty patch: clients reload everything of this show.
+      {
+        entity: 'show',
+        op: 'update',
+        ids: [show.id],
+        showId: show.id,
+        venueId: show.venueId,
+        patch: [],
+      },
+    ];
   },
   'show.lock': () => settingChange('showLock', true),
   'show.unlock': () => settingChange('showLock', false),
@@ -159,10 +191,10 @@ export function changesMiddleware(): CommandMiddleware<ServerContext> {
       }
       const mapper = CHANGE_MAPPERS[call.def.name];
       if (!mapper) return;
-      services.changes.emit({
-        ...mapper(outcome.output, call.input),
-        actor: summarizeActor(actor),
-      });
+      const mapped = mapper(outcome.output, call.input);
+      for (const event of Array.isArray(mapped) ? mapped : [mapped]) {
+        services.changes.emit({ ...event, actor: summarizeActor(actor) });
+      }
     },
   };
 }

@@ -5,6 +5,10 @@ import { outputCommands } from './definitions/output.js';
 import { playbackCommands } from './definitions/playback.js';
 import { profileCommands } from './definitions/profile.js';
 import { fixtureCommands } from './definitions/fixture.js';
+import { groupCommands } from './definitions/group.js';
+import { presetCommands } from './definitions/preset.js';
+import { cuelistDataCommands } from './definitions/cuelist.js';
+import { cueDataCommands } from './definitions/cue.js';
 import type { AnyCommandDefinition } from './define.js';
 
 export * from './actor.js';
@@ -19,6 +23,12 @@ export * from './definitions/output.js';
 export * from './definitions/playback.js';
 export * from './definitions/profile.js';
 export * from './definitions/fixture.js';
+export * from './definitions/group.js';
+export * from './definitions/preset.js';
+export * from './definitions/cuelist.js';
+export * from './definitions/cue.js';
+export * from './cue-numbering.js';
+export * from './values-patch.js';
 
 /** Every command definition shipped by `@beacon/core` (no handlers). */
 export const ALL_COMMAND_DEFINITIONS = [
@@ -29,6 +39,10 @@ export const ALL_COMMAND_DEFINITIONS = [
   ...playbackCommands,
   ...profileCommands,
   ...fixtureCommands,
+  ...groupCommands,
+  ...presetCommands,
+  ...cuelistDataCommands,
+  ...cueDataCommands,
 ] as const;
 
 export type CommandName = (typeof ALL_COMMAND_DEFINITIONS)[number]['name'];

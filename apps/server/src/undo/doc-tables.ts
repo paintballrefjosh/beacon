@@ -1,4 +1,11 @@
-import { fixtureProfileSchema, fixtureSchema, groupSchema } from '@beacon/core';
+import {
+  cueRecordSchema,
+  cuelistRecordSchema,
+  fixtureProfileSchema,
+  fixtureSchema,
+  groupSchema,
+  presetSchema,
+} from '@beacon/core';
 import type { ChangeEntity, JsonValue } from '@beacon/core';
 import type { Database as Db } from 'better-sqlite3';
 import { planDocSchema } from '../catalog/plan.js';
@@ -22,6 +29,13 @@ export interface DocTableSpec {
   parentId?(doc: JsonValue): string | undefined;
   /** Custom insert for tables with extra columns (default: `INSERT INTO t (id, data)`). */
   insert?(db: Db, id: string, json: string, doc: JsonValue): void;
+  /**
+   * Rewrite an existing row in place. By default a changed row is deleted and re-inserted (which
+   * lets a set of rows trade unique values in one call); tables that other rows reference with
+   * `ON DELETE CASCADE` must update in place instead, or replacing the row would delete its
+   * children.
+   */
+  update?(db: Db, id: string, json: string, doc: JsonValue): void;
 }
 
 const specs = new Map<string, DocTableSpec>();
@@ -70,6 +84,53 @@ registerDocTable({
   entity: 'group',
   parse: (doc) => toJsonDoc(groupSchema.parse(doc)),
   label: (doc) => `group ${num(field(doc, 'number'))} "${str(field(doc, 'name'))}"`,
+});
+
+const presetLabel = (doc: JsonValue): string =>
+  `${str(field(doc, 'category'))} preset ${num(field(doc, 'number'))} "${str(field(doc, 'name'))}"`;
+
+registerDocTable({
+  scope: 'venue',
+  table: 'presets',
+  entity: 'preset',
+  parse: (doc) => toJsonDoc(presetSchema.parse(doc)),
+  label: presetLabel,
+});
+
+registerDocTable({
+  scope: 'show',
+  table: 'presets',
+  entity: 'preset',
+  parse: (doc) => toJsonDoc(presetSchema.parse(doc)),
+  label: presetLabel,
+});
+
+registerDocTable({
+  scope: 'show',
+  table: 'cuelists',
+  entity: 'cuelist',
+  parse: (doc) => toJsonDoc(cuelistRecordSchema.parse(doc)),
+  label: (doc) => `cuelist ${num(field(doc, 'number'))} "${str(field(doc, 'name'))}"`,
+  update: (db, id, json) => {
+    db.prepare('UPDATE cuelists SET data = ? WHERE id = ?').run(json, id);
+  },
+});
+
+registerDocTable({
+  scope: 'show',
+  table: 'cues',
+  entity: 'cue',
+  // A cue document carries its cuelist id; the `cuelist_id` column is filled from it.
+  parse: (doc) => toJsonDoc(cueRecordSchema.parse(doc)),
+  label: (doc) => `cue ${str(field(doc, 'number'))} "${str(field(doc, 'name'))}"`,
+  parentId: (doc) => str(field(doc, 'cuelistId')) || undefined,
+  insert: (db, id, json, doc) => {
+    db.prepare('INSERT INTO cues (id, cuelist_id, data) VALUES (?, ?, ?)').run(
+      id,
+      str(field(doc, 'cuelistId')),
+      json,
+    );
+  },
 });
 
 registerDocTable({
@@ -132,10 +193,11 @@ export class EntityWriter {
     }
     if (planned.length === 0) return;
     const del = this.db.prepare(`DELETE FROM ${table} WHERE id = ?`);
-    for (const p of planned) if (p.before !== null) del.run(p.id);
+    for (const p of planned) if (p.before !== null && !spec.update) del.run(p.id);
     const ins = this.db.prepare(`INSERT INTO ${table} (id, data) VALUES (?, ?)`);
     for (const p of planned) {
-      if (spec.insert) spec.insert(this.db, p.id, p.json, p.after);
+      if (p.before !== null && spec.update) spec.update(this.db, p.id, p.json, p.after);
+      else if (spec.insert) spec.insert(this.db, p.id, p.json, p.after);
       else ins.run(p.id, p.json);
       this.#record(spec, p.id, p.before, p.after);
     }

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineCommand } from '../define.js';
-import { showIdSchema, venueIdSchema } from '../../ids.js';
+import { showIdSchema, snapshotIdSchema, venueIdSchema } from '../../ids.js';
 import { nameSchema } from '../../schemas/common.js';
 import { showSchema, snapshotSchema } from '../../schemas/venue.js';
 
@@ -86,6 +86,28 @@ export const snapshotCreate = defineCommand({
   output: snapshotSchema,
 });
 
+export const snapshotRestore = defineCommand({
+  name: 'snapshot.restore',
+  title: 'Restore snapshot',
+  description:
+    "Replace a show's data with a snapshot of it. An automatic safety snapshot of the current " +
+    'state is taken first, so a restore can itself be reverted by restoring that snapshot. ' +
+    'The undo/redo history of the show is cleared and clients must reload it. Only the show ' +
+    'file is restored: the venue (rig) is shared between shows and is left as it is.',
+  category: 'show',
+  permission: 'show.manage',
+  undoable: false,
+  showEdit: true,
+  input: z.object({ snapshotId: snapshotIdSchema }),
+  output: z.object({
+    show: showSchema,
+    /** The snapshot that was restored. */
+    snapshot: snapshotSchema,
+    /** The automatic snapshot of the state that was replaced. */
+    safetySnapshot: snapshotSchema,
+  }),
+});
+
 export const showCommands = [
   showCreate,
   showOpen,
@@ -93,4 +115,5 @@ export const showCommands = [
   showDuplicate,
   showDelete,
   snapshotCreate,
+  snapshotRestore,
 ] as const;

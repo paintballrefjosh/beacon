@@ -1,0 +1,307 @@
+import {
+  BeaconError,
+  groupCreate,
+  groupDelete,
+  groupRecord,
+  groupSchema,
+  groupUpdate,
+  lowestFreeNumber,
+  mergeKeyedValues,
+  newId,
+  patchFixtureValues,
+  patchProfileValues,
+  presetDelete,
+  presetRecord,
+  presetSchema,
+  presetUpdate,
+} from '@beacon/core';
+import type {
+  AttributeValues,
+  CommandRegistry,
+  FixtureValues,
+  Group,
+  GroupId,
+  Preset,
+  PresetCategory,
+  PresetId,
+  ProfileValues,
+} from '@beacon/core';
+import type { ServerContext } from '../services.js';
+import {
+  assertFixturesExist,
+  findPresetReferences,
+  openProgramSession,
+  plural,
+  presetValueFor,
+  writerFor,
+} from './program-support.js';
+import type { ProgramSession } from './program-support.js';
+import { listSome } from './rig-support.js';
+
+// ---- groups ----------------------------------------------------------------------------
+
+function assertGroupNumberFree(s: ProgramSession, number: number, exceptId?: string): void {
+  const other = s.program.groupByNumber(number);
+  if (other && other.id !== exceptId) {
+    throw BeaconError.conflict(`Group number ${number} is used by "${other.name}"`, {
+      number,
+      groupId: other.id,
+    });
+  }
+}
+
+function requireGroup(s: ProgramSession, id: string): Group {
+  const group = s.program.group(id);
+  if (!group) throw BeaconError.notFound('Group not found', { groupId: id });
+  return group;
+}
+
+const groupLabel = (g: Pick<Group, 'number' | 'name'>): string => `group ${g.number} "${g.name}"`;
+
+// ---- presets ---------------------------------------------------------------------------
+
+function requirePreset(s: ProgramSession, id: string): Preset {
+  const preset = s.program.preset(id);
+  if (!preset) throw BeaconError.notFound('Preset not found', { presetId: id });
+  return preset;
+}
+
+function assertPresetNumberFree(
+  s: ProgramSession,
+  scope: 'venue' | 'show',
+  category: PresetCategory,
+  number: number,
+  exceptId?: string,
+): void {
+  const other = s.program.presetByNumber(scope, category, number);
+  if (other && other.id !== exceptId) {
+    throw BeaconError.conflict(
+      `${category} preset number ${number} (${scope}) is used by "${other.name}"`,
+      { number, presetId: other.id },
+    );
+  }
+}
+
+/**
+ * Preset values are plain values for fixtures and profiles that exist in the venue. A preset
+ * cannot reference another preset (that would allow cycles).
+ */
+function assertPresetValuesValid(
+  s: ProgramSession,
+  values: { byFixture?: FixtureValues | undefined; byProfile?: ProfileValues | undefined },
+): void {
+  const byFixture = values.byFixture ?? {};
+  assertFixturesExist(s, Object.keys(byFixture));
+  const unknownProfiles = Object.keys(values.byProfile ?? {}).filter((id) => !s.rig.profile(id));
+  if (unknownProfiles.length > 0) {
+    throw BeaconError.notFound(`Unknown profile: ${listSome(unknownProfiles)}`, {
+      ids: unknownProfiles,
+    });
+  }
+  const nested = [...Object.values(byFixture), ...Object.values(values.byProfile ?? {})].some(
+    (attrs) => Object.values(attrs).some((v) => v.kind === 'preset'),
+  );
+  if (nested) {
+    throw BeaconError.validation('A preset cannot reference another preset', [
+      { path: ['values'], message: 'preset values must not contain preset references' },
+    ]);
+  }
+}
+
+const presetLabel = (p: Pick<Preset, 'category' | 'number' | 'name'>): string =>
+  `${p.category} preset ${p.number} "${p.name}"`;
+
+/** Bind the group and preset data commands. */
+export function registerProgramHandlers(registry: CommandRegistry<ServerContext>): void {
+  // ---- groups ------------------------------------------------------------------------------
+
+  registry.register(groupCreate, (input, ctx) => {
+    const s = openProgramSession(ctx);
+    assertFixturesExist(s, input.fixtureIds);
+    const number = input.number ?? lowestFreeNumber(s.program.groups().map((g) => g.number));
+    assertGroupNumberFree(s, number);
+    const group = groupSchema.parse({
+      id: newId<GroupId>(),
+      number,
+      name: input.name ?? `Group ${number}`,
+      ...(input.color ? { color: input.color } : {}),
+      fixtureIds: input.fixtureIds,
+    });
+    s.atomic(() => s.venueWriter.put('groups', group, null));
+    ctx.recorder.summary = `Created ${groupLabel(group)}`;
+    return group;
+  });
+
+  registry.register(groupUpdate, (input, ctx) => {
+    const s = openProgramSession(ctx);
+    const current = requireGroup(s, input.groupId);
+    if (input.fixtureIds) assertFixturesExist(s, input.fixtureIds);
+    if (input.number !== undefined) assertGroupNumberFree(s, input.number, current.id);
+    const draft: Record<string, unknown> = { ...current };
+    if (input.name !== undefined) draft['name'] = input.name;
+    if (input.number !== undefined) draft['number'] = input.number;
+    if (input.fixtureIds !== undefined) draft['fixtureIds'] = input.fixtureIds;
+    if (input.color === null) delete draft['color'];
+    else if (input.color !== undefined) draft['color'] = input.color;
+    const next = groupSchema.parse(draft);
+    s.atomic(() => s.venueWriter.put('groups', next, current));
+    ctx.recorder.summary = `Updated ${groupLabel(next)}`;
+    return next;
+  });
+
+  registry.register(groupDelete, (input, ctx) => {
+    const s = openProgramSession(ctx);
+    const group = requireGroup(s, input.groupId);
+    s.atomic(() => s.venueWriter.remove('groups', [{ id: group.id, before: group }]));
+    ctx.recorder.summary = `Deleted ${groupLabel(group)}`;
+    return { groupId: group.id, deleted: true as const };
+  });
+
+  registry.register(groupRecord, (input, ctx) => {
+    const s = openProgramSession(ctx);
+    assertFixturesExist(s, input.fixtureIds);
+    let existing: Group | undefined;
+    if (input.groupId !== undefined) existing = requireGroup(s, input.groupId);
+    else if (input.number !== undefined) existing = s.program.groupByNumber(input.number);
+
+    if (existing) {
+      const draft: Record<string, unknown> = { ...existing, fixtureIds: input.fixtureIds };
+      if (input.name !== undefined) draft['name'] = input.name;
+      if (input.color !== undefined) draft['color'] = input.color;
+      const next = groupSchema.parse(draft);
+      s.atomic(() => s.venueWriter.put('groups', next, existing));
+      ctx.recorder.summary = `Recorded ${groupLabel(next)}`;
+      return { group: next, created: false };
+    }
+    const number = input.number ?? lowestFreeNumber(s.program.groups().map((g) => g.number));
+    const group = groupSchema.parse({
+      id: newId<GroupId>(),
+      number,
+      name: input.name ?? `Group ${number}`,
+      ...(input.color ? { color: input.color } : {}),
+      fixtureIds: input.fixtureIds,
+    });
+    s.atomic(() => s.venueWriter.put('groups', group, null));
+    ctx.recorder.summary = `Recorded ${groupLabel(group)}`;
+    return { group, created: true };
+  });
+
+  // ---- presets -----------------------------------------------------------------------------
+
+  registry.register(presetRecord, (input, ctx) => {
+    const s = openProgramSession(ctx);
+    const scope = input.scope ?? (input.category === 'Position' ? 'venue' : 'show');
+    assertPresetValuesValid(s, input.values);
+    const incomingFixture = input.values.byFixture ?? {};
+    const incomingProfile = input.values.byProfile ?? {};
+    const existing =
+      input.number === undefined
+        ? undefined
+        : s.program.presetByNumber(scope, input.category, input.number);
+
+    let preset: Preset;
+    if (existing) {
+      preset = presetSchema.parse({
+        ...existing,
+        name: input.name ?? existing.name,
+        values: input.merge
+          ? {
+              byFixture: mergeKeyedValues(existing.values.byFixture, incomingFixture),
+              byProfile: mergeKeyedValues(existing.values.byProfile, incomingProfile),
+            }
+          : { byFixture: incomingFixture, byProfile: incomingProfile },
+      });
+    } else {
+      const number =
+        input.number ??
+        lowestFreeNumber(
+          s.program.presets({ scope, category: input.category }).map((p) => p.number),
+        );
+      preset = presetSchema.parse({
+        id: newId<PresetId>(),
+        number,
+        name: input.name ?? `${input.category} ${number}`,
+        category: input.category,
+        scope,
+        values: { byFixture: incomingFixture, byProfile: incomingProfile },
+      });
+    }
+    const writer = writerFor(s, scope);
+    s.atomic(() => writer.put('presets', preset, existing ?? null));
+    ctx.recorder.summary = `Recorded ${presetLabel(preset)}`;
+    return { preset, created: !existing };
+  });
+
+  registry.register(presetUpdate, (input, ctx) => {
+    const s = openProgramSession(ctx);
+    const current = requirePreset(s, input.presetId);
+    if (input.number !== undefined) {
+      assertPresetNumberFree(s, current.scope, current.category, input.number, current.id);
+    }
+    const patch = input.values;
+    if (patch) {
+      assertPresetValuesValid(s, {
+        byFixture: patch.byFixture?.set,
+        byProfile: patch.byProfile?.set,
+      });
+    }
+    const next = presetSchema.parse({
+      ...current,
+      ...(input.name !== undefined ? { name: input.name } : {}),
+      ...(input.number !== undefined ? { number: input.number } : {}),
+      values: {
+        byFixture: patch?.byFixture
+          ? patchFixtureValues(current.values.byFixture, patch.byFixture)
+          : current.values.byFixture,
+        byProfile: patch?.byProfile
+          ? patchProfileValues(current.values.byProfile, patch.byProfile)
+          : current.values.byProfile,
+      },
+    });
+    const writer = writerFor(s, current.scope);
+    s.atomic(() => writer.put('presets', next, current));
+    ctx.recorder.summary = `Updated ${presetLabel(next)}`;
+    return next;
+  });
+
+  registry.register(presetDelete, (input, ctx) => {
+    const s = openProgramSession(ctx);
+    const preset = requirePreset(s, input.presetId);
+    const found = findPresetReferences(s.program.allCues(), preset.id);
+
+    s.atomic(() => {
+      if (input.mode === 'unlink' && found.cues.length > 0) {
+        const fixtureIds = found.cues.flatMap((cue) => Object.keys(cue.values));
+        const fixtures = s.rig.fixturesByIds([...new Set(fixtureIds)]);
+        s.showWriter.putMany(
+          'cues',
+          found.cues.map((cue) => {
+            const values: Record<string, AttributeValues> = {};
+            for (const [fixtureId, attrs] of Object.entries(cue.values)) {
+              const profileId = fixtures.get(fixtureId)?.profileId;
+              for (const [attribute, value] of Object.entries(attrs)) {
+                const resolved =
+                  value.kind === 'preset' && value.presetId === preset.id
+                    ? presetValueFor(preset, fixtureId, profileId, attribute)
+                    : value;
+                if (resolved) (values[fixtureId] ??= {})[attribute] = resolved;
+              }
+            }
+            return { after: { ...cue, values }, before: cue };
+          }),
+        );
+      }
+      writerFor(s, preset.scope).remove('presets', [{ id: preset.id, before: preset }]);
+    });
+    ctx.recorder.summary =
+      input.mode === 'unlink' && found.cues.length > 0
+        ? `Deleted ${presetLabel(preset)} and unlinked ${plural(found.cues.length, 'cue')}`
+        : `Deleted ${presetLabel(preset)}`;
+    return {
+      presetId: preset.id,
+      deleted: true as const,
+      mode: input.mode,
+      references: found.counts,
+    };
+  });
+}

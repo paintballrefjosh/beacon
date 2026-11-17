@@ -62,7 +62,7 @@ export function normalizeCueNumber(n: string): string {
 
 export const CUE_CURVES = ['linear', 'ease', 'snap'] as const;
 
-const secondsSchema = z.number().min(0).max(3600);
+export const secondsSchema = z.number().min(0).max(3600);
 
 export const cueTimingSchema = z.object({
   fadeInSec: secondsSchema.default(2),
@@ -125,18 +125,33 @@ export type Cue = z.infer<typeof cueSchema>;
 // Cuelist
 // ---------------------------------------------------------------------------
 
-export const cuelistSchema = z
-  .object({
-    id: cuelistIdSchema,
-    number: z.number().int().min(1),
-    name: nameSchema,
-    /** Higher wins (LTP). */
-    priority: z.number().int().default(0),
-    intensityMerge: z.enum(['HTP', 'LTP']).default('HTP'),
-    unrecordedFixtures: z.enum(['release', 'hold']).default('release'),
-    releaseTimeSec: secondsSchema.default(2),
-    wrap: z.boolean().default(false),
-    masterLevel: normalizedSchema.default(1),
+/** A cue as stored: the cue plus the cuelist it belongs to (cues live in their own table). */
+export const cueRecordSchema = cueSchema.extend({ cuelistId: cuelistIdSchema });
+export type CueRecord = z.infer<typeof cueRecordSchema>;
+
+/** The fields of a cuelist without its cues (what the `cuelists` table stores). */
+export const cuelistRecordSchema = z.object({
+  id: cuelistIdSchema,
+  number: z.number().int().min(1),
+  name: nameSchema,
+  /** Higher wins (LTP). */
+  priority: z.number().int().default(0),
+  intensityMerge: z.enum(['HTP', 'LTP']).default('HTP'),
+  unrecordedFixtures: z.enum(['release', 'hold']).default('release'),
+  releaseTimeSec: secondsSchema.default(2),
+  wrap: z.boolean().default(false),
+  masterLevel: normalizedSchema.default(1),
+});
+export type CuelistRecord = z.infer<typeof cuelistRecordSchema>;
+
+/** A cuelist with its cues, ordered by cue number (what the API returns). */
+export const cuelistWithCuesSchema = cuelistRecordSchema.extend({
+  cues: z.array(cueRecordSchema),
+});
+export type CuelistWithCues = z.infer<typeof cuelistWithCuesSchema>;
+
+export const cuelistSchema = cuelistRecordSchema
+  .extend({
     /** Ordered by cue number. */
     cues: z.array(cueSchema).default([]),
   })

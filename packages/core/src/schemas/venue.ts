@@ -1,18 +1,18 @@
 import { z } from 'zod';
-import {
-  cuelistIdSchema,
-  cueIdSchema,
-  showIdSchema,
-  snapshotIdSchema,
-  venueIdSchema,
-} from '../ids.js';
+import { showIdSchema, snapshotIdSchema, venueIdSchema } from '../ids.js';
 import { nameSchema, timestampSchema } from './common.js';
+import { cueNumberSchema } from './cuelist.js';
 
-/** Which cuelist/cue counts as the venue's "house look" (SPEC §4.1, §10.3). */
+/**
+ * Which cuelist/cue counts as the venue's "house look" (SPEC §4.1, §10.3). Cuelists live in
+ * shows and one venue serves many shows, so the target is named by **number**, which each show
+ * resolves in its own cuelists: a show created with the default house look has a "House"
+ * cuelist numbered 1000 whose cue 1 is the look.
+ */
 export const houseLookTargetSchema = z.object({
-  cuelistId: cuelistIdSchema,
+  cuelistNumber: z.number().int().min(1),
   /** Omitted = the cuelist's first cue. */
-  cueId: cueIdSchema.optional(),
+  cueNumber: cueNumberSchema.optional(),
 });
 export type HouseLookTarget = z.infer<typeof houseLookTargetSchema>;
 

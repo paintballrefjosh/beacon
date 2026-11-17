@@ -102,6 +102,16 @@ export class ShowRepo extends FileRepo {
     return this.require(newShowId);
   }
 
+  /**
+   * Replace a show's file with `source` (a snapshot's copy). Handles obtained earlier from
+   * {@link handle} are closed; ask for a new one.
+   */
+  restore(id: string, source: string): Show {
+    this.require(id);
+    this.replaceFile(id, source, 'show');
+    return this.require(id);
+  }
+
   delete(id: string): void {
     this.require(id);
     this.removeFile(id);

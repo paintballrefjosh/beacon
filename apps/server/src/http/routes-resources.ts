@@ -1,4 +1,5 @@
 import {
+  BeaconError,
   auditEntrySchema,
   nameSchema,
   showCreate,
@@ -7,6 +8,7 @@ import {
   showSchema,
   snapshotCreate,
   snapshotIdSchema,
+  snapshotRestore,
   snapshotSchema,
   summarizeActor,
   timestampSchema,
@@ -160,6 +162,29 @@ export function resourceRoutes(deps: RouteDeps): RouteDef[] {
       handler: ({ params }) => {
         catalog.shows.require(params.id);
         return catalog.snapshots.list(params.id);
+      },
+    }),
+
+    defineRoute({
+      method: 'POST',
+      path: '/shows/:id/snapshots/:sid/restore',
+      summary: 'Restore a snapshot',
+      description:
+        'Runs the `snapshot.restore` command (Admin): takes an automatic safety snapshot, then ' +
+        "replaces the show's data with the snapshot's. The show's undo history is cleared.",
+      tags: ['Snapshots'],
+      auth: 'authenticated',
+      params: z.object({ id: showIdSchema, sid: snapshotIdSchema }),
+      response: snapshotRestore.output,
+      handler: ({ actor, params, request }) => {
+        const snapshot = catalog.snapshots.require(params.sid);
+        if (snapshot.showId !== params.id) {
+          throw BeaconError.notFound('Snapshot not found for this show', {
+            showId: params.id,
+            snapshotId: params.sid,
+          });
+        }
+        return run(actor, 'snapshot.restore', { snapshotId: params.sid }, request.id);
       },
     }),
 

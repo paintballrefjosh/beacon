@@ -193,6 +193,25 @@ export const VENUE_MIGRATIONS: readonly Migration[] = [
       `);
     },
   },
+  {
+    version: 4,
+    name: 'groups and presets: unique numbers',
+    up(db) {
+      // Same idea as migration 2: virtual generated columns over the JSON documents, indexed,
+      // so the database refuses two groups with one number and two venue presets with one
+      // number in a category (the commands check first; this guards undo and importers).
+      db.exec(`
+        ALTER TABLE groups ADD COLUMN number INTEGER
+          GENERATED ALWAYS AS (json_extract(data, '$.number')) VIRTUAL;
+        CREATE UNIQUE INDEX groups_number ON groups(number);
+        ALTER TABLE presets ADD COLUMN category TEXT
+          GENERATED ALWAYS AS (json_extract(data, '$.category')) VIRTUAL;
+        ALTER TABLE presets ADD COLUMN number INTEGER
+          GENERATED ALWAYS AS (json_extract(data, '$.number')) VIRTUAL;
+        CREATE UNIQUE INDEX presets_category_number ON presets(category, number);
+      `);
+    },
+  },
 ];
 
 /** Show database (`shows/<id>.sqlite`): show metadata plus empty programming tables. */
@@ -220,6 +239,30 @@ export const SHOW_MIGRATIONS: readonly Migration[] = [
         CREATE INDEX cues_cuelist ON cues(cuelist_id);
         CREATE TABLE presets (id TEXT PRIMARY KEY, data TEXT NOT NULL);
         CREATE TABLE effects (id TEXT PRIMARY KEY, data TEXT NOT NULL);
+      `);
+    },
+  },
+  {
+    version: 2,
+    name: 'cuelists, cues and presets: unique numbers',
+    up(db) {
+      // Virtual generated columns over the JSON documents, indexed (see venue migration 2).
+      // `cue_hundredths` is the cue number as an integer count of hundredths ("1.5" -> 150),
+      // so "1.5" and "1.50" count as the same number.
+      db.exec(`
+        ALTER TABLE cuelists ADD COLUMN number INTEGER
+          GENERATED ALWAYS AS (json_extract(data, '$.number')) VIRTUAL;
+        CREATE UNIQUE INDEX cuelists_number ON cuelists(number);
+        ALTER TABLE cues ADD COLUMN cue_hundredths INTEGER
+          GENERATED ALWAYS AS (
+            CAST(ROUND(CAST(json_extract(data, '$.number') AS REAL) * 100) AS INTEGER)
+          ) VIRTUAL;
+        CREATE UNIQUE INDEX cues_number ON cues(cuelist_id, cue_hundredths);
+        ALTER TABLE presets ADD COLUMN category TEXT
+          GENERATED ALWAYS AS (json_extract(data, '$.category')) VIRTUAL;
+        ALTER TABLE presets ADD COLUMN number INTEGER
+          GENERATED ALWAYS AS (json_extract(data, '$.number')) VIRTUAL;
+        CREATE UNIQUE INDEX presets_category_number ON presets(category, number);
       `);
     },
   },

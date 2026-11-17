@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import {
   BeaconError,
   ALL_COMMAND_DEFINITIONS,
@@ -13,14 +14,19 @@ import {
   showRename,
   showUnlock,
   snapshotCreate,
+  snapshotRestore,
   systemPing,
   venueCreate,
   venueDelete,
   venueRename,
+  venueSetHouseLook,
 } from '@beacon/core';
 import type { AnyCommandDefinition, CommandRegistryOptions } from '@beacon/core';
+import { seedShowHouseLook } from '../catalog/house-look.js';
 import type { ServerContext } from '../services.js';
+import { registerCueHandlers } from './handlers-cues.js';
 import { registerPlanHandlers } from './handlers-plan.js';
+import { registerProgramHandlers } from './handlers-program.js';
 import { registerRigHandlers } from './handlers-rig.js';
 import { registerUndoHandlers } from './handlers-undo.js';
 
@@ -34,6 +40,8 @@ export function registerHandlers(registry: CommandRegistry<ServerContext>): void
 
   registerRigHandlers(registry);
   registerPlanHandlers(registry);
+  registerProgramHandlers(registry);
+  registerCueHandlers(registry);
   registerUndoHandlers(registry);
 
   // ---- venues ------------------------------------------------------------------------------
@@ -49,6 +57,10 @@ export function registerHandlers(registry: CommandRegistry<ServerContext>): void
 
   registry.register(venueRename, (input, { services }) =>
     services.catalog.venues.rename(input.venueId, input.name),
+  );
+
+  registry.register(venueSetHouseLook, (input, { services }) =>
+    services.catalog.venues.setHouseLook(input.venueId, input.houseLook),
   );
 
   registry.register(venueDelete, (input, { services }) => {
@@ -67,12 +79,18 @@ export function registerHandlers(registry: CommandRegistry<ServerContext>): void
   // ---- shows -------------------------------------------------------------------------------
 
   registry.register(showCreate, (input, { services }) => {
-    services.catalog.venues.require(input.venueId);
-    return services.catalog.shows.create({
+    const venue = services.catalog.venues.require(input.venueId);
+    const show = services.catalog.shows.create({
       name: input.name,
       venueId: input.venueId,
       description: input.description,
     });
+    seedShowHouseLook(
+      services.catalog.venues.handle(venue.id),
+      services.catalog.shows.handle(show.id),
+      venue,
+    );
+    return show;
   });
 
   registry.register(showOpen, (input, { services }) => {
@@ -125,6 +143,32 @@ export function registerHandlers(registry: CommandRegistry<ServerContext>): void
       input.name,
       'manual',
     );
+  });
+
+  registry.register(snapshotRestore, async (input, { services }) => {
+    const { catalog } = services;
+    const snapshot = catalog.snapshots.require(input.snapshotId);
+    const show = catalog.shows.require(snapshot.showId);
+    const venue = catalog.venues.require(show.venueId);
+    const source = join(catalog.snapshots.directory(snapshot.id), 'show.sqlite');
+    // Safety net first: restoring can itself be reverted by restoring this snapshot.
+    const safetySnapshot = await catalog.snapshots.create(
+      {
+        show: {
+          id: show.id,
+          name: show.name,
+          venueId: venue.id,
+          db: catalog.shows.handle(show.id),
+        },
+        venue: { id: venue.id, name: venue.name, db: catalog.venues.handle(venue.id) },
+      },
+      `Before restoring "${snapshot.name}"`,
+      'auto',
+    );
+    const restored = catalog.shows.restore(show.id, source);
+    // Histories hold documents of the replaced data; they cannot be applied to the restored show.
+    services.undo.clearShow(show.id);
+    return { show: restored, snapshot, safetySnapshot };
   });
 
   // ---- Show Lock ---------------------------------------------------------------------------

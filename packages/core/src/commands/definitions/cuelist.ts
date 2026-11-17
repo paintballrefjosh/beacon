@@ -1,0 +1,108 @@
+import { z } from 'zod';
+import { defineCommand } from '../define.js';
+import { cuelistIdSchema } from '../../ids.js';
+import { nameSchema, normalizedSchema } from '../../schemas/common.js';
+import {
+  cuelistRecordSchema,
+  cuelistWithCuesSchema,
+  secondsSchema,
+} from '../../schemas/cuelist.js';
+
+// Cuelist data commands (the playback commands are in `playback.ts`). They edit the open show,
+// need `program.edit`, and are undoable. Cuelist numbers are unique per show.
+
+const cuelistNumber = z.number().int().min(1).max(999_999);
+
+const programming = {
+  category: 'recording',
+  permission: 'program.edit',
+  undoable: true,
+} as const;
+
+/** The settings of a cuelist (everything but id, number and name). */
+const settingsShape = {
+  priority: z.number().int().min(-1000).max(1000),
+  intensityMerge: z.enum(['HTP', 'LTP']),
+  unrecordedFixtures: z.enum(['release', 'hold']),
+  releaseTimeSec: secondsSchema,
+  wrap: z.boolean(),
+  masterLevel: normalizedSchema,
+} as const;
+
+export const cuelistCreate = defineCommand({
+  ...programming,
+  name: 'cuelist.create',
+  title: 'Create cuelist',
+  description:
+    'Create an empty cuelist in the open show. `number` defaults to the lowest unused cuelist ' +
+    'number (numbers are unique per show: CONFLICT). Defaults: priority 0, HTP intensity, ' +
+    'unrecorded fixtures released, 2 s release, no wrap, master 1.',
+  input: z.object({
+    name: nameSchema,
+    number: cuelistNumber.optional(),
+    priority: settingsShape.priority.default(0),
+    intensityMerge: settingsShape.intensityMerge.default('HTP'),
+    unrecordedFixtures: settingsShape.unrecordedFixtures.default('release'),
+    releaseTimeSec: settingsShape.releaseTimeSec.default(2),
+    wrap: settingsShape.wrap.default(false),
+    masterLevel: settingsShape.masterLevel.default(1),
+  }),
+  output: cuelistRecordSchema,
+});
+
+export const cuelistUpdate = defineCommand({
+  ...programming,
+  name: 'cuelist.update',
+  title: 'Update cuelist',
+  description:
+    'Change a cuelist: name, number, priority, intensity merge (HTP/LTP), what happens to ' +
+    'fixtures a cue does not record (release/hold), release time, wrap and master level. Only ' +
+    'the given fields change. Cues are untouched.',
+  input: z.object({
+    cuelistId: cuelistIdSchema,
+    name: nameSchema.optional(),
+    number: cuelistNumber.optional(),
+    priority: settingsShape.priority.optional(),
+    intensityMerge: settingsShape.intensityMerge.optional(),
+    unrecordedFixtures: settingsShape.unrecordedFixtures.optional(),
+    releaseTimeSec: settingsShape.releaseTimeSec.optional(),
+    wrap: settingsShape.wrap.optional(),
+    masterLevel: settingsShape.masterLevel.optional(),
+  }),
+  output: cuelistRecordSchema,
+});
+
+export const cuelistDelete = defineCommand({
+  ...programming,
+  name: 'cuelist.delete',
+  title: 'Delete cuelist',
+  description: 'Delete a cuelist and all of its cues. Undo restores the cuelist and its cues.',
+  input: z.object({ cuelistId: cuelistIdSchema }),
+  output: z.object({
+    cuelistId: cuelistIdSchema,
+    deleted: z.literal(true),
+    deletedCues: z.number().int().min(0),
+  }),
+});
+
+export const cuelistDuplicate = defineCommand({
+  ...programming,
+  name: 'cuelist.duplicate',
+  title: 'Duplicate cuelist',
+  description:
+    'Copy a cuelist and all of its cues (new ids; cue links are re-pointed at the copies). ' +
+    '`name` defaults to "<name> copy"; `number` to the lowest unused cuelist number.',
+  input: z.object({
+    cuelistId: cuelistIdSchema,
+    name: nameSchema.optional(),
+    number: cuelistNumber.optional(),
+  }),
+  output: cuelistWithCuesSchema,
+});
+
+export const cuelistDataCommands = [
+  cuelistCreate,
+  cuelistUpdate,
+  cuelistDelete,
+  cuelistDuplicate,
+] as const;
