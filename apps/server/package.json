@@ -29,6 +29,7 @@
   "dependencies": {
     "@beacon/core": "workspace:*",
     "@beacon/engine": "workspace:*",
+    "@beacon/fixtures": "workspace:*",
     "@beacon/protocols": "workspace:*",
     "@fastify/cookie": "^11.1.5",
     "@fastify/static": "^10.1.11",

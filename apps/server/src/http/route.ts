@@ -54,6 +54,11 @@ export interface RouteSpec<
   params?: P;
   query?: Q;
   body?: B;
+  /**
+   * Content types of a raw (non-JSON) request body that the handler reads from `request.body`
+   * itself (file uploads). Documented in OpenAPI as binary; no schema validation is applied.
+   */
+  rawBody?: string[];
   /** Success body schema (documentation, and the output when no `status` override). */
   response?: R;
   /** Success status. Default 200; use 204 for no content. */
@@ -77,6 +82,7 @@ export interface RouteDef {
   params?: z.ZodType | undefined;
   query?: z.ZodType | undefined;
   body?: z.ZodType | undefined;
+  rawBody?: string[] | undefined;
   response?: z.ZodType | undefined;
   status: number;
   responses: Record<number, string>;
@@ -154,6 +160,7 @@ export function defineRoute<
     params: spec.params,
     query: spec.query,
     body: spec.body,
+    rawBody: spec.rawBody,
     response: spec.response,
     status,
     responses: spec.responses ?? {},

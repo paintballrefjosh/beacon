@@ -1,0 +1,133 @@
+.root {
+  container-type: inline-size;
+  overflow: hidden;
+}
+
+.dragging {
+  outline: 3px dashed var(--accent);
+  outline-offset: -6px;
+}
+
+.search {
+  flex: 1 1 200px;
+  min-width: 160px;
+}
+
+.segment {
+  display: inline-flex;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.segmentButton {
+  min-height: var(--control-h);
+  padding: 0 var(--space-4);
+  background: var(--bg-raised);
+  border: 0;
+  font-weight: 600;
+}
+
+.segmentButton + .segmentButton {
+  border-left: 1px solid var(--border-strong);
+}
+
+.segmentButton[aria-selected='true'] {
+  background: var(--accent);
+  color: var(--accent-contrast, #1a1203);
+}
+
+.status {
+  margin: 0;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+.split {
+  display: grid;
+  grid-template-columns: minmax(240px, 340px) 1fr;
+  gap: var(--space-4);
+  flex: 1;
+  min-height: 0;
+}
+
+@container (max-width: 640px) {
+  .split {
+    grid-template-columns: 1fr;
+    grid-auto-rows: minmax(160px, auto);
+  }
+}
+
+.listPane,
+.detailPane {
+  min-height: 0;
+  overflow: auto;
+}
+
+.detailPane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  background: var(--bg-sunken);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-sunken);
+}
+
+.item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  min-height: 48px;
+  padding: var(--space-2) var(--space-3);
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+}
+
+.item:hover {
+  background: var(--bg-hover);
+}
+
+.item[aria-current='true'] {
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.itemTitle {
+  font-size: var(--text-sm);
+}
+
+.itemMeta {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.mine {
+  margin-right: var(--space-2);
+  padding: 0 var(--space-2);
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}

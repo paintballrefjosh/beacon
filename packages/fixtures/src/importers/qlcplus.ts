@@ -693,6 +693,8 @@ export function importQlcPlus(xml: string, options: QlcPlusImportOptions = {}): 
           default: Math.min(1, (ch.defaultValue ?? 0) / 255),
         };
         if (p.cell !== undefined) def.cell = p.cell;
+        def.name = truncate(cleanText(ch.name), 200);
+        if (q.groupOf(ch) === 'Intensity') def.precedence = 'HTP';
         const caps = q.capabilities(ch, p.resolution / 8);
         if (caps) def.capabilities = caps;
         return def;

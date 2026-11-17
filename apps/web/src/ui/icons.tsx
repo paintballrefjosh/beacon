@@ -5,7 +5,7 @@ export interface IconProps {
 }
 export type IconComponent = ComponentType<IconProps>;
 
-function makeIcon(children: ReactNode): IconComponent {
+export function makeIcon(children: ReactNode): IconComponent {
   return function Icon({ size = 18 }: IconProps) {
     return (
       <svg

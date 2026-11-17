@@ -9,6 +9,10 @@ export const queryKeys = {
   snapshots: ['snapshots'] as const,
   outputs: ['outputs'] as const,
   interfaces: ['outputs', 'interfaces'] as const,
+  profiles: ['profiles'] as const,
+  fixtures: ['fixtures'] as const,
+  patch: ['patch'] as const,
+  history: ['history'] as const,
 };
 
 /** Was this change made by somebody other than the signed-in actor? */
@@ -95,6 +99,12 @@ export function staleQueryKeys(event: ShowChangeEvent): (readonly string[])[] {
       return [queryKeys.snapshots];
     case 'settings':
       return event.ids[0] === 'outputs' ? [queryKeys.outputs] : [queryKeys.status, queryKeys.shows];
+    // Bulk edits send a "refetch" hint (`patch: []`, many ids); refetching whole lists is
+    // always correct, so no per-entity patching is attempted.
+    case 'profile':
+      return [queryKeys.profiles, queryKeys.fixtures, queryKeys.patch, queryKeys.history];
+    case 'fixture':
+      return [queryKeys.fixtures, queryKeys.patch, queryKeys.history];
     default:
       return [];
   }

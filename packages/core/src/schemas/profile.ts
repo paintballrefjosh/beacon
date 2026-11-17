@@ -72,6 +72,11 @@ export const cellDefSchema = z.object({
   name: nameSchema,
   /** Offset from the fixture origin, in meters. */
   offset: vec3Schema.optional(),
+  /**
+   * For a pixel group: the indexes of the cells (pixels) it contains. A group cell has its own
+   * channels that address all members at once.
+   */
+  members: z.array(z.number().int().min(0)).optional(),
 });
 export type CellDef = z.infer<typeof cellDefSchema>;
 
@@ -85,6 +90,10 @@ export const channelDefSchema = z.object({
   /** 0-based offset within the mode. */
   offset: z.number().int().min(0).max(511),
   attribute: attributeNameSchema,
+  /** Human label of the channel as the manufacturer names it, e.g. "Master dimmer". */
+  name: nameSchema.optional(),
+  /** How this channel merges between sources. Unset means the engine default for the attribute. */
+  precedence: z.enum(['HTP', 'LTP']).optional(),
   cell: z.number().int().min(0).optional(),
   resolution: resolutionSchema.default(8),
   default: normalizedSchema.default(0),
@@ -110,6 +119,18 @@ export const fixtureModeSchema = z
   })
   .superRefine((mode, ctx) => {
     const used = new Map<number, number>(); // address offset -> channel index
+    mode.cells?.forEach((cell, i) => {
+      for (const member of cell.members ?? []) {
+        if (!mode.cells?.some((c) => c.index === member)) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['cells', i, 'members'],
+            message: `unknown member cell ${member}`,
+          });
+          break;
+        }
+      }
+    });
     mode.channels.forEach((channel, i) => {
       const width = channelByteWidth(channel);
       const maxDmx = 2 ** channel.resolution - 1;
@@ -165,6 +186,17 @@ export const fixtureModeSchema = z
   });
 export type FixtureMode = z.infer<typeof fixtureModeSchema>;
 
+/** Files of a profile's source bundle (GDTF) that a UI or the 3D view may use later. */
+export const profileResourcesSchema = z.object({
+  /** Thumbnail file name inside the source bundle. */
+  thumbnail: z.string().max(260).optional(),
+  /** 3D model files, e.g. `models/gltf/base.glb`. */
+  models: z.array(z.string().max(260)).optional(),
+  /** Wheel slot images and other pictures. */
+  images: z.array(z.string().max(260)).optional(),
+});
+export type ProfileResources = z.infer<typeof profileResourcesSchema>;
+
 export const PROFILE_SOURCES = ['beacon', 'ofl', 'gdtf', 'qlcplus', 'user'] as const;
 
 export const fixtureProfileSchema = z.object({
@@ -193,6 +225,7 @@ export const fixtureProfileSchema = z.object({
     .optional(),
   emitters: z.array(emitterSchema).optional(),
   wheels: z.array(wheelSchema).optional(),
+  resources: profileResourcesSchema.optional(),
   modes: z.array(fixtureModeSchema).min(1),
 });
 export type FixtureProfile = z.infer<typeof fixtureProfileSchema>;

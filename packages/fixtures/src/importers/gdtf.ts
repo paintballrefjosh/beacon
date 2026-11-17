@@ -26,7 +26,7 @@ export interface GdtfResources {
   thumbnail?: string;
   /** Wheel slot images (`wheels/<name>.png`), the target of `WheelSlot.mediaRef`. */
   wheelImages: string[];
-  /** 3D model files (`models/...`); the profile schema has no field for them yet. */
+  /** 3D model files (`models/...`); also stored in `profile.resources`. */
   models: string[];
 }
 
@@ -200,6 +200,16 @@ interface FunctionInfo {
     physicalTo?: number;
     slot?: number;
   }[];
+}
+
+/** A human label for a DMX channel: its explicit name, else its first channel function's name. */
+function channelLabel(node: XmlNode, attribute: string): string | undefined {
+  const explicit = cleanText(attr(node, 'Name') ?? '');
+  if (explicit) return truncate(explicit, 200);
+  const fn = children(children(node, 'LogicalChannel')[0], 'ChannelFunction')[0];
+  const name = cleanText(attr(fn, 'Name') ?? '');
+  if (name && name !== attribute) return truncate(name, 200);
+  return undefined;
 }
 
 function wheelKindFromAttribute(attribute: string): Wheel['kind'] | undefined {
@@ -552,6 +562,11 @@ export function importGdtfXml(
           default: 0,
         };
         if (p.cell !== undefined) def.cell = p.cell;
+        const firstLogical = children(p.raw.node, 'LogicalChannel')[0];
+        const master = attr(firstLogical, 'Master');
+        if (master === 'Grand' || master === 'Group') def.precedence = 'HTP';
+        const label = channelLabel(p.raw.node, p.raw.attribute);
+        if (label) def.name = label;
 
         // collect channel functions across logical channels
         const fns: FunctionInfo[] = [];
@@ -907,7 +922,13 @@ export function importGdtfXml(
   };
   const thumb = attr(ft, 'Thumbnail');
   if (thumb) resources.thumbnail = thumb;
-  return { profile: checked.data, warnings: warnings.list, categories: [], resources };
+  const stored: NonNullable<FixtureProfile['resources']> = {};
+  if (resources.thumbnail) stored.thumbnail = resources.thumbnail;
+  if (resources.models.length > 0) stored.models = resources.models;
+  if (resources.wheelImages.length > 0) stored.images = resources.wheelImages;
+  const profileOut =
+    Object.keys(stored).length > 0 ? { ...checked.data, resources: stored } : checked.data;
+  return { profile: profileOut, warnings: warnings.list, categories: [], resources };
 }
 
 /** Convert a `.gdtf` archive (zip bytes). */

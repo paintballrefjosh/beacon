@@ -109,6 +109,36 @@ describe('fixtureProfileSchema', () => {
     expect(fixtureProfileSchema.safeParse(p).success).toBe(false);
   });
 
+  it('accepts the optional channel name, precedence, cell members and resources', () => {
+    const p = profile() as Record<string, unknown>;
+    const mode = (p['modes'] as Record<string, unknown>[])[0]!;
+    mode['cells'] = [
+      { index: 0, name: 'Pixel 1' },
+      { index: 1, name: 'Pixel 2' },
+      { index: 2, name: 'Group', members: [0, 1] },
+    ];
+    const channels = mode['channels'] as Record<string, unknown>[];
+    channels[0]!['name'] = 'Master dimmer';
+    channels[0]!['precedence'] = 'HTP';
+    p['resources'] = { thumbnail: 'thumb', models: ['models/a.glb'], images: ['wheels/a.png'] };
+    const parsed = fixtureProfileSchema.parse(p);
+    expect(parsed.modes[0]?.channels[0]).toMatchObject({
+      name: 'Master dimmer',
+      precedence: 'HTP',
+    });
+    expect(parsed.modes[0]?.cells?.[2]?.members).toEqual([0, 1]);
+    expect(parsed.resources?.models).toEqual(['models/a.glb']);
+    channels[0]!['precedence'] = 'FIFO';
+    expect(fixtureProfileSchema.safeParse(p).success).toBe(false);
+  });
+
+  it('rejects cell members that name an unknown cell', () => {
+    const p = profile() as Record<string, unknown>;
+    const mode = (p['modes'] as Record<string, unknown>[])[0]!;
+    mode['cells'] = [{ index: 0, name: 'Group', members: [0, 9] }];
+    expect(fixtureProfileSchema.safeParse(p).success).toBe(false);
+  });
+
   it('requires at least one mode and a known source', () => {
     expect(fixtureProfileSchema.safeParse({ ...profile(), modes: [] }).success).toBe(false);
     expect(fixtureProfileSchema.safeParse({ ...profile(), source: 'vista' }).success).toBe(false);
