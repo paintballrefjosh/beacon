@@ -1,0 +1,400 @@
+import type { Fixture, FixtureProfile, VenuePlan } from '@beacon/core';
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import type { KeyboardEvent, PointerEvent as ReactPointerEvent } from 'react';
+import { useTranslation } from 'react-i18next';
+import { PlanController } from '../../lib/plan/controller.js';
+import type { PlanItem, PlanTool } from '../../lib/plan/controller.js';
+import type { PlanPoint } from '../../lib/plan/edit.js';
+import { boundsOf, fitView, unionRects } from '../../lib/plan/geometry.js';
+import type { Rect, Vec2 } from '../../lib/plan/geometry.js';
+import { glyphFor, labelFor } from '../../lib/plan/glyph.js';
+import { MoveSender } from '../../lib/plan/move-sender.js';
+import type { MoveSend } from '../../lib/plan/move-sender.js';
+import { FALLBACK_THEME, drawPlan, readTheme } from '../../lib/plan/render.js';
+import type { PlanTheme, RenderFixture } from '../../lib/plan/render.js';
+import styles from './plan-canvas.module.css';
+
+export interface PlanCanvasHandle {
+  fit(): void;
+  zoomBy(factor: number): void;
+  /** Move fixtures to explicit plan positions (optimistic, sent and undo-coalesced). */
+  commitPositions(points: readonly PlanPoint[]): Promise<void>;
+  /** The plan point under a client (page) coordinate, or `null` when outside the canvas. */
+  clientToWorld(clientX: number, clientY: number): Vec2 | null;
+  /** The plan point at the middle of the visible area. */
+  center(): Vec2;
+  /** Snap a plan point to the grid when snapping is enabled. */
+  snapped(point: Vec2, bypass?: boolean): Vec2;
+}
+
+export interface PlanCanvasProps {
+  plan: VenuePlan;
+  /** The fixtures to draw (placed ones). */
+  fixtures: readonly Fixture[];
+  profiles: ReadonlyMap<string, FixtureProfile>;
+  selection: readonly string[];
+  onSelect: (ids: string[]) => void;
+  canEdit: boolean;
+  tool: PlanTool;
+  /** Sends a `fixture.move` batch. */
+  send: MoveSend;
+  onSendError: (error: unknown) => void;
+  /** URL of the background image, if the plan has one. */
+  backgroundUrl: string | null;
+  /** While set, clicks pick calibration points instead of selecting. */
+  calibration: { points: readonly Vec2[]; onPick: (point: Vec2) => void } | null;
+  /** Accessible name of the canvas. */
+  label: string;
+}
+
+/** The rectangle `fit` frames: the stage, the background and every fixture. */
+export function contentBounds(plan: VenuePlan, points: readonly Vec2[]): Rect {
+  let rect: Rect = {
+    minX: -plan.widthM / 2,
+    maxX: plan.widthM / 2,
+    minY: 0,
+    maxY: plan.depthM,
+  };
+  const bg = plan.background;
+  if (bg) {
+    const half = Math.hypot(bg.widthM, bg.heightM) / 2;
+    rect =
+      unionRects(rect, {
+        minX: bg.x - half,
+        maxX: bg.x + half,
+        minY: bg.y - half,
+        maxY: bg.y + half,
+      }) ?? rect;
+  }
+  return unionRects(rect, boundsOf(points)) ?? rect;
+}
+
+/**
+ * The drawing surface of the 2D plan: a DPR-aware canvas redrawn only when something changed
+ * (batched with requestAnimationFrame), plus the pointer, wheel and keyboard wiring for the
+ * {@link PlanController}.
+ */
+export const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(
+  function PlanCanvas(props, ref) {
+    const { t } = useTranslation();
+    const canvasRef = useRef<HTMLCanvasElement>(null);
+    const wrapRef = useRef<HTMLDivElement>(null);
+    const propsRef = useRef(props);
+    propsRef.current = props;
+    const selectionRef = useRef<readonly string[]>(props.selection);
+    selectionRef.current = props.selection;
+    const [image, setImage] = useState<HTMLImageElement | null>(null);
+    const imageRef = useRef<HTMLImageElement | null>(null);
+    imageRef.current = image;
+    const themeRef = useRef<PlanTheme>(FALLBACK_THEME);
+    const rafRef = useRef(0);
+    const drawRef = useRef<() => void>(() => undefined);
+    const fittedRef = useRef(false);
+
+    const items = useMemo<PlanItem[]>(
+      () =>
+        props.fixtures.map((fixture) => ({
+          id: fixture.id,
+          x: fixture.position.x,
+          y: fixture.position.y,
+          yaw: fixture.rotation.z,
+          glyph: glyphFor(fixture, props.profiles.get(fixture.profileId)),
+        })),
+      [props.fixtures, props.profiles],
+    );
+    const itemsRef = useRef(items);
+    itemsRef.current = items;
+
+    const schedule = () => {
+      if (rafRef.current) return;
+      rafRef.current = requestAnimationFrame(() => {
+        rafRef.current = 0;
+        drawRef.current();
+      });
+    };
+    const scheduleRef = useRef(schedule);
+    scheduleRef.current = schedule;
+
+    const sender = useMemo(
+      () =>
+        new MoveSender((moves) => propsRef.current.send(moves), {
+          onError: (error) => propsRef.current.onSendError(error),
+        }),
+      [],
+    );
+
+    const controller = useMemo(
+      () =>
+        new PlanController({
+          items: () => itemsRef.current,
+          selection: () => selectionRef.current,
+          select: (ids) => {
+            selectionRef.current = ids;
+            propsRef.current.onSelect(ids);
+            scheduleRef.current();
+          },
+          settings: () => ({
+            gridM: propsRef.current.plan.gridM,
+            snap: propsRef.current.plan.snap,
+            canEdit: propsRef.current.canEdit,
+            tool: propsRef.current.tool,
+          }),
+          sender,
+          changed: () => scheduleRef.current(),
+          calibrating: () => propsRef.current.calibration !== null,
+          pick: (point) => {
+            propsRef.current.calibration?.onPick(point);
+            return true;
+          },
+        }),
+      [sender],
+    );
+    useEffect(() => () => controller.dispose(), [controller]);
+
+    const fit = () => {
+      const { plan, fixtures } = propsRef.current;
+      const rect = contentBounds(
+        plan,
+        fixtures.map((f) => f.position),
+      );
+      controller.setView(fitView(rect, controller.size));
+    };
+
+    useImperativeHandle(ref, () => ({
+      fit,
+      zoomBy: (factor) => controller.zoomBy(factor),
+      commitPositions: (points) => controller.commitPositions(points),
+      clientToWorld: (clientX, clientY) => {
+        const rect = canvasRef.current?.getBoundingClientRect();
+        if (!rect) return null;
+        if (
+          clientX < rect.left ||
+          clientX > rect.right ||
+          clientY < rect.top ||
+          clientY > rect.bottom
+        ) {
+          return null;
+        }
+        return controller.toWorld({ x: clientX - rect.left, y: clientY - rect.top });
+      },
+      center: () =>
+        controller.toWorld({ x: controller.size.width / 2, y: controller.size.height / 2 }),
+      snapped: (point, bypass) => controller.snapped(point, bypass),
+    }));
+
+    // Drawing ------------------------------------------------------------------------------
+    drawRef.current = () => {
+      const canvas = canvasRef.current;
+      const ctx = canvas?.getContext('2d');
+      if (!canvas || !ctx) return;
+      const current = propsRef.current;
+      const dpr = window.devicePixelRatio || 1;
+      const { width, height } = controller.size;
+      const pixelW = Math.max(1, Math.round(width * dpr));
+      const pixelH = Math.max(1, Math.round(height * dpr));
+      if (canvas.width !== pixelW || canvas.height !== pixelH) {
+        canvas.width = pixelW;
+        canvas.height = pixelH;
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const selected = new Set(selectionRef.current);
+      const byId = new Map<string, Fixture>(current.fixtures.map((f) => [f.id, f]));
+      const base: RenderFixture[] = [];
+      const top: RenderFixture[] = [];
+      for (const item of controller.effectiveItems()) {
+        const fixture = byId.get(item.id);
+        if (!fixture) continue;
+        const render: RenderFixture = {
+          id: item.id,
+          x: item.x,
+          y: item.y,
+          yaw: item.yaw,
+          glyph: item.glyph,
+          label: labelFor(fixture, current.plan.labels),
+          selected: selected.has(item.id),
+        };
+        (render.selected ? top : base).push(render);
+      }
+      drawPlan(ctx, {
+        width,
+        height,
+        view: controller.view,
+        plan: current.plan,
+        fixtures: [...base, ...top],
+        backgroundImage: imageRef.current,
+        lasso: controller.lasso,
+        calibration: current.calibration?.points ?? [],
+        theme: themeRef.current,
+        labels: true,
+        captions: {
+          upstage: t('plan.upstage'),
+          audience: t('plan.audience'),
+          meters: (value) => t('plan.meters', { value }),
+        },
+      });
+      const mode = controller.mode;
+      canvas.style.cursor = current.calibration
+        ? 'crosshair'
+        : mode === 'pan'
+          ? 'grabbing'
+          : mode === 'drag'
+            ? 'move'
+            : controller.hover
+              ? 'pointer'
+              : current.tool === 'box'
+                ? 'crosshair'
+                : 'grab';
+    };
+
+    // Redraw and reconcile whenever the data or the settings change.
+    useEffect(() => {
+      controller.reconcile();
+      scheduleRef.current();
+    });
+
+    // Size, theme and the first fit.
+    useEffect(() => {
+      const wrap = wrapRef.current;
+      if (!wrap) return;
+      const measure = () => {
+        const rect = wrap.getBoundingClientRect();
+        const width = Math.max(1, Math.round(rect.width));
+        const height = Math.max(1, Math.round(rect.height));
+        const first = controller.size.width !== width || controller.size.height !== height;
+        controller.setSize(width, height);
+        const refit = !fittedRef.current || !controller.viewAdjusted;
+        if (refit && rect.width > 0 && rect.height > 0) {
+          fittedRef.current = true;
+          fit();
+        } else if (first) scheduleRef.current();
+      };
+      measure();
+      const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+      observer?.observe(wrap);
+      const doc = wrap.ownerDocument;
+      const refreshTheme = () => {
+        themeRef.current = readTheme(wrap);
+        scheduleRef.current();
+      };
+      refreshTheme();
+      const mutations =
+        typeof MutationObserver === 'undefined' ? null : new MutationObserver(refreshTheme);
+      mutations?.observe(doc.documentElement, {
+        attributes: true,
+        attributeFilter: ['data-theme'],
+      });
+      return () => {
+        observer?.disconnect();
+        mutations?.disconnect();
+        cancelAnimationFrame(rafRef.current);
+        rafRef.current = 0;
+      };
+    }, [controller]);
+
+    // The background image.
+    useEffect(() => {
+      if (!props.backgroundUrl) {
+        setImage(null);
+        return;
+      }
+      const next = new Image();
+      let cancelled = false;
+      next.onload = () => {
+        if (!cancelled) setImage(next);
+      };
+      next.onerror = () => {
+        if (!cancelled) setImage(null);
+      };
+      next.src = props.backgroundUrl;
+      return () => {
+        cancelled = true;
+      };
+    }, [props.backgroundUrl]);
+
+    // A wheel handler must be non-passive to stop the page from scrolling.
+    useEffect(() => {
+      const canvas = canvasRef.current;
+      if (!canvas) return;
+      const onWheel = (event: WheelEvent) => {
+        event.preventDefault();
+        const rect = canvas.getBoundingClientRect();
+        controller.wheel(
+          { x: event.clientX - rect.left, y: event.clientY - rect.top },
+          event.deltaMode === 1 ? event.deltaY * 33 : event.deltaY,
+          event.ctrlKey,
+        );
+      };
+      canvas.addEventListener('wheel', onWheel, { passive: false });
+      return () => canvas.removeEventListener('wheel', onWheel);
+    }, [controller]);
+
+    const local = (event: ReactPointerEvent): Vec2 => {
+      const rect = canvasRef.current?.getBoundingClientRect();
+      return { x: event.clientX - (rect?.left ?? 0), y: event.clientY - (rect?.top ?? 0) };
+    };
+
+    const onPointerDown = (event: ReactPointerEvent<HTMLCanvasElement>) => {
+      wrapRef.current?.focus({ preventScroll: true });
+      event.currentTarget.setPointerCapture?.(event.pointerId);
+      const p = local(event);
+      controller.pointerDown({
+        id: event.pointerId,
+        x: p.x,
+        y: p.y,
+        button: event.button,
+        pointerType: event.pointerType,
+        shift: event.shiftKey,
+        ctrl: event.ctrlKey || event.metaKey,
+        alt: event.altKey,
+      });
+    };
+    const onPointerMove = (event: ReactPointerEvent<HTMLCanvasElement>) => {
+      const p = local(event);
+      controller.pointerMove({
+        id: event.pointerId,
+        x: p.x,
+        y: p.y,
+        alt: event.altKey,
+        shift: event.shiftKey,
+        pointerType: event.pointerType,
+      });
+    };
+    const onPointerUp = (event: ReactPointerEvent<HTMLCanvasElement>) => {
+      event.currentTarget.releasePointerCapture?.(event.pointerId);
+      const p = local(event);
+      void controller.pointerUp({ id: event.pointerId, x: p.x, y: p.y });
+    };
+    const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+      const used = controller.key({
+        key: event.key,
+        shift: event.shiftKey,
+        ctrl: event.ctrlKey || event.metaKey,
+      });
+      if (used) event.preventDefault();
+    };
+
+    return (
+      <div
+        ref={wrapRef}
+        className={styles.wrap}
+        tabIndex={0}
+        role="application"
+        aria-label={props.label}
+        onKeyDown={onKeyDown}
+        data-testid="plan-canvas-wrap"
+      >
+        <canvas
+          ref={canvasRef}
+          className={styles.canvas}
+          data-testid="plan-canvas"
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+          onPointerCancel={(event) => controller.pointerCancel(event.pointerId)}
+          onContextMenu={(event) => event.preventDefault()}
+        />
+      </div>
+    );
+  },
+);

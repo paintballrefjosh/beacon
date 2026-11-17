@@ -1,13 +1,8 @@
-import {
-  BeaconError,
-  newId,
-  venuePlanSchema,
-  venueSchema,
-  venueSettingsSchema,
-} from '@beacon/core';
+import { BeaconError, newId, venueSchema, venueSettingsSchema } from '@beacon/core';
 import type { Venue, VenueId } from '@beacon/core';
 import type { Database as Db } from 'better-sqlite3';
 import { VENUE_MIGRATIONS } from '../db/migrations.js';
+import { readPlan } from './plan.js';
 import { nowIso } from '../system/util.js';
 import { FileRepo } from './file-repo.js';
 import type { FileRepoOptions } from './file-repo.js';
@@ -22,6 +17,10 @@ interface VenueRow {
   updated_at: string;
 }
 
+function hasPlan(db: Db, id: string): boolean {
+  return db.prepare('SELECT 1 FROM plan WHERE id = ?').get(id) !== undefined;
+}
+
 function readVenue(db: Db): Venue {
   const row = db.prepare('SELECT * FROM venue LIMIT 1').get() as VenueRow | undefined;
   if (!row) throw new Error('venue file has no venue row');
@@ -30,7 +29,7 @@ function readVenue(db: Db): Venue {
     name: row.name,
     ...(row.notes ? { notes: row.notes } : {}),
     settings: venueSettingsSchema.parse(JSON.parse(row.settings)),
-    ...(row.plan ? { plan: venuePlanSchema.parse(JSON.parse(row.plan)) } : {}),
+    ...(hasPlan(db, row.id) ? { plan: readPlan(db, row.id as VenueId) } : {}),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   });

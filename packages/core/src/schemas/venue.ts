@@ -24,15 +24,56 @@ export const venueSettingsSchema = z.object({
 });
 export type VenueSettings = z.infer<typeof venueSettingsSchema>;
 
-/** The 2D plan backdrop (SPEC §4.1). */
-export const venuePlanSchema = z.object({
-  /** Reference to the stored background image asset. */
-  backgroundImage: z.string().optional(),
-  /** Real-world width of the plan in meters. */
-  widthM: z.number().positive().default(20),
-  /** Real-world depth of the plan in meters. */
-  depthM: z.number().positive().default(12),
+/**
+ * The 2D plan of a venue (SPEC §4.1, §10.2).
+ *
+ * **Coordinate convention** (shared by fixture `position`, the plan and, later, the 3D view).
+ * Meters, right-handed, origin at the **downstage centre**: the middle of the stage edge that
+ * faces the audience, at floor level.
+ *
+ * - `x`: left to right **as seen from the audience** (+x is audience-right, i.e. stage left).
+ * - `y`: downstage to upstage, away from the audience (+y is toward the back wall; negative
+ *   `y` is the house, e.g. a front-of-house position).
+ * - `z`: height above the floor.
+ *
+ * The 2D plan draws this top-down with upstage at the top of the screen and +x to the right.
+ * The stage outline spans `x` in `[-widthM / 2, widthM / 2]` and `y` in `[0, depthM]`.
+ */
+export const PLAN_ORIGINS = ['downstage-center'] as const;
+export const PLAN_LABEL_MODES = ['number', 'name', 'both'] as const;
+export const planLabelModeSchema = z.enum(PLAN_LABEL_MODES);
+export type PlanLabelMode = z.infer<typeof planLabelModeSchema>;
+
+/** A floor-plan image under the fixtures, placed in meters (plan coordinates). */
+export const planBackgroundSchema = z.object({
+  /** The stored image (`GET /plan/background/{imageId}`), kept in the venue's own database. */
+  imageId: z.uuid(),
+  /** Centre of the image in plan coordinates (meters). */
+  x: z.number().min(-10_000).max(10_000),
+  y: z.number().min(-10_000).max(10_000),
+  /** Size of the image in meters, before rotation. */
+  widthM: z.number().positive().max(10_000),
+  heightM: z.number().positive().max(10_000),
+  opacity: z.number().min(0).max(1).default(0.5),
+  /** Counter-clockwise rotation in degrees about the image centre, as drawn on the plan. */
+  rotationDeg: z.number().min(-360).max(360).default(0),
 });
+export type PlanBackground = z.infer<typeof planBackgroundSchema>;
+
+export const venuePlanSchema = z.object({
+  /** Stage width (x extent, meters). */
+  widthM: z.number().positive().max(1000).default(20),
+  /** Stage depth (y extent, meters). */
+  depthM: z.number().positive().max(1000).default(12),
+  /** Grid spacing in meters; also the snap step. */
+  gridM: z.number().min(0.01).max(100).default(0.5),
+  /** Snap dragged fixtures to the grid (hold Alt in the plan to bypass). */
+  snap: z.boolean().default(true),
+  origin: z.enum(PLAN_ORIGINS).default('downstage-center'),
+  background: planBackgroundSchema.optional(),
+  labels: planLabelModeSchema.default('number'),
+});
+export type VenuePlan = z.infer<typeof venuePlanSchema>;
 
 /**
  * Venue metadata. Rig contents (fixtures, groups, venue presets) are separate entities that

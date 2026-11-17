@@ -20,6 +20,7 @@ import {
 } from '@beacon/core';
 import type { AnyCommandDefinition, CommandRegistryOptions } from '@beacon/core';
 import type { ServerContext } from '../services.js';
+import { registerPlanHandlers } from './handlers-plan.js';
 import { registerRigHandlers } from './handlers-rig.js';
 import { registerUndoHandlers } from './handlers-undo.js';
 
@@ -32,6 +33,7 @@ export function registerHandlers(registry: CommandRegistry<ServerContext>): void
   }));
 
   registerRigHandlers(registry);
+  registerPlanHandlers(registry);
   registerUndoHandlers(registry);
 
   // ---- venues ------------------------------------------------------------------------------

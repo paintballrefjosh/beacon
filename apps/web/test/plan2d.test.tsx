@@ -1,0 +1,122 @@
+import { venuePlanSchema } from '@beacon/core';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import type { PanelProps } from '../src/panels/panel-definition.js';
+import { useAuth } from '../src/api/session.js';
+import { plan2dPanel } from '../src/panels/plan2d.js';
+import { fixtureSelection } from '../src/state/selection.js';
+import { FakeSocket, fakeClient, makeMe, renderWithProviders } from './helpers.js';
+import { makeFixture, makeProfile } from './rig-fixtures.js';
+
+const profile = makeProfile(['Dimmer', 'ColorAdd_R']);
+const placed = makeFixture(profile, 1, { name: 'Front L', position: { x: -2, y: 3, z: 5 } });
+const placedB = makeFixture(profile, 2, { name: 'Front R', position: { x: 2, y: 3, z: 5 } });
+const loose = makeFixture(profile, 3, { name: 'Loose', position: { x: 0, y: 0, z: 0 } });
+
+beforeAll(() => {
+  // jsdom has no canvas or layout: stub what the plan needs.
+  const context = new Proxy(
+    {},
+    {
+      get: (_target, key) => (key === 'canvas' ? {} : () => ({ width: 10 })),
+      set: () => true,
+    },
+  );
+  HTMLCanvasElement.prototype.getContext = (() => context) as never;
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
+});
+
+afterEach(() => fixtureSelection.clear());
+
+const panelProps = {} as PanelProps;
+
+function Authed({ children }: { children: ReactNode }) {
+  const { state } = useAuth();
+  return state.status === 'authenticated' ? <>{children}</> : null;
+}
+
+function setup(role: 'admin' | 'operator' = 'admin') {
+  const client = fakeClient({
+    me: () => Promise.resolve(makeMe(role)),
+    request: (_method: string, path: string) =>
+      Promise.resolve(
+        path === '/fixtures'
+          ? [placed, placedB, loose]
+          : path === '/profiles'
+            ? [profile]
+            : venuePlanSchema.parse({}),
+      ),
+    command: vi.fn(() => Promise.resolve({})),
+  });
+  const Panel = plan2dPanel.component;
+  renderWithProviders(
+    <Authed>
+      <Panel {...panelProps} />
+    </Authed>,
+    { client, socket: new FakeSocket() },
+  );
+}
+
+describe('Plan2d panel', () => {
+  it('is registered for show.view', () => {
+    expect(plan2dPanel.id).toBe('plan2d');
+    expect(plan2dPanel.permission).toBe('show.view');
+  });
+
+  it('renders the canvas, a disabled Preview toggle with its tooltip, and the unplaced drawer', async () => {
+    setup();
+    expect(await screen.findByLabelText('2D plan of the stage')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Live' })).toHaveAttribute('aria-pressed', 'true');
+    const preview = screen.getByRole('button', { name: 'Preview' });
+    expect(preview).toHaveAttribute('aria-disabled', 'true');
+    expect(preview.parentElement).toHaveAttribute('title', 'Available when cues arrive (M3)');
+    // Only the fixture at exactly (0, 0, 0) is unplaced.
+    expect(await screen.findByLabelText('Unplaced fixtures')).toHaveTextContent('Loose');
+    expect(screen.getByLabelText('Unplaced fixtures')).not.toHaveTextContent('Front L');
+  });
+
+  it('Ctrl+A selects every placed fixture into the shared selection', async () => {
+    setup();
+    const canvas = await screen.findByLabelText('2D plan of the stage');
+    // Wait for the fixture list to arrive so there is something to select.
+    await screen.findByLabelText('Unplaced fixtures');
+    fireEvent.keyDown(canvas, { key: 'a', ctrlKey: true });
+    await waitFor(() => expect(fixtureSelection.get()).toEqual([placed.id, placedB.id]));
+    expect(await screen.findByText('2 selected')).toBeInTheDocument();
+    fireEvent.keyDown(canvas, { key: 'Escape' });
+    await waitFor(() => expect(fixtureSelection.get()).toEqual([]));
+  });
+
+  it('follows a selection made elsewhere, such as the patch', async () => {
+    setup();
+    await screen.findByLabelText('Unplaced fixtures');
+    act(() => fixtureSelection.set([placed.id]));
+    expect(await screen.findByText('1 selected')).toBeInTheDocument();
+  });
+
+  it('gives roles without patch.edit no settings and no arrange tools', async () => {
+    setup('operator');
+    await screen.findByLabelText('2D plan of the stage');
+    expect(screen.queryByRole('button', { name: 'Plan settings' })).not.toBeInTheDocument();
+    act(() => fixtureSelection.set([placed.id, placedB.id]));
+    expect(await screen.findByText('2 selected')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Align left' })).toBeDisabled();
+  });
+
+  it('lets an editor use the arrange tools once two fixtures are selected', async () => {
+    setup('admin');
+    await screen.findByLabelText('2D plan of the stage');
+    expect(await screen.findByRole('button', { name: 'Plan settings' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Align left' })).toBeDisabled();
+    act(() => fixtureSelection.set([placed.id, placedB.id]));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Align left' })).toBeEnabled());
+  });
+});

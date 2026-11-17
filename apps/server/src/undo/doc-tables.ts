@@ -1,6 +1,7 @@
 import { fixtureProfileSchema, fixtureSchema, groupSchema } from '@beacon/core';
 import type { ChangeEntity, JsonValue } from '@beacon/core';
 import type { Database as Db } from 'better-sqlite3';
+import { planDocSchema } from '../catalog/plan.js';
 import { deepEqual, toJsonDoc } from './doc-json.js';
 import type { ChangeRecorder, ChangeScope } from './recorder.js';
 
@@ -69,6 +70,14 @@ registerDocTable({
   entity: 'group',
   parse: (doc) => toJsonDoc(groupSchema.parse(doc)),
   label: (doc) => `group ${num(field(doc, 'number'))} "${str(field(doc, 'name'))}"`,
+});
+
+registerDocTable({
+  scope: 'venue',
+  table: 'plan',
+  entity: 'plan',
+  parse: (doc) => toJsonDoc(planDocSchema.parse(doc)),
+  label: () => '2D plan',
 });
 
 export interface WriteItem {

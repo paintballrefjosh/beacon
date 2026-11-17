@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { defineCommand } from '../define.js';
 import { venueIdSchema } from '../../ids.js';
 import { nameSchema } from '../../schemas/common.js';
-import { venueSchema } from '../../schemas/venue.js';
+import { planLabelModeSchema, venuePlanSchema, venueSchema } from '../../schemas/venue.js';
 
 export const venueCreate = defineCommand({
   name: 'venue.create',
@@ -46,4 +46,45 @@ export const venueDelete = defineCommand({
   output: z.object({ venueId: venueIdSchema, deleted: z.literal(true) }),
 });
 
-export const venueCommands = [venueCreate, venueRename, venueDelete] as const;
+/** Background fields of a `venue.setPlan` call (no defaults: omitted means unchanged). */
+export const planBackgroundChangesSchema = z.object({
+  imageId: z.uuid().optional(),
+  x: z.number().min(-10_000).max(10_000).optional(),
+  y: z.number().min(-10_000).max(10_000).optional(),
+  widthM: z.number().positive().max(10_000).optional(),
+  heightM: z.number().positive().max(10_000).optional(),
+  opacity: z.number().min(0).max(1).optional(),
+  rotationDeg: z.number().min(-360).max(360).optional(),
+});
+
+/** Plan fields a `venue.setPlan` call may change (no defaults: omitted means unchanged). */
+export const planChangesSchema = z.object({
+  widthM: z.number().positive().max(1000).optional(),
+  depthM: z.number().positive().max(1000).optional(),
+  gridM: z.number().min(0.01).max(100).optional(),
+  snap: z.boolean().optional(),
+  labels: planLabelModeSchema.optional(),
+  /**
+   * `null` removes the background. An object merges into the current one; `imageId`, `x`, `y`,
+   * `widthM` and `heightM` are all required when there is no background yet.
+   */
+  background: planBackgroundChangesSchema.nullable().optional(),
+});
+export type PlanChanges = z.infer<typeof planChangesSchema>;
+
+export const venueSetPlan = defineCommand({
+  name: 'venue.setPlan',
+  title: 'Set plan settings',
+  description:
+    "Change the open show's venue 2D plan: stage size (meters), grid, snap, label mode and the " +
+    'background image placement. Only the given fields change. The background image itself is ' +
+    'uploaded with `POST /plan/background`. Coordinates: origin at downstage centre, x to ' +
+    'audience-right, y upstage, z up.',
+  category: 'venue',
+  permission: 'patch.edit',
+  undoable: true,
+  input: planChangesSchema,
+  output: venuePlanSchema,
+});
+
+export const venueCommands = [venueCreate, venueRename, venueDelete, venueSetPlan] as const;

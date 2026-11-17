@@ -1,9 +1,10 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEffect } from 'react';
 import type { EngineStatsEvent } from '@beacon/client';
 import { describeEngineEvent, describeForeignChange, staleQueryKeys } from '../lib/changes.js';
+import { syncRigCache } from '../lib/rig-cache.js';
 import { useToast } from '../ui/toast.js';
 import { useAuth, useMe, useTopic } from './session.js';
 
@@ -17,9 +18,17 @@ export function LiveSync() {
   const queryClient = useQueryClient();
   const me = useMe();
   const selfId = me.actor.id;
+  // Dragging fixtures sends ~20 updates a second: toast other people's fixture edits sparingly.
+  const lastFixtureToast = useRef(new Map<string, number>());
 
   useTopic('show.changes', (event) => {
+    syncRigCache(queryClient, event);
     for (const key of staleQueryKeys(event)) void queryClient.invalidateQueries({ queryKey: key });
+    if (event.entity === 'fixture' && event.op === 'update') {
+      const now = Date.now();
+      if (now - (lastFixtureToast.current.get(event.actor.id) ?? 0) < 10_000) return;
+      lastFixtureToast.current.set(event.actor.id, now);
+    }
     const message = describeForeignChange(event, selfId, t);
     if (message) toast.push({ kind: 'info', message });
   });
