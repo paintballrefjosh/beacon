@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { attributeNameSchema } from '../attributes.js';
+import { attributeKeySchema } from '../attributes.js';
 import { fixtureIdSchema, fixtureProfileIdSchema, presetIdSchema } from '../ids.js';
 import { colorIntentSchema } from './color.js';
 import { normalizedSchema } from './common.js';
@@ -20,8 +20,8 @@ export const attributeValueSchema = z.discriminatedUnion('kind', [
 ]);
 export type AttributeValue = z.infer<typeof attributeValueSchema>;
 
-/** Attribute name → value for a single fixture. */
-export const attributeValuesSchema = z.record(attributeNameSchema, attributeValueSchema);
+/** Attribute key (name, optionally `.cell`) → value for a single fixture. */
+export const attributeValuesSchema = z.record(attributeKeySchema, attributeValueSchema);
 export type AttributeValues = z.infer<typeof attributeValuesSchema>;
 
 /** Fixture id → attribute values (the shape of `Cue.values`). */

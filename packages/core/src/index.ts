@@ -6,3 +6,4 @@ export * from './permissions.js';
 export * from './schemas/index.js';
 export * from './commands/index.js';
 export * from './protocol/index.js';
+export * from './program/index.js';

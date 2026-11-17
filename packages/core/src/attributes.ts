@@ -124,6 +124,30 @@ export const attributeNameSchema = z
     'attribute names are identifiers (letters, digits, underscore)',
   );
 
+/**
+ * An attribute key in stored values: an attribute name, optionally scoped to one cell of a
+ * multi-cell fixture with a `.N` suffix (`ColorAdd_R.3`). A bare name applies to every cell.
+ */
+export const attributeKeySchema = z
+  .string()
+  .min(1)
+  .max(68)
+  .regex(
+    /^[A-Za-z][A-Za-z0-9_]*(\.(0|[1-9]\d{0,2}))?$/,
+    'attribute keys are an attribute name with an optional ".cell" suffix',
+  );
+export type AttributeKey = string;
+
+export function parseAttributeKey(key: AttributeKey): { attribute: AttributeName; cell?: number } {
+  const dot = key.indexOf('.');
+  if (dot < 0) return { attribute: key };
+  return { attribute: key.slice(0, dot), cell: Number(key.slice(dot + 1)) };
+}
+
+export function formatAttributeKey(attribute: AttributeName, cell?: number): AttributeKey {
+  return cell === undefined ? attribute : `${attribute}.${cell}`;
+}
+
 const EXACT_CATEGORY: Readonly<Record<string, AttributeCategory>> = {
   Dimmer: 'Intensity',
   Pan: 'Position',
