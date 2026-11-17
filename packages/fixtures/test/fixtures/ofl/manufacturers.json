@@ -1,0 +1,16 @@
+{
+  "$schema": "https://raw.githubusercontent.com/OpenLightingProject/open-fixture-library/master/schemas/manufacturers.json",
+  "american-dj": {
+    "name": "American DJ",
+    "website": "https://www.adj.com/"
+  },
+  "chauvet-dj": {
+    "name": "Chauvet DJ",
+    "website": "https://www.chauvetdj.com/"
+  },
+  "starway": {
+    "name": "Starway",
+    "website": "https://en.starway.eu/",
+    "rdmId": 2537
+  }
+}
