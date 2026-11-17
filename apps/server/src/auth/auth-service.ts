@@ -258,7 +258,9 @@ export class AuthService {
     creator: Actor,
     input: {
       name: string;
-      role: Role;
+      /** Role to inherit permissions from. Exclusive with `permissions`. */
+      role?: Role | undefined;
+      /** Custom permission set (non-empty). The token then has `role: null`. */
       permissions?: Permission[] | undefined;
       expiresAt?: string | undefined;
     },
@@ -266,7 +268,13 @@ export class AuthService {
     if (creator.kind !== 'user') {
       throw BeaconError.forbidden('Only a signed-in user can create API tokens');
     }
-    const granted = input.permissions ?? this.permissionsForRole(input.role);
+    if ((input.role === undefined) === (input.permissions === undefined)) {
+      throw BeaconError.validation('Give either a role or a custom permissions list');
+    }
+    if (input.permissions?.length === 0) {
+      throw BeaconError.validation('A custom permissions list must not be empty');
+    }
+    const granted = input.permissions ?? this.permissionsForRole(input.role as Role);
     const missing = granted.filter((p) => !hasPermission(creator, p));
     if (missing.length > 0) {
       throw BeaconError.forbidden(
@@ -280,7 +288,7 @@ export class AuthService {
     const record = this.#sys.tokens.create({
       name: input.name,
       secretHash: sha256Hex(secret),
-      role: input.role,
+      role: input.permissions ? null : (input.role ?? null),
       permissions: input.permissions,
       createdBy: creator.id,
       expiresAt: input.expiresAt,
@@ -335,8 +343,8 @@ export class AuthService {
       kind: 'token',
       id: record.id,
       displayName: record.name,
-      role: record.permissions ? null : record.role,
-      permissions: record.permissions ?? this.permissionsForRole(record.role),
+      role: record.role,
+      permissions: record.permissions ?? (record.role ? this.permissionsForRole(record.role) : []),
       via: 'api',
     };
   }

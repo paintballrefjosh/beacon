@@ -74,15 +74,28 @@ export const playbackEventSchema = z.object({
 });
 export type PlaybackEvent = z.infer<typeof playbackEventSchema>;
 
-/** Known topics: `playback`, `show.changes`, `state:fixtures`, `rdm`, `audit`, `output:N[-M]`. */
+/**
+ * Known topics: `playback`, `show.changes`, `state:fixtures`, `rdm`, `audit`, `engine.stats`
+ * (about 1 Hz engine counters), `engine.events` (engine errors and restarts) and
+ * `output:N[-M]` (raw DMX).
+ */
 export const TOPIC_PATTERN =
-  /^(?:playback|show\.changes|state:fixtures|rdm|audit|output:[1-9]\d*(?:-[1-9]\d*)?)$/;
+  /^(?:playback|show\.changes|state:fixtures|rdm|audit|engine\.stats|engine\.events|output:[1-9]\d*(?:-[1-9]\d*)?)$/;
 
 export const topicSchema = z.string().regex(TOPIC_PATTERN, 'unknown topic');
 export type Topic = z.infer<typeof topicSchema>;
 
 export type ParsedTopic =
-  | { kind: 'playback' | 'show.changes' | 'state:fixtures' | 'rdm' | 'audit' }
+  | {
+      kind:
+        | 'playback'
+        | 'show.changes'
+        | 'state:fixtures'
+        | 'rdm'
+        | 'audit'
+        | 'engine.stats'
+        | 'engine.events';
+    }
   | { kind: 'output'; from: number; to: number };
 
 /** Parse a topic string; returns null for anything unknown or malformed (e.g. `output:4-1`). */
@@ -97,8 +110,24 @@ export function parseTopic(topic: string): ParsedTopic | null {
   return { kind: topic as Exclude<ParsedTopic['kind'], 'output'> };
 }
 
+/**
+ * Payload of an `engine.events` event: the engine reported an error (`fatal` when its worker is
+ * gone) or finished a watchdog restart.
+ */
+export const engineEventSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('error'), message: z.string(), fatal: z.boolean() }),
+  z.object({
+    type: z.literal('restart'),
+    restarts: z.number().int().min(0),
+    reason: z.string(),
+    downMs: z.number().min(0),
+  }),
+]);
+export type EngineEvent = z.infer<typeof engineEventSchema>;
+
 /** Typed data schema for the topics with a fixed payload. */
 export const EVENT_DATA_SCHEMAS = {
   playback: playbackEventSchema,
   'show.changes': showChangeEventSchema,
+  'engine.events': engineEventSchema,
 } as const;

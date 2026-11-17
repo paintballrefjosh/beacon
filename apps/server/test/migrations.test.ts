@@ -73,7 +73,7 @@ describe('migration runner', () => {
       now: () => new Date('2026-11-16T12:00:00.000Z'),
     });
     expect(upgraded.migration.from).toBe(1);
-    expect(upgraded.migration.to).toBe(2);
+    expect(upgraded.migration.to).toBe(SYSTEM_MIGRATIONS.length);
     expect(upgraded.migration.backupPath).toBeDefined();
     expect(tables(upgraded.db)).toContain('audit_log');
     // Data survived the upgrade.
@@ -88,6 +88,39 @@ describe('migration runner', () => {
     expect(tables(backup)).not.toContain('audit_log');
     expect(backup.prepare('SELECT name FROM users').all()).toEqual([{ name: 'Old Admin' }]);
     backup.close();
+  });
+
+  it('migration 3 clears the placeholder role of custom-permission tokens', () => {
+    const dir = makeTempDir();
+    const path = join(dir, 'system.sqlite');
+    const old = openDatabase(path, {
+      kind: 'system',
+      migrations: SYSTEM_MIGRATIONS.slice(0, 2),
+      backupDir: join(dir, 'backups'),
+    });
+    const insert = old.db.prepare(
+      `INSERT INTO api_tokens (id, name, secret_hash, role, permissions, created_by, created_at)
+       VALUES (?, ?, ?, ?, ?, 'u1', 't')`,
+    );
+    insert.run('t-role', 'by role', 'h1', 'operator', null);
+    insert.run('t-custom', 'custom', 'h2', 'admin', '["show.view"]');
+    old.db.close();
+
+    const upgraded = openDatabase(path, {
+      kind: 'system',
+      migrations: SYSTEM_MIGRATIONS,
+      backupDir: join(dir, 'backups'),
+    });
+    expect(
+      upgraded.db.prepare('SELECT id, role, permissions FROM api_tokens ORDER BY id').all(),
+    ).toEqual([
+      { id: 't-custom', role: null, permissions: '["show.view"]' },
+      { id: 't-role', role: 'operator', permissions: null },
+    ]);
+    // A token must have a role xor a custom permission list.
+    expect(() => insert.run('bad', 'x', 'h3', null, null)).toThrow();
+    expect(() => insert.run('bad2', 'x', 'h4', 'admin', '["show.view"]')).toThrow();
+    upgraded.db.close();
   });
 
   it('does not back up or touch a database that is already current', () => {

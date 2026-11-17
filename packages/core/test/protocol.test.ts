@@ -3,6 +3,7 @@ import {
   BeaconError,
   EVENT_DATA_SCHEMAS,
   clientMessageSchema,
+  engineEventSchema,
   errorMessageSchema,
   eventMessageSchema,
   newId,
@@ -106,6 +107,30 @@ describe('topics', () => {
     expect(parseTopic('output:4-1')).toBeNull();
     expect(parseTopic('bogus')).toBeNull();
     expect(topicSchema.safeParse('state:fixtures').success).toBe(true);
+  });
+
+  it('knows the engine topics', () => {
+    expect(parseTopic('engine.stats')).toEqual({ kind: 'engine.stats' });
+    expect(parseTopic('engine.events')).toEqual({ kind: 'engine.events' });
+    expect(topicSchema.safeParse('engine.stats').success).toBe(true);
+    expect(topicSchema.safeParse('engine.events').success).toBe(true);
+    expect(topicSchema.safeParse('engine.nope').success).toBe(false);
+    expect(topicSchema.safeParse('engineXstats').success).toBe(false);
+    expect(
+      clientMessageSchema.safeParse({ type: 'subscribe', topics: ['engine.stats', 'output:1'] })
+        .success,
+    ).toBe(true);
+  });
+
+  it('validates engine.events payloads', () => {
+    expect(
+      engineEventSchema.safeParse({ type: 'error', message: 'sink failed', fatal: false }).success,
+    ).toBe(true);
+    expect(
+      engineEventSchema.safeParse({ type: 'restart', restarts: 1, reason: 'stalled', downMs: 120 })
+        .success,
+    ).toBe(true);
+    expect(engineEventSchema.safeParse({ type: 'restart' }).success).toBe(false);
   });
 });
 

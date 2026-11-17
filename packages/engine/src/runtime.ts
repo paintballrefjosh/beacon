@@ -5,9 +5,13 @@ import type { SchedulerClock } from './scheduler.js';
 import { CHANNELS_PER_UNIVERSE, ENGINE_STATE, HEADER } from './shared.js';
 import type { FrameInfo, OutputSink } from './sink.js';
 import { FrameStats } from './stats.js';
+import { SyntheticLoadStage } from './synthetic-load.js';
 
 export interface EngineRuntimeOptions {
-  config: Pick<WorkerConfig, 'universeCount' | 'frameRateHz' | 'heartbeatEveryFrames' | 'spinMs'>;
+  config: Pick<
+    WorkerConfig,
+    'universeCount' | 'frameRateHz' | 'heartbeatEveryFrames' | 'spinMs' | 'syntheticLoad'
+  >;
   /** Shared universe buffer, `universeCount * 512` bytes. */
   universes: SharedArrayBuffer;
   /** Shared Int32 header (see `HEADER`). */
@@ -58,6 +62,11 @@ export class EngineRuntime {
 
     const all = new Uint8Array(options.universes);
     this.pipeline = new Pipeline(universeCount, all);
+    if (options.config.syntheticLoad) {
+      this.pipeline.append(
+        new SyntheticLoadStage(universeCount, frameRateHz, options.config.syntheticLoad),
+      );
+    }
     this.views = [];
     for (let u = 0; u < universeCount; u++) {
       this.views.push(all.subarray(u * CHANNELS_PER_UNIVERSE, (u + 1) * CHANNELS_PER_UNIVERSE));

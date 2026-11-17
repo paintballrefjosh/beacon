@@ -18,6 +18,8 @@ import {
 } from './shared.js';
 import type { ReadonlyUint8Array } from './shared.js';
 import { EMPTY_WORKER_STATS } from './stats.js';
+import { assertSyntheticLoadConfig } from './synthetic-load.js';
+import type { SyntheticLoadConfig } from './synthetic-load.js';
 import type { WorkerStats } from './stats.js';
 import { TypedEmitter } from './typed-emitter.js';
 import type { EngineConfig, EngineEvents, EngineStats } from './types.js';
@@ -45,6 +47,12 @@ export function resolveEngineConfig(config: EngineConfig = {}): ResolvedEngineCo
   const holdFrameIntervalMs = config.holdFrameIntervalMs ?? 1000 / frameRateHz;
   if (!(holdFrameIntervalMs > 0)) throw new RangeError('holdFrameIntervalMs must be > 0');
 
+  let syntheticLoad: SyntheticLoadConfig | undefined;
+  if (config.syntheticLoad !== undefined) {
+    assertSyntheticLoadConfig(config.syntheticLoad);
+    syntheticLoad = { ...config.syntheticLoad };
+  }
+
   let sinkModule: string | null = null;
   if (config.sinkModule !== undefined) {
     sinkModule = config.sinkModule instanceof URL ? config.sinkModule.href : config.sinkModule;
@@ -58,6 +66,7 @@ export function resolveEngineConfig(config: EngineConfig = {}): ResolvedEngineCo
     sinkConfig: config.sinkConfig,
     heartbeatEveryFrames: Math.max(1, Math.round(frameRateHz / 4)),
     spinMs: DEFAULT_SPIN_MS,
+    syntheticLoad: syntheticLoad ?? null,
     watchdogTimeoutMs,
     startupTimeoutMs,
     holdFrameIntervalMs,
@@ -364,6 +373,7 @@ export class EngineHost extends TypedEmitter<EngineEvents> {
       sinkConfig: this.config.sinkConfig,
       heartbeatEveryFrames: this.config.heartbeatEveryFrames,
       spinMs: this.config.spinMs,
+      syntheticLoad: this.config.syntheticLoad ?? null,
     };
     const init: WorkerInit = {
       config: workerConfig,

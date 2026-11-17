@@ -4,6 +4,7 @@ import { BeaconError, nameSchema } from '@beacon/core';
 import { AuthService } from './auth/auth-service.js';
 import { CREDENTIAL_MESSAGE, passwordSchema, pickCredential, pinSchema } from './auth/passwords.js';
 import { configFromEnv } from './config.js';
+import { RealEngine } from './engine/real-engine.js';
 import { createServer } from './server.js';
 import { SystemDb } from './system/system-db.js';
 
@@ -150,6 +151,7 @@ export async function runCli(
   const server = createServer({
     dataDir: config.dataDir,
     logLevel: values['log-level'] ?? config.logLevel,
+    engine: new RealEngine(),
     ...(config.host !== undefined ? { host: config.host } : {}),
     ...(config.port !== undefined ? { port: config.port } : {}),
   });

@@ -1,0 +1,20 @@
+{
+  "name": "@beacon/bench",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Beacon benchmarks: engine frame time and jitter at 16/64/256/512 universes with real sACN output (SPEC §5.6).",
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "bench": "tsx --conditions=@beacon/source run.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@beacon/engine": "workspace:*",
+    "@beacon/protocols": "workspace:*"
+  },
+  "devDependencies": {
+    "tsx": "^4.23.15"
+  }
+}

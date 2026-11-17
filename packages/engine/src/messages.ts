@@ -1,4 +1,5 @@
 import type { WorkerStats } from './stats.js';
+import type { SyntheticLoadConfig } from './synthetic-load.js';
 
 /**
  * Host <-> worker protocol. Everything here must be structured-cloneable.
@@ -16,6 +17,8 @@ export interface WorkerConfig {
   heartbeatEveryFrames: number;
   /** Length of the scheduler's precise tail in ms. */
   spinMs: number;
+  /** Benchmark-only workload (see `SyntheticLoadStage`); null/absent = off. */
+  syntheticLoad?: SyntheticLoadConfig | null;
 }
 
 export interface TestChannelState {

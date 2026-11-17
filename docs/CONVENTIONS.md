@@ -53,6 +53,12 @@ source directly, with no build step:
 - Node run directly (`node dist/...`) uses `default`, so build first; for dev use
   `node --conditions=@beacon/source` together with a TS loader (or `tsx --conditions`).
 - Add a subpath export only when needed, with the same three conditions.
+- Code that the engine **worker** loads (`worker.ts`, sink modules such as
+  `apps/server/src/engine/sinks.ts` and `bench/src/sink.ts`, and what they import from
+  `@beacon/core` / `@beacon/protocols`) runs through Node's native type stripping in source mode,
+  so it must use erasable TypeScript only (no enums, namespaces or constructor parameter
+  properties). `core`, `protocols`, `engine` and `bench` enable `erasableSyntaxOnly`; the server
+  cannot, so the worker integration tests are what covers its sink module.
 
 ## TypeScript style
 

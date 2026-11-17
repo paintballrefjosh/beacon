@@ -27,13 +27,28 @@ export function makeTempDir(prefix = 'beacon-test-'): string {
   return dir;
 }
 
-export async function makeServer(options: Partial<ServerOptions> = {}): Promise<TestServer> {
+/** Run `fn` during `disposeAll` (last registered runs first). */
+export function onDispose(fn: () => Promise<void> | void): void {
+  cleanups.push(async () => {
+    await fn();
+  });
+}
+
+/**
+ * Create a server and wait until it is ready (which starts its engine). `prepare` runs before
+ * that, e.g. to store settings the engine reads at start-up.
+ */
+export async function makeServer(
+  options: Partial<ServerOptions> = {},
+  prepare?: (server: BeaconServer) => void,
+): Promise<TestServer> {
   const dataDir = options.dataDir ?? makeTempDir();
   const server = createServer({
     dataDir,
     logLevel: 'silent',
     ...options,
   });
+  prepare?.(server);
   await server.app.ready();
   const testServer: TestServer = {
     ...server,
@@ -116,7 +131,7 @@ export async function createUserAndLogin(
 export async function createToken(
   server: BeaconServer,
   adminCookie: string,
-  body: { name?: string; role: Role; permissions?: string[]; expiresAt?: string },
+  body: { name?: string; role?: Role; permissions?: string[]; expiresAt?: string },
 ): Promise<{ secret: string; id: string }> {
   const res = await api<{ token: { id: string }; secret: string }>(server, 'POST', v1('/tokens'), {
     cookie: adminCookie,
