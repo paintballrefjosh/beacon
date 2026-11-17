@@ -1,0 +1,783 @@
+# Beacon — Product & Technical Specification
+
+**Status:** Draft v0.2 · **Date:** 2026-11-16 · **License:** GPL-3.0
+
+Beacon is a free, open-source, web-based DMX lighting control application built for church
+lighting engineers and volunteers. It is cue/cuelist-centric (in the spirit of Chroma-Q Vista),
+API-first, and AI-ready through a built-in MCP server.
+
+---
+
+## 1. Goals & Non-Goals
+
+### Goals
+1. **Cue/cuelist-first workflow** that a trained LD finds fast and a volunteer finds safe.
+2. **Preview any cue** (in the 2D plan, later 3D) without it being live.
+3. **API-first**: every capability is exposed through a public, documented API. The GUI uses
+   nothing else.
+4. **AI-ready**: a first-class MCP server so churches can connect their own AI tools.
+5. **Customizable, multi-monitor UI**: dockable, resizable panels that pop out to other windows/monitors.
+6. **Reliable on Sunday**: output never drops because of a UI or integration problem; changes are
+   never lost; mistakes are undoable.
+7. **Trim scope**: implement the features churches actually use, done well. No feature-matching
+   commercial consoles.
+
+### Non-Goals (v1)
+- The 3D visualizer (the page exists with a "Coming soon" placeholder; it is the last milestone).
+- Importing Vista (or other proprietary) fixture libraries or show files.
+- Media servers, video playback, video-source pixel mapping.
+- LTC (audio) timecode. MTC (MIDI timecode) is in scope later.
+- Multi-server tracking backup / redundancy.
+- Cloud hosting or accounts. Beacon runs locally.
+
+---
+
+## 2. Users & Roles
+
+| Persona | Description | Primary role |
+|---|---|---|
+| Lighting Director / Engineer | Knows DMX, builds the rig and programs services | Admin or Programmer |
+| Trained volunteer | Knows lighting basics and edits looks week to week | Programmer |
+| Sunday volunteer | Runs the service and presses GO | Operator |
+
+### 2.1 Roles & Permissions
+
+Users have a **name + PIN** (or password) and one role. Admins can toggle individual permissions per
+role. The defaults are below.
+
+| Permission key | Description | Operator | Programmer | Admin |
+|---|---|:-:|:-:|:-:|
+| `show.view` | View show data, cues and preview | ✅ | ✅ | ✅ |
+| `playback.run` | GO/Back/Jump, release, masters, blackout, tempo tap | ✅ | ✅ | ✅ |
+| `programmer.live` | Use the programmer on live output | ❌ | ✅ | ✅ |
+| `programmer.blind` | Use the programmer in blind | ❌ | ✅ | ✅ |
+| `program.edit` | Record/edit cues, cuelists, presets, groups, effects | ❌ | ✅ | ✅ |
+| `layout.edit` | Edit their own UI layouts | ✅ | ✅ | ✅ |
+| `layout.publish` | Publish default layouts for a role | ❌ | ❌ | ✅ |
+| `patch.edit` | Patch, fixture positions, venue edits | ❌ | ❌ | ✅ |
+| `library.edit` | Import/create/edit fixture profiles | ❌ | ✅ | ✅ |
+| `rdm.control` | RDM discovery, addressing, mode changes | ❌ | ❌ | ✅ |
+| `rdm.view` | View RDM devices, status and sensors | ✅ | ✅ | ✅ |
+| `output.configure` | Universes, protocols, interfaces | ❌ | ❌ | ✅ |
+| `surfaces.configure` | MIDI/OSC/control surface mappings | ❌ | ✅ | ✅ |
+| `show.manage` | Create/open/duplicate/delete/export shows and venues | ❌ | ✅ (open only) | ✅ |
+| `integrations.manage` | API tokens, MCP access, integrations | ❌ | ❌ | ✅ |
+| `users.manage` | Users, roles, permissions | ❌ | ❌ | ✅ |
+| `system.settings` | Server settings, network binding, updates | ❌ | ❌ | ✅ |
+| `show.lock` | Toggle Show Lock (see §11.4) | ✅ | ✅ | ✅ |
+
+"Programmer (open only)" means a Programmer can open/switch shows but not delete or overwrite them.
+
+---
+
+## 3. Architecture
+
+```
+┌──────────────────────────── Beacon Server (Node.js) ─────────────────────────────┐
+│                                                                                   │
+│  ┌──────────────┐   ┌──────────────────┐   ┌──────────────────────────────────┐   │
+│  │ Persistence  │◄─►│  Show Model &     │◄─►│  Command Registry                │   │
+│  │ (SQLite)     │   │  Undo/Redo        │   │  (zod schemas + permissions)     │   │
+│  └──────────────┘   └────────┬─────────┘   └──┬───────┬────────┬────────┬─────┘   │
+│                              │ snapshots      │       │        │        │         │
+│                     ┌────────▼─────────┐      │       │        │        │         │
+│                     │ Engine Worker    │      │       │        │        │         │
+│                     │ (worker_thread)  │      │       │        │        │         │
+│                     │ playback · merge │   REST/WS   MCP   Surfaces  Integrations │
+│                     │ fx · output loop │   API      /mcp   MIDI/OSC  (later: PCO, │
+│                     └────────┬─────────┘      │       │    DMX in   ProPresenter) │
+│                              │                │       │        │                  │
+│              ┌───────────────▼──────────┐     │       │        │                  │
+│              │ Output: sACN · Art-Net · │     │       │        │                  │
+│              │ USB DMX (Enttec) · RDM   │     │       │        │                  │
+│              └──────────────────────────┘     │       │        │                  │
+└───────────────────────────────────────────────┼───────┼────────┼──────────────────┘
+                                                │       │        │
+                        Browser UI (React) ─────┘   AI tools   Controllers
+                        (booth PC, laptop, phone)
+```
+
+### 3.1 Key principles
+- **Single Command Registry.** Every action, including UI clicks, MIDI buttons, OSC messages,
+  Companion actions and MCP tool calls, is a named command with a zod input schema, a required
+  permission, and a description. The registry generates:
+  - REST endpoints and the OpenAPI document
+  - MCP tools
+  - Bindable actions for MIDI/OSC/Companion
+  - TypeScript client types for the web UI
+- **The UI is just a client.** No private endpoints.
+- **The engine is isolated** in a `worker_thread`. It receives immutable show snapshots and
+  playback commands and owns the output loop. A slow API request, a busy UI or a crashing integration
+  cannot delay a DMX frame.
+- **Watchdog.** If the engine worker dies, the server restarts it and the output layer re-sends the last
+  good frame until the engine recovers (target < 1 s).
+- **Everything persists immediately.** There is no "Save" button. Every committed change is written
+  to SQLite in a transaction. Named and automatic snapshots provide version history.
+
+### 3.2 Tech Stack
+
+| Concern | Choice |
+|---|---|
+| Language | TypeScript (strict) everywhere |
+| Runtime | Node.js LTS (24.x) |
+| Monorepo | pnpm workspaces |
+| HTTP/WS server | Fastify + `@fastify/websocket` |
+| Schemas/validation | zod (single source for API, MCP, OpenAPI, UI forms) |
+| OpenAPI | Generated from the command registry and resource schemas |
+| Persistence | SQLite via `better-sqlite3` (synchronous, fast, transactional) |
+| MCP | `@modelcontextprotocol/sdk` (Streamable HTTP transport + stdio shim) |
+| sACN / Art-Net | In-house implementations (small protocols; zero-allocation send path) |
+| USB DMX | `serialport` (Enttec DMX USB Pro protocol) |
+| MIDI | `@julusian/midi` (maintained RtMidi binding, prebuilt binaries) |
+| OSC | `osc` package (UDP) |
+| Web UI | React + Vite + TypeScript |
+| Docking/layout | dockview (drag/drop, split, tabs, floating, pop-out windows) |
+| State (UI) | TanStack Query (REST) + a small store fed by the WebSocket |
+| i18n | i18next (English first; strings externalized from day one) |
+| 2D plan | HTML Canvas 2D (or PixiJS if performance requires) |
+| 3D (last) | three.js |
+| Tests | Vitest (unit/engine), Playwright (UI e2e) |
+| Packaging | Bundled Node runtime + app per OS (Windows installer, macOS .app/.pkg), see §3.4 |
+
+**Supported platforms:** Windows 10/11 and macOS 13+ for the server. The UI is supported in
+**Chrome and Edge**, which are needed for multi-monitor window placement. Safari and Firefox
+work but can't auto-place windows on specific screens. Beacon is installable as a PWA.
+
+### 3.3 Repository Layout
+
+```
+beacon/
+├─ apps/
+│  ├─ server/            Fastify app: API, WS, MCP, persistence, surfaces, launcher
+│  └─ web/               React UI
+├─ packages/
+│  ├─ core/              Domain types, zod schemas, command registry definitions, IDs
+│  ├─ engine/            Playback, merge, effects, color engine, frame builder (pure TS)
+│  ├─ protocols/         sACN, Art-Net, Enttec Pro, RDM encoding/decoding
+│  ├─ fixtures/          Beacon profile format + OFL / GDTF / QLC+ importers
+│  ├─ client/            Typed API + WS client (used by web, Companion, tests)
+│  └─ mcp/               MCP server built on the command registry
+├─ integrations/
+│  └─ companion-module/  Bitfocus Companion module (later milestone)
+├─ docs/
+└─ bench/                Engine/output benchmarks
+```
+
+### 3.4 Packaging & Startup
+
+- Beacon installs as a **background service** (Windows service / macOS launchd agent) plus a
+  **tray / menu-bar icon** with Open Beacon, Start/Stop Server, Restart, and Quit.
+- **Startup mode** is a setting (`system.settings`):
+  - **Start on boot:** the server starts with the computer and DMX output runs even if no browser is open.
+  - **Start when opened (default for new installs):** the server starts when the user opens Beacon
+    from the app icon/tray and keeps running until it is stopped from the tray.
+- Opening the GUI starts the server if it isn't running, then opens the UI in the default supported
+  browser (or the installed PWA window).
+- Closing browser windows **never** stops DMX output. Only an explicit Stop/Quit does.
+- macOS signing/notarization needs an Apple Developer account. Early builds may be unsigned, with
+  install instructions (see §17).
+
+---
+
+## 4. Domain Model
+
+All entities have a stable `id` (UUIDv7). User-facing numbers (fixture number, cue number, preset
+number) are separate, editable fields.
+
+### 4.1 Venue vs Show
+
+Churches reuse one rig every week while services change. Beacon splits data into:
+
+- **Venue** holds the rig: fixture profiles in use, patch, fixture positions, 2D plan
+  (background image, scale), groups, and **venue presets** (focus/position and other
+  rig-level looks such as "House Lights" and "Stage Wash").
+- **Show** holds one service or event: cuelists, cues, show presets, effects, playback setup
+  (masters/faders), tempo, and the venue it uses.
+
+A show references exactly one venue. Patch or focus changes in the venue apply to every show
+that uses it. **Export** produces a single portable `.beacon` file (zip) that contains the
+show, its venue and every embedded fixture profile. **Import** can bring in a whole show or
+selected parts of one (presets, groups, cuelists) from another show.
+
+Each venue and show is its own SQLite file inside the Beacon data directory.
+
+**Default house look:** by default, a new venue is created with a **"House Lights"** preset and a
+**"House"** cuelist (one cue) that the Operator's "Restore House Look" action fires (§10.3). A
+setting (`venue.createHouseLook`, default on) controls this. Each venue also has a setting for which
+cuelist/cue counts as its house look, so users can point it at their own.
+
+### 4.2 Fixture Profiles (Fixture Types)
+
+```ts
+FixtureProfile {
+  id, manufacturer, model, shortName, revision, source: 'beacon'|'ofl'|'gdtf'|'qlcplus'|'user',
+  sourceRef?: string,                 // e.g. OFL key or GDTF fixture type id
+  rdm?: { manufacturerId: number, modelId: number },
+  physical?: { panRangeDeg?, tiltRangeDeg?, beamAngleDeg?: [min,max], weightKg?, powerW? },
+  emitters?: Emitter[],               // e.g. Red/Green/Blue/White/Amber/Lime/UV with optional CIE xy
+  wheels?: Wheel[],                   // color/gobo wheels with slots
+  modes: FixtureMode[],
+}
+
+FixtureMode {
+  id, name, footprint,                // DMX channel count
+  cells?: CellDef[],                  // multi-instance heads/pixels (e.g. 12-cell bar)
+  channels: ChannelDef[],
+}
+
+ChannelDef {
+  offset,                             // 0-based within mode
+  attribute: AttributeName,           // normalized name (GDTF-derived), e.g. 'Dimmer','Pan','ColorAdd_R'
+  cell?: number,                      // which cell this channel belongs to
+  resolution: 8|16|24,                // fine/ultra channels are part of one ChannelDef
+  default: number, highlight?: number,// normalized 0..1
+  capabilities?: Capability[],        // DMX ranges: e.g. 'Strobe slow→fast', 'Gobo 3', 'Open'
+  invertable?: boolean,
+}
+```
+
+- Attribute names follow the GDTF attribute definitions so imports map cleanly.
+- **Attribute categories** group attributes for presets, timing and UI: `Intensity`,
+  `Position`, `Color`, `Beam` (gobo, prism, iris, zoom, focus, shutter/strobe), `Control`.
+- **Virtual dimmer:** fixtures without a dimmer channel get a virtual `Dimmer` that scales the color
+  emitters.
+
+### 4.3 Fixtures (Patched Instances)
+
+```ts
+Fixture {
+  id, number: number,                 // user fixture number, e.g. 101
+  name, profileId, modeId,
+  patch: { universe: number, address: number } | null,  // null = unpatched
+  position: { x, y, z },              // meters, venue coordinate system (z = height)
+  rotation: { x, y, z },              // degrees
+  invertPan, invertTilt, swapPanTilt: boolean,
+  panOffsetDeg, tiltOffsetDeg,
+  dimmerCurve: 'linear'|'square'|'s-curve'|'custom',
+  notes?, tags?: string[],
+}
+```
+
+- The **2D plan** is a top-down projection of `position`. Height (`z`) and rotation are edited in
+  the inspector, and the 3D view uses the same data.
+- Patch validation flags overlaps and footprints that run past address 512, and offers
+  "next free address" and "patch N fixtures sequentially".
+
+### 4.4 Groups
+
+```ts
+Group { id, number, name, color?, fixtureIds: string[] /* ordered */ }
+```
+Order matters because effects spread phase across group order. Groups can be created from the
+current selection, by tag, or by drawing a selection in the 2D plan.
+
+### 4.5 Attribute Values
+
+```ts
+AttributeValue =
+  | { kind: 'raw', value: number }                    // normalized 0..1
+  | { kind: 'capability', id: string, value?: number }// discrete range on a channel, e.g. Gobo 3
+  | { kind: 'color', color: ColorIntent }             // resolved per fixture by the color engine
+  | { kind: 'preset', presetId: string }              // reference; resolved at playback
+```
+
+**Color engine (v1):** a `ColorIntent` is RGB (linear, 0..1) plus an optional saturation-preserving
+"white boost" flag. The engine resolves it to RGB, RGBW, RGBA, RGBAW, RGBAL+UV (best-effort), CMY,
+and color wheels (nearest slot). Calibrated CIE-based matching using emitter xy data is a later
+enhancement.
+
+### 4.6 Presets (Palettes)
+
+```ts
+Preset {
+  id, number, name, category: 'Intensity'|'Position'|'Color'|'Beam'|'All',
+  scope: 'venue'|'show',
+  values: {
+    byFixture: Record<FixtureId, Record<AttributeName, AttributeValue>>,
+    byProfile: Record<ProfileId, Record<AttributeName, AttributeValue>>, // fallback ("global")
+  },
+  effects?: EffectInstance[],         // FX presets
+}
+```
+Cues store **references** to presets. Updating a preset updates every cue that uses it. Recording
+offers "record by reference" (default) or "record as values".
+
+### 4.7 Cuelists & Cues
+
+```ts
+Cuelist {
+  id, number, name,
+  priority: number,                   // higher wins (LTP); default 0
+  intensityMerge: 'HTP'|'LTP',        // default HTP
+  unrecordedFixtures: 'release'|'hold',// default 'release' (see §5.2)
+  releaseTimeSec: number,             // default 2
+  wrap: boolean,                      // after last cue, GO returns to first
+  masterLevel: number,                // 0..1 scales intensity contribution
+  cues: Cue[],                        // ordered by cue number
+}
+
+Cue {
+  id, number: string,                 // up to 2 decimal places: "1", "1.5", "10.25" (validated)
+  name, notes?,
+  mode: 'blocked'|'tracking',         // default 'blocked'
+  values: Record<FixtureId, Record<AttributeName, AttributeValue>>,
+  effects: EffectInstance[],
+  timing: {
+    fadeInSec, fadeOutSec, delayInSec, delayOutSec,
+    byCategory?: Partial<Record<AttributeCategory, { fadeSec, delaySec }>>,
+    curve?: 'linear'|'ease'|'snap',
+  },
+  trigger:
+    | { kind: 'go' }                                  // manual
+    | { kind: 'follow', waitSec: number }             // after previous cue completes
+    | { kind: 'wait',   waitSec: number }             // after previous cue starts
+    | { kind: 'timecode', frame: string },            // later milestone
+  link?: { cueId: string, loopCount?: number },       // jump after completion
+  markEnabled: boolean,                               // move-in-black (default true)
+}
+```
+
+---
+
+## 5. Playback Engine
+
+### 5.1 Layers & Merge Order (lowest → highest)
+
+1. **Defaults:** each channel's profile default.
+2. **Cuelists:** each active cuelist produces a state. Merged by priority. At equal priority,
+   intensity uses HTP (or LTP per cuelist) and all other attributes use LTP (most recent
+   activation wins).
+3. **Programmer (live):** the current editing buffer. Overrides cuelists until cleared.
+4. **Parked values:** values pinned by an admin (e.g. a fixture parked at 0 while it's under repair).
+5. **Masters:** cuelist masters scale cuelist intensity. Then the **Grand Master** and **Blackout**
+   scale all intensity. The virtual dimmer scales emitters where applicable.
+6. **Output transform:** inverts, offsets, dimmer curve, then 8/16/24-bit encoding into universe
+   buffers.
+
+### 5.2 Cue Modes
+
+- **Blocked (default):** the cue is a complete, self-contained look. It contains exactly what was
+  recorded. When a blocked cue is recorded, Beacon captures a **full snapshot**: every attribute of
+  every fixture contributing to the cuelist's current look, plus the programmer's contents.
+  Fixtures in the cuelist but not in this cue follow `unrecordedFixtures` (`release` by default).
+- **Tracking (per-cue toggle):** the cue stores only changes. Its state is the previous cue's state
+  overlaid with this cue's values. A tracking cue records only programmer contents.
+- **Resolving cue N:** walk backwards to the nearest blocked cue (or the start of the list, which is
+  empty), then apply each tracking cue forward to N. Results are cached and invalidated per cuelist
+  on edit.
+- **UI cues:** every value in the cue sheet is colour-coded as **recorded here**, **tracked from cue X**,
+  or **released**.
+
+### 5.3 Timing & Transitions
+- Fades are per attribute. Intensity up uses fade-in/delay-in and intensity down uses fade-out/delay-out.
+  Other attributes use fade-in unless overridden by `byCategory`.
+- Discrete (capability) values snap at the end of delay, or at 50% of the fade (configurable).
+- **Mark (move-in-black):** if a fixture is at 0 intensity in the current cue and receives non-intensity
+  changes in the next cue, those changes are preset during the current cue (after its fade completes).
+  The cue sheet shows this as an "M" indicator. It can be disabled per cue.
+- **Follow/Wait** triggers chain automatically. **Link** jumps with an optional loop count.
+- **Back** fades to the previous cue using that cue's timing (or a configurable "back time").
+- **Release** fades the cuelist out over `releaseTimeSec` and restores lower layers.
+- **Jump/Load:** go directly to any cue (from the UI, API, MIDI or MCP).
+
+### 5.4 Preview / Blind
+- `GET /api/v1/cuelists/{id}/cues/{cueId}/state` returns the **resolved** fixture state for
+  any cue: fully resolved values, effects and the source of each value.
+- The 2D plan (and later 3D) has a **Live / Preview** toggle. In Preview, selecting a cue in any
+  cuelist or cue sheet renders that cue's look. Optionally, Preview can show "this cue as it would
+  look merged with what's live now".
+- **Blind programmer:** edits target a cue or preset without affecting output. The preview updates in
+  real time. This is the default mode for MCP edits.
+
+### 5.5 Engine Implementation
+- Runs in a dedicated `worker_thread`. Default frame rate 44 Hz (configurable 1–44).
+- All per-frame state lives in **preallocated `Float32Array`s**. The frame loop does not allocate
+  objects.
+- **Dirty tracking:** only fixtures with an active fade or effect, or a changed source, are recomputed.
+- The main thread sends compiled show snapshots and playback commands via `postMessage`. Output universe
+  buffers live in a `SharedArrayBuffer` read by the output layer.
+- Publishes throttled state (≤ 30 Hz) to subscribed clients for the UI, visualizers and output monitor.
+
+### 5.6 Performance Targets
+
+| Metric | Target |
+|---|---|
+| Supported universes (v1) | 16 (designed to scale further; see benchmark) |
+| Frame jitter (16 universes, p99) | < 2 ms |
+| Frame compute (64 universes, all fixtures fading + FX) | < 5 ms |
+| GO → first changed DMX frame | < 30 ms |
+| Server cold start → output | < 5 s |
+| Benchmark | `bench/` runs 16/64/256/512 universes with full fades + FX on CI and reports frame time and jitter |
+
+---
+
+## 6. Effects (FX)
+
+```ts
+EffectInstance {
+  id, name, targets: { groupId?: string, fixtureIds?: string[] },
+  kind: 'waveform'|'position-shape'|'color-chase'|'spatial',
+  attributes: AttributeName[] | AttributeCategory,
+  waveform?: 'sine'|'triangle'|'square'|'sawUp'|'sawDown'|'ramp'|'random'|'step',
+  shape?: 'circle'|'figure8'|'panWave'|'tiltWave'|'square',
+  colors?: ColorIntent[],             // for color-chase
+  rate: { mode: 'hz', hz: number } | { mode: 'tempo', multiplier: number }, // e.g. 1/2, 1, 2, 4
+  size: number, offset: number,       // amplitude and base (relative effects add to underlying value)
+  mode: 'relative'|'absolute',
+  phase: { start: number, spreadDeg: number },        // 0–360 across target order
+  grouping: { blocks: number, wings: number, direction: 'forward'|'reverse'|'bounce'|'center-out' },
+  duty?: number, fadeInSec?, fadeOutSec?,
+  spatial?: { axis: 'x'|'y'|'radial', widthM: number }, // phase derived from fixture position
+}
+```
+
+- **Tempo:** a global tempo master with tap tempo, a BPM entry field, and MIDI clock input. Ableton Link comes in
+  a later milestone. Effects in `tempo` mode stay locked to it.
+- **Spatial effects** use fixture positions from the venue (e.g. a wipe across the stage left to
+  right), which makes effects that suit a pixel bar or wash rig easy to build.
+- Effects live in cues (starting/stopping with the cue) and in presets (FX presets).
+
+---
+
+## 7. Fixture Library
+
+- **Native format:** Beacon JSON (versioned schema in `packages/fixtures`).
+- **Importers** (all convert to native and are embedded in the venue when patched):
+  - **Open Fixture Library (OFL):** a bundled snapshot plus "update library" from the OFL GitHub
+    releases. Includes RDM IDs for auto-matching.
+  - **GDTF** (`.gdtf` upload). Includes 3D models and wheel images for later 3D use.
+    Downloading from GDTF-Share is a later feature, pending its access terms.
+  - **QLC+** (`.qxf` upload).
+- **Profile editor:** create from scratch, clone and edit, channel/capability editor, wheel editor,
+  validation (overlapping ranges, footprint mismatch), and a **live test** that drives each channel on a
+  patched test fixture.
+- **RDM-assisted creation:** read the device's personalities and slot info (where supported) to
+  pre-fill a profile.
+- No proprietary console libraries (Vista, ETC, MA, Avolites) are imported.
+
+---
+
+## 8. Output, Input & RDM
+
+### 8.1 Universes & Outputs
+- Beacon universes (1…n) map to one or more **outputs**:
+  - **sACN (E1.31):** multicast (default) or unicast, per-universe priority (default 100),
+    source name, optional E1.31 sync, preview-data flag for preview streams.
+  - **Art-Net 4:** broadcast or unicast. ArtPoll discovery lists nodes. ArtSync is optional.
+  - **USB DMX:** Enttec DMX USB Pro / Pro Mk2 (and protocol-compatible DMXking ultraDMX).
+- A network interface can be selected per protocol. Keep-alive resend is supported for static universes.
+- **Output monitor panel:** live channel values per universe, with highlighting of the fixture that owns each channel.
+
+### 8.2 Input
+- **sACN/Art-Net input**, mappable to:
+  - A merge source (HTP/LTP/priority) so an existing console can feed Beacon.
+  - Triggers (channel value thresholds → commands).
+  - Visualization of external sources (useful later for the 3D view).
+
+### 8.3 RDM
+- Transports: **Art-Net (ArtRDM / TOD)** and **Enttec DMX USB Pro**. RDMnet (E1.33) is future work.
+- Features: discovery; device list with manufacturer/model/label; **identify**; set DMX start address;
+  change personality (mode); set device label; read sensors, status messages, lamp hours and software version.
+- **Auto-match** discovered devices to library profiles by RDM manufacturer and model ID.
+- **Patch from RDM:** create fixtures from discovered devices at their current addresses, or
+  re-address devices to match Beacon's patch.
+
+---
+
+## 9. API
+
+Base path: `/api/v1`. JSON throughout. The OpenAPI spec is served at `/api/v1/openapi.json` and
+interactive docs at `/api/docs`.
+
+### 9.1 Authentication
+- **UI sessions:** user + PIN/password login creates an HTTP-only session cookie.
+- **API tokens:** created by an Admin, each bound to a role (or custom permission set), sent as
+  `Authorization: Bearer …`. Used by integrations, Companion and MCP clients.
+- **Network binding:** `localhost` only by default. The Admin enables LAN access explicitly (needed for
+  phones/tablets and other machines). Optional TLS with a self-signed or user-supplied certificate.
+
+### 9.2 Resources (REST)
+
+| Resource | Endpoints |
+|---|---|
+| Shows | `GET/POST /shows`, `GET/PATCH/DELETE /shows/{id}`, `POST /shows/{id}/open`, `/duplicate`, `/export`, `POST /shows/import` |
+| Venues | `GET/POST /venues`, `GET/PATCH/DELETE /venues/{id}` |
+| Snapshots | `GET/POST /shows/{id}/snapshots`, `POST /shows/{id}/snapshots/{sid}/restore` |
+| Profiles | `GET/POST /profiles`, `GET/PATCH/DELETE /profiles/{id}`, `POST /profiles/import` |
+| Library | `GET /library/search?q=`, `POST /library/update` |
+| Fixtures | `GET/POST /fixtures`, `GET/PATCH/DELETE /fixtures/{id}`, `POST /fixtures/bulk` |
+| Groups | `GET/POST /groups`, `GET/PATCH/DELETE /groups/{id}` |
+| Presets | `GET/POST /presets`, `GET/PATCH/DELETE /presets/{id}` |
+| Cuelists | `GET/POST /cuelists`, `GET/PATCH/DELETE /cuelists/{id}` |
+| Cues | `GET/POST /cuelists/{id}/cues`, `GET/PATCH/DELETE /cuelists/{id}/cues/{cueId}`, `GET …/state` |
+| Effects | `GET/POST /effects`, `GET/PATCH/DELETE /effects/{id}` |
+| Outputs | `GET/PUT /outputs`, `GET /outputs/nodes` (discovered) |
+| RDM | `POST /rdm/discover`, `GET /rdm/devices`, `GET/PATCH /rdm/devices/{uid}` |
+| Surfaces | `GET/POST /surfaces`, `GET/PATCH/DELETE /surfaces/{id}`, `GET /surfaces/devices` |
+| Layouts | `GET/POST /layouts`, `GET/PATCH/DELETE /layouts/{id}` |
+| Users/Tokens | `GET/POST /users`, `…/{id}`, `GET/POST /tokens`, `DELETE /tokens/{id}` |
+| Audit | `GET /audit?since=&actor=` |
+| Commands | `POST /commands/{name}` (see §9.3), `GET /commands` (registry listing) |
+
+All mutating requests are commands under the hood and are undoable where applicable.
+
+### 9.3 Command Set (initial)
+
+Commands are dot-namespaced. Each has a zod schema, a permission, an "undoable" flag and a
+description (used for OpenAPI, MCP and surface binding).
+
+- **Playback:** `cuelist.go`, `cuelist.back`, `cuelist.jump`, `cuelist.release`, `cuelist.releaseAll`,
+  `cuelist.setMaster`, `master.grand.set`, `master.blackout.toggle`, `tempo.tap`, `tempo.set`
+- **Selection & programmer:** `selection.set`, `selection.add`, `selection.clear`, `selection.next`,
+  `selection.prev`, `programmer.setAttribute`, `programmer.applyPreset`, `programmer.highlight`,
+  `programmer.clear`, `programmer.setMode` (live/blind), `programmer.setTarget` (blind cue/preset)
+- **Recording:** `cue.record`, `cue.update`, `cue.insert`, `cue.delete`, `cue.move`, `cue.setMode`,
+  `cue.setTiming`, `preset.record`, `preset.update`, `group.record`, `effect.create`, `effect.update`
+- **Patch:** `fixture.add`, `fixture.patch`, `fixture.unpatch`, `fixture.move`, `fixture.update`,
+  `fixture.delete`
+- **RDM:** `rdm.discover`, `rdm.identify`, `rdm.setAddress`, `rdm.setPersonality`, `rdm.setLabel`
+- **System:** `undo`, `redo`, `show.lock`, `show.unlock`, `snapshot.create`, `show.open`
+
+### 9.4 WebSocket
+
+`GET /api/v1/ws` with a session cookie or `?token=`.
+
+```jsonc
+// client → server
+{ "type": "subscribe", "topics": ["playback", "show.changes", "output:1-4", "state:fixtures", "rdm", "audit"] }
+{ "type": "command", "id": "c1", "name": "cuelist.go", "input": { "cuelistId": "…" } }
+// server → client
+{ "type": "result", "id": "c1", "ok": true, "output": { … } }
+{ "type": "event", "topic": "playback", "data": { "cuelistId": "…", "activeCue": "5", "progress": 0.42 } }
+{ "type": "event", "topic": "show.changes", "data": { "entity": "cue", "op": "update", "id": "…", "patch": [ … ] } }
+```
+
+- `show.changes` sends JSON patches so every client (other monitors, other users) stays in sync live.
+- `state:fixtures` streams resolved fixture attribute state (≤ 30 Hz) for visualizers.
+- `output:N` streams raw DMX for the output monitor.
+
+### 9.5 Undo/Redo
+- **Per user, per show.** Your undo only reverses your own changes, never another user's or an AI
+  token's. Histories are kept on the server, so they survive browser refreshes. Each API token
+  (including MCP) has its own history.
+- Each undoable command stores an inverse patch. If someone else has changed the same data since,
+  undo applies the inverse to the current value and warns the user.
+- Playback commands (GO, faders) are not undoable. Data edits are.
+
+### 9.6 Concurrent Editing
+- **Last write wins, with live sync.** All sessions receive `show.changes` events and update instantly.
+- **Change notifications (v1, simple):** when another user, token or AI changes data that a session is
+  currently looking at (an open cue sheet, cue editor, preset pool, patch panel, etc.), that session
+  shows a toast: *"Sarah updated Cue 5 in Worship Set"* / *"AI assistant recorded Cue 12"*. Each
+  `show.changes` event carries the actor and affected entity IDs. The UI compares these against the
+  entities shown in the open panels.
+- **Revisit later:** tune this behaviour, e.g. grouping or throttling bursts of changes,
+  per-user notification preferences, highlighting changed cells, soft "someone else is editing this
+  cue" presence indicators, and whether conflicting edits should prompt instead of silently winning.
+
+---
+
+## 10. User Interface
+
+### 10.1 Workspace & Layout
+- **dockview** workspace: panels can be dragged, docked, split, tabbed, resized, floated and **popped
+  out** into separate browser windows for multiple monitors.
+- **Multi-monitor:** in Chrome/Edge, the Window Management API saves and restores which screen each
+  pop-out window lives on. Other browsers fall back to manual placement.
+- **Layouts:** saved per user. Admins publish default layouts per role. Users can have several named
+  layouts (e.g. "Programming", "Service", "Focus").
+- **Theme:** dark by default for booth use, with a dim/"stage-dark" mode and a light mode. Touch-friendly
+  hit targets (≥ 44 px) in Operator layouts.
+- **Keyboard:** configurable shortcuts (GO = Space by default in Operator mode).
+
+### 10.2 Panels
+
+| Panel | Purpose |
+|---|---|
+| **Patch** | Spreadsheet-style fixture list; add/patch/repatch; conflict highlighting |
+| **Fixture Library** | Search, import (OFL/GDTF/QLC+), profile details |
+| **Profile Editor** | Create/edit profiles; live channel test |
+| **2D Plan** | Top-down plan of fixture positions; drag to position; background image and scale; lasso selection; Live/Preview toggle; shows intensity, color, beam direction and FX animation |
+| **3D Visualizer** | **"Coming soon"** placeholder (last milestone) |
+| **Programmer** | Attribute controls: intensity, color picker (wheel, RGB, swatches), position pad, beam controls; shows selection |
+| **Groups** | Group pool: tap to select |
+| **Presets** | Preset pools by category: tap to apply, record, update |
+| **Cuelists** | List of cuelists with GO/Back/Release and current/next cue |
+| **Cue Sheet** | Cues of a cuelist with timing, triggers and mode (blocked/tracking); selecting a cue drives Preview |
+| **Cue Editor** | Per-fixture values in a cue, with tracked/recorded/released colouring |
+| **Effects** | Effect editor with a live waveform/phase preview |
+| **Playback / Faders** | Cuelist masters, grand master, blackout, tempo/tap |
+| **Output Monitor** | Universe channel grid |
+| **RDM** | Device discovery, identify, addressing, status |
+| **Control Surfaces** | Device list, mappings, MIDI learn |
+| **Service (Operator)** | Large GO/Back, current/next cue names and notes, masters, blackout, house-light buttons, Show Lock |
+| **Settings / Users / Tokens / Audit** | Administration |
+
+### 10.3 Operator ("Sunday") Mode
+- A pre-built role layout using the **Service** panel. No editing controls are visible.
+- A panic action, **"Restore House Look"**, releases all cuelists and fires a configured house cue.
+- Confirmation prompts for destructive playback actions (Release All) are configurable.
+
+---
+
+## 11. MCP Server
+
+### 11.1 Transport & Auth
+- **Streamable HTTP** at `/mcp`, authenticated with a Beacon API token (bearer).
+- **stdio shim:** `npx @beacon/mcp --url http://host:port --token …` for MCP clients that only
+  support stdio.
+- Each token is tied to a role, so an AI can never exceed the permissions it was given.
+
+### 11.2 Tools
+Generated from the command registry (§9.3), plus higher-level read tools designed for LLMs:
+
+| Tool | Purpose |
+|---|---|
+| `describe_rig` | Summary of fixtures, groups, positions (stage left/right/center), capabilities |
+| `list_cuelists` / `get_cuelist` | Cuelists and cues with names, numbers, timing |
+| `get_cue_state` | Resolved look of any cue (human-readable + structured) |
+| `get_live_state` | What's on stage right now |
+| `find_fixtures` | Search by name, type, group, position region, capability (e.g. "has color mixing") |
+| `create_look` | Build a look in a **blind** programmer from high-level intent (groups + intensity + color + position preset) |
+| `record_cue` | Record the blind programmer into a cuelist at a cue number |
+| `apply_preset`, `set_attribute`, `select` | Programmer operations |
+| `go`, `back`, `jump`, `release` | Playback (needs `playback.run`) |
+| `rdm_status` | Devices with errors, warnings, lamp hours |
+| `undo` | Undo the token's last change |
+
+### 11.3 Resources & Prompts
+- **Resources:** `beacon://show`, `beacon://venue`, `beacon://cuelists/{id}`, `beacon://presets`,
+  `beacon://groups`, `beacon://fixtures`.
+- **Prompts:** "Build a look for a song", "Create a service cuelist from an order of service",
+  "Diagnose fixture problems".
+
+### 11.4 Safety
+- **Blind-first:** MCP programmer operations default to blind. Affecting live output requires a token
+  with `programmer.live`, and **Show Lock** must be off.
+- **Show Lock:** a one-tap toggle (Operator-accessible) that blocks all non-UI changes to live output
+  and all show edits from integrations/MCP during a service. Playback from trusted surfaces still works.
+- **Audit log:** every MCP/API action records actor, token, command, input and result, and can be undone.
+- **Rate limiting** per token, to protect the engine from runaway agents.
+
+---
+
+## 12. Control Surfaces & Integrations
+
+### 12.1 Mapping Model
+```ts
+Binding {
+  id, surfaceId,
+  input: { kind: 'midi-note'|'midi-cc'|'midi-pitchbend'|'midi-program'|'osc'|'dmx'|'key', address: … },
+  command: string, args: object,      // any registry command
+  behavior: 'trigger'|'toggle'|'fader'|'relative',
+  feedback?: { kind: 'midi-note'|'midi-cc'|'osc', source: 'cuelist.active'|'master.level'|… },
+}
+```
+- **MIDI learn:** click a target, move a control, done.
+- **Built-in templates** (shipped as JSON, community-contributed): Akai APC40 mkII, APC mini mk2,
+  Novation Launchpad (Mini/X), Behringer X-Touch Compact/Mini, Korg nanoKONTROL2. LED/motor-fader
+  feedback where supported.
+- **MIDI Show Control (MSC):** GO/STOP/RESUME/LOAD for cue numbers.
+- **MIDI clock in** for tempo.
+- **OSC:** server (incoming commands, e.g. from TouchOSC or QLab) and outgoing feedback.
+- **Bitfocus Companion module** (Stream Deck and more): actions from the registry, feedbacks and variables
+  over the WebSocket API.
+
+### 12.2 Later Integrations
+- Planning Center Services (import an order of service → cuelist scaffold with cue names/notes).
+- ProPresenter (network API triggers on slide/presentation changes).
+- MTC timecode cues; Ableton Link tempo.
+- Phone/tablet remote (focus remote: select fixture, identify/highlight, simple attribute control).
+
+---
+
+## 13. Persistence, Backup & Recovery
+
+- Data directory per OS (`%APPDATA%\Beacon`, `~/Library/Application Support/Beacon`), configurable.
+- SQLite in WAL mode. Each schema version has a migration. Migrations never run without first taking an
+  automatic backup.
+- **Snapshots:** automatic (on show open, hourly while editing, before restore/import) and named
+  manual snapshots. Retention is configurable.
+- **Crash recovery:** because writes are immediate, nothing is lost. On restart the engine restores
+  the previous playback state (optional; "resume where I left off" vs "start dark").
+- Most DMX nodes hold the last frame if Beacon stops entirely. The docs will recommend node
+  hold-last-look settings.
+
+---
+
+## 14. Security
+- Localhost-only by default. LAN access is opt-in with a warning, and TLS is optional.
+- PINs/passwords hashed with argon2id. Lockout/backoff on repeated failures.
+- Tokens are shown once, stored hashed, and revocable. They can optionally expire.
+- CORS restricted to the server's own origin unless an Admin adds origins.
+- All input validated with zod at the command boundary.
+
+---
+
+## 15. Quality & Testing
+- **Engine:** golden tests for cue resolution (blocked/tracking chains), merge rules, timing, mark,
+  effects phase/spread, and output encoding. Plus property tests for fades.
+- **Protocols:** packet encode/decode against captured reference packets. Interop testing with
+  common nodes and sACNView/Wireshark.
+- **Importers:** test fixtures from OFL/GDTF/QLC+ round-trip into the native format.
+- **API:** contract tests generated from the registry. Every command has permission tests.
+- **UI:** Playwright flows for patch → record → playback → preview.
+- **Benchmarks:** `bench/` on CI (see §5.6).
+
+---
+
+## 16. Milestones
+
+Each milestone ends with something usable. The 3D visualizer is deliberately last.
+
+| # | Milestone | Key deliverables | Exit criteria |
+|---|---|---|---|
+| **M1** | Server core | Monorepo, core schemas, command registry, SQLite persistence, venues/shows, users/roles/auth, REST + WS + OpenAPI, sACN + Art-Net output, engine worker skeleton, benchmark harness | Set a channel via API and see it in sACNView; benchmark reports 16/64/256 universes |
+| **M2** | Fixtures & patch | Native profile format, OFL bundle + importers (OFL/GDTF/QLC+), profile editor, patch panel, 2D plan with positioning; app shell with dockview + "Coming soon" 3D page | Import an OFL fixture, patch 20 fixtures, position them in the 2D plan |
+| **M3** | Programming & playback | Programmer, groups, presets (by reference), color engine, cuelists/cues (blocked default + tracking), timing, follow/wait/link, mark, masters/GM/blackout, Preview in the 2D plan, undo/redo, snapshots | Program a 10-cue service and run it; preview any cue without output change |
+| **M4** | Workspace & operator | Layout save/publish, pop-out windows + screen restore, Operator/Service mode, Show Lock, audit log, i18n plumbing | Operator runs a service on a 2-monitor setup with a locked layout |
+| **M5** | MCP server | Streamable HTTP + stdio shim, generated + high-level tools, resources/prompts, blind-first safety | An AI client builds a look in blind and records it as a cue; user previews and approves |
+| **M6** | Effects | Effect engine (waveform, shapes, color chase, spatial), tempo/tap/MIDI clock, FX presets, effects in cues | Tempo-locked color chase across a group, recorded in a cue |
+| **M7** | Surfaces & hardware | MIDI + learn + templates, MSC, OSC, Companion module, Enttec USB Pro, RDM (Art-Net + Enttec), DMX/sACN input | APC mini runs cuelists with LED feedback; RDM discovers and re-addresses a fixture |
+| **M8** | Church integrations | Phone/tablet remote, Planning Center import, ProPresenter triggers, MTC | Service cuelist scaffolded from PCO; ProPresenter fires cues |
+| **M9** | 3D visualizer | three.js scene, fixtures from venue positions, beams with color/intensity/position/zoom, FX animation, Live/Preview, then haze/gobos and room model import (glTF/MVR) | Room render matches a programmed cue in Live and Preview |
+
+---
+
+## 17. Decisions & Open Items
+
+### Decided (2026-11-16)
+
+| # | Topic | Decision | Section |
+|---|---|---|---|
+| 1 | License | **GPL-3.0** | header |
+| 2 | Packaging | Background service + tray icon; user setting for **start on boot** vs **start when opened** | §3.4 |
+| 3 | Cue numbering | Up to **2 decimal places** | §4.7 |
+| 4 | Multi-user editing | **Last write wins** with live sync + simple toast notifications to affected sessions | §9.6 |
+| 5 | Undo scope | **Per user** (and per API/MCP token) | §9.5 |
+| 6 | GDTF-Share | File import only until the access terms are verified; in-app download later if allowed | §7 |
+| 7 | House look | Created by default for new venues; **configurable** setting | §4.1 |
+
+### Open
+- **macOS signing:** will the project get an Apple Developer account for signed/notarized builds, or
+  ship unsigned early builds with install instructions?
+
+### Revisit Later
+- **Concurrent-edit notifications:** tune grouping, throttling, per-user preferences, presence
+  indicators and conflict prompts (§9.6).
+- **GDTF-Share:** check the API/access terms before building in-app download.
+
+---
+
+## 18. Glossary
+
+- **Blocked cue:** a cue that contains its complete look and ignores earlier cues.
+- **Tracking cue:** a cue that stores only changes and inherits everything else from the cue before it.
+- **HTP / LTP:** Highest Takes Precedence / Latest Takes Precedence merge rules.
+- **Mark / move-in-black:** pre-positioning fixtures while they are dark so audiences don't see
+  them move.
+- **Preset (palette):** a reusable named value set (e.g. "Pulpit Focus", "Warm Blue") referenced by cues.
+- **Programmer:** the temporary editing buffer where looks are built before recording.
+- **Blind:** editing without affecting live output.
+- **RDM:** Remote Device Management, two-way communication with fixtures over DMX.
+- **Venue:** the rig (patch, positions, groups, focus presets) shared by many shows.
