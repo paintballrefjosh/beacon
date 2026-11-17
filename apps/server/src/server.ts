@@ -23,6 +23,7 @@ import { registerErrorHandling } from './http/errors.js';
 import { adminRoutes } from './http/routes-admin.js';
 import { authRoutes } from './http/routes-auth.js';
 import { commandRoutes, docsHtml } from './http/routes-commands.js';
+import { libraryRoutes, registerLibraryBodyParsers } from './http/routes-library.js';
 import { outputRoutes } from './http/routes-outputs.js';
 import { planRoutes, registerImageBodies } from './http/routes-plan.js';
 import { resourceRoutes } from './http/routes-resources.js';
@@ -68,6 +69,12 @@ export interface ServerOptions {
    * monorepo's `apps/web/dist` or `BEACON_WEB_DIR`, if built; `false` serves no UI.
    */
   web?: string | false;
+  /**
+   * Directory with the bundled fixture library (an `ofl/` folder with `index.json`). Default:
+   * `BEACON_LIBRARY_DIR`, else the monorepo's `packages/fixtures/library` if present; `false`
+   * disables the bundled library (the user library still works).
+   */
+  libraryDir?: string | false;
 }
 
 export interface BeaconServer {
@@ -163,6 +170,7 @@ export function createServer(options: ServerOptions): BeaconServer {
 
   decorateRequests(app);
   registerErrorHandling(app);
+  registerLibraryBodyParsers(app);
   void app.register(fastifyCookie);
   registerAuthHook(app, services.auth);
   app.addHook('onSend', (_request, reply, payload, done) => {
@@ -178,6 +186,7 @@ export function createServer(options: ServerOptions): BeaconServer {
     ...rigRoutes(deps),
     ...outputRoutes(deps),
     ...planRoutes(deps),
+    ...libraryRoutes(deps, { libraryDir: options.libraryDir }),
     ...commandRoutes(deps, () => routes, SERVER_VERSION),
   );
   registerImageBodies(app);

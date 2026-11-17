@@ -126,6 +126,27 @@ Virtual columns cost no storage and migrate existing venues in place. Because a 
 checked per statement, bulk writes delete the rows being replaced before re-inserting them
 (`EntityWriter.putMany`), which lets fixtures trade numbers.
 
+### Fixture library (`routes-library.ts`)
+
+The server serves the shared fixture library (the Open Fixture Library snapshot plus the
+user's own fixtures) so the UI can search it and add fixtures without bundling it.
+
+- **Where the library lives.** `BEACON_LIBRARY_DIR` (or the `libraryDir` server option), else
+  `packages/fixtures/library` of the monorepo when present. It holds `ofl/index.json` plus one
+  JSON profile per fixture; build it with `pnpm --filter @beacon/fixtures library:update-ofl`
+  (the snapshot is not committed). Without it the library routes still answer, with
+  `available: false` and a hint, so the UI can explain instead of failing.
+- **User library.** Profiles saved with `POST /library/user` are stored as files in
+  `<dataDir>/library/user/` and appear in search with `source: "user"`. They are server-wide, not
+  per show, and survive show deletion.
+- **Routes** (all under `/api/v1`): `GET /library/status`, `/library/search?q=&manufacturer=&limit=`,
+  `/library/manufacturers`, `/library/fixtures/:key` (the profile and its license) need
+  `show.view`. `POST /library/import` (raw file body, up to 20 MB, `?filename=&manufacturer=`)
+  converts a GDTF, QLC+ `.qxf`, OFL `.json` or Beacon file and **only previews** the result.
+  `POST /library/user` and `DELETE /library/user/:key` need `library.edit`. Putting a profile
+  into a venue is the ordinary `profile.add` command, so it is undoable and audited like the
+  rest of the rig.
+
 ### Undo/redo and change recording (SPEC §9.5)
 
 - History is **per actor** (user id or token id) **per show**, bounded to 200 entries and kept in

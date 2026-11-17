@@ -54,3 +54,7 @@
 .form .footer {
   margin-top: 0;
 }
+
+.wide {
+  width: min(880px, calc(100vw - 2 * var(--space-4)));
+}

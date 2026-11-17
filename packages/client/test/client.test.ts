@@ -7,7 +7,11 @@ import {
   systemPing,
   venueCreate,
 } from '@beacon/core';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, expectTypeOf, it } from 'vitest';
+import { z } from 'zod';
 import { BeaconClient, isNetworkError } from '../src/index.js';
 import { disposeAll, signedInClient, startServer, tokenClient } from './harness.js';
 
@@ -163,5 +167,38 @@ describe('BeaconClient error mapping', () => {
     const error = await rejection(client.health());
     expect(error.code).toBe('INTERNAL');
     expect(isNetworkError(error)).toBe(true);
+  });
+});
+
+describe('BeaconClient raw bodies', () => {
+  it('uploads bytes with the given content type (fixture file import preview)', async () => {
+    const harness = await startServer();
+    const admin = await signedInClient(harness, 'admin');
+    const qxf = readFileSync(
+      join(
+        dirname(fileURLToPath(import.meta.url)),
+        '../../fixtures/test/fixtures/qlcplus/chauvet-corepar-40-usb.qxf',
+      ),
+    );
+    const preview = await admin.request('POST', '/library/import', {
+      rawBody: new Blob([new Uint8Array(qxf)]),
+      contentType: 'text/xml',
+      query: { filename: 'chauvet-corepar-40-usb.qxf' },
+      schema: z.object({
+        format: z.string(),
+        profile: z.object({ manufacturer: z.string(), model: z.string() }),
+      }),
+    });
+    expect(preview.format).toBe('qlcplus');
+    expect(preview.profile.manufacturer).toBe('Chauvet');
+
+    // Bytes the server cannot read come back as a normal VALIDATION error, not a transport failure.
+    const bad = await rejection(
+      admin.request('POST', '/library/import', {
+        rawBody: 'not a fixture file',
+        query: { filename: 'x.bin' },
+      }),
+    );
+    expect(bad.code).toBe('VALIDATION');
   });
 });

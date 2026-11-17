@@ -42,9 +42,12 @@ describe('panel registry', () => {
       [
         'channelTest',
         'fixtureInspector',
+        'library',
         'outputMonitor',
         'outputSettings',
+        'patch',
         'plan2d',
+        'profileEditor',
         'shows',
         'visualizer3d',
       ].sort(),
@@ -59,6 +62,8 @@ describe('panel registry', () => {
       'outputMonitor',
       'plan2d',
       'fixtureInspector',
+      'patch',
+      'library',
     ]);
     expect(ids('programmer')).toEqual([
       'visualizer3d',
@@ -66,6 +71,9 @@ describe('panel registry', () => {
       'outputMonitor',
       'plan2d',
       'fixtureInspector',
+      'patch',
+      'library',
+      'profileEditor',
     ]);
     expect(ids('admin')).toEqual([
       'visualizer3d',
@@ -75,6 +83,9 @@ describe('panel registry', () => {
       'channelTest',
       'plan2d',
       'fixtureInspector',
+      'patch',
+      'library',
+      'profileEditor',
     ]);
   });
 

@@ -1,0 +1,20 @@
+.root {
+  overflow: hidden;
+}
+
+.divider {
+  align-self: stretch;
+  width: 1px;
+  margin: 0 var(--space-1);
+  background: var(--border-strong);
+}
+
+.hint {
+  margin: 0;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+.conflictCount {
+  color: var(--danger);
+}

@@ -691,10 +691,14 @@ class Converter {
         if (v === undefined) {
           v = cells.length;
           virtual.set(pixelKey, v);
-          cells.push({ index: v, name: truncate(`Group ${pixelKey}`, 200) });
-          this.warnings.add(
-            `pixel group "${pixelKey}" (${members.length} pixels) is represented as a virtual cell`,
-          );
+          const memberCells = members
+            .map((k) => cellIndexOfPixel.get(k))
+            .filter((i): i is number => i !== undefined);
+          cells.push({
+            index: v,
+            name: truncate(`Group ${pixelKey}`, 200),
+            members: memberCells,
+          });
         }
         return v;
       }
@@ -771,6 +775,9 @@ class Converter {
           resolution: p.resolution,
           default: Math.min(1, spec.defaultRaw / maxDmx(spec.valueBytes)),
         };
+        def.name = truncate(spec.name, 200);
+        const precedence = spec.json.precedence;
+        if (precedence === 'HTP' || precedence === 'LTP') def.precedence = precedence;
         if (p.cell !== undefined) def.cell = p.cell;
         if (spec.highlightRaw !== undefined) {
           def.highlight = Math.min(1, spec.highlightRaw / maxDmx(spec.valueBytes));

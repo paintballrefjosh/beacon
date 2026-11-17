@@ -175,7 +175,8 @@ export function buildOpenApiDocument({ routes, commands, version }: OpenApiInput
             },
           }
         : { description: STATUS_TEXT[route.status] ?? 'Success' };
-    if (route.body || route.params || route.query) responses['400'] = errorResponse(400);
+    if (route.body || route.rawBody || route.params || route.query)
+      responses['400'] = errorResponse(400);
     if (route.auth !== 'public') responses['401'] = errorResponse(401);
     if (route.auth !== 'public' && route.auth !== 'authenticated') {
       responses['403'] = errorResponse(403);
@@ -199,7 +200,19 @@ export function buildOpenApiDocument({ routes, commands, version }: OpenApiInput
               },
             },
           }
-        : {}),
+        : route.rawBody
+          ? {
+              requestBody: {
+                required: true,
+                content: Object.fromEntries(
+                  route.rawBody.map((type) => [
+                    type,
+                    { schema: { type: 'string', format: 'binary' } },
+                  ]),
+                ),
+              },
+            }
+          : {}),
       responses,
       ...(sec ? { security: sec } : {}),
       ...(typeof route.auth === 'object' ? { 'x-beacon-permission': route.auth.permission } : {}),

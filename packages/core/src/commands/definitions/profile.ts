@@ -24,6 +24,7 @@ export const profileChangesSchema = z.object({
   physical: profileShape.physical.nullable().optional(),
   emitters: profileShape.emitters.nullable().optional(),
   wheels: profileShape.wheels.nullable().optional(),
+  resources: profileShape.resources.nullable().optional(),
   /** Replaces the whole mode list. A mode used by a fixture cannot be removed. */
   modes: profileShape.modes.optional(),
 });

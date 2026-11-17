@@ -111,6 +111,10 @@ export type SetupInput = LoginInput;
 
 interface RequestOptions<S extends z.ZodType | undefined> {
   body?: unknown;
+  /** Send these bytes (or text) as the body instead of JSON, e.g. an uploaded fixture file. */
+  rawBody?: Blob | ArrayBuffer | Uint8Array | string;
+  /** Content type of `rawBody`. Default `application/octet-stream`. */
+  contentType?: string;
   query?: Record<string, string | number | boolean | undefined>;
   schema?: S;
   timeoutMs?: number;
@@ -201,6 +205,9 @@ export class BeaconClient implements RawCommandRunner {
 
     const headers: Record<string, string> = { accept: 'application/json' };
     if (options.body !== undefined) headers['content-type'] = 'application/json';
+    else if (options.rawBody !== undefined) {
+      headers['content-type'] = options.contentType ?? 'application/octet-stream';
+    }
     if (this.#token) headers['authorization'] = `Bearer ${this.#token}`;
     else if (this.#sessionCookie) headers['cookie'] = `${SESSION_COOKIE}=${this.#sessionCookie}`;
 
@@ -214,7 +221,11 @@ export class BeaconClient implements RawCommandRunner {
       response = await this.#fetch(target, {
         method,
         headers,
-        ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
+        ...(options.body !== undefined
+          ? { body: JSON.stringify(options.body) }
+          : options.rawBody !== undefined
+            ? { body: options.rawBody as BodyInit }
+            : {}),
         signal: controller.signal,
       });
     } catch (error) {
