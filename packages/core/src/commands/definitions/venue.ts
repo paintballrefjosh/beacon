@@ -2,7 +2,12 @@ import { z } from 'zod';
 import { defineCommand } from '../define.js';
 import { venueIdSchema } from '../../ids.js';
 import { nameSchema } from '../../schemas/common.js';
-import { planLabelModeSchema, venuePlanSchema, venueSchema } from '../../schemas/venue.js';
+import {
+  houseLookTargetSchema,
+  planLabelModeSchema,
+  venuePlanSchema,
+  venueSchema,
+} from '../../schemas/venue.js';
 
 export const venueCreate = defineCommand({
   name: 'venue.create',
@@ -46,6 +51,22 @@ export const venueDelete = defineCommand({
   output: z.object({ venueId: venueIdSchema, deleted: z.literal(true) }),
 });
 
+export const venueSetHouseLook = defineCommand({
+  name: 'venue.setHouseLook',
+  title: 'Set house look',
+  description:
+    "Choose which cuelist (by number) and cue (by number, default the list's first cue) is the " +
+    'venue\'s house look, the look the Operator\'s "Restore House Look" action fires. `null` ' +
+    'clears it. Cuelists belong to shows, so every show of the venue resolves the number in its ' +
+    'own cuelists.',
+  category: 'venue',
+  permission: 'patch.edit',
+  undoable: false,
+  showEdit: true,
+  input: z.object({ venueId: venueIdSchema, houseLook: houseLookTargetSchema.nullable() }),
+  output: venueSchema,
+});
+
 /** Background fields of a `venue.setPlan` call (no defaults: omitted means unchanged). */
 export const planBackgroundChangesSchema = z.object({
   imageId: z.uuid().optional(),
@@ -87,4 +108,10 @@ export const venueSetPlan = defineCommand({
   output: venuePlanSchema,
 });
 
-export const venueCommands = [venueCreate, venueRename, venueDelete, venueSetPlan] as const;
+export const venueCommands = [
+  venueCreate,
+  venueRename,
+  venueDelete,
+  venueSetPlan,
+  venueSetHouseLook,
+] as const;

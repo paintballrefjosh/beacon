@@ -38,6 +38,7 @@ import {
   spansOf,
 } from './rig-support.js';
 import type { RigSession } from './rig-support.js';
+import { openProgramSession, removeFixturesFromProgramming } from './program-support.js';
 import { findOverlaps } from '@beacon/core';
 
 /** How long consecutive `fixture.move` calls on the same fixtures merge into one undo step. */
@@ -485,13 +486,23 @@ export function registerRigHandlers(registry: CommandRegistry<ServerContext>): v
   registry.register(fixtureDelete, (input, ctx) => {
     const s = openRigSession(ctx);
     const found = requireFixtures(s, input.ids);
-    s.db.transaction(() =>
+    // The fixtures leave groups, presets and cues in the same undoable step.
+    const p = openProgramSession(ctx);
+    const cleaned = p.atomic(() => {
       s.writer.remove(
         'fixtures',
         input.ids.map((id) => ({ id, before: found.get(id) })),
-      ),
-    )();
-    ctx.recorder.summary = `Deleted ${plural(input.ids.length, 'fixture')}`;
+      );
+      return removeFixturesFromProgramming(p, new Set(input.ids));
+    });
+    const touched = [
+      cleaned.groups > 0 ? plural(cleaned.groups, 'group') : '',
+      cleaned.presets > 0 ? plural(cleaned.presets, 'preset') : '',
+      cleaned.cues > 0 ? plural(cleaned.cues, 'cue') : '',
+    ].filter(Boolean);
+    ctx.recorder.summary = `Deleted ${plural(input.ids.length, 'fixture')}${
+      touched.length > 0 ? ` (removed from ${touched.join(', ')})` : ''
+    }`;
     return { ids: input.ids };
   });
 

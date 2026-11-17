@@ -1,0 +1,210 @@
+import { z } from 'zod';
+import { defineCommand } from '../define.js';
+import { cuelistIdSchema, cueIdSchema } from '../../ids.js';
+import { fixtureValuesSchema } from '../../schemas/attribute-value.js';
+import { effectInstanceSchema } from '../../schemas/effect.js';
+import {
+  cueLinkSchema,
+  cueModeSchema,
+  cueNumberSchema,
+  cueRecordSchema,
+  cueTimingSchema,
+  cueTriggerSchema,
+  secondsSchema,
+} from '../../schemas/cuelist.js';
+import { fixtureValuesPatchSchema } from '../values-patch.js';
+
+// Cue data commands: they edit what a cue stores. Recording a cue from the programmer
+// (`cue.record`, `cue.insert`) is a separate command set. All need `program.edit` and are
+// undoable. Cue numbers are positive decimals with at most two places ("1", "1.5", "10.25"),
+// stored normalised ("1.50" -> "1.5") and unique per cuelist (CONFLICT).
+
+const programming = {
+  category: 'recording',
+  permission: 'program.edit',
+  undoable: true,
+} as const;
+
+/**
+ * A partial timing change: only the given fields change. `byCategory` replaces the whole
+ * per-category map (`null` clears it); `curve: null` clears the curve.
+ */
+export const cueTimingPatchSchema = z.object({
+  fadeInSec: secondsSchema.optional(),
+  fadeOutSec: secondsSchema.optional(),
+  delayInSec: secondsSchema.optional(),
+  delayOutSec: secondsSchema.optional(),
+  byCategory: cueTimingSchema.shape.byCategory.nullable().optional(),
+  curve: cueTimingSchema.shape.curve.nullable().optional(),
+});
+export type CueTimingPatch = z.infer<typeof cueTimingPatchSchema>;
+
+const cueName = z.string().trim().max(200);
+const cueNotes = z.string().max(5000);
+
+/** Fields of `cue.create` besides the cuelist (the REST body of `POST /cuelists/{id}/cues`). */
+export const cueCreateShape = {
+  number: cueNumberSchema.optional(),
+  afterCueId: cueIdSchema.optional(),
+  atStart: z.boolean().optional(),
+  name: cueName.default(''),
+  notes: cueNotes.optional(),
+  mode: cueModeSchema.default('blocked'),
+  values: fixtureValuesSchema.default({}),
+  effects: z.array(effectInstanceSchema).default([]),
+  timing: cueTimingSchema.optional(),
+  trigger: cueTriggerSchema.default({ kind: 'go' }),
+  link: cueLinkSchema.optional(),
+  markEnabled: z.boolean().default(true),
+};
+
+const createPlacement = (v: {
+  number?: string | undefined;
+  afterCueId?: string | undefined;
+  atStart?: boolean | undefined;
+}): boolean =>
+  [v.number !== undefined, v.afterCueId !== undefined, v.atStart === true].filter(Boolean).length <=
+  1;
+const createPlacementIssue = {
+  message: 'give at most one of number, afterCueId and atStart',
+  path: ['number'],
+};
+
+export const cueCreateBodySchema = z
+  .object(cueCreateShape)
+  .refine(createPlacement, createPlacementIssue);
+
+export const cueCreate = defineCommand({
+  ...programming,
+  name: 'cue.create',
+  title: 'Create cue',
+  description:
+    'Add a cue to a cuelist. Without `number` it is numbered automatically: appended after the ' +
+    'last cue as the next whole number, or, with `afterCueId` / `atStart`, placed between its ' +
+    'neighbours using one decimal (5 and 6 give 5.5) and then two (5.1 and 5.2 give 5.15); ' +
+    'CONFLICT when the neighbours are adjacent. Values are `fixture id -> attribute -> value` ' +
+    '(raw, capability, colour or preset reference); fixtures must exist in the venue. Defaults: ' +
+    'blocked mode, 2 s fades, manual GO trigger, move-in-black on.',
+  input: z
+    .object({ cuelistId: cuelistIdSchema, ...cueCreateShape })
+    .refine(createPlacement, createPlacementIssue),
+  output: cueRecordSchema,
+});
+
+/** Fields of `cue.update` besides the cue id (the REST body of `PATCH .../cues/{cueId}`). */
+export const cueUpdateShape = {
+  number: cueNumberSchema.optional(),
+  name: cueName.optional(),
+  notes: cueNotes.nullable().optional(),
+  mode: cueModeSchema.optional(),
+  values: fixtureValuesSchema.optional(),
+  valuesPatch: fixtureValuesPatchSchema.optional(),
+  effects: z.array(effectInstanceSchema).optional(),
+  timing: cueTimingPatchSchema.optional(),
+  trigger: cueTriggerSchema.optional(),
+  link: cueLinkSchema.nullable().optional(),
+  markEnabled: z.boolean().optional(),
+};
+
+const updateValues = (v: { values?: unknown; valuesPatch?: unknown }): boolean =>
+  v.values === undefined || v.valuesPatch === undefined;
+const updateValuesIssue = {
+  message: 'give values or valuesPatch, not both',
+  path: ['valuesPatch'],
+};
+
+export const cueUpdateBodySchema = z.object(cueUpdateShape).refine(updateValues, updateValuesIssue);
+
+export const cueUpdate = defineCommand({
+  ...programming,
+  name: 'cue.update',
+  title: 'Update cue',
+  description:
+    "Change any fields of a cue. `values` replaces all of the cue's values; `valuesPatch` edits " +
+    'them: `remove` entries (a fixture, or one attribute of it) are applied first, then `set` ' +
+    'is merged in per attribute (give `values` or `valuesPatch`, not both). `timing` changes ' +
+    'only the given timing fields. `notes: null` and `link: null` clear them. Renumbering is ' +
+    '`number` (CONFLICT when taken; see also `cue.move`).',
+  input: z
+    .object({ cueId: cueIdSchema, ...cueUpdateShape })
+    .refine(updateValues, updateValuesIssue),
+  output: cueRecordSchema,
+});
+
+export const cueDelete = defineCommand({
+  ...programming,
+  name: 'cue.delete',
+  title: 'Delete cues',
+  description:
+    'Delete cues. Links in other cues of the same list that pointed at a deleted cue are ' +
+    'cleared. Fails (NOT_FOUND) without deleting anything if any id is unknown.',
+  input: z.object({ cueIds: z.array(cueIdSchema).min(1).max(1000) }),
+  output: z.object({ cueIds: z.array(cueIdSchema) }),
+});
+
+export const cueMove = defineCommand({
+  ...programming,
+  name: 'cue.move',
+  title: 'Renumber cue',
+  description:
+    'Give a cue a new number, which moves it within the cuelist. Rejected (CONFLICT) when ' +
+    'another cue in the list already has that number.',
+  input: z.object({ cueId: cueIdSchema, number: cueNumberSchema }),
+  output: cueRecordSchema,
+});
+
+export const cueSetMode = defineCommand({
+  ...programming,
+  name: 'cue.setMode',
+  title: 'Set cue mode',
+  description:
+    'Set a cue to "blocked" (it records everything it should show) or "tracking" (it only ' +
+    'changes what it records; the rest carries over from the previous cue).',
+  input: z.object({ cueId: cueIdSchema, mode: cueModeSchema }),
+  output: cueRecordSchema,
+});
+
+export const cueSetTiming = defineCommand({
+  ...programming,
+  name: 'cue.setTiming',
+  title: 'Set cue timing',
+  description:
+    'Change the timing of a cue (fade in/out, delay in/out, per-category overrides, curve) and/or ' +
+    'its trigger (manual GO, follow, wait). Only the given fields change.',
+  input: z
+    .object({
+      cueId: cueIdSchema,
+      timing: cueTimingPatchSchema.optional(),
+      trigger: cueTriggerSchema.optional(),
+    })
+    .refine((v) => v.timing !== undefined || v.trigger !== undefined, {
+      message: 'give timing and/or trigger',
+      path: ['timing'],
+    }),
+  output: cueRecordSchema,
+});
+
+export const cueRenumber = defineCommand({
+  ...programming,
+  name: 'cue.renumber',
+  title: 'Renumber cuelist',
+  description:
+    'Renumber every cue of a cuelist in order: the first gets `start`, the next `start + step`, ' +
+    'and so on (defaults 1 and 1). Cue ids, values and links are unchanged.',
+  input: z.object({
+    cuelistId: cuelistIdSchema,
+    start: cueNumberSchema.default('1'),
+    step: cueNumberSchema.default('1'),
+  }),
+  output: z.object({ cuelistId: cuelistIdSchema, cues: z.array(cueRecordSchema) }),
+});
+
+export const cueDataCommands = [
+  cueCreate,
+  cueUpdate,
+  cueDelete,
+  cueMove,
+  cueSetMode,
+  cueSetTiming,
+  cueRenumber,
+] as const;

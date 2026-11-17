@@ -59,10 +59,30 @@ const REGISTERED = [
   'fixture.renumber',
   'undo',
   'redo',
+  'venue.setHouseLook',
+  'snapshot.restore',
+  'group.create',
+  'group.update',
+  'group.delete',
+  'group.record',
+  'preset.record',
+  'preset.update',
+  'preset.delete',
+  'cuelist.create',
+  'cuelist.update',
+  'cuelist.delete',
+  'cuelist.duplicate',
+  'cue.create',
+  'cue.update',
+  'cue.delete',
+  'cue.move',
+  'cue.setMode',
+  'cue.setTiming',
+  'cue.renumber',
 ];
 
 describe('command registry', () => {
-  it('registers exactly the commands M1 can support', async () => {
+  it('registers exactly the commands the server can support', async () => {
     const server = await makeServer();
     expect(
       server.registry

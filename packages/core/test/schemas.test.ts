@@ -388,10 +388,10 @@ describe('venue / show', () => {
       name: 'Sanctuary',
       createdAt: NOW,
       updatedAt: NOW,
-      settings: { createHouseLook: false, houseLook: { cuelistId: newId<CuelistId>() } },
+      settings: { createHouseLook: false, houseLook: { cuelistNumber: 1000, cueNumber: '1' } },
     });
     expect(v.settings.createHouseLook).toBe(false);
-    expect(v.settings.houseLook?.cuelistId).toBeTypeOf('string');
+    expect(v.settings.houseLook).toEqual({ cuelistNumber: 1000, cueNumber: '1' });
   });
 
   it('show requires a venue and valid timestamps', () => {

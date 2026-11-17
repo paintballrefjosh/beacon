@@ -1,7 +1,8 @@
 import { BeaconError, newId, venueSchema, venueSettingsSchema } from '@beacon/core';
-import type { Venue, VenueId } from '@beacon/core';
+import type { HouseLookTarget, Venue, VenueId } from '@beacon/core';
 import type { Database as Db } from 'better-sqlite3';
 import { VENUE_MIGRATIONS } from '../db/migrations.js';
+import { HOUSE_LOOK_DEFAULT, createHouseLightsPreset } from './house-look.js';
 import { readPlan } from './plan.js';
 import { nowIso } from '../system/util.js';
 import { FileRepo } from './file-repo.js';
@@ -67,13 +68,17 @@ export class VenueRepo extends FileRepo {
     const id = newId<VenueId>();
     const at = nowIso(this.options.now);
     const db = this.open(id, true);
-    // The House Lights preset and House cuelist are created once presets and cuelists have
-    // storage (M3); until then only the venue's intent is recorded in its settings.
-    const settings = venueSettingsSchema.parse({ createHouseLook: input.createHouseLook });
+    // With the house look on: the "House Lights" preset now, the "House" cuelist in every show
+    // created later (see house-look.ts).
+    const settings = venueSettingsSchema.parse({
+      createHouseLook: input.createHouseLook,
+      houseLook: input.createHouseLook ? HOUSE_LOOK_DEFAULT : null,
+    });
     db.prepare(
       `INSERT INTO venue (id, name, notes, settings, plan, created_at, updated_at)
        VALUES (?, ?, ?, ?, NULL, ?, ?)`,
     ).run(id, input.name, input.notes ?? null, JSON.stringify(settings), at, at);
+    if (input.createHouseLook) createHouseLightsPreset(db);
     return this.require(id);
   }
 
@@ -82,6 +87,16 @@ export class VenueRepo extends FileRepo {
     this.open(id)
       .prepare('UPDATE venue SET name = ?, updated_at = ? WHERE id = ?')
       .run(name, nowIso(this.options.now), id);
+    return this.require(id);
+  }
+
+  /** Point the venue's house look at a cuelist/cue number, or clear it with `null`. */
+  setHouseLook(id: string, houseLook: HouseLookTarget | null): Venue {
+    const venue = this.require(id);
+    const settings = venueSettingsSchema.parse({ ...venue.settings, houseLook });
+    this.open(id)
+      .prepare('UPDATE venue SET settings = ?, updated_at = ? WHERE id = ?')
+      .run(JSON.stringify(settings), nowIso(this.options.now), id);
     return this.require(id);
   }
 

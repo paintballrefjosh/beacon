@@ -88,7 +88,7 @@ export class SnapshotRepo {
     return snapshot;
   }
 
-  /** Directory holding the copied files (for the later restore command). */
+  /** Directory holding the copied files (`show.sqlite`, `venue.sqlite`, `meta.json`). */
   directory(id: string): string {
     this.require(id);
     return join(this.#dir, id);

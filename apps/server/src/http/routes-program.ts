@@ -1,0 +1,360 @@
+import {
+  BeaconError,
+  cueCreateBodySchema,
+  cueIdSchema,
+  cueRecordSchema,
+  cueUpdateBodySchema,
+  cuelistCreate,
+  cuelistDuplicate,
+  cuelistIdSchema,
+  cuelistRecordSchema,
+  cuelistUpdate,
+  cuelistWithCuesSchema,
+  groupCreate,
+  groupIdSchema,
+  groupSchema,
+  groupUpdate,
+  presetCategorySchema,
+  presetDelete,
+  presetIdSchema,
+  presetRecord,
+  presetSchema,
+  presetScopeSchema,
+  presetUpdate,
+} from '@beacon/core';
+import type { Actor } from '@beacon/core';
+import { z } from 'zod';
+import { openProgramReader } from '../commands/program-support.js';
+import { executeCommand } from './deps.js';
+import type { RouteDeps } from './deps.js';
+import { defineRoute } from './route.js';
+import type { RouteDef } from './route.js';
+
+const groupIdParam = z.object({ id: groupIdSchema });
+const presetIdParam = z.object({ id: presetIdSchema });
+const cuelistIdParam = z.object({ id: cuelistIdSchema });
+const cueParams = z.object({ id: cuelistIdSchema, cueId: cueIdSchema });
+
+/** A cuelist in a listing: its settings and how many cues it has (cues on request). */
+const cuelistListItemSchema = cuelistRecordSchema.extend({
+  cueCount: z.number().int().min(0),
+  cues: z.array(cueRecordSchema).optional(),
+});
+
+/**
+ * Groups, presets, cuelists and cues of the open show and its venue (SPEC §9.2). Reads come
+ * straight from the databases; every mutation runs the matching command, so it is validated,
+ * permission-checked, audited, undoable and announced in `show.changes`.
+ */
+export function programRoutes(deps: RouteDeps): RouteDef[] {
+  const { services } = deps;
+  const run = (actor: Actor | null, name: string, input: unknown, requestId: string) =>
+    executeCommand(deps, actor as Actor, name, input, requestId);
+
+  const requireCue = (cuelistId: string, cueId: string) => {
+    const cue = openProgramReader(services).program.cue(cueId);
+    if (!cue || cue.cuelistId !== cuelistId) {
+      throw BeaconError.notFound('Cue not found in this cuelist', { cuelistId, cueId });
+    }
+    return cue;
+  };
+
+  return [
+    // ---- groups ---------------------------------------------------------------------------
+    defineRoute({
+      method: 'GET',
+      path: '/groups',
+      summary: 'List groups',
+      description: "Groups of the open show's venue, ordered by number.",
+      tags: ['Groups'],
+      auth: { permission: 'show.view' },
+      response: z.array(groupSchema),
+      handler: () => openProgramReader(services).program.groups(),
+    }),
+    defineRoute({
+      method: 'GET',
+      path: '/groups/:id',
+      summary: 'Get a group',
+      tags: ['Groups'],
+      auth: { permission: 'show.view' },
+      params: groupIdParam,
+      response: groupSchema,
+      handler: ({ params }) => {
+        const group = openProgramReader(services).program.group(params.id);
+        if (!group) throw BeaconError.notFound('Group not found', { groupId: params.id });
+        return group;
+      },
+    }),
+    defineRoute({
+      method: 'POST',
+      path: '/groups',
+      summary: 'Create a group',
+      description: 'Runs the `group.create` command.',
+      tags: ['Groups'],
+      auth: 'authenticated',
+      body: groupCreate.input,
+      response: groupSchema,
+      status: 201,
+      handler: ({ actor, body, request }) => run(actor, 'group.create', body, request.id),
+    }),
+    defineRoute({
+      method: 'PATCH',
+      path: '/groups/:id',
+      summary: 'Update a group',
+      description: 'Runs the `group.update` command.',
+      tags: ['Groups'],
+      auth: 'authenticated',
+      params: groupIdParam,
+      body: groupUpdate.input.omit({ groupId: true }),
+      response: groupSchema,
+      handler: ({ actor, params, body, request }) =>
+        run(actor, 'group.update', { groupId: params.id, ...body }, request.id),
+    }),
+    defineRoute({
+      method: 'DELETE',
+      path: '/groups/:id',
+      summary: 'Delete a group',
+      description: 'Runs the `group.delete` command.',
+      tags: ['Groups'],
+      auth: 'authenticated',
+      params: groupIdParam,
+      handler: ({ actor, params, request }) =>
+        run(actor, 'group.delete', { groupId: params.id }, request.id),
+    }),
+
+    // ---- presets --------------------------------------------------------------------------
+    defineRoute({
+      method: 'GET',
+      path: '/presets',
+      summary: 'List presets',
+      description:
+        'Venue presets and show presets of the open show, each ordered by category and number. ' +
+        '`?scope=` and `?category=` filter them.',
+      tags: ['Presets'],
+      auth: { permission: 'show.view' },
+      query: z.object({
+        scope: presetScopeSchema.optional(),
+        category: presetCategorySchema.optional(),
+      }),
+      response: z.array(presetSchema),
+      handler: ({ query }) => openProgramReader(services).program.presets(query),
+    }),
+    defineRoute({
+      method: 'GET',
+      path: '/presets/:id',
+      summary: 'Get a preset',
+      tags: ['Presets'],
+      auth: { permission: 'show.view' },
+      params: presetIdParam,
+      response: presetSchema,
+      handler: ({ params }) => {
+        const preset = openProgramReader(services).program.preset(params.id);
+        if (!preset) throw BeaconError.notFound('Preset not found', { presetId: params.id });
+        return preset;
+      },
+    }),
+    defineRoute({
+      method: 'POST',
+      path: '/presets',
+      summary: 'Record a preset',
+      description:
+        'Runs the `preset.record` command: creates a preset, or overwrites the one with the same ' +
+        'number in the category and scope.',
+      tags: ['Presets'],
+      auth: 'authenticated',
+      body: presetRecord.input,
+      response: presetRecord.output,
+      status: 201,
+      handler: ({ actor, body, request }) => run(actor, 'preset.record', body, request.id),
+    }),
+    defineRoute({
+      method: 'PATCH',
+      path: '/presets/:id',
+      summary: 'Update a preset',
+      description: 'Runs the `preset.update` command.',
+      tags: ['Presets'],
+      auth: 'authenticated',
+      params: presetIdParam,
+      body: presetUpdate.input.omit({ presetId: true }),
+      response: presetSchema,
+      handler: ({ actor, params, body, request }) =>
+        run(actor, 'preset.update', { presetId: params.id, ...body }, request.id),
+    }),
+    defineRoute({
+      method: 'DELETE',
+      path: '/presets/:id',
+      summary: 'Delete a preset',
+      description:
+        'Runs the `preset.delete` command. `?mode=unlink` replaces references in cues by values; ' +
+        'the response counts the cues that referenced the preset.',
+      tags: ['Presets'],
+      auth: 'authenticated',
+      params: presetIdParam,
+      query: z.object({ mode: presetDelete.input.shape.mode.optional() }),
+      response: presetDelete.output,
+      handler: ({ actor, params, query, request }) =>
+        run(actor, 'preset.delete', { presetId: params.id, ...query }, request.id),
+    }),
+
+    // ---- cuelists -------------------------------------------------------------------------
+    defineRoute({
+      method: 'GET',
+      path: '/cuelists',
+      summary: 'List cuelists',
+      description:
+        'Cuelists of the open show ordered by number, each with its cue count. ' +
+        '`?include=cues` adds the cues, ordered by cue number.',
+      tags: ['Cuelists'],
+      auth: { permission: 'show.view' },
+      query: z.object({ include: z.enum(['cues']).optional() }),
+      response: z.array(cuelistListItemSchema),
+      handler: ({ query }) => {
+        const { program } = openProgramReader(services);
+        return program.cuelists().map((list) => {
+          const cues = program.cues(list.id);
+          return {
+            ...list,
+            cueCount: cues.length,
+            ...(query.include === 'cues' ? { cues } : {}),
+          };
+        });
+      },
+    }),
+    defineRoute({
+      method: 'GET',
+      path: '/cuelists/:id',
+      summary: 'Get a cuelist with its cues',
+      description: 'The cuelist and its cues ordered by cue number.',
+      tags: ['Cuelists'],
+      auth: { permission: 'show.view' },
+      params: cuelistIdParam,
+      response: cuelistWithCuesSchema,
+      handler: ({ params }) => {
+        const list = openProgramReader(services).program.cuelistWithCues(params.id);
+        if (!list) throw BeaconError.notFound('Cuelist not found', { cuelistId: params.id });
+        return list;
+      },
+    }),
+    defineRoute({
+      method: 'POST',
+      path: '/cuelists',
+      summary: 'Create a cuelist',
+      description: 'Runs the `cuelist.create` command.',
+      tags: ['Cuelists'],
+      auth: 'authenticated',
+      body: cuelistCreate.input,
+      response: cuelistRecordSchema,
+      status: 201,
+      handler: ({ actor, body, request }) => run(actor, 'cuelist.create', body, request.id),
+    }),
+    defineRoute({
+      method: 'PATCH',
+      path: '/cuelists/:id',
+      summary: 'Update a cuelist',
+      description: 'Runs the `cuelist.update` command.',
+      tags: ['Cuelists'],
+      auth: 'authenticated',
+      params: cuelistIdParam,
+      body: cuelistUpdate.input.omit({ cuelistId: true }),
+      response: cuelistRecordSchema,
+      handler: ({ actor, params, body, request }) =>
+        run(actor, 'cuelist.update', { cuelistId: params.id, ...body }, request.id),
+    }),
+    defineRoute({
+      method: 'DELETE',
+      path: '/cuelists/:id',
+      summary: 'Delete a cuelist',
+      description: 'Runs the `cuelist.delete` command. Its cues are deleted with it.',
+      tags: ['Cuelists'],
+      auth: 'authenticated',
+      params: cuelistIdParam,
+      handler: ({ actor, params, request }) =>
+        run(actor, 'cuelist.delete', { cuelistId: params.id }, request.id),
+    }),
+    defineRoute({
+      method: 'POST',
+      path: '/cuelists/:id/duplicate',
+      summary: 'Duplicate a cuelist',
+      description: 'Runs the `cuelist.duplicate` command.',
+      tags: ['Cuelists'],
+      auth: 'authenticated',
+      params: cuelistIdParam,
+      body: cuelistDuplicate.input.omit({ cuelistId: true }),
+      response: cuelistWithCuesSchema,
+      status: 201,
+      handler: ({ actor, params, body, request }) =>
+        run(actor, 'cuelist.duplicate', { cuelistId: params.id, ...body }, request.id),
+    }),
+
+    // ---- cues -----------------------------------------------------------------------------
+    defineRoute({
+      method: 'GET',
+      path: '/cuelists/:id/cues',
+      summary: 'List the cues of a cuelist',
+      description: 'Ordered by cue number.',
+      tags: ['Cues'],
+      auth: { permission: 'show.view' },
+      params: cuelistIdParam,
+      response: z.array(cueRecordSchema),
+      handler: ({ params }) => {
+        const { program } = openProgramReader(services);
+        if (!program.cuelist(params.id)) {
+          throw BeaconError.notFound('Cuelist not found', { cuelistId: params.id });
+        }
+        return program.cues(params.id);
+      },
+    }),
+    defineRoute({
+      method: 'POST',
+      path: '/cuelists/:id/cues',
+      summary: 'Create a cue',
+      description: 'Runs the `cue.create` command.',
+      tags: ['Cues'],
+      auth: 'authenticated',
+      params: cuelistIdParam,
+      body: cueCreateBodySchema,
+      response: cueRecordSchema,
+      status: 201,
+      handler: ({ actor, params, body, request }) =>
+        run(actor, 'cue.create', { cuelistId: params.id, ...body }, request.id),
+    }),
+    defineRoute({
+      method: 'GET',
+      path: '/cuelists/:id/cues/:cueId',
+      summary: 'Get a cue',
+      tags: ['Cues'],
+      auth: { permission: 'show.view' },
+      params: cueParams,
+      response: cueRecordSchema,
+      handler: ({ params }) => requireCue(params.id, params.cueId),
+    }),
+    defineRoute({
+      method: 'PATCH',
+      path: '/cuelists/:id/cues/:cueId',
+      summary: 'Update a cue',
+      description: 'Runs the `cue.update` command.',
+      tags: ['Cues'],
+      auth: 'authenticated',
+      params: cueParams,
+      body: cueUpdateBodySchema,
+      response: cueRecordSchema,
+      handler: ({ actor, params, body, request }) => {
+        requireCue(params.id, params.cueId);
+        return run(actor, 'cue.update', { cueId: params.cueId, ...body }, request.id);
+      },
+    }),
+    defineRoute({
+      method: 'DELETE',
+      path: '/cuelists/:id/cues/:cueId',
+      summary: 'Delete a cue',
+      description: 'Runs the `cue.delete` command.',
+      tags: ['Cues'],
+      auth: 'authenticated',
+      params: cueParams,
+      handler: ({ actor, params, request }) => {
+        requireCue(params.id, params.cueId);
+        return run(actor, 'cue.delete', { cueIds: [params.cueId] }, request.id);
+      },
+    }),
+  ];
+}
