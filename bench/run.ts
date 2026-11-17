@@ -20,6 +20,9 @@ const USAGE = `Usage: pnpm bench [options]
   --seconds <n>       Seconds to measure per universe count (default 10)
   --quick             2 seconds per universe count
   --universes <list>  Comma-separated universe counts (default 16,64,256,512)
+  --scenario <name>   'synthetic' (default: fade + sine on every channel) or 'playback'
+                      (real program: moving heads + RGBW pars, 3 cuelists crossfading)
+  --warmup <n>        Seconds to run before measuring (default 0, or 12 for 'playback')
   --fixtures <n>      Synthetic fixtures per universe (default 32)
   --channels <n>      Synthetic channels per fixture (default 16)
   --no-load           Disable the synthetic workload
@@ -42,6 +45,8 @@ async function main(): Promise<number> {
       seconds: { type: 'string' },
       quick: { type: 'boolean' },
       universes: { type: 'string' },
+      scenario: { type: 'string' },
+      warmup: { type: 'string' },
       fixtures: { type: 'string' },
       channels: { type: 'string' },
       'no-load': { type: 'boolean' },
@@ -61,9 +66,18 @@ async function main(): Promise<number> {
     ? values.universes.split(',').map((v) => positiveInt(v.trim(), '--universes'))
     : [...DEFAULT_UNIVERSES];
 
+  if (
+    values.scenario !== undefined &&
+    values.scenario !== 'synthetic' &&
+    values.scenario !== 'playback'
+  ) {
+    throw new Error("--scenario must be 'synthetic' or 'playback'");
+  }
   const report = await runBenchmark({
+    ...(values.scenario ? { scenario: values.scenario } : {}),
     universes,
     seconds,
+    ...(values.warmup ? { warmupSeconds: Number(values.warmup) } : {}),
     ...(values.fixtures ? { fixturesPerUniverse: positiveInt(values.fixtures, '--fixtures') } : {}),
     ...(values.channels ? { channelsPerFixture: positiveInt(values.channels, '--channels') } : {}),
     ...(values['no-load'] ? { noLoad: true } : {}),

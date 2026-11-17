@@ -366,7 +366,11 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
 
-  packages/engine: {}
+  packages/engine:
+    dependencies:
+      '@beacon/core':
+        specifier: workspace:*
+        version: link:../core
 
   packages/fixtures:
     dependencies:

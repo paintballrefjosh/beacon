@@ -75,31 +75,10 @@ describe('EngineHost (worker integration)', () => {
     expect(() => host.setChannel(1, 513, 1)).toThrow(RangeError);
     expect(() => host.setChannel(1, 1, 256)).toThrow(RangeError);
     expect(() => host.setGrandMaster(1.5)).toThrow(RangeError);
-    expect(() => host.setIntensityMask(1, new Uint8Array(10))).toThrow(RangeError);
     expect(() => host.getUniverse(9)).toThrow(RangeError);
     expect(() => new EngineHost({ frameRateHz: 60 })).toThrow(RangeError);
     expect(() => new EngineHost({ frameRateHz: 0 })).toThrow(RangeError);
     expect(() => new EngineHost({ universeCount: 0 })).toThrow(RangeError);
-    await host.stop();
-  });
-
-  it('applies grand master and blackout only to channels in the intensity mask', async () => {
-    const { host } = track(createMemoryHost({ universeCount: 1 }));
-    await host.start();
-    const mask = new Uint8Array(512);
-    mask[0] = 1; // channel 1 is an intensity channel, channel 2 is raw
-    host.setIntensityMask(1, mask);
-    host.setChannel(1, 1, 200);
-    host.setChannel(1, 2, 200);
-    host.setGrandMaster(0.5);
-    await waitFor(() => host.getUniverse(1)[0] === 100, 5000, 'half intensity');
-    expect(host.getUniverse(1)[1]).toBe(200);
-    host.setBlackout(true);
-    await waitFor(() => host.getUniverse(1)[0] === 0, 5000, 'blackout');
-    expect(host.getUniverse(1)[1]).toBe(200);
-    host.setBlackout(false);
-    host.setGrandMaster(1);
-    await waitFor(() => host.getUniverse(1)[0] === 200, 5000, 'restored');
     await host.stop();
   });
 });

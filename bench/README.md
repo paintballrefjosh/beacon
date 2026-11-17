@@ -10,6 +10,7 @@ pnpm bench                       # 10 s per universe count (about a minute)
 pnpm bench --quick               # 2 s per universe count
 pnpm bench --seconds 30 --universes 16,64
 pnpm bench --no-output           # null sink: frame time is compute only
+pnpm bench --scenario playback   # real cuelist playback (3 crossfading cuelists) instead of the synthetic load
 pnpm bench --receiver            # count packets on a loopback socket instead of dropping them
 pnpm bench --help
 ```
@@ -31,6 +32,14 @@ p99 and max), overruns, achieved frames per second, process CPU as a percentage 
   phase depends on the fixture, adds a sine effect with a per-fixture phase offset, and writes
   the result as one half of a 16-bit value. Nothing allocates per frame. See
   `packages/engine/src/synthetic-load.ts`.
+- `--scenario playback` replaces the synthetic load with the real playback pipeline: a compiled
+  program (24 moving heads of 9 slots plus 62 RGBW pars with a virtual dimmer per universe, 526
+  slots, about 33,700 at 64 universes) and three looping cuelists crossfading the whole rig at
+  once (`src/playback-scenario.ts`: A 3 s, B 4 s with 6 s moves, C a higher-priority LTP list
+  of head positions and colours). The program is loaded and GO is sent to each list before
+  measuring; a 12 s warm-up (`--warmup`) keeps the program load and JIT out of the rolling
+  window, so `max` still shows them. Frame time is the full pipeline (defaults, cuelists,
+  programmer, parked, masters, virtual dimmer, transform, encode, test layer) plus the sink.
 - Numbers include the first second of each run (JIT warm-up), so `max` is pessimistic. The
   rolling frame-time window covers the last 512 frames (about 11.6 s at 44 Hz), which is the
   whole run at the default length.

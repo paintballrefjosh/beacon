@@ -61,7 +61,24 @@ export class EngineRuntime {
     this.header = new Int32Array(options.header);
 
     const all = new Uint8Array(options.universes);
-    this.pipeline = new Pipeline(universeCount, all);
+    this.pipeline = new Pipeline(universeCount, all, {
+      onPlayback: (states, programVersion) => {
+        this.post({ type: 'playback', states, programVersion });
+      },
+      onCueEvent: (event) => {
+        this.post({ type: 'cueEvent', ...event });
+      },
+      onNotice: (message) => {
+        this.post({ type: 'error', message, fatal: false });
+      },
+      createSlotBuffer: (slotCount, programVersion) => {
+        const buffer = new SharedArrayBuffer(
+          Math.max(1, slotCount) * Float32Array.BYTES_PER_ELEMENT,
+        );
+        this.post({ type: 'slotBuffer', buffer, slotCount, programVersion });
+        return new Float32Array(buffer, 0, slotCount);
+      },
+    });
     if (options.config.syntheticLoad) {
       this.pipeline.append(
         new SyntheticLoadStage(universeCount, frameRateHz, options.config.syntheticLoad),
@@ -87,9 +104,26 @@ export class EngineRuntime {
   applyState(state: EngineState): void {
     const s = this.pipeline.state;
     for (const t of state.testChannels) s.setTestChannel(t.universe, t.channel, t.value);
-    for (const m of state.intensityMasks) s.setIntensityMask(m.universe, m.mask);
     s.grandMaster = state.grandMaster;
     s.blackout = state.blackout;
+    const playback = s.playback;
+    if (state.program) {
+      // Queued: applied in order at the first frame. Fades in flight snap (see `EngineState`).
+      playback.loadProgram(state.program);
+      for (const m of state.masters) playback.setCuelistMaster(m.cuelistId, m.level);
+      for (const c of state.cuelists) {
+        if (c.activeCueIndex < 0 || c.releasing) continue;
+        playback.restoreCuelist({
+          cuelistId: c.cuelistId,
+          cueId: c.activeCueId,
+          cueIndex: c.activeCueIndex,
+        });
+      }
+      if (state.programmer && state.programmer.slots.length > 0) {
+        playback.setProgrammer(state.programmer, 0);
+      }
+      if (state.parked && state.parked.slots.length > 0) playback.setParked(state.parked);
+    }
   }
 
   handle(message: HostToWorker): void {
@@ -104,8 +138,35 @@ export class EngineRuntime {
       case 'setBlackout':
         s.blackout = message.on;
         break;
-      case 'setIntensityMask':
-        s.setIntensityMask(message.universe, message.mask);
+      case 'loadProgram':
+        s.playback.loadProgram(message.program);
+        break;
+      case 'go':
+        s.playback.go(message.cuelistId);
+        break;
+      case 'back':
+        s.playback.back(message.cuelistId);
+        break;
+      case 'jump':
+        s.playback.jump(message.cuelistId, message.cueIndex);
+        break;
+      case 'release':
+        s.playback.release(message.cuelistId, message.timeSec);
+        break;
+      case 'releaseAll':
+        s.playback.releaseAll(message.timeSec);
+        break;
+      case 'setCuelistMaster':
+        s.playback.setCuelistMaster(message.cuelistId, message.level);
+        break;
+      case 'setProgrammer':
+        s.playback.setProgrammer(message.values, message.fadeSec);
+        break;
+      case 'clearProgrammer':
+        s.playback.clearProgrammer(message.fadeSec);
+        break;
+      case 'setParked':
+        s.playback.setParked(message.values);
         break;
       case 'fault':
       case 'stop':
@@ -158,7 +219,8 @@ export class EngineRuntime {
   /** One frame: pipeline -> sinks -> counter. `scheduled`/`actual` are clock ms. */
   runFrame(scheduled: number, actual: number): void {
     const t0 = this.clock.now();
-    this.pipeline.run();
+    // Fades use the scheduled (ideal) frame time: uniform steps, independent of jitter.
+    this.pipeline.run(scheduled);
 
     const frame = ++this.frame;
     const info = this.info;

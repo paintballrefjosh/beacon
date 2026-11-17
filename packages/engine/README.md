@@ -11,8 +11,8 @@ main thread                                   engine worker (worker_threads)
 │ EngineHost                    │  workerData │ EngineRuntime                            │
 │  setChannel / GM / blackout   │────────────►│  FrameScheduler (drift-corrected, 44 Hz) │
 │  mirrors control state        │ postMessage │   └ per frame:                           │
-│  watchdog (frame counter)     │◄───────────►│      Pipeline: defaults → testLayer →    │
-│  stats() / events             │             │        masters → encode (dirty tracking) │
+│  watchdog (frame counter)     │◄───────────►│      Pipeline: defaults → cuelists → …   │
+│  stats() / events             │             │        → encode → testLayer (dirty)      │
 │  onHoldFrame while down       │             │      sinks: send(u, data) ×N, frameEnd   │
 └──────────────┬────────────────┘             │      Atomics.add(frameCounter)           │
                │ SharedArrayBuffer            │  heartbeat (~4 Hz) · stats (~1 Hz)       │
@@ -50,23 +50,134 @@ await engine.stop();
 - `waitForFrames(n)` resolves after `n` more frames (polls the shared counter).
 - `injectFault('throw' | 'exit' | 'stall')` is a test hook for the watchdog.
 
-### Merge pipeline
+### Playback (M3)
 
-`defaults → testLayer → masters → encode`, each a stage over preallocated typed arrays
-(`PipelineState`). `masters` (Grand Master, Blackout) scales **only** channels flagged in the
-intensity mask (`setIntensityMask(universe, mask512)`). In M1 there is no patch, so the mask is
-empty and GM/Blackout are a deliberate no-op for raw test channels; the stage and its tests are
-in place for M2/M3. `Pipeline.insertBefore(name, stage)` is the extension point for cuelists,
-programmer, parked values and FX.
+The host takes a compiled `PlaybackProgram` (`@beacon/core`, produced by `compileProgram`:
+slots plus cuelists of fully resolved cues as slot-index/value typed arrays) and plays it.
+
+```ts
+engine.loadProgram(program); // safe while running (see "Reloading")
+engine.go('list-1'); // next cue (first when idle/released); back(), jump(id, cueIndex)
+engine.release('list-1', 2); // fade intensity out over 2 s (default releaseTimeSec), then deactivate
+engine.releaseAll();
+engine.setCuelistMaster('list-1', 0.5); // scales that list's intensity before merging
+engine.setProgrammer({ slots, values }, 0.5); // sparse; fades in; overrides cuelists
+engine.clearProgrammer(1); // fades out
+engine.setParked({ slots, values }); // replaces the parked set; empty = unpark all
+engine.on('playback', ({ states, programVersion }) => ...); // CuelistRuntimeState[]
+engine.on('cueEvent', ({ kind, cuelistId, cueId, at }) => ...); // started | completed | released
+engine.on('slotBuffer', ({ slotCount }) => ...);
+const slots = engine.getSlotValues(); // Float32Array | null, live, for `state:fixtures`
+```
+
+Commands are queued and applied **at the start of the next frame, with that frame's time** (the
+scheduler's `scheduled` time, never `Date.now`), so a GO changes the DMX output on the very next
+frame (zero fade) and tests drive the pipeline with a virtual clock (`pipeline.run(timeMs)`; see
+`test/program-helper.ts`).
+
+**Frame pipeline** (SPEC 5.1): normalized per-slot values inside `PlaybackEngine`
+(`src/playback.ts`), then bytes.
+
+`defaults → cuelists → programmer → parked → masters → virtualDimmer → outputTransform → encode → testLayer`
+
+- `defaults`: slot defaults. Also where queued commands, follow/wait/link timers and release
+  completions are processed for this frame.
+- `cuelists`: active lists merged in ascending (priority, last manual GO/back/jump) order.
+  Higher priority wins. At equal priority, intensity is HTP or LTP per cuelist
+  (`intensityMerge`) and everything else is LTP (most recent activation wins). The cuelist
+  master scales that list's intensity before the merge.
+- `programmer`: overrides the cuelist result for the slots it holds; `setProgrammer` fades the
+  override in, `clearProgrammer` fades it out (a blend, so it follows a moving cuelist). Discrete
+  (snap) slots switch at the end of the fade.
+- `parked`: absolute override (still scaled by the masters, which come next).
+- `masters`: Grand Master x Blackout scale every intensity slot, virtual ones included. The
+  result is copied to the shared slot buffer (see below).
+- `virtualDimmer`: slots with `scaledBy` are multiplied by their virtual dimmer slot.
+- `outputTransform`: invert, then the dimmer curve (square = v^2, s-curve = smoothstep) for
+  intensity slots.
+- `encode`: 8/16/24-bit big-endian into the private `base` buffers; virtual slots (universe 0)
+  and slots addressing outside the engine are skipped (the latter are reported once).
+- `testLayer`: **last**. Copies `base` into the shared output and overlays the raw DMX test
+  channels (`setChannel`), so a channel test wins over everything including Blackout. It also
+  computes the per-universe dirty flags. Stages appended after it (the benchmark's synthetic
+  load) write straight into the output.
+
+`Pipeline.insertBefore(name, stage)` remains the extension point for FX.
 
 The hot path does not allocate objects: universe views, the `FrameInfo` handed to sinks, the
-stats ring buffers and all pipeline arrays are created once. (Node's own timer objects are the
-one per-frame allocation, and V8 may box the doubles from `performance.now()`.) Tests assert
-that heap does not grow over thousands of frames.
+stats ring buffers and all pipeline arrays are created once, and the playback arrays when a
+program loads (re-created when the slot count changes). Tests assert that heap does not grow over
+thousands of frames. (Node's own timer objects are the one per-frame allocation, and V8 boxes
+fractional `performance.now()` doubles passed as call arguments, about 16 B per call.) When
+nothing moves and nothing changed, the whole slot pipeline is skipped for the frame
+(`computedLastFrame`), so an idle rig costs one pass over the output bytes. Playback state is
+posted to the host on every transition and at most every 100 ms while something fades or a trigger
+is pending.
 
-**Dirty tracking:** `encode` compares each universe with the previous frame and sets
+**Dirty tracking:** `testLayer` compares each universe with the previous frame and sets
 `dirty[u - 1]`. Sinks still receive every universe on every frame (DMX needs continuous
 refresh); `frameEnd(info)` exposes `info.dirty` / `info.dirtyCount` for future use.
+
+**Cue transitions.** Per slot: from = the cuelist's current value, to = the cue value. Intensity
+going up uses fade-in/delay-in, going down fade-out/delay-out; other categories use
+`byCategory[category]` or fade-in/delay-in (a `byCategory.Intensity` override is ignored).
+Curves: linear, ease (smoothstep), snap (jumps at the end of the delay). Discrete slots
+(`snap: true`) jump at the end of the delay (`snapAt` 0) or at `snapAt` of the fade. Slots that do
+not change still count towards the cue's nominal completion time. Slots that share timing share a
+_transition group_, so a frame does one progress calculation per group plus an add/multiply per
+slot.
+
+- A slot the cuelist does not hold yet starts from the value of the stack below (what is
+  visible), except HTP intensity, which starts from 0.
+- **Unrecorded slots** (held by the cuelist, not set by the new cue): `release` fades intensity
+  to 0 with the cue's fade-out timing and then **drops the cuelist's claim**, so lower layers or
+  the slot default show again; non-intensity values are held until the end of their fade and
+  then the claim is dropped. `hold` freezes the slot at its current value.
+- **Release**: intensity fades to 0 over `releaseTimeSec`, non-intensity is held, and at the end
+  all claims are removed and the list is idle (`activeCueIndex -1`, next GO fires cue 0). A
+  `released` cue event is emitted when the release finishes. GO during a release re-activates the
+  list from the current values.
+- **Back**: the previous cue, with the program's `backTimeSec` for all categories when set, else
+  that cue's own timing; wraps from the first cue when `wrap`. At the end of the list GO does
+  nothing unless `wrap`.
+- **Triggers**: the next cue's `follow` fires `waitSec` after the current cue's transition
+  completes, `wait` fires `waitSec` after it starts; chains run through at their exact scheduled
+  times (at most 64 automatic cues per cuelist per frame). A `link` fires at completion, taking
+  `loopCount` jumps (null = forever) before continuing normally; while a link is pending the
+  next cue's follow/wait is not armed.
+- **Mark / move-in-black**: when a cue completes, for each fixture that is dark in this cuelist
+  (every intensity slot it claims is 0) and that the cuelist controls (it claims an intensity
+  slot of the fixture, or the next cue sets one), the next cue's non-intensity values are preset
+  using that cue's per-category fade (without its delay), if the next cue has `markEnabled`. A
+  colour-only cuelist never moves fixtures it does not light.
+
+**Reloading** (`loadProgram` while running). Cuelists are matched by id: an active list stays on
+the same cue **id** (if it was deleted, it stays at the nearest index and the engine reports a
+non-fatal error); the active cue's values **snap** to the new targets (no fade), claims for
+slots the new cue does not set are dropped (kept for `hold` lists), pending follow/wait timers
+restart from "now", and cuelist masters are kept. The programmer and parked values already held
+are remapped by slot key (dropped if the slot is gone). Messages are applied in order, so
+`setProgrammer`/`setParked` sent after `loadProgram` refer to the _new_ program's slot indexes;
+the host's restart mirror is remapped by key too, so callers need not resend after a load.
+
+**Slot buffer** (`getSlotValues()`): the worker allocates a new `SharedArrayBuffer`
+(`slotCount` floats) for every loaded program and announces it with a `slotBuffer` message; the
+host exposes it as a `Float32Array` and emits `'slotBuffer'`. Values are normalized 0..1, after
+the masters and **before** the virtual dimmer, curves and encoding. It is updated on every frame
+that computes and keeps its last values while the worker restarts; re-read `getSlotValues()`
+after `'slotBuffer'`.
+
+**Worker restart.** The host mirrors the program, the Grand Master/Blackout, cuelist masters,
+the programmer and the parked values, and keeps the last `playback` states the worker reported
+(at most ~100 ms old). A replacement worker reloads the program, puts every cuelist that was
+active on its last reported cue **without fading** (a fade in flight snaps to its target; pending
+follow/wait timers restart from "now"; no cue events), re-applies masters, and sets the
+programmer (no fade) and parked values. Equal-priority LTP precedence between lists falls back to
+program order after a restart.
+
+**M1 `setIntensityMask` was removed.** Raw-channel Grand Master was a placeholder for "masks
+arrive with the patch"; with slots, GM/Blackout scale slot intensity, and the test layer is a raw
+byte override that is deliberately not scaled (a channel test must win over everything).
 
 ### Output sinks
 
@@ -92,7 +203,7 @@ transports from `@beacon/protocols`; the benchmark has its own (`bench/src/sink.
 The worker increments a shared frame counter after each frame. The host checks it every
 `min(watchdogTimeoutMs / 4, 250)` ms; if the worker exits, throws, fails to start, or the counter
 does not advance for `watchdogTimeoutMs`, the host terminates it and spawns a replacement with
-the mirrored state (test channels, intensity masks, GM, Blackout). Repeated start failures back
+the mirrored state (test channels, GM, Blackout and the playback state below). Repeated start failures back
 off exponentially (100 ms .. 5 s). The universe buffers are owned by the host, so the last frame
 is held, not cleared.
 
@@ -155,6 +266,9 @@ why tests only assert generous bounds.
 
 ## Testing
 
-`pnpm --filter @beacon/engine test` — pipeline units, scheduler (virtual clock plus a short real
+`pnpm --filter @beacon/engine test` — pipeline units, playback (`test/playback.test.ts`: fades,
+merge, programmer/parked, masters, release, back/jump/wrap, triggers, link, mark, reload, restore,
+all on a virtual clock), scheduler (virtual clock plus a short real
 run), in-process runtime (allocation checks), worker integration, watchdog (exit, throw, stall),
-stats, and the built-mode smoke test (runs `tsc`, a few seconds).
+stats, host playback integration (GO within 1-2 frames through the worker and `MemorySink`), and
+the built-mode smoke test (runs `tsc` for `@beacon/core` and the engine, a few seconds).

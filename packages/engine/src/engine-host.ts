@@ -1,4 +1,5 @@
 import { Worker } from 'node:worker_threads';
+import type { CuelistRuntimeState, PlaybackProgram, SlotValues } from '@beacon/core';
 import type {
   EngineState,
   FaultKind,
@@ -96,9 +97,17 @@ export class EngineHost extends TypedEmitter<EngineEvents> {
 
   // Mirrored control state (re-sent to every new worker).
   private readonly testChannels = new Map<number, number>();
-  private readonly intensityMasks = new Map<number, Uint8Array>();
   private grandMaster = 1;
   private blackout = false;
+  private program: PlaybackProgram | null = null;
+  /** Last cuelist states the worker reported (used to resume after a restart). */
+  private cuelistStates: CuelistRuntimeState[] = [];
+  private readonly masters = new Map<string, number>();
+  /** Programmer values by slot index of `program`. */
+  private programmer = new Map<number, number>();
+  /** Parked values by slot index of `program`. */
+  private parked = new Map<number, number>();
+  private slotView: Float32Array | null = null;
 
   private hostState: HostState = 'idle';
   private worker: Worker | null = null;
@@ -234,7 +243,7 @@ export class EngineHost extends TypedEmitter<EngineEvents> {
     this.send({ type: 'setChannel', universe, channel, value });
   }
 
-  /** Grand Master, 0..1. Scales intensity-masked channels only (see `setIntensityMask`). */
+  /** Grand Master, 0..1. Scales every intensity slot of the loaded program (incl. virtual). */
   setGrandMaster(level: number): void {
     if (!Number.isFinite(level) || level < 0 || level > 1) {
       throw new RangeError('level must be in 0..1');
@@ -243,26 +252,133 @@ export class EngineHost extends TypedEmitter<EngineEvents> {
     this.send({ type: 'setGrandMaster', level });
   }
 
-  /** Blackout: scales intensity-masked channels to zero. */
+  /** Blackout: scales every intensity slot to zero. Raw test channels are not affected. */
   setBlackout(on: boolean): void {
     this.blackout = on;
     this.send({ type: 'setBlackout', on });
   }
 
+  // ---------------------------------------------------------------- playback API
+
   /**
-   * Mark which channels of a universe are intensity channels (`mask[i]` non-zero means channel
-   * `i + 1`). In M1 there is no patch, so this is the only way channels become subject to the
-   * Grand Master and Blackout. `mask.length` must be 512.
+   * Load a compiled program (SPEC §5.5). Safe while running: active cuelists stay on the same
+   * cue id, the programmer and parked values already held are remapped by slot key, masters
+   * are kept. After this call (and the resulting `slotBuffer` event) `getSlotValues()` returns
+   * a new array.
+   *
+   * Ordering: messages are applied in order. `setProgrammer`/`setParked` called after this
+   * refer to the new program's slot indexes; the host's own mirror (used to resume after a
+   * worker restart) is remapped by key here, so callers do not have to resend, but resending
+   * after a load is harmless.
    */
-  setIntensityMask(universe: number, mask: ArrayLike<number>): void {
-    this.checkUniverse(universe);
-    if (mask.length !== CHANNELS_PER_UNIVERSE) {
-      throw new RangeError(`mask must have ${CHANNELS_PER_UNIVERSE} entries`);
+  loadProgram(program: PlaybackProgram): void {
+    if (this.program) this.remapMirror(this.program, program);
+    this.program = program;
+    this.send({ type: 'loadProgram', program });
+  }
+
+  /** Fire the next cue (the first when the list is idle or released). */
+  go(cuelistId: string): void {
+    this.send({ type: 'go', cuelistId });
+  }
+
+  /** Go to the previous cue (its own timing, or `settings.backTimeSec`). */
+  back(cuelistId: string): void {
+    this.send({ type: 'back', cuelistId });
+  }
+
+  /** Go directly to cue `cueIndex` (0-based index into the cuelist's cues). */
+  jump(cuelistId: string, cueIndex: number): void {
+    if (!Number.isInteger(cueIndex) || cueIndex < 0) {
+      throw new RangeError('cueIndex must be a non-negative integer');
     }
-    const copy = new Uint8Array(CHANNELS_PER_UNIVERSE);
-    for (let i = 0; i < CHANNELS_PER_UNIVERSE; i++) copy[i] = mask[i] ? 1 : 0;
-    this.intensityMasks.set(universe, copy);
-    this.send({ type: 'setIntensityMask', universe, mask: copy.slice() });
+    this.send({ type: 'jump', cuelistId, cueIndex });
+  }
+
+  /** Fade the cuelist out over `timeSec` (default: its `releaseTimeSec`) and deactivate it. */
+  release(cuelistId: string, timeSec?: number): void {
+    if (timeSec === undefined) {
+      this.send({ type: 'release', cuelistId });
+      return;
+    }
+    assertSeconds(timeSec, 'timeSec');
+    this.send({ type: 'release', cuelistId, timeSec });
+  }
+
+  /** Release every cuelist. */
+  releaseAll(timeSec?: number): void {
+    if (timeSec === undefined) {
+      this.send({ type: 'releaseAll' });
+      return;
+    }
+    assertSeconds(timeSec, 'timeSec');
+    this.send({ type: 'releaseAll', timeSec });
+  }
+
+  /** Cuelist master, 0..1: scales that cuelist's intensity contribution before merging. */
+  setCuelistMaster(cuelistId: string, level: number): void {
+    if (!Number.isFinite(level) || level < 0 || level > 1) {
+      throw new RangeError('level must be in 0..1');
+    }
+    this.masters.set(cuelistId, level);
+    this.send({ type: 'setCuelistMaster', cuelistId, level });
+  }
+
+  /** Set programmer values (sparse); they fade in over `fadeSec` and override cuelists. */
+  setProgrammer(values: SlotValues, fadeSec = 0): void {
+    assertSlotValues(values);
+    assertSeconds(fadeSec, 'fadeSec');
+    for (let k = 0; k < values.slots.length; k++) {
+      this.programmer.set(values.slots[k] as number, values.values[k] as number);
+    }
+    this.send({ type: 'setProgrammer', values: cloneSlotValues(values), fadeSec });
+  }
+
+  /** Fade the whole programmer out over `fadeSec`. */
+  clearProgrammer(fadeSec = 0): void {
+    assertSeconds(fadeSec, 'fadeSec');
+    this.programmer.clear();
+    this.send({ type: 'clearProgrammer', fadeSec });
+  }
+
+  /** Replace the parked set: absolute overrides above the programmer (empty = unpark all). */
+  setParked(values: SlotValues): void {
+    assertSlotValues(values);
+    this.parked = new Map();
+    for (let k = 0; k < values.slots.length; k++) {
+      this.parked.set(values.slots[k] as number, values.values[k] as number);
+    }
+    this.send({ type: 'setParked', values: cloneSlotValues(values) });
+  }
+
+  /**
+   * Live merged per-slot values (normalized 0..1, after cuelists, programmer, parked and
+   * masters; before the virtual dimmer, curves and encoding), indexed like
+   * `PlaybackProgram.slots`. Backed by a `SharedArrayBuffer` the worker updates on every frame
+   * that computes (it stops updating while nothing moves). `null` until the first program is
+   * loaded and acknowledged by the worker. **A new array is created for every loaded program**
+   * (and by a worker restart): re-read this after the `slotBuffer` event. While the worker is
+   * down the last values stay readable.
+   */
+  getSlotValues(): Float32Array | null {
+    return this.slotView;
+  }
+
+  /** Re-index the programmer/parked mirrors from one program's slots to another's, by key. */
+  private remapMirror(from: PlaybackProgram, to: PlaybackProgram): void {
+    const indexByKey = new Map<string, number>();
+    to.slots.forEach((slot, index) => indexByKey.set(slot.key, index));
+    const remap = (map: Map<number, number>): Map<number, number> => {
+      const out = new Map<number, number>();
+      for (const [slot, value] of map) {
+        const key = from.slots[slot]?.key;
+        const next = key === undefined ? undefined : indexByKey.get(key);
+        if (next !== undefined) out.set(next, value);
+      }
+      return out;
+    };
+    this.programmer = remap(this.programmer);
+    this.parked = remap(this.parked);
   }
 
   /**
@@ -356,11 +472,18 @@ export class EngineHost extends TypedEmitter<EngineEvents> {
         value,
       });
     }
-    const intensityMasks = [];
-    for (const [universe, mask] of this.intensityMasks) {
-      intensityMasks.push({ universe, mask: mask.slice() });
-    }
-    return { testChannels, intensityMasks, grandMaster: this.grandMaster, blackout: this.blackout };
+    const masters = [];
+    for (const [cuelistId, level] of this.masters) masters.push({ cuelistId, level });
+    return {
+      testChannels,
+      grandMaster: this.grandMaster,
+      blackout: this.blackout,
+      program: this.program,
+      cuelists: this.cuelistStates,
+      masters,
+      programmer: toSlotValues(this.programmer),
+      parked: toSlotValues(this.parked),
+    };
   }
 
   private spawn(): void {
@@ -431,6 +554,25 @@ export class EngineHost extends TypedEmitter<EngineEvents> {
         break;
       case 'sink':
         this.emit('sink', { payload: message.payload });
+        break;
+      case 'playback':
+        this.cuelistStates = message.states;
+        this.emit('playback', { states: message.states, programVersion: message.programVersion });
+        break;
+      case 'cueEvent':
+        this.emit('cueEvent', {
+          kind: message.kind,
+          cuelistId: message.cuelistId,
+          cueId: message.cueId,
+          at: message.at,
+        });
+        break;
+      case 'slotBuffer':
+        this.slotView = new Float32Array(message.buffer, 0, message.slotCount);
+        this.emit('slotBuffer', {
+          slotCount: message.slotCount,
+          programVersion: message.programVersion,
+        });
         break;
       case 'error':
         this.emit('error', { message: message.message, fatal: message.fatal });
@@ -544,6 +686,32 @@ export class EngineHost extends TypedEmitter<EngineEvents> {
     for (const t of [this.watchdogTimer, this.holdTimer]) if (t) clearInterval(t);
     this.startupTimer = this.respawnTimer = this.watchdogTimer = this.holdTimer = null;
   }
+}
+
+function assertSeconds(value: number, name: string): void {
+  if (!Number.isFinite(value) || value < 0) throw new RangeError(`${name} must be >= 0`);
+}
+
+function assertSlotValues(values: SlotValues): void {
+  if (values.slots.length !== values.values.length) {
+    throw new RangeError('SlotValues.slots and SlotValues.values must have the same length');
+  }
+}
+
+function cloneSlotValues(values: SlotValues): SlotValues {
+  return { slots: values.slots.slice(), values: values.values.slice() };
+}
+
+function toSlotValues(map: ReadonlyMap<number, number>): SlotValues | null {
+  if (map.size === 0) return null;
+  const slots = new Int32Array(map.size);
+  const values = new Float32Array(map.size);
+  let i = 0;
+  for (const [slot, value] of map) {
+    slots[i] = slot;
+    values[i++] = value;
+  }
+  return { slots, values };
 }
 
 function describe(error: unknown): string {

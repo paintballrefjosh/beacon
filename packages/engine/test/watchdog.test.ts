@@ -1,6 +1,13 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import type { EngineHost, FaultKind, ReadonlyUint8Array, RestartEvent } from '../src/index.js';
+import type {
+  CuelistRuntimeState,
+  EngineHost,
+  FaultKind,
+  ReadonlyUint8Array,
+  RestartEvent,
+} from '../src/index.js';
 import { createMemoryHost, waitFor } from './helpers.js';
+import { cue, cuelist, program, slot, slotValues } from './program-helper.js';
 
 const hosts: EngineHost[] = [];
 afterEach(async () => {
@@ -23,27 +30,55 @@ async function crashAndRecover(kind: FaultKind, watchdogTimeoutMs: number) {
   hosts.push(host);
   const restarts: RestartEvent[] = [];
   const errors: string[] = [];
+  const states: CuelistRuntimeState[][] = [];
+  host.on('playback', (e) => states.push(e.states));
   host.on('restart', (e) => restarts.push(e));
   host.on('error', (e) => errors.push(e.message));
 
   await host.start();
   // State that must survive the restart: a test channel, an intensity mask, GM and blackout.
   host.setChannel(2, 5, 77);
-  host.setChannel(1, 1, 255);
-  const mask = new Uint8Array(512);
-  mask[0] = 1;
-  host.setIntensityMask(1, mask);
+  host.loadProgram(
+    program(
+      [
+        slot({ key: 'f/Dimmer', address: 10 }),
+        slot({ key: 'f/Pan', address: 20, intensity: false }),
+      ],
+      [
+        cuelist('L', [cue('c1', { 0: 0.2, 1: 0.1 }), cue('c2', { 0: 1, 1: 0.5 })]),
+        cuelist('M', [cue('m1', { 0: 0.4 })]),
+      ],
+    ),
+  );
+  host.go('L');
+  host.go('L');
+  host.go('M');
+  host.setCuelistMaster('M', 0);
   host.setGrandMaster(0.5);
+  host.setProgrammer(slotValues({ 1: 1 }), 0);
   await waitFor(
-    () => host.getUniverse(2)[4] === 77 && host.getUniverse(1)[0] === 128,
+    () => host.getUniverse(2)[4] === 77 && host.getUniverse(1)[9] === 128,
     5000,
     'state',
+  );
+  await waitFor(
+    () => states.at(-1)?.some((s) => s.cuelistId === 'L' && s.activeCueId === 'c2') === true,
+    5000,
+    'cuelist state report',
   );
   const framesBefore = host.frameCount;
 
   host.injectFault(kind);
   await waitFor(() => restarts.length > 0, 10_000, 'restart event');
-  return { host, restarts, errors, framesBefore, holdCalls: () => holdCalls, heldDuringDowntime };
+  return {
+    host,
+    restarts,
+    errors,
+    states,
+    framesBefore,
+    holdCalls: () => holdCalls,
+    heldDuringDowntime,
+  };
 }
 
 describe('Watchdog', () => {
@@ -64,7 +99,18 @@ describe('Watchdog', () => {
     expect(host.frameCount).toBeGreaterThan(r.framesBefore);
     expect(host.isRunning).toBe(true);
     expect(host.getUniverse(2)[4]).toBe(77);
-    expect(host.getUniverse(1)[0]).toBe(128); // GM 0.5 on the masked channel
+    // Program, active cue (c2 = 1.0), Grand Master 0.5 and the programmer (pan 1.0) survived.
+    expect(host.getUniverse(1)[9]).toBe(128);
+    expect(host.getUniverse(1)[19]).toBe(255);
+    await waitFor(
+      () => r.states.at(-1)?.some((s) => s.cuelistId === 'L' && s.activeCueId === 'c2') === true,
+      5000,
+      'resumed cuelist state',
+    );
+    const resumed = r.states.at(-1)?.find((s) => s.cuelistId === 'M');
+    expect(resumed?.master).toBe(0); // cuelist master mirrored
+    const slots = host.getSlotValues();
+    expect(slots?.[0]).toBeCloseTo(0.5); // c2 dimmer 1.0 x GM 0.5 (cuelist M at master 0)
     expect(host.stats().restarts).toBe(1);
 
     // And the new worker still takes commands.

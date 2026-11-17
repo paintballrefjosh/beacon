@@ -27,9 +27,14 @@ describe('SyntheticLoadStage', () => {
     p.append(new SyntheticLoadStage(2, 44, { fixturesPerUniverse: 4, channelsPerFixture: 8 }));
     expect(p.stages.map((s) => s.name)).toEqual([
       'defaults',
-      'testLayer',
+      'cuelists',
+      'programmer',
+      'parked',
       'masters',
+      'virtualDimmer',
+      'outputTransform',
       'encode',
+      'testLayer',
       'syntheticLoad',
     ]);
     p.run();

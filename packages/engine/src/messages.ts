@@ -1,5 +1,7 @@
+import type { CuelistRuntimeState, PlaybackProgram, SlotValues } from '@beacon/core';
 import type { WorkerStats } from './stats.js';
 import type { SyntheticLoadConfig } from './synthetic-load.js';
+import type { CueEvent } from './types.js';
 
 /**
  * Host <-> worker protocol. Everything here must be structured-cloneable.
@@ -27,17 +29,25 @@ export interface TestChannelState {
   value: number;
 }
 
-export interface IntensityMaskState {
-  universe: number;
-  mask: Uint8Array;
-}
-
-/** Everything the host mirrors so a restarted worker can resume where the old one stopped. */
+/**
+ * Everything the host mirrors so a restarted worker can resume where the old one stopped.
+ *
+ * Playback resume semantics: the worker loads `program`, puts every cuelist that was active on
+ * its last reported cue **without fading** (fades in flight when the worker died snap to their
+ * targets; pending follow/wait timers restart from "now"), re-applies masters, and sets the
+ * programmer (all at once, no fade) and parked values. The active cue per list comes from the
+ * last `playback` message the worker sent (at most ~100 ms stale).
+ */
 export interface EngineState {
   testChannels: TestChannelState[];
-  intensityMasks: IntensityMaskState[];
   grandMaster: number;
   blackout: boolean;
+  program: PlaybackProgram | null;
+  /** Last reported cuelist states (only `activeCueIndex`/`activeCueId` of active lists are used). */
+  cuelists: CuelistRuntimeState[];
+  masters: { cuelistId: string; level: number }[];
+  programmer: SlotValues | null;
+  parked: SlotValues | null;
 }
 
 /** Delivered through `workerData` when the worker is spawned. */
@@ -55,7 +65,22 @@ export type HostToWorker =
   | { type: 'setChannel'; universe: number; channel: number; value: number | null }
   | { type: 'setGrandMaster'; level: number }
   | { type: 'setBlackout'; on: boolean }
-  | { type: 'setIntensityMask'; universe: number; mask: Uint8Array }
+  /**
+   * Playback (SPEC §5). Messages are applied in order, at the start of the next frame.
+   * `setProgrammer`/`setParked` slot indexes refer to the program loaded **at that point in the
+   * message order**; values already held are remapped by slot key when a new program loads.
+   */
+  | { type: 'loadProgram'; program: PlaybackProgram }
+  | { type: 'go'; cuelistId: string }
+  | { type: 'back'; cuelistId: string }
+  | { type: 'jump'; cuelistId: string; cueIndex: number }
+  | { type: 'release'; cuelistId: string; timeSec?: number }
+  | { type: 'releaseAll'; timeSec?: number }
+  | { type: 'setCuelistMaster'; cuelistId: string; level: number }
+  | { type: 'setProgrammer'; values: SlotValues; fadeSec: number }
+  | { type: 'clearProgrammer'; fadeSec: number }
+  /** Replaces the whole parked set. */
+  | { type: 'setParked'; values: SlotValues }
   | { type: 'fault'; kind: FaultKind }
   | { type: 'stop' };
 
@@ -68,6 +93,11 @@ export type WorkerToHost =
   | { type: 'stats'; stats: WorkerStats }
   /** Payload from a sink's `context.emit`. */
   | { type: 'sink'; payload: unknown }
+  /** On every cuelist transition and at most 10 Hz while anything is fading or pending. */
+  | { type: 'playback'; states: CuelistRuntimeState[]; programVersion: number }
+  | ({ type: 'cueEvent' } & CueEvent)
+  /** A new shared per-slot value buffer (after every program load); `Float32Array` of `slotCount`. */
+  | { type: 'slotBuffer'; buffer: SharedArrayBuffer; slotCount: number; programVersion: number }
   | { type: 'error'; message: string; fatal: boolean }
   /** Sinks are closed; the worker is about to exit. */
   | { type: 'stopped' };
