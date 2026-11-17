@@ -1,0 +1,235 @@
+import { compareCueNumbers } from '../schemas/index.js';
+import type {
+  AttributeValues,
+  Cue,
+  Cuelist,
+  Fixture,
+  FixtureProfile,
+  FixtureValues,
+  Group,
+  Preset,
+} from '../schemas/index.js';
+import type { Diagnostic } from './diagnostics.js';
+import { resolveCuelistValues } from './resolve.js';
+import type {
+  PlaybackProgram,
+  ProgramCue,
+  ProgramCuelist,
+  ProgramSettings,
+  ProgramTiming,
+  ProgramTrigger,
+  SlotValues,
+} from './types.js';
+import { createProgramContext, resolveFixtureInto } from './values.js';
+import type { ProgramContext, ValueSink } from './values.js';
+
+/** Input of {@link compileProgram}: the whole show, already loaded. */
+export interface CompileInput {
+  /** Monotonic program version, echoed in playback state. */
+  version: number;
+  fixtures: readonly Fixture[];
+  profiles: readonly FixtureProfile[];
+  groups: readonly Group[];
+  presets: readonly Preset[];
+  /** Cues should be sorted by `compareCueNumbers`; an unsorted list is sorted on a copy. */
+  cuelists: readonly Cuelist[];
+  settings: ProgramSettings;
+}
+
+export interface CompileResult {
+  program: PlaybackProgram;
+  diagnostics: Diagnostic[];
+}
+
+/**
+ * A reusable scratch buffer: values are written by slot index and the touched indexes
+ * collected, so a cue can be emitted as sorted typed arrays without per-entry allocation.
+ */
+class ScratchSink implements ValueSink {
+  private readonly values: Float32Array;
+  private readonly seen: Uint8Array;
+  private touched: number[] = [];
+
+  constructor(size: number) {
+    this.values = new Float32Array(size);
+    this.seen = new Uint8Array(size);
+  }
+
+  set(slot: number, value: number): void {
+    if (this.seen[slot] === 0) {
+      this.seen[slot] = 1;
+      this.touched.push(slot);
+    }
+    this.values[slot] = value;
+  }
+
+  /** Emit sorted slots/values and reset. */
+  drain(): SlotValues {
+    const slots = Int32Array.from(this.touched).sort();
+    const values = new Float32Array(slots.length);
+    for (let i = 0; i < slots.length; i++) {
+      const s = slots[i] as number;
+      values[i] = this.values[s] as number;
+      this.seen[s] = 0;
+    }
+    this.touched = [];
+    return { slots, values };
+  }
+}
+
+/** Collects diagnostics, dropping exact duplicates (same message and ref). */
+function makeCollector(): { diagnostics: Diagnostic[]; report: (d: Diagnostic) => void } {
+  const diagnostics: Diagnostic[] = [];
+  const seen = new Set<string>();
+  return {
+    diagnostics,
+    report(d) {
+      const r = d.ref;
+      const key = `${d.level}|${d.message}|${r?.cuelistId ?? ''}|${r?.cueId ?? ''}|${r?.fixtureId ?? ''}|${r?.presetId ?? ''}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      diagnostics.push(d);
+    },
+  };
+}
+
+function compileTiming(timing: Cue['timing']): ProgramTiming {
+  const byCategory: ProgramTiming['byCategory'] = {};
+  for (const [cat, v] of Object.entries(timing.byCategory ?? {})) {
+    byCategory[cat as keyof ProgramTiming['byCategory']] = {
+      fadeSec: v.fadeSec,
+      delaySec: v.delaySec,
+    };
+  }
+  return {
+    fadeInSec: timing.fadeInSec,
+    delayInSec: timing.delayInSec,
+    fadeOutSec: timing.fadeOutSec,
+    delayOutSec: timing.delayOutSec,
+    byCategory,
+    curve: timing.curve ?? 'linear',
+  };
+}
+
+/**
+ * Compile a whole show into a {@link PlaybackProgram}: build the slot layout, resolve every
+ * cue's tracking/blocked state, expand presets and colour intents, and emit each cue as sorted
+ * `Int32Array` slots + `Float32Array` values.
+ *
+ * Notes:
+ * - Cue values are the full resolved look. `unrecordedFixtures: 'hold'` is applied by the
+ *   engine at runtime (slots the cuelist touched before but this cue does not set); the
+ *   compiler only records the flag.
+ * - Effects (`cue.effects`) are not compiled yet (M6).
+ * - `trigger: timecode` is compiled as `go` with a warning. A `link` to a cue that is not in
+ *   the same cuelist compiles to `null` with a warning.
+ * - Never throws on bad data; problems become diagnostics (duplicates are collapsed).
+ */
+export function compileProgram(input: CompileInput): CompileResult {
+  const { diagnostics, report } = makeCollector();
+  const { ctx, diagnostics: layoutDiagnostics } = createProgramContext(input);
+  layoutDiagnostics.forEach(report);
+  const sink = new ScratchSink(ctx.slots.length);
+
+  const cuelists: ProgramCuelist[] = input.cuelists.map((cuelist) => {
+    const cues = isSorted(cuelist.cues)
+      ? cuelist.cues
+      : [...cuelist.cues].sort((a, b) => compareCueNumbers(a.number, b.number));
+    const looks = resolveCuelistValues({ ...cuelist, cues });
+    const indexById = new Map(cues.map((c, i) => [c.id as string, i]));
+
+    const programCues: ProgramCue[] = cues.map((cue, i) => {
+      const ref = { cuelistId: cuelist.id, cueId: cue.id };
+      const look = looks[i] ?? {};
+      for (const fixtureId in look) {
+        resolveFixtureInto(sink, fixtureId, look[fixtureId] as AttributeValues, ctx, report, ref);
+      }
+      const { slots, values } = sink.drain();
+
+      let trigger: ProgramTrigger;
+      if (cue.trigger.kind === 'timecode') {
+        report({
+          level: 'warning',
+          message: `Cue ${cue.number}: timecode triggers are not supported yet; compiled as GO`,
+          ref,
+        });
+        trigger = { kind: 'go' };
+      } else if (cue.trigger.kind === 'go') {
+        trigger = { kind: 'go' };
+      } else {
+        trigger = { kind: cue.trigger.kind, waitSec: cue.trigger.waitSec };
+      }
+
+      let link: ProgramCue['link'] = null;
+      if (cue.link) {
+        const target = indexById.get(cue.link.cueId);
+        if (target === undefined) {
+          report({
+            level: 'warning',
+            message: `Cue ${cue.number}: link target ${cue.link.cueId} is not in this cuelist`,
+            ref,
+          });
+        } else {
+          link = { cueIndex: target, loopCount: cue.link.loopCount ?? null };
+        }
+      }
+
+      return {
+        id: cue.id,
+        number: cue.number,
+        name: cue.name,
+        slots,
+        values,
+        timing: compileTiming(cue.timing),
+        trigger,
+        link,
+        markEnabled: cue.markEnabled,
+      };
+    });
+
+    return {
+      id: cuelist.id,
+      number: cuelist.number,
+      name: cuelist.name,
+      priority: cuelist.priority,
+      intensityMerge: cuelist.intensityMerge,
+      unrecordedFixtures: cuelist.unrecordedFixtures,
+      releaseTimeSec: cuelist.releaseTimeSec,
+      wrap: cuelist.wrap,
+      masterLevel: cuelist.masterLevel,
+      cues: programCues,
+    };
+  });
+
+  return {
+    program: { version: input.version, slots: ctx.slots, cuelists, settings: input.settings },
+    diagnostics,
+  };
+}
+
+function isSorted(cues: readonly Cue[]): boolean {
+  for (let i = 1; i < cues.length; i++) {
+    if (compareCueNumbers((cues[i - 1] as Cue).number, (cues[i] as Cue).number) > 0) return false;
+  }
+  return true;
+}
+
+/**
+ * Compile fixture values (programmer, parked values) into sorted sparse slot values, using
+ * the same resolution as cues (presets, colour, capabilities). Diagnostics are appended to
+ * `diagnostics` when given.
+ */
+export function compileSlotValues(
+  values: FixtureValues,
+  ctx: ProgramContext,
+  diagnostics?: Diagnostic[],
+): SlotValues {
+  const sink = new ScratchSink(ctx.slots.length);
+  const { report, diagnostics: collected } = makeCollector();
+  for (const fixtureId in values) {
+    const own = values[fixtureId as keyof typeof values];
+    if (own) resolveFixtureInto(sink, fixtureId, own, ctx, report);
+  }
+  diagnostics?.push(...collected);
+  return sink.drain();
+}
