@@ -11,6 +11,8 @@ import type { AuthOptions } from './auth/auth-service.js';
 import { Catalog } from './catalog/catalog.js';
 import { createRegistry, missingDefinitions } from './commands/handlers.js';
 import { auditMiddleware, changesMiddleware, rateLimitMiddleware } from './commands/middleware.js';
+import { UndoService } from './undo/undo-service.js';
+import { undoMiddleware } from './undo/middleware.js';
 import type { RateLimitOptions } from './commands/rate-limit.js';
 import type { EngineFacade } from './engine/facade.js';
 import { FakeEngine } from './engine/fake-engine.js';
@@ -23,6 +25,7 @@ import { authRoutes } from './http/routes-auth.js';
 import { commandRoutes, docsHtml } from './http/routes-commands.js';
 import { outputRoutes } from './http/routes-outputs.js';
 import { resourceRoutes } from './http/routes-resources.js';
+import { rigRoutes } from './http/routes-rig.js';
 import { API_PREFIX, decorateRequests, isSameOrigin, mountRoutes } from './http/route.js';
 import type { RouteDef } from './http/route.js';
 import type { NetworkServices, ServerContext, Services } from './services.js';
@@ -126,6 +129,11 @@ export function createServer(options: ServerOptions): BeaconServer {
     },
     bus,
     changes: new ChangeEmitter(bus, now),
+    undo: new UndoService({
+      now,
+      resolveDb: (scope, id) =>
+        scope === 'venue' ? catalog.venues.handle(id) : catalog.shows.handle(id),
+    }),
     live: { grandMaster: 1, blackout: false },
     logger: app.log,
     now,
@@ -138,6 +146,7 @@ export function createServer(options: ServerOptions): BeaconServer {
   registry
     .use(auditMiddleware())
     .use(rateLimitMiddleware(options.rateLimit ?? { capacity: 100, refillPerSec: 50 }))
+    .use(undoMiddleware())
     .use(changesMiddleware());
   const missing = missingDefinitions(registry).map((def) => def.name);
   app.log.debug({ missing }, 'commands without a handler yet');
@@ -159,6 +168,7 @@ export function createServer(options: ServerOptions): BeaconServer {
     ...authRoutes(deps),
     ...adminRoutes(deps),
     ...resourceRoutes(deps),
+    ...rigRoutes(deps),
     ...outputRoutes(deps),
     ...commandRoutes(deps, () => routes, SERVER_VERSION),
   );

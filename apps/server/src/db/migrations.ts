@@ -152,6 +152,28 @@ export const VENUE_MIGRATIONS: readonly Migration[] = [
       `);
     },
   },
+  {
+    version: 2,
+    name: 'fixtures: unique number and lookup indexes',
+    up(db) {
+      // Virtual generated columns over the fixture JSON, indexed. UNIQUE(number) makes the
+      // database itself refuse duplicate fixture numbers (belt and braces next to the command
+      // validation, and the only guard for undo and future importers); the other two serve
+      // `?universe=` filters and "which fixtures use this profile". A VIRTUAL column costs no
+      // storage and can be added to a populated table, so existing venues migrate in place.
+      db.exec(`
+        ALTER TABLE fixtures ADD COLUMN number INTEGER
+          GENERATED ALWAYS AS (json_extract(data, '$.number')) VIRTUAL;
+        ALTER TABLE fixtures ADD COLUMN universe INTEGER
+          GENERATED ALWAYS AS (json_extract(data, '$.patch.universe')) VIRTUAL;
+        ALTER TABLE fixtures ADD COLUMN profile_id TEXT
+          GENERATED ALWAYS AS (json_extract(data, '$.profileId')) VIRTUAL;
+        CREATE UNIQUE INDEX fixtures_number ON fixtures(number);
+        CREATE INDEX fixtures_universe ON fixtures(universe);
+        CREATE INDEX fixtures_profile ON fixtures(profile_id);
+      `);
+    },
+  },
 ];
 
 /** Show database (`shows/<id>.sqlite`): show metadata plus empty programming tables. */

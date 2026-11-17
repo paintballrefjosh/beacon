@@ -82,6 +82,88 @@ sent as sACN multicast at priority 100 with the source name "Beacon", at 44 Hz.
 - The WebSocket topics `engine.stats` (about 1 Hz) and `engine.events` (engine errors and
   watchdog restarts) carry engine health; `output:N[-M]` streams raw DMX.
 
+## Rig: profiles, fixtures and patch
+
+All rig commands and read endpoints work on the **venue of the currently open show** (409
+"No show is open" otherwise). Repository code is keyed by venue id, so targeting another venue
+later only changes how the id is resolved (`commands/rig-support.ts`).
+
+| Command                                                                         | Permission     | Undoable |
+| ------------------------------------------------------------------------------- | -------------- | -------- |
+| `profile.add`, `profile.update`, `profile.delete`                               | `library.edit` | yes      |
+| `fixture.add`, `.update`, `.patch`, `.unpatch`, `.move`, `.delete`, `.renumber` | `patch.edit`   | yes      |
+| `undo`, `redo`                                                                  | `show.view`    | no       |
+
+By default Programmers can manage profiles but not the patch; only Admins patch. All are
+`showEdit` (blocked by Show Lock for API/MCP callers).
+
+| Endpoint                                                                                       | Permission      |
+| ---------------------------------------------------------------------------------------------- | --------------- |
+| `GET /profiles`, `GET /profiles/:id`                                                           | `show.view`     |
+| `GET /fixtures` (`?universe=`, sorted by number), `GET /fixtures/:id`                          | `show.view`     |
+| `GET /patch` (per universe: fixtures in address order, free ranges, unpatched, conflicts)      | `show.view`     |
+| `GET /patch/next-free?universe=&footprint=&count=` (suggests a later universe when full)       | `show.view`     |
+| `GET /history` (the caller's own undo/redo stacks)                                             | `show.view`     |
+| `POST /profiles`, `PATCH/DELETE /profiles/:id`, `POST /fixtures`, `PATCH/DELETE /fixtures/:id` | run the command |
+
+Bulk edits (patch, move, renumber, ...) are commands only: `POST /commands/fixture.patch` etc.
+
+Patch rules: fixture numbers are unique (409; checked on the final state, so numbers can be
+swapped in one call); address + footprint must end by 512 (409, never overridable); overlaps are
+rejected with 409 listing the pairs unless `allowOverlap: true`; a universe with no output
+configured is only a warning. Every bulk command is one SQLite transaction: a rejected item
+leaves nothing changed. Non-fatal findings come back in `warnings`.
+
+**Storage.** Entities are `(id, data JSON)` rows. Venue migration 2 adds _virtual generated
+columns_ over the fixture JSON, indexed: `number` (**UNIQUE**), `universe`, `profile_id`. The
+unique index makes the database itself refuse duplicate fixture numbers (also protecting undo and
+future importers), and the other two serve `?universe=` and "which fixtures use this profile".
+Virtual columns cost no storage and migrate existing venues in place. Because a unique index is
+checked per statement, bulk writes delete the rows being replaced before re-inserting them
+(`EntityWriter.putMany`), which lets fixtures trade numbers.
+
+### Undo/redo and change recording (SPEC §9.5)
+
+- History is **per actor** (user id or token id) **per show**, bounded to 200 entries and kept in
+  **memory** (it is lost on restart; persisting it is planned). Venue edits are recorded in the
+  history of the show that was open at the time. Undo/redo only touch the caller's own entries.
+- A new recorded edit clears the actor's redo stack.
+- Undo applies in one transaction per database. It restores each entity by applying the
+  _inverse diff_ to the entity's **current** document, so fields someone else changed since are
+  kept; when the current document differs from what the entry expects, `warnings` says so. An
+  entity deleted since cannot be restored (warning). A step that cannot be applied at all (for
+  example the fixture number was taken since) is discarded with a warning, so earlier steps stay
+  reachable. If a step spans two databases (venue and show) it is atomic per database, not across.
+- `fixture.move` calls by the same actor on the same set of fixtures, each within 1 s of the
+  previous, merge into one undo entry (dragging in the 2D plan). A drag that ends where it
+  started leaves no entry.
+- `undo` / `redo` emit `show.changes` like any edit and are audited.
+
+**How a command opts in** (this is all M3's cue/preset/group commands need):
+
+1. Define the command with `undoable: true` in `@beacon/core` (this also sets `showEdit`).
+2. Make sure its entity table is registered with `registerDocTable({ scope, table, entity,
+parse, label })` in `src/undo/doc-tables.ts` (venue `profiles`, `fixtures`, `groups` are).
+   Tables with extra columns (e.g. `cues.cuelist_id`) supply a custom `insert` and `parentId`.
+3. In the handler, write through an `EntityWriter` (`new EntityWriter(ctx.recorder, 'show',
+showId, db)`; see `openRigSession`), inside `db.transaction(...)`:
+   `writer.putMany(table, [{ after, before }])` and `writer.remove(table, [{ id, before }])`.
+   Passing `before` (the document you already loaded) saves a read; `null` means "new".
+4. Optionally set `ctx.recorder.summary` ("Recorded cue 5") and, for bursts,
+   `ctx.recorder.coalesce = { key, windowMs }`.
+
+That is all: `undoMiddleware` turns the recorder into a history entry after a successful call, and
+`changesMiddleware` turns the same recorded before/after documents into `show.changes` events
+(`call.scratch.get('changes')` is the recorder). Commands that do not use the writer keep
+using the hand-written mappers in `commands/middleware.ts`.
+
+**Event shapes** for recorded changes: create is one `add` op at path `""` with the whole
+document; update is the JSON patch between before and after (a drag sends
+`replace /position/x`); delete has an empty patch. Entities with an identical event share one
+event with several `ids`. A call that would need more than 100 events sends one event per entity
+and op with **`patch: []` and all ids**, which means "refetch these". Not yet cascaded: deleting
+a fixture does not remove it from `groups` (arrives with the group commands in M3).
+
 ## Architecture notes
 
 - `src/server.ts`: `createServer()` builds everything; nothing listens until `listen()`. Tests

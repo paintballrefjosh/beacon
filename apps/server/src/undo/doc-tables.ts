@@ -1,0 +1,160 @@
+import { fixtureProfileSchema, fixtureSchema, groupSchema } from '@beacon/core';
+import type { ChangeEntity, JsonValue } from '@beacon/core';
+import type { Database as Db } from 'better-sqlite3';
+import { deepEqual, toJsonDoc } from './doc-json.js';
+import type { ChangeRecorder, ChangeScope } from './recorder.js';
+
+/**
+ * A table of `(id, data JSON)` entity documents that commands edit and undo can restore.
+ * Register one per entity table; the undo service looks the spec up by `(scope, table)`.
+ */
+export interface DocTableSpec {
+  scope: ChangeScope;
+  table: string;
+  /** The `show.changes` entity name. */
+  entity: ChangeEntity;
+  /** Validate (and normalise) a document before undo writes it back. Throws when invalid. */
+  parse(doc: unknown): JsonValue;
+  /** Short human label for warnings, e.g. `fixture 101 "Wash 1"`. */
+  label(doc: JsonValue, id: string): string;
+  /** Parent id for events (e.g. a cue's cuelist). */
+  parentId?(doc: JsonValue): string | undefined;
+  /** Custom insert for tables with extra columns (default: `INSERT INTO t (id, data)`). */
+  insert?(db: Db, id: string, json: string, doc: JsonValue): void;
+}
+
+const specs = new Map<string, DocTableSpec>();
+const specKey = (scope: ChangeScope, table: string): string => `${scope}:${table}`;
+
+/** Register an entity table. M3 registers cues, presets, cuelists, ... the same way. */
+export function registerDocTable(spec: DocTableSpec): void {
+  specs.set(specKey(spec.scope, spec.table), spec);
+}
+
+export function docTable(scope: ChangeScope, table: string): DocTableSpec {
+  const spec = specs.get(specKey(scope, table));
+  if (!spec) throw new Error(`no entity table registered for ${scope}.${table}`);
+  return spec;
+}
+
+const str = (value: JsonValue | undefined): string => (typeof value === 'string' ? value : '');
+const num = (value: JsonValue | undefined): string =>
+  typeof value === 'number' ? String(value) : '?';
+const field = (doc: JsonValue, key: string): JsonValue | undefined =>
+  typeof doc === 'object' && doc !== null && !Array.isArray(doc) ? doc[key] : undefined;
+
+registerDocTable({
+  scope: 'venue',
+  table: 'profiles',
+  entity: 'profile',
+  parse: (doc) => toJsonDoc(fixtureProfileSchema.parse(doc)),
+  label: (doc, id) =>
+    `profile "${str(field(doc, 'manufacturer'))} ${str(field(doc, 'model'))}" (${id})`.replace(
+      '  ',
+      ' ',
+    ),
+});
+
+registerDocTable({
+  scope: 'venue',
+  table: 'fixtures',
+  entity: 'fixture',
+  parse: (doc) => toJsonDoc(fixtureSchema.parse(doc)),
+  label: (doc) => `fixture ${num(field(doc, 'number'))} "${str(field(doc, 'name'))}"`,
+});
+
+registerDocTable({
+  scope: 'venue',
+  table: 'groups',
+  entity: 'group',
+  parse: (doc) => toJsonDoc(groupSchema.parse(doc)),
+  label: (doc) => `group ${num(field(doc, 'number'))} "${str(field(doc, 'name'))}"`,
+});
+
+export interface WriteItem {
+  after: { id: string };
+  /**
+   * The document as it is now. Pass it when already loaded (saves a read); `null` means the
+   * entity does not exist yet. Omit to have the writer look it up.
+   */
+  before?: unknown;
+}
+
+/**
+ * Writes entity documents to one database file and records every real change in a
+ * {@link ChangeRecorder}: this is how a command takes part in undo and `show.changes`.
+ *
+ * Call inside a transaction (`db.transaction(...)`). `putMany` deletes the rows being replaced
+ * before inserting, so a set of documents can trade values that carry a unique index (two
+ * fixtures swapping numbers) in one call; a violation still surfaces as the SQLite error.
+ */
+export class EntityWriter {
+  constructor(
+    readonly recorder: ChangeRecorder,
+    readonly scope: ChangeScope,
+    readonly scopeId: string,
+    readonly db: Db,
+  ) {}
+
+  /** The stored document, or undefined. */
+  get(table: string, id: string): JsonValue | undefined {
+    const row = this.db.prepare(`SELECT data FROM ${table} WHERE id = ?`).get(id) as
+      { data: string } | undefined;
+    return row ? (JSON.parse(row.data) as JsonValue) : undefined;
+  }
+
+  put(table: string, after: { id: string }, before?: unknown): void {
+    this.putMany(table, [before === undefined ? { after } : { after, before }]);
+  }
+
+  putMany(table: string, items: readonly WriteItem[]): void {
+    const spec = docTable(this.scope, table);
+    const planned: { id: string; before: JsonValue | null; after: JsonValue; json: string }[] = [];
+    for (const item of items) {
+      const after = toJsonDoc(item.after);
+      const before =
+        item.before === undefined
+          ? (this.get(table, item.after.id) ?? null)
+          : item.before === null
+            ? null
+            : toJsonDoc(item.before);
+      if (deepEqual(before, after)) continue;
+      planned.push({ id: item.after.id, before, after, json: JSON.stringify(after) });
+    }
+    if (planned.length === 0) return;
+    const del = this.db.prepare(`DELETE FROM ${table} WHERE id = ?`);
+    for (const p of planned) if (p.before !== null) del.run(p.id);
+    const ins = this.db.prepare(`INSERT INTO ${table} (id, data) VALUES (?, ?)`);
+    for (const p of planned) {
+      if (spec.insert) spec.insert(this.db, p.id, p.json, p.after);
+      else ins.run(p.id, p.json);
+      this.#record(spec, p.id, p.before, p.after);
+    }
+  }
+
+  remove(table: string, docs: readonly { id: string; before?: unknown }[]): void {
+    const spec = docTable(this.scope, table);
+    const del = this.db.prepare(`DELETE FROM ${table} WHERE id = ?`);
+    for (const { id, before } of docs) {
+      const current = before === undefined ? this.get(table, id) : toJsonDoc(before);
+      if (current === undefined) continue;
+      del.run(id);
+      this.#record(spec, id, current, null);
+    }
+  }
+
+  #record(spec: DocTableSpec, id: string, before: JsonValue | null, after: JsonValue | null): void {
+    const doc = after ?? before;
+    const parentId = doc === null ? undefined : spec.parentId?.(doc);
+    this.recorder.record({
+      scope: this.scope,
+      scopeId: this.scopeId,
+      table: spec.table,
+      entity: spec.entity,
+      id,
+      parentId,
+      before,
+      after,
+    });
+  }
+}

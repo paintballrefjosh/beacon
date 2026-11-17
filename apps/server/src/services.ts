@@ -6,6 +6,8 @@ import type { Catalog } from './catalog/catalog.js';
 import type { EngineFacade } from './engine/facade.js';
 import type { ChangeEmitter, EventBus } from './events/bus.js';
 import type { SystemDb } from './system/system-db.js';
+import { ChangeRecorder } from './undo/recorder.js';
+import type { UndoService } from './undo/undo-service.js';
 
 /** Live master state the engine facade does not expose back (it is write-only). */
 export interface LiveState {
@@ -32,6 +34,8 @@ export interface Services {
   network: NetworkServices;
   bus: EventBus;
   changes: ChangeEmitter;
+  /** Per-actor undo/redo history (SPEC §9.5). */
+  undo: UndoService;
   live: LiveState;
   logger: FastifyBaseLogger;
   now: () => number;
@@ -40,6 +44,11 @@ export interface Services {
 /** The registry's per-call context (`CommandRegistry<ServerContext>`). */
 export interface ServerContext extends CommandContext {
   services: Services;
+  /**
+   * Collects the entity changes this call makes (see `undo/`). Handlers write through an
+   * `EntityWriter`, which records here; the undo and changes middleware read it afterwards.
+   */
+  recorder: ChangeRecorder;
 }
 
 /** Build the context for one command call: reads Show Lock and the open show once, up front. */
@@ -47,6 +56,7 @@ export function createContext(services: Services, actor: Actor, requestId?: stri
   const ctx: ServerContext = {
     actor,
     services,
+    recorder: new ChangeRecorder(),
     showLocked: services.system.settings.showLocked,
     showId: services.system.settings.currentShowId,
   };
