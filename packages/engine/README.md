@@ -82,7 +82,8 @@ interface OutputSink {
 ```
 
 The module is loaded with a dynamic `import()` **inside the worker**, so transports (sACN,
-Art-Net, USB) live in other packages and the engine depends on none of them. Built-in modules:
+Art-Net, USB) live in other packages and the engine depends on none of them. The server's sink module (`apps/server/src/engine/sinks.ts`) adapts the sACN and Art-Net
+transports from `@beacon/protocols`; the benchmark has its own (`bench/src/sink.ts`). Built-in modules:
 `MEMORY_SINK_MODULE` (records frames, reports changes to the host as `'sink'` events) and
 `NULL_SINK_MODULE`.
 
@@ -99,6 +100,16 @@ is held, not cleared.
 `holdFrameIntervalMs` (default one frame period) until the replacement is running. A future
 fallback sender uses it to keep refreshing DMX. For a hung worker, the time before detection
 (up to `watchdogTimeoutMs`) is not covered, because the host cannot know yet.
+
+### Synthetic benchmark workload
+
+`EngineConfig.syntheticLoad?: { fixturesPerUniverse, channelsPerFixture }` (default off) appends a
+`syntheticLoad` stage after `encode` that, every frame and for every channel, crossfades between
+two preallocated Float32 states with a cubic ease-in-out curve, adds a sine effect (per-fixture
+phase offset) and writes a 16-bit encoded byte into the universe buffers. It approximates
+fades plus effects on every channel (the worst case of M3 and M6) and exists only for
+`bench/`. It overwrites output data, allocates nothing per frame, and rejects configurations
+that do not fit a universe (`fixturesPerUniverse * channelsPerFixture <= 512`).
 
 ## Worker loading (source, built, tsx)
 

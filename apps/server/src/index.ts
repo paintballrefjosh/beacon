@@ -4,7 +4,11 @@ export { DEFAULT_HOST, DEFAULT_PORT, configFromEnv, defaultDataDir } from './con
 export { DMX_CHANNELS } from './engine/facade.js';
 export type { EngineFacade, EngineStats } from './engine/facade.js';
 export { FakeEngine } from './engine/fake-engine.js';
-export type { ServerContext, Services } from './services.js';
+export { RealEngine, SINK_MODULE_URL } from './engine/real-engine.js';
+export type { RealEngineOptions } from './engine/real-engine.js';
+export { planOutputs, outputUniverseCount, validateOutputConfig } from './engine/output-plan.js';
+export type { EngineFacadeEvent } from './engine/facade.js';
+export type { NetworkServices, ServerContext, Services } from './services.js';
 export { redactInput } from './system/audit-store.js';
 export { TOKEN_PREFIX } from './auth/auth-service.js';
 export type { AuthOptions } from './auth/auth-service.js';

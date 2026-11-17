@@ -12,6 +12,8 @@ import {
   groupSchema,
   layoutSchema,
   newId,
+  DEFAULT_OUTPUT_CONFIG,
+  defaultOutputConfig,
   outputConfigSchema,
   patchOverflows,
   presetSchema,
@@ -405,7 +407,27 @@ describe('user / token', () => {
     expect(
       apiTokenSchema.safeParse({ ...t, permissions: ['playback.run', 'bogus.perm'] }).success,
     ).toBe(false);
-    expect(apiTokenSchema.safeParse({ ...t, permissions: ['playback.run'] }).success).toBe(true);
+  });
+
+  it('has either a role or a non-empty custom permissions list', () => {
+    const base = {
+      id: newId<TokenId>(),
+      name: 'Companion',
+      createdBy: newId<UserId>(),
+      createdAt: NOW,
+    };
+    const ok = (v: object) => apiTokenSchema.safeParse({ ...base, ...v }).success;
+    expect(ok({ role: 'operator' })).toBe(true);
+    // Custom-permission tokens have `role: null`, matching `Actor.role`.
+    expect(ok({ role: null, permissions: ['playback.run'] })).toBe(true);
+    expect(ok({ role: null })).toBe(false);
+    expect(ok({ role: null, permissions: [] })).toBe(false);
+    expect(ok({ role: 'operator', permissions: ['playback.run'] })).toBe(false);
+    expect(ok({ permissions: ['playback.run'] })).toBe(false);
+    expect(ok({ role: 'superuser' })).toBe(false);
+    const parsed = apiTokenSchema.parse({ ...base, role: null, permissions: ['show.view'] });
+    expect(parsed.role).toBeNull();
+    expect(parsed.permissions).toEqual(['show.view']);
   });
 });
 
@@ -446,6 +468,39 @@ describe('outputConfigSchema', () => {
       ]),
     ).toBe(false);
     expect(outputConfigSchema.safeParse({ frameRateHz: 60 }).success).toBe(false);
+  });
+
+  it('requires a destination for unicast outputs', () => {
+    const bad = (output: unknown) =>
+      outputConfigSchema.safeParse({ universes: [{ universe: 1, outputs: [output] }] }).success;
+    expect(bad({ protocol: 'sacn', mode: 'unicast' })).toBe(false);
+    expect(bad({ protocol: 'artnet', mode: 'unicast', unicastAddresses: [] })).toBe(false);
+    expect(bad({ protocol: 'artnet', mode: 'unicast', unicastAddresses: ['10.0.0.9'] })).toBe(true);
+  });
+
+  it('has a documented default: sACN multicast, universes 1-16, priority 100, "Beacon"', () => {
+    expect(DEFAULT_OUTPUT_CONFIG.frameRateHz).toBe(44);
+    expect(DEFAULT_OUTPUT_CONFIG.universes.map((u) => u.universe)).toEqual(
+      Array.from({ length: 16 }, (_, i) => i + 1),
+    );
+    for (const u of DEFAULT_OUTPUT_CONFIG.universes) {
+      expect(u.enabled).toBe(true);
+      expect(u.outputs).toEqual([
+        expect.objectContaining({
+          protocol: 'sacn',
+          mode: 'multicast',
+          priority: 100,
+          sourceName: 'Beacon',
+        }),
+      ]);
+    }
+    // The default passes validation unchanged, and copies are independent.
+    expect(outputConfigSchema.parse(DEFAULT_OUTPUT_CONFIG)).toEqual(DEFAULT_OUTPUT_CONFIG);
+    const copy = defaultOutputConfig();
+    copy.universes.pop();
+    expect(DEFAULT_OUTPUT_CONFIG.universes).toHaveLength(16);
+    expect(Object.isFrozen(DEFAULT_OUTPUT_CONFIG)).toBe(true);
+    expect(Object.isFrozen(DEFAULT_OUTPUT_CONFIG.universes[0]?.outputs[0])).toBe(true);
   });
 });
 

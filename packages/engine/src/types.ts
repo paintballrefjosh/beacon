@@ -1,4 +1,5 @@
 import type { ReadonlyUint8Array } from './shared.js';
+import type { SyntheticLoadConfig } from './synthetic-load.js';
 
 export interface EngineConfig {
   /** Number of universes (1-based numbers 1..universeCount). Default 16, max 63999. */
@@ -12,6 +13,12 @@ export interface EngineConfig {
   sinkModule?: string | URL;
   /** Passed to `createSinks`. Must be structured-cloneable. */
   sinkConfig?: unknown;
+  /**
+   * Benchmarking only: generate a fade + effect workload on every channel each frame (see
+   * `SyntheticLoadStage`). Off by default; it overwrites output data, so never use it for
+   * real shows.
+   */
+  syntheticLoad?: SyntheticLoadConfig;
   /** Restart the worker if the frame counter does not advance for this long. Default 1000. */
   watchdogTimeoutMs?: number;
   /** Max time for the worker to load, open its sinks and start looping. Default 10000. */

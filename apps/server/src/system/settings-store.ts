@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { showIdSchema } from '@beacon/core';
-import type { ShowId } from '@beacon/core';
+import { defaultOutputConfig, outputConfigSchema, showIdSchema } from '@beacon/core';
+import type { OutputConfig, ShowId } from '@beacon/core';
 import type { Database as Db } from 'better-sqlite3';
 import { DEFAULT_HOST, DEFAULT_PORT } from '../config.js';
 import { nowIso } from './util.js';
@@ -43,10 +43,18 @@ export type SettingsPatch = z.infer<typeof settingsPatchSchema>;
 export type WritableSettings = z.infer<typeof writableSettingsSchema>;
 export type WritableSettingKey = keyof WritableSettings;
 
-/** Server-managed settings: changed only by commands (`show.lock`, `show.open`). */
+/**
+ * Server-managed settings: changed only by commands (`show.lock`, `show.open`) or their own
+ * endpoint (`PUT /outputs`).
+ */
 const managedSettingsSchema = z.object({
   showLock: z.boolean().default(false),
   currentShowId: showIdSchema.nullable().default(null),
+  /**
+   * Output configuration (SPEC §8.1, §9.2). Default: sACN multicast on universes 1-16
+   * (`DEFAULT_OUTPUT_CONFIG` in `@beacon/core`).
+   */
+  outputs: outputConfigSchema.default(() => defaultOutputConfig()),
 });
 
 export const settingsSchema = writableSettingsSchema.extend(managedSettingsSchema.shape);
@@ -96,5 +104,9 @@ export class SettingsStore {
 
   get currentShowId(): ShowId | null {
     return this.get('currentShowId');
+  }
+
+  get outputs(): OutputConfig {
+    return this.get('outputs');
   }
 }

@@ -188,6 +188,11 @@ export class Pipeline {
     this.stages.splice(at, 0, stage);
   }
 
+  /** Add a stage after every existing one (i.e. after `encode`; it may edit `output`). */
+  append(stage: PipelineStage): void {
+    this.stages.push(stage);
+  }
+
   /** Run all stages in order. Allocation-free. */
   run(): void {
     const stages = this.stages;

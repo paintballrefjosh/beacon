@@ -275,7 +275,8 @@ export function buildOpenApiDocument({ routes, commands, version }: OpenApiInput
     description:
       'Upgrade to a WebSocket. Authenticate with the session cookie or `?token=<API token>`. ' +
       'Client messages: `subscribe`/`unsubscribe` (`topics`: `show.changes`, `playback`, ' +
-      '`audit`, `engine.stats`, `output:N`, `output:N-M`), and `command` (`id`, `name`, `input`). ' +
+      '`audit`, `engine.stats`, `engine.events`, `output:N`, `output:N-M`), and `command` (`id`, ' +
+      '`name`, `input`). ' +
       'Server messages: `result`, `event` (`topic`, `data`) and `error`.',
     tags: ['WebSocket'],
     responses: { '101': { description: 'Switching protocols' }, '401': errorResponse(401) },
@@ -304,6 +305,7 @@ export function buildOpenApiDocument({ routes, commands, version }: OpenApiInput
       { name: 'Tokens' },
       { name: 'Audit' },
       { name: 'Settings' },
+      { name: 'Output' },
       { name: 'WebSocket' },
     ],
     paths,

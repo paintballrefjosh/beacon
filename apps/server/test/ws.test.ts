@@ -1,4 +1,5 @@
 import { EventEmitter } from 'node:events';
+import { engineEventSchema } from '@beacon/core';
 import type { Actor, ServerMessage, ShowChangeEvent } from '@beacon/core';
 import { afterEach, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
@@ -381,6 +382,46 @@ describe('WebSocket subscriptions and show.changes', () => {
       )
     ).data as ShowChangeEvent;
     expect(event.actor).toMatchObject({ kind: 'token', displayName: 'AI assistant', via: 'api' });
+  });
+
+  it("uses core's topic list: engine.stats and engine.events are known, others are not", async () => {
+    const { server, url } = await listening();
+    const op = await createUserAndLogin(server, 'operator');
+    const socket = await TestSocket.connect(url, { cookie: op.cookie });
+    const ok = await socket.request({
+      type: 'subscribe',
+      id: 'ok',
+      topics: ['engine.stats', 'engine.events'],
+    });
+    expect(ok).toMatchObject({ type: 'result', ok: true });
+    const bad = await socket.request({ type: 'subscribe', id: 'bad', topics: ['engine.nope'] });
+    expect(bad).toMatchObject({ type: 'error', id: 'bad', error: { code: 'VALIDATION' } });
+  });
+
+  it('pushes engine errors and restarts to engine.events subscribers', async () => {
+    const engine = new FakeEngine();
+    const { server, url } = await listening({ engine });
+    const op = await createUserAndLogin(server, 'operator');
+    const socket = await TestSocket.connect(url, { cookie: op.cookie });
+    await socket.request({ type: 'subscribe', id: 's', topics: ['engine.events'] });
+
+    engine.emitEvent({ type: 'error', message: 'worker exited with code 3', fatal: true });
+    engine.emitEvent({ type: 'restart', restarts: 1, reason: 'worker exited', downMs: 120 });
+    await waitUntil(() => socket.events('engine.events').length === 2);
+    const [error, restart] = socket.events('engine.events').map((m) => m.data);
+    expect(engineEventSchema.parse(error)).toEqual({
+      type: 'error',
+      message: 'worker exited with code 3',
+      fatal: true,
+    });
+    expect(engineEventSchema.parse(restart)).toMatchObject({ type: 'restart', restarts: 1 });
+
+    // Not subscribed -> nothing is delivered.
+    const quiet = await TestSocket.connect(url, { cookie: op.cookie });
+    await quiet.request({ type: 'subscribe', id: 's', topics: ['playback'] });
+    engine.emitEvent({ type: 'error', message: 'again', fatal: false });
+    await sleep(100);
+    expect(quiet.events('engine.events')).toHaveLength(0);
   });
 
   it('cleans up subscriptions when a socket closes', async () => {

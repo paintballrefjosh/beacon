@@ -1,4 +1,5 @@
 import type { Actor, CommandContext } from '@beacon/core';
+import type { ArtNetNode, DiscoverArtNetOptions, Ipv4Interface } from '@beacon/protocols';
 import type { FastifyBaseLogger } from 'fastify';
 import type { AuthService } from './auth/auth-service.js';
 import type { Catalog } from './catalog/catalog.js';
@@ -12,6 +13,15 @@ export interface LiveState {
   blackout: boolean;
 }
 
+/**
+ * Host network access, injectable so tests never touch the real network (Art-Net discovery
+ * broadcasts) and the output API can be exercised with known interfaces.
+ */
+export interface NetworkServices {
+  listInterfaces(): Ipv4Interface[];
+  discoverArtNetNodes(options: DiscoverArtNetOptions): Promise<ArtNetNode[]>;
+}
+
 /** Everything handlers, routes and the WebSocket hub share. */
 export interface Services {
   dataDir: string;
@@ -19,6 +29,7 @@ export interface Services {
   catalog: Catalog;
   auth: AuthService;
   engine: EngineFacade;
+  network: NetworkServices;
   bus: EventBus;
   changes: ChangeEmitter;
   live: LiveState;

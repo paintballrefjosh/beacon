@@ -1,32 +1,23 @@
 import {
   BeaconError,
-  commandMessageSchema,
+  clientMessageSchema,
   hasPermission,
   issuesFromZod,
   parseTopic,
-  subscribeMessageSchema,
   toBeaconError,
-  topicSchema,
-  unsubscribeMessageSchema,
 } from '@beacon/core';
 import type { Actor, Permission, ServerMessage } from '@beacon/core';
 import type { WebSocket } from 'ws';
-import { z } from 'zod';
 import type { Credentials } from '../auth/auth-service.js';
 import { AUTH_CHANGED_TOPIC } from '../events/bus.js';
 import type { BusEvent } from '../events/bus.js';
 import type { RouteDeps } from '../http/deps.js';
 import { createContext } from '../services.js';
 
-/** `engine.stats` is a server-side topic that core's topic list does not know yet. */
+/** About 1 Hz engine counters (polled from the engine facade). */
 export const ENGINE_STATS_TOPIC = 'engine.stats';
-
-const wsTopicSchema = z.union([topicSchema, z.literal(ENGINE_STATS_TOPIC)]);
-const clientMessageSchema = z.discriminatedUnion('type', [
-  subscribeMessageSchema.extend({ topics: z.array(wsTopicSchema).min(1).max(64) }),
-  unsubscribeMessageSchema.extend({ topics: z.array(wsTopicSchema).min(1).max(64) }),
-  commandMessageSchema,
-]);
+/** Engine errors and watchdog restarts, pushed as they happen (`engineEventSchema`). */
+export const ENGINE_EVENTS_TOPIC = 'engine.events';
 
 export interface WsHubOptions {
   /** Output frame interval. 34 ms keeps streams under 30 Hz. */

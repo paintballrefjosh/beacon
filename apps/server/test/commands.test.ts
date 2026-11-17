@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
-import { ALL_COMMAND_DEFINITIONS } from '@beacon/core';
+import { ALL_COMMAND_DEFINITIONS, DEFAULT_OUTPUT_CONFIG } from '@beacon/core';
 import type { ShowChangeEvent, Snapshot, Show, Venue } from '@beacon/core';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { FakeEngine } from '../src/engine/fake-engine.js';
@@ -534,6 +534,7 @@ describe('REST convenience routes and resource reads', () => {
       'venue.createHouseLook': true,
       showLock: false,
       currentShowId: null,
+      outputs: DEFAULT_OUTPUT_CONFIG,
     });
 
     const updated = await api<Record<string, unknown>>(server, 'PUT', v1('/settings'), {

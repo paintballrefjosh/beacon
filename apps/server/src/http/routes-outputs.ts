@@ -1,0 +1,158 @@
+import { BeaconError, jsonValueSchema, outputConfigSchema, summarizeActor } from '@beacon/core';
+import type { Actor, JsonValue } from '@beacon/core';
+import { z } from 'zod';
+import { resolveInterface, validateOutputConfig } from '../engine/output-plan.js';
+import { audited } from './deps.js';
+import type { RouteDeps } from './deps.js';
+import { defineRoute } from './route.js';
+import type { RouteDef } from './route.js';
+
+const interfaceSchema = z.object({
+  name: z.string(),
+  address: z.string(),
+  netmask: z.string(),
+  broadcast: z.string(),
+  cidr: z.number().int(),
+  mac: z.string(),
+  internal: z.boolean(),
+});
+
+const artNetNodeSchema = z.object({
+  /** Address the node advertises (the datagram source if it advertises none). */
+  ip: z.string(),
+  /** Address the reply actually came from. */
+  sourceAddress: z.string(),
+  port: z.number().int(),
+  shortName: z.string(),
+  longName: z.string(),
+  nodeReport: z.string(),
+  oem: z.number().int(),
+  estaManufacturer: z.number().int(),
+  versionInfo: z.number().int(),
+  netSwitch: z.number().int(),
+  subSwitch: z.number().int(),
+  numPorts: z.number().int(),
+  /** Port-addresses the node outputs (receives from the network). */
+  outputPortAddresses: z.array(z.number().int()),
+  /** Port-addresses the node reads from DMX and sends onto the network. */
+  inputPortAddresses: z.array(z.number().int()),
+  mac: z.string(),
+  bindIndex: z.number().int(),
+});
+
+const nodesQuerySchema = z.object({
+  /** How long to listen for ArtPollReply packets. */
+  timeoutMs: z.coerce.number().int().min(100).max(10_000).default(1500),
+  /** Network interface (address or name) to poll from. Default: the system's choice. */
+  interface: z.string().min(1).max(200).optional(),
+});
+
+function toJson(value: unknown): JsonValue {
+  return jsonValueSchema.parse(JSON.parse(JSON.stringify(value)));
+}
+
+/** `GET/PUT /outputs` and the helpers the output configuration UI needs (SPEC §8.1, §9.2). */
+export function outputRoutes(deps: RouteDeps): RouteDef[] {
+  const { services } = deps;
+  const { system, engine, network, changes } = services;
+
+  return [
+    defineRoute({
+      method: 'GET',
+      path: '/outputs',
+      summary: 'Output configuration',
+      description:
+        'Which protocol and destination each Beacon universe is sent to (sACN, Art-Net), plus ' +
+        'the engine frame rate. A fresh install sends sACN multicast on universes 1-16 at ' +
+        'priority 100 with the source name "Beacon".',
+      tags: ['Output'],
+      auth: { permission: 'show.view' },
+      response: outputConfigSchema,
+      handler: () => system.settings.outputs,
+    }),
+
+    defineRoute({
+      method: 'PUT',
+      path: '/outputs',
+      summary: 'Replace the output configuration',
+      description:
+        'Validates the configuration, applies it to the running engine and saves it. The ' +
+        'engine starts the new outputs before it stops the old ones, so DMX does not drop out; ' +
+        'for a moment both send the same values. If the new outputs cannot be opened (for ' +
+        'example the network interface is gone) the previous configuration keeps running and ' +
+        'nothing is saved (409). Enttec USB outputs are not supported yet.',
+      tags: ['Output'],
+      auth: { permission: 'output.configure' },
+      body: outputConfigSchema,
+      response: outputConfigSchema,
+      responses: { 409: 'The engine could not open the new outputs' },
+      async handler({ actor, body }) {
+        const user = actor as Actor;
+        await audited(services, user, 'outputs.update', body, async () => {
+          const problems = validateOutputConfig(
+            body,
+            network.listInterfaces().map((i) => ({ name: i.name, address: i.address })),
+          );
+          if (problems.length > 0) {
+            throw BeaconError.validation(
+              'The output configuration cannot be used',
+              problems.map((message) => ({ path: ['universes'], message })),
+            );
+          }
+          await engine.applyOutputConfig?.(body);
+          system.settings.set('outputs', body);
+          changes.emit({
+            entity: 'settings',
+            op: 'update',
+            ids: ['outputs'],
+            patch: [{ op: 'replace', path: '/value', value: toJson(body) }],
+            actor: summarizeActor(user),
+          });
+        });
+        return system.settings.outputs;
+      },
+    }),
+
+    defineRoute({
+      method: 'GET',
+      path: '/outputs/interfaces',
+      summary: 'Local network interfaces',
+      description:
+        "This machine's IPv4 interfaces, for choosing which one sACN and Art-Net use. " +
+        'Loopback is included and flagged `internal`.',
+      tags: ['Output'],
+      auth: { permission: 'output.configure' },
+      response: z.array(interfaceSchema),
+      handler: () => network.listInterfaces(),
+    }),
+
+    defineRoute({
+      method: 'GET',
+      path: '/outputs/nodes',
+      summary: 'Discover Art-Net nodes',
+      description:
+        'Broadcasts an ArtPoll and returns the ArtPollReply of every node that answers within ' +
+        '`timeoutMs`. Takes that long to respond.',
+      tags: ['Output'],
+      auth: { permission: 'output.configure' },
+      query: nodesQuerySchema,
+      response: z.array(artNetNodeSchema),
+      responses: { 409: 'The discovery socket could not be opened' },
+      async handler({ query }) {
+        const nic = resolveInterface(query.interface, network.listInterfaces());
+        if (nic.problem) throw BeaconError.validation(`Cannot discover nodes: ${nic.problem}`);
+        try {
+          const nodes = await network.discoverArtNetNodes({
+            timeoutMs: query.timeoutMs,
+            ...(nic.address !== undefined ? { interfaceAddress: nic.address } : {}),
+          });
+          return nodes.map(({ type: _type, ...node }) => node);
+        } catch (error) {
+          throw BeaconError.conflict(
+            `Art-Net discovery failed: ${error instanceof Error ? error.message : String(error)}`,
+          );
+        }
+      },
+    }),
+  ];
+}

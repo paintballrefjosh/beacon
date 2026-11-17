@@ -1,5 +1,6 @@
+import type { OutputConfig } from '@beacon/core';
 import { DMX_CHANNELS } from './facade.js';
-import type { EngineFacade, EngineStats } from './facade.js';
+import type { EngineFacade, EngineFacadeEvent, EngineStats } from './facade.js';
 
 /**
  * In-memory stand-in for the real engine. It applies channel overrides, Grand Master and
@@ -11,6 +12,54 @@ export class FakeEngine implements EngineFacade {
   #grandMaster = 1;
   #blackout = false;
   #changes = 0;
+
+  /** Output configurations passed to `start` / `applyOutputConfig`, in order (for tests). */
+  readonly appliedConfigs: OutputConfig[] = [];
+  /** Set to make the next `applyOutputConfig` reject (for tests). */
+  failNextApply: Error | null = null;
+  /** Set to make the next `start` reject (for tests). */
+  failNextStart: Error | null = null;
+  started = false;
+  stopped = false;
+  readonly #listeners = new Set<(event: EngineFacadeEvent) => void>();
+
+  start(outputs: OutputConfig): Promise<void> {
+    if (this.failNextStart) {
+      const error = this.failNextStart;
+      this.failNextStart = null;
+      return Promise.reject(error);
+    }
+    this.started = true;
+    this.appliedConfigs.push(outputs);
+    return Promise.resolve();
+  }
+
+  stop(): Promise<void> {
+    this.stopped = true;
+    return Promise.resolve();
+  }
+
+  applyOutputConfig(outputs: OutputConfig): Promise<void> {
+    if (this.failNextApply) {
+      const error = this.failNextApply;
+      this.failNextApply = null;
+      return Promise.reject(error);
+    }
+    this.appliedConfigs.push(outputs);
+    return Promise.resolve();
+  }
+
+  onEvent(listener: (event: EngineFacadeEvent) => void): () => void {
+    this.#listeners.add(listener);
+    return () => {
+      this.#listeners.delete(listener);
+    };
+  }
+
+  /** Deliver an engine event to the server (for tests). */
+  emitEvent(event: EngineFacadeEvent): void {
+    for (const listener of [...this.#listeners]) listener(event);
+  }
 
   /** Every `setChannel` call, in order (for tests). */
   readonly channelCalls: { universe: number; channel: number; value: number | null }[] = [];

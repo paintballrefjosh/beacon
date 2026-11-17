@@ -90,6 +90,39 @@ export const SYSTEM_MIGRATIONS: readonly Migration[] = [
       `);
     },
   },
+  {
+    version: 3,
+    name: 'tokens: role is null for custom-permission tokens',
+    up(db) {
+      // SQLite cannot relax a NOT NULL/CHECK in place, so rebuild the table. A token has either
+      // a role or a custom permission list (`apiTokenSchema`); existing custom-permission tokens
+      // lose the placeholder role they were created with.
+      db.exec(`
+        CREATE TABLE api_tokens_new (
+          id           TEXT PRIMARY KEY,
+          name         TEXT NOT NULL,
+          secret_hash  TEXT NOT NULL UNIQUE,
+          role         TEXT CHECK (role IN ('operator', 'programmer', 'admin')),
+          permissions  TEXT,
+          created_by   TEXT NOT NULL,
+          created_at   TEXT NOT NULL,
+          expires_at   TEXT,
+          last_used_at TEXT,
+          revoked_at   TEXT,
+          CHECK ((role IS NULL) <> (permissions IS NULL))
+        );
+        INSERT INTO api_tokens_new
+          (id, name, secret_hash, role, permissions, created_by, created_at, expires_at,
+           last_used_at, revoked_at)
+        SELECT id, name, secret_hash,
+               CASE WHEN permissions IS NULL THEN role ELSE NULL END,
+               permissions, created_by, created_at, expires_at, last_used_at, revoked_at
+        FROM api_tokens;
+        DROP TABLE api_tokens;
+        ALTER TABLE api_tokens_new RENAME TO api_tokens;
+      `);
+    },
+  },
 ];
 
 /**

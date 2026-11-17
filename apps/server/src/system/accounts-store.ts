@@ -264,7 +264,7 @@ interface TokenRow {
   id: string;
   name: string;
   secret_hash: string;
-  role: Role;
+  role: Role | null;
   permissions: string | null;
   created_by: string;
   created_at: string;
@@ -297,7 +297,8 @@ export function publicToken(record: TokenRecord): ApiToken {
 export interface NewToken {
   name: string;
   secretHash: string;
-  role: Role;
+  /** Exactly one of `role` (non-null) or a non-empty `permissions` list. */
+  role: Role | null;
   permissions?: Permission[] | undefined;
   createdBy: string;
   expiresAt?: string | undefined;
@@ -323,7 +324,7 @@ export class TokenStore {
         id,
         input.name,
         input.secretHash,
-        input.role,
+        input.permissions ? null : input.role,
         input.permissions ? JSON.stringify(input.permissions) : null,
         input.createdBy,
         nowIso(this.#now),

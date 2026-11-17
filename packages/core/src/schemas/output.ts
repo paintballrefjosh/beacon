@@ -2,36 +2,54 @@ import { z } from 'zod';
 import { universeSchema } from './common.js';
 
 const ipSchema = z.union([z.ipv4(), z.ipv6()]);
+const portSchema = z.number().int().min(1).max(65535);
 
 /** sACN (E1.31) output for one universe (SPEC §8.1). */
-export const sacnOutputSchema = z.object({
-  protocol: z.literal('sacn'),
-  /** sACN universe number on the wire (defaults to the Beacon universe number). */
-  sacnUniverse: z.number().int().min(1).max(63999).optional(),
-  mode: z.enum(['multicast', 'unicast']).default('multicast'),
-  unicastAddresses: z.array(ipSchema).default([]),
-  priority: z.number().int().min(0).max(200).default(100),
-  sourceName: z.string().min(1).max(63).optional(),
-  /** E1.31 synchronization. */
-  sync: z.boolean().default(false),
-  syncUniverse: z.number().int().min(1).max(63999).optional(),
-  /** Mark packets as preview data. */
-  previewData: z.boolean().default(false),
-  /** Network interface (address or name); default = system choice. */
-  interface: z.string().optional(),
-});
+export const sacnOutputSchema = z
+  .object({
+    protocol: z.literal('sacn'),
+    /** sACN universe number on the wire (defaults to the Beacon universe number). */
+    sacnUniverse: z.number().int().min(1).max(63999).optional(),
+    mode: z.enum(['multicast', 'unicast']).default('multicast'),
+    unicastAddresses: z.array(ipSchema).default([]),
+    /** Destination UDP port for unicast (default 5568). Multicast always uses 5568. */
+    port: portSchema.optional(),
+    priority: z.number().int().min(0).max(200).default(100),
+    sourceName: z.string().min(1).max(63).optional(),
+    /** E1.31 synchronization. */
+    sync: z.boolean().default(false),
+    syncUniverse: z.number().int().min(1).max(63999).optional(),
+    /** Mark packets as preview data. */
+    previewData: z.boolean().default(false),
+    /** Network interface (address or name); default = system choice. */
+    interface: z.string().optional(),
+  })
+  .refine((o) => o.mode !== 'unicast' || o.unicastAddresses.length > 0, {
+    message: 'unicast mode needs at least one unicast address',
+    path: ['unicastAddresses'],
+  });
 export type SacnOutput = z.infer<typeof sacnOutputSchema>;
 
 /** Art-Net 4 output for one universe. */
-export const artnetOutputSchema = z.object({
-  protocol: z.literal('artnet'),
-  /** Art-Net 15-bit port-address (net:subnet:universe). */
-  portAddress: z.number().int().min(0).max(32767).default(0),
-  mode: z.enum(['broadcast', 'unicast']).default('broadcast'),
-  unicastAddresses: z.array(ipSchema).default([]),
-  sync: z.boolean().default(false),
-  interface: z.string().optional(),
-});
+export const artnetOutputSchema = z
+  .object({
+    protocol: z.literal('artnet'),
+    /**
+     * Art-Net 15-bit port-address (net:subnet:universe). Default: the Beacon universe number
+     * minus one (universe 1 = port-address 0), so outputs that omit it never collide.
+     */
+    portAddress: z.number().int().min(0).max(32767).optional(),
+    mode: z.enum(['broadcast', 'unicast']).default('broadcast'),
+    unicastAddresses: z.array(ipSchema).default([]),
+    /** Destination UDP port for unicast (default 6454). Broadcast always uses 6454. */
+    port: portSchema.optional(),
+    sync: z.boolean().default(false),
+    interface: z.string().optional(),
+  })
+  .refine((o) => o.mode !== 'unicast' || o.unicastAddresses.length > 0, {
+    message: 'unicast mode needs at least one unicast address',
+    path: ['unicastAddresses'],
+  });
 export type ArtnetOutput = z.infer<typeof artnetOutputSchema>;
 
 /** Enttec DMX USB Pro / Pro Mk2 / protocol-compatible output. */
@@ -83,3 +101,35 @@ export const outputConfigSchema = z
     });
   });
 export type OutputConfig = z.infer<typeof outputConfigSchema>;
+
+function deepFreeze<T>(value: T): T {
+  if (typeof value === 'object' && value !== null) {
+    for (const child of Object.values(value)) deepFreeze(child);
+    Object.freeze(value);
+  }
+  return value;
+}
+
+/** Universes configured on a fresh install (the v1 supported count, SPEC §5.6). */
+export const DEFAULT_OUTPUT_UNIVERSE_COUNT = 16;
+
+/**
+ * Output configuration of a fresh install: universes 1-16, each sent as sACN (E1.31) multicast
+ * at priority 100 with the source name "Beacon", on the system's default network interface, at
+ * 44 Hz. Always obtain a copy with {@link defaultOutputConfig} before modifying anything.
+ */
+export const DEFAULT_OUTPUT_CONFIG: Readonly<OutputConfig> = deepFreeze(
+  outputConfigSchema.parse({
+    frameRateHz: 44,
+    universes: Array.from({ length: DEFAULT_OUTPUT_UNIVERSE_COUNT }, (_, i) => ({
+      universe: i + 1,
+      outputs: [{ protocol: 'sacn', mode: 'multicast', priority: 100, sourceName: 'Beacon' }],
+    })),
+  }),
+);
+
+/** A fresh, mutable copy of {@link DEFAULT_OUTPUT_CONFIG}. */
+export function defaultOutputConfig(): OutputConfig {
+  // Parsing builds new objects all the way down, so the copy shares nothing with the frozen one.
+  return outputConfigSchema.parse(DEFAULT_OUTPUT_CONFIG);
+}

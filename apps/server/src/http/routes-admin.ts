@@ -52,13 +52,18 @@ const updateUserBody = z
     message: CREDENTIAL_MESSAGE,
   });
 
-const createTokenBody = z.object({
-  name: nameSchema,
-  role: roleSchema,
-  /** A custom permission set that replaces the role's permissions. */
-  permissions: z.array(permissionSchema).min(1).optional(),
-  expiresAt: timestampSchema.optional(),
-});
+const createTokenBody = z
+  .object({
+    name: nameSchema,
+    /** The role whose permissions the token gets. Give this or `permissions`, not both. */
+    role: roleSchema.optional(),
+    /** A custom permission set (at least one). The token then has `role: null`. */
+    permissions: z.array(permissionSchema).min(1).optional(),
+    expiresAt: timestampSchema.optional(),
+  })
+  .refine((v) => (v.role === undefined) !== (v.permissions === undefined), {
+    message: 'Give either a role or a custom permissions list',
+  });
 
 const rolePermissionsResponse = z.object({
   overrides: rolePermissionOverridesSchema,
@@ -256,8 +261,9 @@ export function adminRoutes(deps: RouteDeps): RouteDef[] {
       summary: 'Create an API token',
       description:
         'The response is the only time the `secret` is returned; store it now. Send it as ' +
-        "`Authorization: Bearer <secret>`. The token gets the role's permissions, or the " +
-        'custom `permissions` list when given. You can only grant permissions you hold.',
+        "`Authorization: Bearer <secret>`. Give either a `role` (the token gets that role's " +
+        'permissions) or a custom `permissions` list (the token then has `role: null`). You ' +
+        'can only grant permissions you hold.',
       tags: ['Tokens'],
       auth: { permission: 'integrations.manage' },
       body: createTokenBody,

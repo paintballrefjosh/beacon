@@ -1,0 +1,127 @@
+{
+  "meta": {
+    "date": "2026-11-17T04:07:08.755Z",
+    "host": "docker01",
+    "node": "v24.22.3",
+    "platform": "linux 6.8.0-149-generic",
+    "arch": "x64",
+    "cpu": "Intel(R) Xeon(R) CPU E5-2680 v4 @ 2.40GHz",
+    "cpuCount": 32,
+    "memoryGiB": 62.9,
+    "mode": "source",
+    "seconds": 10,
+    "frameRateHz": 44,
+    "workload": {
+      "fixturesPerUniverse": 32,
+      "channelsPerFixture": 16
+    },
+    "receiver": false,
+    "noOutput": false
+  },
+  "rows": [
+    {
+      "universes": 16,
+      "channels": 8192,
+      "seconds": 10,
+      "frames": 440,
+      "fps": 43.99,
+      "frameMs": {
+        "avg": 0.518,
+        "p50": 0.413,
+        "p99": 1.117,
+        "max": 5.17
+      },
+      "jitterMs": {
+        "p99": 0.265,
+        "max": 2.662
+      },
+      "overruns": 0,
+      "restarts": 0,
+      "cpuPercent": 11,
+      "packetsPerSec": 704,
+      "sendErrors": 0,
+      "received": null
+    },
+    {
+      "universes": 64,
+      "channels": 32768,
+      "seconds": 10,
+      "frames": 440,
+      "fps": 44,
+      "frameMs": {
+        "avg": 2.654,
+        "p50": 3.238,
+        "p99": 4.648,
+        "max": 5.507
+      },
+      "jitterMs": {
+        "p99": 0.352,
+        "max": 1.798
+      },
+      "overruns": 0,
+      "restarts": 0,
+      "cpuPercent": 32.3,
+      "packetsPerSec": 2816,
+      "sendErrors": 0,
+      "received": null
+    },
+    {
+      "universes": 256,
+      "channels": 131072,
+      "seconds": 10,
+      "frames": 440,
+      "fps": 44,
+      "frameMs": {
+        "avg": 5.695,
+        "p50": 5.255,
+        "p99": 10.729,
+        "max": 14.314
+      },
+      "jitterMs": {
+        "p99": 0.355,
+        "max": 6.256
+      },
+      "overruns": 0,
+      "restarts": 0,
+      "cpuPercent": 62.9,
+      "packetsPerSec": 11264,
+      "sendErrors": 0,
+      "received": null
+    },
+    {
+      "universes": 512,
+      "channels": 262144,
+      "seconds": 10,
+      "frames": 392,
+      "fps": 39.2,
+      "frameMs": {
+        "avg": 10.614,
+        "p50": 10.354,
+        "p99": 15.076,
+        "max": 18.329
+      },
+      "jitterMs": {
+        "p99": 13.897,
+        "max": 15.801
+      },
+      "overruns": 0,
+      "restarts": 0,
+      "cpuPercent": 98,
+      "packetsPerSec": 20217,
+      "sendErrors": 0,
+      "received": null
+    }
+  ],
+  "targets": [
+    {
+      "name": "Frame jitter, 16 universes, p99 < 2 ms",
+      "ok": true,
+      "value": "0.265 ms"
+    },
+    {
+      "name": "Frame time including the sACN send, 64 universes, all channels fading + FX, p99 < 5 ms",
+      "ok": true,
+      "value": "4.648 ms"
+    }
+  ]
+}

@@ -315,8 +315,13 @@ describe('API tokens', () => {
   it('enforces a custom permission list instead of the role', async () => {
     const server = await makeServer();
     const admin = await createUserAndLogin(server, 'admin');
-    const { secret } = await createToken(server, admin.cookie, {
-      role: 'admin',
+    const { secret, id } = await createToken(server, admin.cookie, {
+      permissions: ['show.view', 'show.lock'],
+    });
+    // Public metadata matches the actor: no role, just the custom list.
+    const listed = await api<ApiToken[]>(server, 'GET', v1('/tokens'), { cookie: admin.cookie });
+    expect(listed.body.find((t) => t.id === id)).toMatchObject({
+      role: null,
       permissions: ['show.view', 'show.lock'],
     });
     const me = await api<{ actor: { role: string | null; permissions: string[] } }>(
@@ -337,6 +342,18 @@ describe('API tokens', () => {
     expect(
       (await api(server, 'POST', v1('/commands/show.lock'), { token: secret, body: {} })).status,
     ).toBe(200);
+  });
+
+  it('requires exactly one of a role or a custom permissions list', async () => {
+    const server = await makeServer();
+    const admin = await createUserAndLogin(server, 'admin');
+    const create = (body: object) =>
+      api(server, 'POST', v1('/tokens'), { cookie: admin.cookie, body: { name: 't', ...body } });
+    expect((await create({})).status).toBe(400);
+    expect((await create({ role: 'operator', permissions: ['show.view'] })).status).toBe(400);
+    expect((await create({ permissions: [] })).status).toBe(400);
+    expect((await create({ role: 'operator' })).status).toBe(201);
+    expect((await create({ permissions: ['show.view'] })).status).toBe(201);
   });
 
   it('only lets managers of integrations create tokens, and only for permissions they hold', async () => {

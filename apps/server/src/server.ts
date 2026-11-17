@@ -3,6 +3,7 @@ import { BeaconError } from '@beacon/core';
 import type { CommandRegistry } from '@beacon/core';
 import fastifyCookie from '@fastify/cookie';
 import fastifyWebsocket from '@fastify/websocket';
+import { discoverArtNetNodes, listIPv4Interfaces } from '@beacon/protocols';
 import Fastify from 'fastify';
 import type { FastifyInstance } from 'fastify';
 import { AuthService } from './auth/auth-service.js';
@@ -20,12 +21,13 @@ import { registerErrorHandling } from './http/errors.js';
 import { adminRoutes } from './http/routes-admin.js';
 import { authRoutes } from './http/routes-auth.js';
 import { commandRoutes, docsHtml } from './http/routes-commands.js';
+import { outputRoutes } from './http/routes-outputs.js';
 import { resourceRoutes } from './http/routes-resources.js';
 import { API_PREFIX, decorateRequests, isSameOrigin, mountRoutes } from './http/route.js';
 import type { RouteDef } from './http/route.js';
-import type { ServerContext, Services } from './services.js';
+import type { NetworkServices, ServerContext, Services } from './services.js';
 import { SystemDb } from './system/system-db.js';
-import { WsHub } from './ws/hub.js';
+import { ENGINE_EVENTS_TOPIC, WsHub } from './ws/hub.js';
 import type { WsHubOptions } from './ws/hub.js';
 
 export const SERVER_VERSION = '0.0.0';
@@ -42,8 +44,14 @@ export interface ServerOptions {
   port?: number;
   /** pino level (`silent` in tests). Default `info`. */
   logLevel?: string;
-  /** The DMX engine. Defaults to an in-memory {@link FakeEngine}. */
+  /**
+   * The DMX engine. Defaults to an in-memory {@link FakeEngine}; `beacon-server` passes a
+   * `RealEngine`. The server owns its lifecycle: it calls `engine.start(outputs)` when the
+   * server is ready and `engine.stop()` when it closes.
+   */
   engine?: EngineFacade;
+  /** Host network access (interface list, Art-Net discovery). Default: the real network. */
+  network?: NetworkServices;
   /** Clock seam for tests. */
   now?: () => number;
   auth?: AuthOptions;
@@ -112,6 +120,10 @@ export function createServer(options: ServerOptions): BeaconServer {
     catalog,
     auth: new AuthService(system, { now, ...options.auth }),
     engine: options.engine ?? new FakeEngine(),
+    network: options.network ?? {
+      listInterfaces: listIPv4Interfaces,
+      discoverArtNetNodes,
+    },
     bus,
     changes: new ChangeEmitter(bus, now),
     live: { grandMaster: 1, blackout: false },
@@ -147,6 +159,7 @@ export function createServer(options: ServerOptions): BeaconServer {
     ...authRoutes(deps),
     ...adminRoutes(deps),
     ...resourceRoutes(deps),
+    ...outputRoutes(deps),
     ...commandRoutes(deps, () => routes, SERVER_VERSION),
   );
   mountRoutes(app, routes);
@@ -189,11 +202,39 @@ export function createServer(options: ServerOptions): BeaconServer {
     done();
   });
 
-  app.addHook('onClose', (_instance, done) => {
+  // Engine lifecycle. A failed start is logged, not fatal: the API stays up so an Admin can fix
+  // the output configuration (`PUT /outputs` starts the engine once it works).
+  const engine = services.engine;
+  const unsubscribeEngine = engine.onEvent?.((event) => {
+    if (event.type === 'error') {
+      app.log[event.fatal ? 'error' : 'warn']({ engine: event }, `engine: ${event.message}`);
+    } else {
+      app.log.warn({ engine: event }, `engine restarted: ${event.reason}`);
+    }
+    bus.publish({ topic: ENGINE_EVENTS_TOPIC, data: event });
+  });
+  app.addHook('onReady', async () => {
+    try {
+      await engine.start?.(system.settings.outputs);
+      const { running, universeCount, frameRateHz } = engine.stats();
+      if (running) {
+        app.log.info(`DMX engine running: ${universeCount} universes at ${frameRateHz} Hz`);
+      }
+    } catch (error) {
+      app.log.error({ err: error }, 'engine failed to start; DMX output is off');
+    }
+  });
+
+  app.addHook('onClose', async () => {
     hub.close();
+    unsubscribeEngine?.();
+    try {
+      await engine.stop?.();
+    } catch (error) {
+      app.log.error({ err: error }, 'engine did not stop cleanly');
+    }
     catalog.close();
     system.close();
-    done();
   });
 
   return {

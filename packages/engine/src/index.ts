@@ -10,5 +10,6 @@ export { MemorySink } from './sinks/memory-sink.js';
 export type { MemorySinkConfig, MemorySinkMessage, RecordedFrame } from './sinks/memory-sink.js';
 export { NullSink } from './sinks/null-sink.js';
 export * from './stats.js';
+export * from './synthetic-load.js';
 export * from './typed-emitter.js';
 export * from './types.js';
