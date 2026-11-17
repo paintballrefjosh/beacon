@@ -2,6 +2,7 @@ export * from './engine-host.js';
 export * from './messages.js';
 export * from './paths.js';
 export * from './pipeline.js';
+export * from './playback.js';
 export * from './runtime.js';
 export * from './scheduler.js';
 export * from './shared.js';
@@ -13,3 +14,14 @@ export * from './stats.js';
 export * from './synthetic-load.js';
 export * from './typed-emitter.js';
 export * from './types.js';
+export type {
+  CuelistRuntimeState,
+  PlaybackProgram,
+  ProgramCue,
+  ProgramCuelist,
+  ProgramSettings,
+  ProgramSlot,
+  ProgramTiming,
+  ProgramTrigger,
+  SlotValues,
+} from '@beacon/core';

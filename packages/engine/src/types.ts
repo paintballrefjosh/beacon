@@ -1,3 +1,4 @@
+import type { CuelistRuntimeState } from '@beacon/core';
 import type { ReadonlyUint8Array } from './shared.js';
 import type { SyntheticLoadConfig } from './synthetic-load.js';
 
@@ -80,6 +81,31 @@ export interface SinkMessageEvent {
   payload: unknown;
 }
 
+/** A cue started, finished its transition, or was released (cuelist release completed). */
+export interface CueEvent {
+  kind: 'started' | 'completed' | 'released';
+  cuelistId: string;
+  cueId: string;
+  /** Wall-clock epoch milliseconds. */
+  at: number;
+}
+
+/** Cuelist runtime states, on every transition and at most 10 Hz while anything moves. */
+export interface PlaybackEvent {
+  states: CuelistRuntimeState[];
+  /** `PlaybackProgram.version` the states belong to. */
+  programVersion: number;
+}
+
+/**
+ * The slot-value buffer changed (a program was loaded). Call `getSlotValues()` again: the old
+ * view stops updating.
+ */
+export interface SlotBufferEvent {
+  slotCount: number;
+  programVersion: number;
+}
+
 export type EngineEvents = {
   /** About every `heartbeatEveryFrames` frames (a few Hz), not every frame. */
   frame: [FrameEvent];
@@ -90,4 +116,8 @@ export type EngineEvents = {
   restart: [RestartEvent];
   /** A sink posted a message via `context.emit`. */
   sink: [SinkMessageEvent];
+  /** Cuelist states changed (see `PlaybackEvent`). */
+  playback: [PlaybackEvent];
+  cueEvent: [CueEvent];
+  slotBuffer: [SlotBufferEvent];
 };

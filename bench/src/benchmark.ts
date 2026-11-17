@@ -4,6 +4,11 @@ import { arch, cpus, hostname, platform, release, totalmem } from 'node:os';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { EngineHost, IS_SOURCE_MODE, NULL_SINK_MODULE } from '@beacon/engine';
 import type { EngineStats, SyntheticLoadConfig } from '@beacon/engine';
+import {
+  SCENARIO_CUELISTS,
+  SLOTS_PER_UNIVERSE,
+  buildPlaybackProgram,
+} from './playback-scenario.js';
 import type { BenchSinkConfig, BenchSinkStats } from './sink.js';
 
 /** The sink module run inside the engine worker (TypeScript in source mode, JS when built). */
@@ -17,7 +22,24 @@ export const DISCARD_PORT = 9;
 
 export const DEFAULT_UNIVERSES = [16, 64, 256, 512] as const;
 
+/**
+ * `synthetic`: the engine's synthetic per-channel fade + sine workload (worst case, 100 % of
+ * the channels). `playback`: a real compiled program of moving heads and RGBW pars with three
+ * cuelists crossfading the whole rig at once (the real playback pipeline, see
+ * `playback-scenario.ts`).
+ */
+export type BenchScenario = 'synthetic' | 'playback';
+
 export interface BenchOptions {
+  /** Which workload to run (default `synthetic`). */
+  scenario?: BenchScenario;
+  /**
+   * Seconds to run before measuring (default 0 for `synthetic`, 12 for `playback`). The frame
+   * statistics are a rolling window of the last 512 frames (11.6 s at 44 Hz), so a warm-up of
+   * at least that long keeps the one-off program load and the cold JIT out of p99; `max`
+   * still includes them.
+   */
+  warmupSeconds?: number;
   /** Universe counts to measure, in order. */
   universes: readonly number[];
   /** Measurement time per universe count (after the engine is up). */
@@ -71,7 +93,10 @@ export interface BenchReport {
     mode: 'source' | 'built';
     seconds: number;
     frameRateHz: number;
+    scenario: BenchScenario;
     workload: SyntheticLoadConfig | null;
+    /** Playback scenario shape (only for `scenario: 'playback'`). */
+    playback: { slotsPerUniverse: number; cuelists: number } | null;
     receiver: boolean;
     /** True when the null sink was used (no network output). */
     noOutput: boolean;
@@ -124,12 +149,14 @@ export async function measure(
   options: BenchOptions,
 ): Promise<{ row: BenchRow; workload: SyntheticLoadConfig | null }> {
   const frameRateHz = options.frameRateHz ?? 44;
-  const workload: SyntheticLoadConfig | null = options.noLoad
-    ? null
-    : {
-        fixturesPerUniverse: options.fixturesPerUniverse ?? 32,
-        channelsPerFixture: options.channelsPerFixture ?? 16,
-      };
+  const scenario = options.scenario ?? 'synthetic';
+  const workload: SyntheticLoadConfig | null =
+    options.noLoad || scenario === 'playback'
+      ? null
+      : {
+          fixturesPerUniverse: options.fixturesPerUniverse ?? 32,
+          channelsPerFixture: options.channelsPerFixture ?? 16,
+        };
   const receiver = options.receiver ? await openReceiver() : null;
   const sinkConfig: BenchSinkConfig = { universes, port: receiver?.port ?? DISCARD_PORT };
 
@@ -156,6 +183,12 @@ export async function measure(
 
   try {
     await host.start();
+    if (scenario === 'playback' && !options.noLoad) {
+      host.loadProgram(buildPlaybackProgram(universes));
+      for (const id of SCENARIO_CUELISTS) host.go(id);
+    }
+    const warmup = options.warmupSeconds ?? (scenario === 'playback' ? 12 : 0);
+    if (warmup > 0) await sleep(warmup * 1000);
     const cpuBefore = process.cpuUsage();
     const startedAt = performance.now();
     const framesBefore = host.frameCount;
@@ -242,7 +275,12 @@ export async function runBenchmark(options: BenchOptions): Promise<BenchReport> 
       mode: IS_SOURCE_MODE ? 'source' : 'built',
       seconds: options.seconds,
       frameRateHz: options.frameRateHz ?? 44,
+      scenario: options.scenario ?? 'synthetic',
       workload,
+      playback:
+        (options.scenario ?? 'synthetic') === 'playback' && !options.noLoad
+          ? { slotsPerUniverse: SLOTS_PER_UNIVERSE, cuelists: SCENARIO_CUELISTS.length }
+          : null,
       receiver: options.receiver ?? false,
       noOutput: options.noOutput ?? false,
     },
@@ -253,8 +291,8 @@ export async function runBenchmark(options: BenchOptions): Promise<BenchReport> 
 /** SPEC §5.6 targets that a report can be checked against. */
 export function checkTargets(report: BenchReport): { name: string; ok: boolean; value: string }[] {
   const out: { name: string; ok: boolean; value: string }[] = [];
-  // The targets are defined for the worst-case workload (fades + FX on every channel).
-  if (!report.meta.workload) return out;
+  // The targets are defined for a workload that fades everything (synthetic or playback).
+  if (!report.meta.workload && !report.meta.playback) return out;
   const row16 = report.rows.find((r) => r.universes === 16);
   if (row16) {
     out.push({
@@ -266,7 +304,7 @@ export function checkTargets(report: BenchReport): { name: string; ok: boolean; 
   const row64 = report.rows.find((r) => r.universes === 64);
   if (row64) {
     out.push({
-      name: `${report.meta.noOutput ? 'Frame compute' : 'Frame time including the sACN send'}, 64 universes, all channels fading + FX, p99 < 5 ms`,
+      name: `${report.meta.noOutput ? 'Frame compute' : 'Frame time including the sACN send'}, 64 universes, everything fading, p99 < 5 ms`,
       ok: row64.frameMs.p99 < 5,
       value: `${row64.frameMs.p99} ms`,
     });
@@ -277,15 +315,17 @@ export function checkTargets(report: BenchReport): { name: string; ok: boolean; 
 /** Render a report as Markdown (what `pnpm bench` prints). */
 export function formatMarkdown(report: BenchReport): string {
   const { meta } = report;
-  const load = meta.workload
-    ? `${meta.workload.fixturesPerUniverse} fixtures x ${meta.workload.channelsPerFixture} channels per universe, fade + sine FX on every channel`
-    : 'none';
+  const load = meta.playback
+    ? `playback program: ${meta.playback.slotsPerUniverse} slots per universe (24 moving heads + 62 RGBW pars), ${meta.playback.cuelists} cuelists crossfading the whole rig continuously`
+    : meta.workload
+      ? `${meta.workload.fixturesPerUniverse} fixtures x ${meta.workload.channelsPerFixture} channels per universe, fade + sine FX on every channel`
+      : 'none';
   const lines = [
     `Beacon engine benchmark, ${meta.date}`,
     '',
     `- Host: ${meta.host}, ${meta.cpu} x${meta.cpuCount}, ${meta.memoryGiB} GiB, ${meta.platform} (${meta.arch})`,
     `- Node ${meta.node}, ${meta.mode} mode, ${meta.frameRateHz} Hz, ${meta.seconds} s per row`,
-    `- Synthetic workload: ${load}`,
+    `- Workload (${meta.scenario}): ${load}`,
     meta.noOutput
       ? '- Output: none (null sink; frame time is compute only)'
       : `- Output: real sACN unicast to 127.0.0.1${meta.receiver ? ' (loopback receiver counts packets)' : ' (discard port, nothing listening)'}`,

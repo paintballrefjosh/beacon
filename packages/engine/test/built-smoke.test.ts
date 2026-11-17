@@ -8,6 +8,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 
 const run = promisify(execFile);
 const packageRoot = fileURLToPath(new URL('..', import.meta.url));
+const coreRoot = fileURLToPath(new URL('../../core', import.meta.url));
 const tscBin = fileURLToPath(new URL('../../../node_modules/typescript/bin/tsc', import.meta.url));
 
 let outDir = '';
@@ -26,6 +27,8 @@ describe('built output (plain node)', () => {
     { timeout: 90_000 },
     async () => {
       outDir = await mkdtemp(join(tmpdir(), 'beacon-engine-build-'));
+      // The engine's type imports resolve to `@beacon/core`'s declarations (built mode).
+      await run(process.execPath, [tscBin, '-p', 'tsconfig.build.json'], { cwd: coreRoot });
       await run(process.execPath, [tscBin, '-p', 'tsconfig.build.json', '--outDir', outDir], {
         cwd: packageRoot,
       });
@@ -46,9 +49,29 @@ describe('built output (plain node)', () => {
         await new Promise((r) => setTimeout(r, 5));
       }
       const value = host.getUniverse(2)[2];
+      // Playback in built mode: the worker must not need @beacon/core at runtime.
+      host.loadProgram({
+        version: 1,
+        settings: { backTimeSec: null, snapAt: 0 },
+        slots: [{ key: 'f/Dimmer', fixtureId: 'f', attribute: 'Dimmer', category: 'Intensity',
+          universe: 1, address: 7, resolution: 8, default: 0, intensity: true, snap: false,
+          invert: false, curve: 0, scaledBy: -1 }],
+        cuelists: [{ id: 'L', number: 1, name: 'L', priority: 0, intensityMerge: 'HTP',
+          unrecordedFixtures: 'release', releaseTimeSec: 1, wrap: false, masterLevel: 1,
+          cues: [{ id: 'c1', number: '1', name: 'c1', slots: new Int32Array([0]),
+            values: new Float32Array([1]),
+            timing: { fadeInSec: 0, delayInSec: 0, fadeOutSec: 0, delayOutSec: 0, byCategory: {}, curve: 'linear' },
+            trigger: { kind: 'go' }, link: null, markEnabled: true }] }],
+      });
+      host.go('L');
+      while (host.getUniverse(1)[6] !== 255 && Date.now() < deadline) {
+        await new Promise((r) => setTimeout(r, 5));
+      }
+      const playbackValue = host.getUniverse(1)[6];
       await host.stop();
       process.stdout.write(JSON.stringify({
         value,
+        playbackValue,
         sourceMode: MEMORY_SINK_MODULE.pathname.endsWith('.ts'),
         closed: seen.some((m) => m.kind === 'memory-closed'),
         sinkSawValue: seen.some((m) => m.kind === 'memory-frame' && m.universes.some((u) => u.universe === 2 && u.data[2] === 42)),
@@ -59,6 +82,7 @@ describe('built output (plain node)', () => {
       const { stdout } = await run(process.execPath, [script], { timeout: 30_000 });
       expect(JSON.parse(stdout)).toEqual({
         value: 42,
+        playbackValue: 255,
         sourceMode: false,
         closed: true,
         sinkSawValue: true,
