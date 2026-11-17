@@ -24,6 +24,7 @@ import { adminRoutes } from './http/routes-admin.js';
 import { authRoutes } from './http/routes-auth.js';
 import { commandRoutes, docsHtml } from './http/routes-commands.js';
 import { outputRoutes } from './http/routes-outputs.js';
+import { planRoutes, registerImageBodies } from './http/routes-plan.js';
 import { resourceRoutes } from './http/routes-resources.js';
 import { rigRoutes } from './http/routes-rig.js';
 import { registerStaticWeb } from './http/static-web.js';
@@ -176,8 +177,10 @@ export function createServer(options: ServerOptions): BeaconServer {
     ...resourceRoutes(deps),
     ...rigRoutes(deps),
     ...outputRoutes(deps),
+    ...planRoutes(deps),
     ...commandRoutes(deps, () => routes, SERVER_VERSION),
   );
+  registerImageBodies(app);
   mountRoutes(app, routes);
   registerStaticWeb(app, options.web);
 

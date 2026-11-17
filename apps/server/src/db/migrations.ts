@@ -174,6 +174,25 @@ export const VENUE_MIGRATIONS: readonly Migration[] = [
       `);
     },
   },
+  {
+    version: 3,
+    name: '2D plan settings and background images',
+    up(db) {
+      // `plan` is a one-row `(id, data JSON)` document table (id = the venue id) so that plan
+      // edits take part in undo and `show.changes` like every other venue entity. Background
+      // images are BLOBs in the venue's own file: the plan then travels with the venue in
+      // backups, snapshots and the `.beacon` export without a separate asset directory.
+      db.exec(`
+        CREATE TABLE plan (id TEXT PRIMARY KEY, data TEXT NOT NULL);
+        CREATE TABLE plan_images (
+          id         TEXT PRIMARY KEY,
+          mime       TEXT NOT NULL,
+          bytes      BLOB NOT NULL,
+          created_at TEXT NOT NULL
+        );
+      `);
+    },
+  },
 ];
 
 /** Show database (`shows/<id>.sqlite`): show metadata plus empty programming tables. */

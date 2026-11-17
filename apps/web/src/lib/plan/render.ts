@@ -1,0 +1,402 @@
+import type { PlanBackground, VenuePlan } from '@beacon/core';
+import { facing, niceScaleLength, visibleWorld, worldToScreen } from './geometry.js';
+import type { Rect, Vec2, View } from './geometry.js';
+import type { Glyph } from './glyph.js';
+import { LabelCuller } from './hit-test.js';
+
+/** Colours the canvas needs, read from the CSS design tokens so themes apply. */
+export interface PlanTheme {
+  bg: string;
+  stage: string;
+  stageStroke: string;
+  grid: string;
+  gridMajor: string;
+  text: string;
+  textMuted: string;
+  accent: string;
+  accentSoft: string;
+  fixtureFill: string;
+  fixtureStroke: string;
+  danger: string;
+  font: string;
+}
+
+export const FALLBACK_THEME: PlanTheme = {
+  bg: '#0b0e11',
+  stage: '#161b21',
+  stageStroke: '#3d4a58',
+  grid: '#1d242c',
+  gridMajor: '#2b3540',
+  text: '#e8edf2',
+  textMuted: '#9fadba',
+  accent: '#ffb84d',
+  accentSoft: 'rgba(255, 184, 77, 0.16)',
+  fixtureFill: '#2f3b47',
+  fixtureStroke: '#9fadba',
+  danger: '#ff6b6b',
+  font: 'system-ui, sans-serif',
+};
+
+/** Read the theme from computed CSS custom properties of `element`. */
+export function readTheme(element: Element): PlanTheme {
+  const style = getComputedStyle(element);
+  const get = (name: string, fallback: string): string => {
+    const value = style.getPropertyValue(name).trim();
+    return value || fallback;
+  };
+  return {
+    bg: get('--bg-sunken', FALLBACK_THEME.bg),
+    stage: get('--bg-surface', FALLBACK_THEME.stage),
+    stageStroke: get('--border-strong', FALLBACK_THEME.stageStroke),
+    grid: get('--border', FALLBACK_THEME.grid),
+    gridMajor: get('--border-strong', FALLBACK_THEME.gridMajor),
+    text: get('--text', FALLBACK_THEME.text),
+    textMuted: get('--text-muted', FALLBACK_THEME.textMuted),
+    accent: get('--accent', FALLBACK_THEME.accent),
+    accentSoft: get('--accent-soft', FALLBACK_THEME.accentSoft),
+    fixtureFill: get('--bg-active', FALLBACK_THEME.fixtureFill),
+    fixtureStroke: get('--text-muted', FALLBACK_THEME.fixtureStroke),
+    danger: get('--danger', FALLBACK_THEME.danger),
+    font: get('--font-sans', FALLBACK_THEME.font),
+  };
+}
+
+/** A fixture ready to draw, at its effective (possibly mid-drag) position. */
+export interface RenderFixture {
+  id: string;
+  /** Meters. */
+  x: number;
+  y: number;
+  /** Yaw in degrees (see `facing`). */
+  yaw: number;
+  glyph: Glyph;
+  label: string;
+  selected: boolean;
+}
+
+export interface Scene {
+  /** Canvas size in CSS pixels. */
+  width: number;
+  height: number;
+  view: View;
+  plan: VenuePlan;
+  fixtures: readonly RenderFixture[];
+  /** The decoded background image, once loaded. */
+  backgroundImage: CanvasImageSource | null;
+  /** Rubber-band rectangle in screen pixels. */
+  lasso: Rect | null;
+  /** Points picked for scale calibration (plan coordinates). */
+  calibration: readonly Vec2[];
+  theme: PlanTheme;
+  labels: boolean;
+  /** Translated texts drawn on the canvas. */
+  captions: { upstage: string; audience: string; meters: (value: string) => string };
+}
+
+const MIN_GLYPH_RADIUS_PX = 5;
+const LABEL_MIN_SCALE = 6;
+
+/** On-screen half size of a glyph (px): the radius of a round one, half the length of a bar. */
+export function glyphRadiusPx(glyph: Glyph, scale: number): number {
+  const half = (glyph.sizeM * scale) / 2;
+  return Math.max(MIN_GLYPH_RADIUS_PX, half);
+}
+
+/** Where the rotation handle of a selected fixture sits on screen. */
+export function rotationHandle(
+  view: View,
+  fixture: Pick<RenderFixture, 'x' | 'y' | 'yaw' | 'glyph'>,
+): Vec2 {
+  const c = worldToScreen(view, fixture);
+  const f = facing(fixture.yaw);
+  const d = glyphRadiusPx(fixture.glyph, view.scale) + 22;
+  return { x: c.x + f.x * d, y: c.y - f.y * d };
+}
+
+function drawBackground(ctx: CanvasRenderingContext2D, scene: Scene, bg: PlanBackground): void {
+  const image = scene.backgroundImage;
+  if (!image) return;
+  const { view } = scene;
+  const c = worldToScreen(view, { x: bg.x, y: bg.y });
+  ctx.save();
+  ctx.globalAlpha = bg.opacity;
+  ctx.translate(c.x, c.y);
+  // Plan rotation is counter-clockwise on screen; canvas rotation is clockwise.
+  ctx.rotate((-bg.rotationDeg * Math.PI) / 180);
+  const w = bg.widthM * view.scale;
+  const h = bg.heightM * view.scale;
+  ctx.drawImage(image, -w / 2, -h / 2, w, h);
+  ctx.restore();
+}
+
+function drawGrid(ctx: CanvasRenderingContext2D, scene: Scene): void {
+  const { view, plan, theme, width, height } = scene;
+  let step = plan.gridM;
+  let guard = 0;
+  while (step * view.scale < 8 && guard++ < 20) step *= 2;
+  const visible = visibleWorld(view, { width, height });
+  const x0 = Math.floor(visible.minX / step);
+  const x1 = Math.ceil(visible.maxX / step);
+  const y0 = Math.floor(visible.minY / step);
+  const y1 = Math.ceil(visible.maxY / step);
+  if (x1 - x0 + y1 - y0 > 1200) return;
+  ctx.lineWidth = 1;
+  for (const major of [false, true]) {
+    ctx.strokeStyle = major ? theme.gridMajor : theme.grid;
+    ctx.beginPath();
+    for (let i = x0; i <= x1; i++) {
+      if ((i % 5 === 0) !== major) continue;
+      const sx = Math.round(view.x + i * step * view.scale) + 0.5;
+      ctx.moveTo(sx, 0);
+      ctx.lineTo(sx, height);
+    }
+    for (let j = y0; j <= y1; j++) {
+      if ((j % 5 === 0) !== major) continue;
+      const sy = Math.round(view.y - j * step * view.scale) + 0.5;
+      ctx.moveTo(0, sy);
+      ctx.lineTo(width, sy);
+    }
+    ctx.stroke();
+  }
+}
+
+function drawStage(ctx: CanvasRenderingContext2D, scene: Scene): void {
+  const { view, plan, theme } = scene;
+  const a = worldToScreen(view, { x: -plan.widthM / 2, y: plan.depthM });
+  const w = plan.widthM * view.scale;
+  const h = plan.depthM * view.scale;
+  ctx.fillStyle = theme.stage;
+  ctx.globalAlpha = 0.55;
+  ctx.fillRect(a.x, a.y, w, h);
+  ctx.globalAlpha = 1;
+}
+
+function drawStageOutline(ctx: CanvasRenderingContext2D, scene: Scene): void {
+  const { view, plan, theme } = scene;
+  const a = worldToScreen(view, { x: -plan.widthM / 2, y: plan.depthM });
+  ctx.strokeStyle = theme.stageStroke;
+  ctx.lineWidth = 2;
+  ctx.strokeRect(a.x, a.y, plan.widthM * view.scale, plan.depthM * view.scale);
+  if (view.scale >= 8) {
+    ctx.fillStyle = theme.textMuted;
+    ctx.font = `600 11px ${theme.font}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.fillText(scene.captions.upstage, a.x + (plan.widthM * view.scale) / 2, a.y - 6);
+    ctx.textBaseline = 'top';
+    ctx.fillText(
+      scene.captions.audience,
+      a.x + (plan.widthM * view.scale) / 2,
+      a.y + plan.depthM * view.scale + 6,
+    );
+  }
+}
+
+function drawOrigin(ctx: CanvasRenderingContext2D, scene: Scene): void {
+  const { view, theme } = scene;
+  const o = worldToScreen(view, { x: 0, y: 0 });
+  ctx.strokeStyle = theme.accent;
+  ctx.fillStyle = theme.accent;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(o.x - 9, o.y);
+  ctx.lineTo(o.x + 9, o.y);
+  ctx.moveTo(o.x, o.y - 9);
+  ctx.lineTo(o.x, o.y + 9);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(o.x, o.y, 3, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawScaleBar(ctx: CanvasRenderingContext2D, scene: Scene): void {
+  const { view, theme, height } = scene;
+  const meters = niceScaleLength(view.scale);
+  const px = meters * view.scale;
+  const x = 16;
+  const y = height - 18;
+  ctx.strokeStyle = theme.text;
+  ctx.fillStyle = theme.text;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(x, y - 5);
+  ctx.lineTo(x, y);
+  ctx.lineTo(x + px, y);
+  ctx.lineTo(x + px, y - 5);
+  ctx.stroke();
+  ctx.font = `600 11px ${theme.font}`;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'bottom';
+  ctx.fillText(scene.captions.meters(meters >= 1 ? String(meters) : meters.toFixed(2)), x, y - 7);
+}
+
+function drawGlyph(ctx: CanvasRenderingContext2D, scene: Scene, fixture: RenderFixture): number {
+  const { view, theme } = scene;
+  const c = worldToScreen(view, fixture);
+  const { glyph } = fixture;
+  const radius = glyphRadiusPx(glyph, view.scale);
+  const selected = fixture.selected;
+  ctx.fillStyle = theme.fixtureFill;
+  ctx.strokeStyle = selected ? theme.accent : theme.fixtureStroke;
+  ctx.lineWidth = selected ? 2.5 : 1.5;
+
+  if (selected) {
+    ctx.save();
+    ctx.fillStyle = theme.accentSoft;
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, radius + 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  if (glyph.kind === 'bar') {
+    const thickness = Math.max(8, glyph.widthM * view.scale);
+    ctx.save();
+    ctx.translate(c.x, c.y);
+    // Axis of a bar at yaw 0 is +x; yaw is counter-clockwise on screen.
+    ctx.rotate((-fixture.yaw * Math.PI) / 180);
+    const len = radius * 2;
+    ctx.beginPath();
+    ctx.roundRect(-len / 2, -thickness / 2, len, thickness, Math.min(4, thickness / 2));
+    ctx.fill();
+    ctx.stroke();
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    const segments = Math.min(glyph.cells, Math.max(2, Math.floor(len / 4)));
+    for (let i = 1; i < segments; i++) {
+      const x = -len / 2 + (len * i) / segments;
+      ctx.moveTo(x, -thickness / 2);
+      ctx.lineTo(x, thickness / 2);
+    }
+    ctx.stroke();
+    ctx.restore();
+    return radius;
+  }
+
+  ctx.beginPath();
+  ctx.arc(c.x, c.y, radius, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  if (glyph.kind === 'moving') {
+    // Beam-direction tick and a lens dot.
+    const f = facing(fixture.yaw);
+    const tip = { x: c.x + f.x * radius * 1.7, y: c.y - f.y * radius * 1.7 };
+    ctx.beginPath();
+    ctx.moveTo(c.x, c.y);
+    ctx.lineTo(tip.x, tip.y);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(tip.x, tip.y, Math.max(2, radius * 0.18), 0, Math.PI * 2);
+    ctx.fillStyle = selected ? theme.accent : theme.fixtureStroke;
+    ctx.fill();
+    ctx.fillStyle = selected ? theme.accent : theme.fixtureStroke;
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, Math.max(1.5, radius * 0.22), 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    ctx.fillStyle = selected ? theme.accent : theme.fixtureStroke;
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, Math.max(1.5, radius * 0.3), 0, Math.PI * 2);
+    ctx.fill();
+  }
+  return radius * (glyph.kind === 'moving' ? 1.7 : 1);
+}
+
+/** Draw the whole plan. Pure with respect to the scene: call it whenever the scene changed. */
+export function drawPlan(ctx: CanvasRenderingContext2D, scene: Scene): void {
+  const { width, height, theme, view, plan } = scene;
+  ctx.clearRect(0, 0, width, height);
+  ctx.fillStyle = theme.bg;
+  ctx.fillRect(0, 0, width, height);
+
+  drawStage(ctx, scene);
+  if (plan.background) drawBackground(ctx, scene, plan.background);
+  drawGrid(ctx, scene);
+  drawStageOutline(ctx, scene);
+  drawOrigin(ctx, scene);
+
+  const margin = 60;
+  const extents = new Map<string, number>();
+  for (const fixture of scene.fixtures) {
+    const c = worldToScreen(view, fixture);
+    if (c.x < -margin || c.y < -margin || c.x > width + margin || c.y > height + margin) continue;
+    extents.set(fixture.id, drawGlyph(ctx, scene, fixture));
+  }
+
+  if (scene.labels && view.scale >= LABEL_MIN_SCALE) {
+    const culler = new LabelCuller();
+    ctx.font = `600 11px ${theme.font}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.lineJoin = 'round';
+    const ordered = [
+      ...scene.fixtures.filter((f) => f.selected),
+      ...scene.fixtures.filter((f) => !f.selected),
+    ];
+    for (const fixture of ordered) {
+      const extent = extents.get(fixture.id);
+      if (extent === undefined || !fixture.label) continue;
+      const c = worldToScreen(view, fixture);
+      const w = ctx.measureText(fixture.label).width;
+      const top = c.y + extent + 3;
+      const rect = { minX: c.x - w / 2 - 2, maxX: c.x + w / 2 + 2, minY: top, maxY: top + 14 };
+      if (!culler.tryPlace(rect)) continue;
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = theme.bg;
+      ctx.strokeText(fixture.label, c.x, top);
+      ctx.fillStyle = fixture.selected ? theme.accent : theme.text;
+      ctx.fillText(fixture.label, c.x, top);
+    }
+  }
+
+  // Rotation handle for a single selected fixture.
+  const selected = scene.fixtures.filter((f) => f.selected);
+  const only = selected.length === 1 ? selected[0] : undefined;
+  if (only) {
+    const c = worldToScreen(view, only);
+    const h = rotationHandle(view, only);
+    ctx.strokeStyle = theme.accent;
+    ctx.fillStyle = theme.bg;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(c.x, c.y);
+    ctx.lineTo(h.x, h.y);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(h.x, h.y, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  if (scene.calibration.length > 0) {
+    ctx.strokeStyle = theme.danger;
+    ctx.fillStyle = theme.danger;
+    ctx.lineWidth = 2;
+    const pts = scene.calibration.map((p) => worldToScreen(view, p));
+    if (pts.length === 2) {
+      ctx.beginPath();
+      ctx.moveTo((pts[0] as Vec2).x, (pts[0] as Vec2).y);
+      ctx.lineTo((pts[1] as Vec2).x, (pts[1] as Vec2).y);
+      ctx.stroke();
+    }
+    for (const p of pts) {
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  drawScaleBar(ctx, scene);
+
+  if (scene.lasso) {
+    const r = scene.lasso;
+    ctx.fillStyle = theme.accentSoft;
+    ctx.strokeStyle = theme.accent;
+    ctx.lineWidth = 1;
+    ctx.setLineDash([5, 4]);
+    ctx.fillRect(r.minX, r.minY, r.maxX - r.minX, r.maxY - r.minY);
+    ctx.strokeRect(r.minX + 0.5, r.minY + 0.5, r.maxX - r.minX, r.maxY - r.minY);
+    ctx.setLineDash([]);
+  }
+}

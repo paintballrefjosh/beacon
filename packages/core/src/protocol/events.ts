@@ -21,6 +21,7 @@ export const CHANGE_ENTITIES = [
   'venue',
   'profile',
   'fixture',
+  'plan',
   'group',
   'preset',
   'cuelist',

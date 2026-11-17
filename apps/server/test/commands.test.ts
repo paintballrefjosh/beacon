@@ -39,6 +39,7 @@ const REGISTERED = [
   'show.delete',
   'venue.create',
   'venue.rename',
+  'venue.setPlan',
   'venue.delete',
   'snapshot.create',
   'show.lock',
@@ -624,6 +625,7 @@ describe('permission matrix', () => {
       input: (f) => ({ venueId: f.venueId, name: 'V2' }),
       allowed: ['admin'],
     },
+    { command: 'venue.setPlan', input: () => ({ gridM: 1 }), allowed: ['admin'] },
     {
       command: 'output.setChannelTest',
       input: () => ({ universe: 1, channel: 1, value: 5 }),

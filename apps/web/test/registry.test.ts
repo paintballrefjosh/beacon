@@ -39,20 +39,42 @@ describe('panel registry', () => {
 
   it('registers the panels of this wave', () => {
     expect(PANELS.map((panel) => panel.id).sort()).toEqual(
-      ['channelTest', 'outputMonitor', 'outputSettings', 'shows', 'visualizer3d'].sort(),
+      [
+        'channelTest',
+        'fixtureInspector',
+        'outputMonitor',
+        'outputSettings',
+        'plan2d',
+        'shows',
+        'visualizer3d',
+      ].sort(),
     );
   });
 
   it('filters the "Add panel" list by permission', () => {
     const ids = (role: Role) => availablePanels(canFor(role)).map((panel) => panel.id);
-    expect(ids('operator')).toEqual(['visualizer3d', 'shows', 'outputMonitor']);
-    expect(ids('programmer')).toEqual(['visualizer3d', 'shows', 'outputMonitor']);
+    expect(ids('operator')).toEqual([
+      'visualizer3d',
+      'shows',
+      'outputMonitor',
+      'plan2d',
+      'fixtureInspector',
+    ]);
+    expect(ids('programmer')).toEqual([
+      'visualizer3d',
+      'shows',
+      'outputMonitor',
+      'plan2d',
+      'fixtureInspector',
+    ]);
     expect(ids('admin')).toEqual([
       'visualizer3d',
       'shows',
       'outputMonitor',
       'outputSettings',
       'channelTest',
+      'plan2d',
+      'fixtureInspector',
     ]);
   });
 

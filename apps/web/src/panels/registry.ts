@@ -1,7 +1,9 @@
 import type { Permission } from '@beacon/core';
 import { channelTestPanel } from './channel-test.js';
+import { fixtureInspectorPanel } from './fixture-inspector.js';
 import { outputMonitorPanel } from './output-monitor.js';
 import { outputSettingsPanel } from './output-settings.js';
+import { plan2dPanel } from './plan2d.js';
 import type { PanelDefinition } from './panel-definition.js';
 import { showsPanel } from './shows.js';
 import { visualizer3dPanel } from './visualizer3d.js';
@@ -17,6 +19,8 @@ export const PANELS: readonly PanelDefinition[] = [
   outputMonitorPanel,
   outputSettingsPanel,
   channelTestPanel,
+  plan2dPanel,
+  fixtureInspectorPanel,
 ];
 
 const BY_ID: ReadonlyMap<string, PanelDefinition> = new Map(

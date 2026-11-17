@@ -141,7 +141,8 @@
     "token": "API token",
     "surface": "control surface",
     "snapshot": "snapshot",
-    "settings": "settings"
+    "settings": "settings",
+    "plan": "2D plan"
   },
   "changes": {
     "verb": {
@@ -187,12 +188,174 @@
     "channelTest": {
       "title": "Channel Test",
       "description": "Force a DMX channel to a value for hardware testing"
+    },
+    "plan2d": {
+      "title": "2D Plan",
+      "description": "Top-down plan: place, move and select fixtures"
+    },
+    "fixtureInspector": {
+      "title": "Fixture Inspector",
+      "description": "Name, number, position, rotation and movement of the selected fixtures"
     }
   },
   "visualizer3d": {
     "heading": "3D Visualizer",
     "comingSoon": "Coming soon",
     "description": "A live 3D view of your room with beams, colour and movement for every fixture, in Live and Preview. It arrives in a later release; until then use the Output Monitor to see what Beacon sends."
+  },
+  "plan": {
+    "canvasLabel": "2D plan of the stage",
+    "upstage": "UPSTAGE",
+    "audience": "AUDIENCE",
+    "meters": "{{value}} m",
+    "noShow": "Open a show to see its plan.",
+    "noFixtures": "No fixtures yet. Add some in the Patch panel.",
+    "selected": "{{count}} selected",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "fit": "Fit all",
+    "mode": {
+      "label": "Plan view",
+      "live": "Live",
+      "preview": "Preview",
+      "previewDisabled": "Available when cues arrive (M3)"
+    },
+    "tool": {
+      "label": "Pointer tool",
+      "pan": "Pan and select (drag empty space to pan, Shift-drag to box select)",
+      "box": "Box select (drag empty space to select)"
+    },
+    "toolbar": {
+      "label": "Arrange selection"
+    },
+    "align": {
+      "group": "Align",
+      "left": "Align left",
+      "right": "Align right",
+      "top": "Align top (upstage)",
+      "bottom": "Align bottom (downstage)",
+      "centerX": "Align centres horizontally",
+      "centerY": "Align centres vertically"
+    },
+    "distribute": {
+      "group": "Distribute",
+      "x": "Distribute horizontally",
+      "y": "Distribute vertically"
+    },
+    "arrange": {
+      "title": "Arrange",
+      "kind": "Layout",
+      "line": "Line",
+      "arc": "Arc",
+      "grid": "Grid",
+      "spacing": "Spacing (m)",
+      "angle": "Angle (°)",
+      "radius": "Radius (m)",
+      "start": "Start angle (°)",
+      "sweep": "Sweep (°)",
+      "columns": "Columns",
+      "spacingX": "Column spacing (m)",
+      "spacingY": "Row spacing (m)",
+      "apply": "Apply"
+    },
+    "unplaced": {
+      "title": "Unplaced fixtures",
+      "toggle": "Unplaced ({{count}})",
+      "hint": "Drag a fixture onto the plan to place it.",
+      "placeAll": "Place all in rows"
+    },
+    "calibrate": {
+      "first": "Calibrate scale: click the first point on the background.",
+      "second": "Click the second point.",
+      "title": "Set the real distance",
+      "distance": "Distance between the two points (m)",
+      "apply": "Set scale",
+      "invalid": "Enter a distance greater than zero between two different points.",
+      "done": "Background scale updated."
+    },
+    "settings": {
+      "open": "Plan settings",
+      "title": "Plan settings",
+      "description": "Stage size, grid, labels and the floor-plan image. Coordinates are in meters from the downstage centre.",
+      "save": "Save",
+      "stage": "Stage",
+      "width": "Width (m)",
+      "depth": "Depth (m)",
+      "grid": "Grid (m)",
+      "snap": "Snap to grid while dragging (hold Alt to bypass)",
+      "labels": "Fixture labels",
+      "labelMode": {
+        "number": "Fixture number",
+        "name": "Name",
+        "both": "Number and name"
+      },
+      "background": "Background image",
+      "uploadImage": "Upload image",
+      "replaceImage": "Replace image",
+      "removeImage": "Remove image",
+      "calibrate": "Calibrate scale",
+      "imageHint": "PNG, JPEG, WebP or SVG, up to 15 MB.",
+      "uploaded": "Background image uploaded.",
+      "opacity": "Opacity ({{percent}}%)",
+      "bgX": "Centre x (m)",
+      "bgY": "Centre y (m)",
+      "bgRotation": "Rotation (°)",
+      "bgWidth": "Width (m)",
+      "bgHeight": "Height (m)",
+      "keepAspect": "Keep the image proportions",
+      "invalidPositive": "Enter a number above 0 and up to {{max}}.",
+      "invalidGrid": "Enter a grid between 0.01 and 100 m.",
+      "invalidNumber": "Enter a number.",
+      "invalidRotation": "Enter an angle between -360 and 360."
+    }
+  },
+  "inspector": {
+    "empty": "Select one or more fixtures in the plan or the patch to edit them here.",
+    "singleTitle": "{{number}} {{name}}",
+    "multiTitle": "{{count}} fixtures selected",
+    "readOnly": "Read only",
+    "summary": "Summary",
+    "profile": "Profile",
+    "mode": "Mode",
+    "patch": "Patch",
+    "unpatched": "Unpatched",
+    "patchSummary": "Universe {{universe}}, {{address}}–{{end}} ({{footprint}} ch)",
+    "unknownProfile": "Unknown",
+    "identity": "Identity",
+    "name": "Name",
+    "number": "Number",
+    "position": "Position",
+    "positionHint": "Meters from the downstage centre: X to audience-right, Y upstage, Z height.",
+    "rotation": "Rotation",
+    "rotationHint": "Degrees. Z turns the fixture on the plan (0° faces the audience, counter-clockwise).",
+    "movement": "Pan and tilt",
+    "invertPan": "Invert pan",
+    "invertTilt": "Invert tilt",
+    "swapPanTilt": "Swap pan and tilt",
+    "panOffset": "Pan offset",
+    "tiltOffset": "Tilt offset",
+    "output": "Output",
+    "dimmerCurve": "Dimmer curve",
+    "curve": {
+      "linear": "Linear",
+      "square": "Square",
+      "s-curve": "S-curve",
+      "custom": "Custom"
+    },
+    "notesAndTags": "Notes and tags",
+    "tags": "Tags",
+    "tagsHint": "Separate tags with commas.",
+    "notes": "Notes",
+    "errors": {
+      "number": "Enter a number.",
+      "range": "Enter a value between {{min}} and {{max}}.",
+      "integer": "Enter a whole number.",
+      "nameEmpty": "The name cannot be empty.",
+      "nameLong": "The name can be at most 200 characters.",
+      "numberTaken": "Number {{number}} is already used by \"{{name}}\".",
+      "notesLong": "Notes can be at most 2000 characters.",
+      "tagLong": "A tag can be at most 50 characters."
+    }
   },
   "shows": {
     "title": "Shows",
