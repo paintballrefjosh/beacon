@@ -1,0 +1,46 @@
+.faderBlock {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.faderRow {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.fader {
+  flex: 1;
+  min-height: var(--touch-min);
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.number {
+  width: 90px;
+  flex: none;
+  min-height: var(--touch-min);
+  text-align: right;
+  font-family: var(--font-mono);
+}
+
+.chips {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-1) var(--space-3);
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}

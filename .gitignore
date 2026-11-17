@@ -8,5 +8,6 @@ coverage/
 *.log
 .DS_Store
 /data/
+apps/web/e2e/test-results/
 .claude/worktrees/
 /packages/fixtures/library/

@@ -1,0 +1,57 @@
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(48px, 1fr));
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 42px;
+  padding: 2px 4px 6px;
+  background: var(--bg-sunken);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-mono);
+  color: var(--text-muted);
+  contain: content;
+}
+
+/* The level bar: wide enough to read the value at a glance, text colour stays high-contrast. */
+.cell::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 4px;
+  width: var(--fill, 0%);
+  background: var(--dmx-full);
+}
+
+.channel {
+  font-size: 10px;
+  line-height: 1;
+  color: var(--text-faint);
+}
+
+.value {
+  font-size: var(--text-sm);
+  font-weight: 700;
+  text-align: right;
+  line-height: 1.2;
+}
+
+.lit {
+  border-color: var(--accent);
+  background: var(--bg-raised);
+  color: var(--accent);
+}
+
+.lit .channel {
+  color: var(--text-muted);
+}

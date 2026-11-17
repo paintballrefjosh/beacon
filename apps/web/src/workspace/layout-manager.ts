@@ -1,0 +1,106 @@
+import type { DockviewApi } from 'dockview-react';
+import { getPanel } from '../panels/registry.js';
+import type { PanelDefinition } from '../panels/panel-definition.js';
+import type { PanelPlacement } from './default-layouts.js';
+import type { LayoutSnapshot } from './layout-store.js';
+import { applyPlacements, capturePlacements, getScreens } from './popout-placement.js';
+
+/** The dockview panel id for a new instance of a registry panel. */
+export function nextPanelId(api: DockviewApi, definition: PanelDefinition): string {
+  const taken = new Set(api.panels.map((panel) => panel.id));
+  if (!taken.has(definition.id)) return definition.id;
+  let n = 2;
+  while (taken.has(`${definition.id}-${n}`)) n++;
+  return `${definition.id}-${n}`;
+}
+
+/**
+ * Open a panel. A singleton that is already open is brought to the front instead (also when it
+ * lives in a pop-out window). New panels join the active group as a tab.
+ */
+export function openPanel(api: DockviewApi, definition: PanelDefinition, title: string): void {
+  if (definition.singleton) {
+    const existing = api.panels.find((panel) => panel.api.component === definition.id);
+    if (existing) {
+      existing.api.setActive();
+      return;
+    }
+  }
+  const active = api.activeGroup;
+  api.addPanel({
+    id: nextPanelId(api, definition),
+    component: definition.id,
+    title,
+    ...(active ? { position: { referenceGroup: active, direction: 'within' as const } } : {}),
+  });
+}
+
+/** Replace the workspace with a default layout. `titles` maps panel ids to their translation. */
+export function applyLayoutSpec(
+  api: DockviewApi,
+  placements: readonly PanelPlacement[],
+  titles: (definition: PanelDefinition) => string,
+): void {
+  api.clear();
+  for (const placement of placements) {
+    const definition = getPanel(placement.panel);
+    if (!definition) continue;
+    const horizontal = placement.direction === 'left' || placement.direction === 'right';
+    api.addPanel({
+      id: nextPanelId(api, definition),
+      component: definition.id,
+      title: titles(definition),
+      ...(placement.reference && api.getPanel(placement.reference)
+        ? {
+            position: {
+              referencePanel: placement.reference,
+              direction: placement.direction ?? 'within',
+            },
+          }
+        : {}),
+      ...(placement.size
+        ? horizontal
+          ? { initialWidth: placement.size }
+          : { initialHeight: placement.size }
+        : {}),
+    });
+  }
+}
+
+/** Close panels the user may not use (permission revoked, panel removed from the registry). */
+export function closeForbiddenPanels(
+  api: DockviewApi,
+  can: (permission: PanelDefinition['permission']) => boolean,
+): number {
+  let closed = 0;
+  for (const panel of [...api.panels]) {
+    const definition = getPanel(panel.api.component);
+    if (!definition || !can(definition.permission)) {
+      panel.api.close();
+      closed++;
+    }
+  }
+  return closed;
+}
+
+export async function captureSnapshot(api: DockviewApi): Promise<LayoutSnapshot> {
+  const screens = await getScreens(false);
+  return {
+    dockview: api.toJSON(),
+    popouts: capturePlacements(api.getPopouts(), screens),
+    savedAt: new Date().toISOString(),
+  };
+}
+
+/**
+ * Load a snapshot into the workspace and put pop-out windows back on their screens. Throws if
+ * dockview cannot read it (the caller falls back to the role default).
+ */
+export async function restoreSnapshot(api: DockviewApi, snapshot: LayoutSnapshot): Promise<void> {
+  api.fromJSON(snapshot.dockview);
+  if (snapshot.popouts.length > 0) {
+    await api.popoutRestorationPromise;
+    const screens = await getScreens(false);
+    applyPlacements(api.getPopouts(), snapshot.popouts, screens);
+  }
+}

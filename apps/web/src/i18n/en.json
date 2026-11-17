@@ -1,0 +1,309 @@
+{
+  "app": {
+    "name": "Beacon"
+  },
+  "common": {
+    "actions": "Actions",
+    "cancel": "Cancel",
+    "loading": "Loading…",
+    "retry": "Try again"
+  },
+  "errors": {
+    "network": "Cannot reach the Beacon server. Check the connection and try again.",
+    "unauthorized": "You are not signed in.",
+    "forbidden": "You do not have permission to do that.",
+    "showLocked": "Show Lock is on. Turn it off to make this change.",
+    "rateLimited": "Too many requests. Try again in a moment.",
+    "rateLimitedIn": "Too many attempts. Try again in {{seconds}} s.",
+    "internal": "Something went wrong on the server.",
+    "unknown": "Something went wrong.",
+    "loadFailed": "Could not load this data."
+  },
+  "auth": {
+    "loginPrompt": "Sign in to continue.",
+    "name": "Name",
+    "pin": "PIN",
+    "password": "Password",
+    "usePassword": "Use a password instead",
+    "usePin": "Use a PIN instead",
+    "signIn": "Sign in",
+    "signingIn": "Signing in…",
+    "wrongCredentials": "Wrong name or PIN/password.",
+    "sessionExpired": "Your session ended. Please sign in again.",
+    "loggedOut": "You have been signed out."
+  },
+  "keypad": {
+    "label": "PIN keypad",
+    "backspace": "Delete last digit",
+    "enter": "Submit PIN"
+  },
+  "setup": {
+    "title": "Welcome to Beacon",
+    "intro": "No one has an account yet. Create the first Admin to get started.",
+    "localOnly": "For safety, the first Admin can only be created from the computer that runs the Beacon server.",
+    "adminName": "Admin name",
+    "confirmPassword": "Confirm password",
+    "mismatch": "The passwords do not match.",
+    "pinTooShort": "A PIN needs at least {{min}} digits.",
+    "passwordTooShort": "A password needs at least {{min}} characters.",
+    "create": "Create Admin",
+    "creating": "Creating…",
+    "notLocalTitle": "Open Beacon on the server computer",
+    "notLocalBody": "This device is not the server machine, so the server refuses first-run setup. Either open this page on the server itself (http://127.0.0.1:8080), or run this command on the server:",
+    "notLocalAlt": "Then reload this page and sign in.",
+    "checkAgain": "I created the Admin, check again"
+  },
+  "roles": {
+    "operator": "Operator",
+    "programmer": "Programmer",
+    "admin": "Admin",
+    "token": "API token"
+  },
+  "theme": {
+    "dark": "Dark",
+    "dim": "Dim (stage)",
+    "light": "Light"
+  },
+  "topBar": {
+    "showName": "Open show",
+    "noShow": "No show open",
+    "addPanel": "Add panel",
+    "layout": "Layout",
+    "theme": "Theme",
+    "logout": "Sign out"
+  },
+  "lock": {
+    "locked": "Show Locked",
+    "unlocked": "Show Lock off",
+    "lockHint": "Turn Show Lock on: blocks changes from the API and integrations",
+    "unlockHint": "Turn Show Lock off"
+  },
+  "layout": {
+    "saveAs": "Save layout as…",
+    "saveAsTitle": "Save layout",
+    "name": "Layout name",
+    "save": "Save",
+    "savedAs": "Layout \"{{name}}\" saved.",
+    "saved": "Saved layouts",
+    "delete": "Delete layout",
+    "resetToRole": "Reset to role default",
+    "resetDone": "Layout reset to the default for your role.",
+    "restoreFailed": "Could not load layout \"{{name}}\".",
+    "enablePlacement": "Remember monitors for pop-outs",
+    "enablePlacementHint": "Lets Beacon put pop-out windows back on the right screen",
+    "placementEnabled": "Pop-out windows will be restored to their screens.",
+    "placementDenied": "Permission was not granted, so pop-outs open where the browser puts them."
+  },
+  "workspace": {
+    "skipToWorkspace": "Skip to workspace",
+    "empty": "No panels open. Use “Add panel” to open one.",
+    "closePanel": "Close panel",
+    "float": "Float this panel group",
+    "popout": "Open in a new window",
+    "dock": "Return to the main window",
+    "popoutBlocked": "A pop-out window could not be reopened (the browser blocked it). Use the pop-out button to open it again.",
+    "panelCrashed": "This panel hit an error.",
+    "panelNoPermission": "You no longer have permission to use this panel."
+  },
+  "status": {
+    "connection": {
+      "connecting": "Connecting…",
+      "open": "Connected",
+      "reconnecting": "Reconnecting…",
+      "closed": "Disconnected"
+    },
+    "output": {
+      "ok": "Output running",
+      "warn": "Output problem",
+      "off": "Output stopped",
+      "unknown": "Output unknown"
+    },
+    "engineUnknown": "Engine: waiting for data",
+    "fps": "{{fps}} Hz",
+    "jitter": "jitter {{ms}} ms",
+    "outputCount": "{{count}} outputs",
+    "sendErrors": "{{count}} send errors",
+    "startError": "Engine did not start"
+  },
+  "entities": {
+    "show": "show",
+    "venue": "venue",
+    "profile": "fixture profile",
+    "fixture": "fixture",
+    "group": "group",
+    "preset": "preset",
+    "cuelist": "cuelist",
+    "cue": "cue",
+    "effect": "effect",
+    "output": "output",
+    "layout": "layout",
+    "user": "user",
+    "token": "API token",
+    "surface": "control surface",
+    "snapshot": "snapshot",
+    "settings": "settings"
+  },
+  "changes": {
+    "verb": {
+      "create": "created",
+      "update": "updated",
+      "delete": "deleted"
+    },
+    "named": "{{actor}} {{verb}} {{entity}} {{name}}",
+    "plain": "{{actor}} {{verb}} a {{entity}}",
+    "many": "{{actor}} {{verb}} {{count}} {{entity}} items",
+    "showLocked": "{{actor}} turned Show Lock on",
+    "showUnlocked": "{{actor}} turned Show Lock off",
+    "showOpened": "{{actor}} opened a different show",
+    "outputsChanged": "{{actor}} changed the output configuration",
+    "settingsChanged": "{{actor}} changed the server settings"
+  },
+  "engine": {
+    "error": "DMX engine problem: {{message}}",
+    "fatal": "DMX engine stopped: {{message}}",
+    "restarted": "DMX engine restarted ({{reason}}). Output was down for {{seconds}} s."
+  },
+  "toast": {
+    "region": "Notifications",
+    "dismiss": "Dismiss"
+  },
+  "panels": {
+    "visualizer3d": {
+      "title": "3D Visualizer",
+      "description": "Preview the rig in 3D (coming soon)"
+    },
+    "shows": {
+      "title": "Shows",
+      "description": "Open, create and manage shows and venues"
+    },
+    "outputMonitor": {
+      "title": "Output Monitor",
+      "description": "Live values of a universe's 512 channels"
+    },
+    "outputSettings": {
+      "title": "Output Settings",
+      "description": "sACN / Art-Net universes, interfaces and nodes"
+    },
+    "channelTest": {
+      "title": "Channel Test",
+      "description": "Force a DMX channel to a value for hardware testing"
+    }
+  },
+  "visualizer3d": {
+    "heading": "3D Visualizer",
+    "comingSoon": "Coming soon",
+    "description": "A live 3D view of your room with beams, colour and movement for every fixture, in Live and Preview. It arrives in a later release; until then use the Output Monitor to see what Beacon sends."
+  },
+  "shows": {
+    "title": "Shows",
+    "venues": "Venues",
+    "snapshots": "Snapshots of the open show",
+    "name": "Name",
+    "venue": "Venue",
+    "updated": "Last changed",
+    "openBadge": "Open",
+    "current": "Open show: {{name}}",
+    "noneOpen": "No show is open",
+    "empty": "There are no shows yet. Ask an Admin to create one.",
+    "emptyManage": "There are no shows yet. Create the first one.",
+    "noVenues": "No venues yet. Creating a show lets you add one.",
+    "noSnapshots": "No snapshots yet.",
+    "new": "New show",
+    "newTitle": "New show",
+    "create": "Create show",
+    "newVenueOption": "New venue…",
+    "newVenueName": "New venue name",
+    "newVenueHint": "A venue holds the rig: patch, positions and groups.",
+    "open": "Open",
+    "opened": "Opened {{name}}",
+    "rename": "Rename",
+    "renameTitle": "Rename show",
+    "duplicate": "Duplicate",
+    "duplicateTitle": "Duplicate show",
+    "newName": "Name of the copy",
+    "copyOf": "{{name}} (copy)",
+    "delete": "Delete",
+    "deleteTitle": "Delete show?",
+    "deleteMessage": "“{{name}}” and everything in it will be permanently deleted. This cannot be undone.",
+    "cannotDeleteOpen": "The open show cannot be deleted. Open another show first.",
+    "snapshot": "Create snapshot",
+    "snapshotTitle": "Snapshot of the open show",
+    "snapshotName": "Snapshot name (optional)",
+    "snapshotCreated": "Snapshot “{{name}}” created."
+  },
+  "outputMonitor": {
+    "universe": "Universe",
+    "universeOption": "Universe {{universe}}",
+    "values": "Values",
+    "active": "{{count}} channels above zero",
+    "gridLabel": "Universe {{universe}} channel values",
+    "cellLabel": "Channel {{channel}}: {{value}}"
+  },
+  "outputSettings": {
+    "frameRate": "Frame rate (Hz)",
+    "unsaved": "Unsaved changes",
+    "revert": "Revert",
+    "apply": "Apply",
+    "applying": "Applying…",
+    "applied": "Output configuration applied.",
+    "invalid": "The configuration has problems:",
+    "universes": "Universes",
+    "addUniverse": "Add universe",
+    "allSacn": "Set all to sACN",
+    "allArtnet": "Set all to Art-Net",
+    "noUniverses": "No universes are configured. Nothing is sent.",
+    "universeN": "Universe {{n}}",
+    "universeNumber": "Universe number",
+    "outputN": "Output {{n}}",
+    "label": "Label",
+    "enabled": "Enabled",
+    "keepAlive": "Keep sending static values",
+    "addOutput": "Add output",
+    "removeOutput": "Remove output",
+    "removeUniverse": "Remove universe",
+    "protocol": "Protocol",
+    "mode": "Mode",
+    "multicast": "Multicast",
+    "unicast": "Unicast",
+    "broadcast": "Broadcast",
+    "unicastAddresses": "Unicast addresses",
+    "unicastHint": "IPv4 addresses, separated by commas",
+    "priority": "Priority (0–200)",
+    "sourceName": "Source name",
+    "sacnUniverse": "sACN universe",
+    "sacnUniverseHint": "Empty: same as the Beacon universe",
+    "portAddress": "Art-Net port-address",
+    "portAddressHint": "Empty: Beacon universe minus 1",
+    "port": "UDP port",
+    "portHint": "Empty: the protocol default",
+    "interface": "Network interface",
+    "interfaceDefault": "System default",
+    "loopback": "loopback",
+    "sync": "Synchronise",
+    "preview": "Mark as preview data",
+    "enttecUnsupported": "Enttec USB outputs are not supported yet. Remove this output to apply the configuration.",
+    "nodes": "Art-Net nodes",
+    "discover": "Discover nodes",
+    "discovering": "Listening…",
+    "noNodes": "No Art-Net nodes answered.",
+    "nodeName": "Node",
+    "nodePorts": "Output port-addresses",
+    "useForUniverse": "Add to",
+    "useNode": "Add as unicast output",
+    "nodeAdded": "Added {{ip}} to universe {{universe}}. Apply to use it."
+  },
+  "channelTest": {
+    "universe": "Universe",
+    "channel": "Channel",
+    "level": "Level (0–255)",
+    "valueText": "{{value}} ({{percent}}%)",
+    "full": "Full",
+    "release": "Release",
+    "releaseOne": "Release universe {{universe}} channel {{channel}}",
+    "releaseAll": "Release all",
+    "forced": "Forced channels",
+    "noneForced": "No channels are forced from this panel.",
+    "chip": "U{{universe}} ch {{channel}} = {{value}}",
+    "warning": "A forced channel overrides everything else until it is released. Release channels when you are done testing."
+  }
+}

@@ -1,0 +1,73 @@
+import { engineEventSchema, playbackEventSchema, showChangeEventSchema } from '@beacon/core';
+import type { EngineEvent, PlaybackEvent, ShowChangeEvent } from '@beacon/core';
+import { z } from 'zod';
+
+/** Number of slots in a DMX universe. */
+export const DMX_CHANNELS = 512;
+
+/** Payload of an `output:N[-M]` event: one universe, base64-encoded. */
+export const outputFrameSchema = z.object({
+  universe: z.number().int().min(1),
+  data: z.string(),
+});
+export type OutputFrameWire = z.infer<typeof outputFrameSchema>;
+
+/** A decoded output frame. */
+export interface OutputFrame {
+  universe: number;
+  /** The 512 slot values (slot 1 is index 0). */
+  data: Uint8Array;
+}
+
+/** Decode base64 into bytes (`atob` exists in browsers and Node 16+). */
+export function decodeBase64(text: string): Uint8Array {
+  const binary = atob(text);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+export function decodeOutputFrame(wire: OutputFrameWire): OutputFrame {
+  return { universe: wire.universe, data: decodeBase64(wire.data) };
+}
+
+/**
+ * Payload of `engine.stats`: `at` plus whatever counters the engine reports (plain scalars).
+ * Typical keys: `running`, `universeCount`, `frameRateHz`, `frameTimeMs`, `jitterMs`,
+ * `packetsSent`, `restarts`.
+ */
+export const engineStatsEventSchema = z
+  .object({ at: z.string() })
+  .catchall(z.union([z.number(), z.string(), z.boolean(), z.null()]));
+export type EngineStatsEvent = z.infer<typeof engineStatsEventSchema>;
+
+/** Static topics whose payloads the client validates. */
+export interface TopicEventMap {
+  'show.changes': ShowChangeEvent;
+  'engine.events': EngineEvent;
+  'engine.stats': EngineStatsEvent;
+  playback: PlaybackEvent;
+}
+
+export type KnownTopic = keyof TopicEventMap;
+export type OutputTopic = `output:${number}` | `output:${number}-${number}`;
+
+/** The event payload type for a topic (`unknown` for topics without a fixed schema). */
+export type EventDataFor<T extends string> = T extends KnownTopic
+  ? TopicEventMap[T]
+  : T extends OutputTopic
+    ? OutputFrameWire
+    : unknown;
+
+const TOPIC_SCHEMAS: Readonly<Record<string, z.ZodType>> = {
+  'show.changes': showChangeEventSchema,
+  'engine.events': engineEventSchema,
+  'engine.stats': engineStatsEventSchema,
+  playback: playbackEventSchema,
+};
+
+/** The schema that validates events of `topic`, if the topic has a fixed payload. */
+export function schemaForTopic(topic: string): z.ZodType | undefined {
+  if (topic.startsWith('output:')) return outputFrameSchema;
+  return TOPIC_SCHEMAS[topic];
+}

@@ -1,0 +1,75 @@
+import type { BeaconClient, BeaconSocket } from '@beacon/client';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { useMemo } from 'react';
+import { useTranslation } from 'react-i18next';
+import { AuthProvider, useAuth } from './api/session.js';
+import { errorMessage } from './lib/errors.js';
+import { LoginScreen } from './screens/login-screen.js';
+import { SetupScreen } from './screens/setup-screen.js';
+import { Button } from './ui/button.js';
+import { ToastProvider } from './ui/toast.js';
+import type { LayoutStore } from './workspace/layout-store.js';
+import { Workspace } from './workspace/workspace.js';
+import styles from './screens/auth.module.css';
+
+export interface AppProps {
+  /** API client override (tests). */
+  client?: BeaconClient;
+  createSocket?: (client: BeaconClient) => BeaconSocket;
+  layoutStore?: LayoutStore;
+}
+
+function Screens({ layoutStore }: { layoutStore: LayoutStore | undefined }) {
+  const { t } = useTranslation();
+  const auth = useAuth();
+  const { state } = auth;
+  switch (state.status) {
+    case 'loading':
+      return (
+        <main className={styles.page}>
+          <p role="status">{t('common.loading')}</p>
+        </main>
+      );
+    case 'error':
+      return (
+        <main className={styles.page}>
+          <div className={styles.card} role="alert">
+            <h1>{t('app.name')}</h1>
+            <p>{errorMessage(t, state.error)}</p>
+            <Button variant="primary" size="touch" onClick={() => void auth.refresh()}>
+              {t('common.retry')}
+            </Button>
+          </div>
+        </main>
+      );
+    case 'setup':
+      return <SetupScreen />;
+    case 'anonymous':
+      return <LoginScreen />;
+    case 'authenticated':
+      return <Workspace {...(layoutStore ? { layoutStore } : {})} />;
+  }
+}
+
+/** The whole app: providers plus the screen for the current sign-in state. */
+export function App({ client, createSocket, layoutStore }: AppProps) {
+  const queryClient = useMemo(
+    () =>
+      new QueryClient({
+        defaultOptions: {
+          queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 5_000 },
+          mutations: { retry: false },
+        },
+      }),
+    [],
+  );
+  return (
+    <QueryClientProvider client={queryClient}>
+      <ToastProvider>
+        <AuthProvider {...(client ? { client } : {})} {...(createSocket ? { createSocket } : {})}>
+          <Screens layoutStore={layoutStore} />
+        </AuthProvider>
+      </ToastProvider>
+    </QueryClientProvider>
+  );
+}

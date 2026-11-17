@@ -67,6 +67,42 @@ a per-OS directory (see [apps/server/README.md](apps/server/README.md); override
    `PUT /api/v1/outputs` applies live: the new outputs start before the old ones stop, so DMX does
    not drop out. `GET /api/v1/outputs/nodes` lists Art-Net nodes on the network.
 
+## Web UI
+
+The browser UI (`apps/web`, `@beacon/web`) is a React 19 + Vite app. It talks to the server
+through the typed `@beacon/client` package and has a dockable, pop-out-able panel workspace
+(shows, output monitor, output settings, channel test, and a 3D visualizer placeholder).
+
+**Production / one process.** After `pnpm build` the server serves `apps/web/dist` itself on the
+same origin as the API, so `http://127.0.0.1:8080/` is the app (client-side routes fall back to
+`index.html`; `/api/*` is untouched). Set `BEACON_WEB_DIR` to serve a different build, or
+`BEACON_WEB_DIR=off` to serve the API only. A server without a built UI serves no pages.
+
+**Development with hot reload.** Run the server and the Vite dev server together:
+
+```sh
+node apps/server/dist/main.js create-admin --name Admin --pin 1234   # once
+pnpm dev     # server on 127.0.0.1:8080 + web on http://0.0.0.0:5173
+```
+
+Open <http://localhost:5173> (or the machine's LAN address from another device). Vite proxies
+`/api` (including the WebSocket) to the server on `127.0.0.1:8080` without rewriting the
+`Origin`/`Host` headers, so the server's same-origin checks and the `SameSite=Strict` session
+cookie behave as in production. Caveat: because the proxy connects from loopback, the
+loopback-only first-run `/setup` is reachable through it from any device on your network. Only
+use the dev server on a network you trust.
+
+**Browser smoke test (opt-in, not part of `pnpm test`).** Needs a Chromium and a build:
+
+```sh
+pnpm --filter @beacon/web exec playwright install chromium   # once
+pnpm build && pnpm --filter @beacon/web e2e
+```
+
+It starts a throwaway server (temp data directory, no network output) serving the built UI,
+signs in, opens the 3D placeholder panel and creates a show. Set `E2E_SHOTS=<dir>` to also save
+screenshots.
+
 ## Status
 
 Early development. **Milestone 1 ("Server core")** is implemented:
@@ -85,8 +121,8 @@ Early development. **Milestone 1 ("Server core")** is implemented:
 - `bench` (`@beacon/bench`): engine benchmark at 16/64/256/512 universes with real sACN output
   (`pnpm bench`, see [bench/README.md](bench/README.md)).
 
-Not yet there: fixtures and patching (M2), the programmer, cuelists and playback (M3), the web
-UI, MCP server, effects, hardware surfaces, Enttec USB output and RDM. Until fixtures exist,
+Not yet there: fixtures and patching (M2), the programmer, cuelists and playback (M3), the full web
+UI (M2 ships the workspace shell), MCP server, effects, hardware surfaces, Enttec USB output and RDM. Until fixtures exist,
 `output.setChannelTest` is the way to drive raw DMX channels.
 
 ## Development
@@ -98,6 +134,7 @@ pnpm typecheck && pnpm lint && pnpm test && pnpm build && pnpm format:check
 
 | Script           | What it does                                                             |
 | ---------------- | ------------------------------------------------------------------------ |
+| `pnpm dev`       | Server (`:8080`) and web dev server (`:5173`) together                   |
 | `pnpm build`     | Compile every package to `dist/` (`pnpm -r build`)                       |
 | `pnpm typecheck` | `tsc --noEmit` in every package (no build needed)                        |
 | `pnpm test`      | Run all Vitest projects once (`pnpm test:watch` to watch)                |
