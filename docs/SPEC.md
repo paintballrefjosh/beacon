@@ -549,7 +549,7 @@ description (used for OpenAPI, MCP and surface binding).
 // server → client
 { "type": "result", "id": "c1", "ok": true, "output": { … } }
 { "type": "event", "topic": "playback", "data": { "cuelistId": "…", "activeCue": "5", "progress": 0.42 } }
-{ "type": "event", "topic": "show.changes", "data": { "entity": "cue", "op": "update", "id": "…", "patch": [ … ] } }
+{ "type": "event", "topic": "show.changes", "data": { "entity": "cue", "op": "update", "ids": ["…"], "actor": { … }, "patch": [ … ] } }
 ```
 
 - `show.changes` sends JSON patches so every client (other monitors, other users) stays in sync live.
