@@ -1,0 +1,152 @@
+import type { Migration } from './migrate.js';
+
+/**
+ * System database (`system.sqlite`): accounts, sessions, tokens, settings, audit.
+ * Timestamps are ISO-8601 UTC strings; ids are UUIDv7 strings.
+ */
+export const SYSTEM_MIGRATIONS: readonly Migration[] = [
+  {
+    version: 1,
+    name: 'accounts, sessions, tokens, settings',
+    up(db) {
+      db.exec(`
+        CREATE TABLE users (
+          id             TEXT PRIMARY KEY,
+          name           TEXT NOT NULL UNIQUE COLLATE NOCASE,
+          role           TEXT NOT NULL CHECK (role IN ('operator', 'programmer', 'admin')),
+          credential_kind TEXT NOT NULL CHECK (credential_kind IN ('pin', 'password')),
+          secret_hash    TEXT NOT NULL,
+          disabled       INTEGER NOT NULL DEFAULT 0,
+          created_at     TEXT NOT NULL,
+          updated_at     TEXT NOT NULL,
+          last_login_at  TEXT
+        );
+
+        -- Admin-configured per-role permission toggles (SPEC §2.1). Absent row = role default.
+        CREATE TABLE role_permission_overrides (
+          role       TEXT NOT NULL CHECK (role IN ('operator', 'programmer', 'admin')),
+          permission TEXT NOT NULL,
+          granted    INTEGER NOT NULL,
+          PRIMARY KEY (role, permission)
+        );
+
+        -- The session id itself is only ever stored as a SHA-256 hash.
+        CREATE TABLE sessions (
+          id_hash      TEXT PRIMARY KEY,
+          user_id      TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          created_at   TEXT NOT NULL,
+          expires_at   TEXT NOT NULL,
+          last_seen_at TEXT NOT NULL,
+          ip           TEXT,
+          user_agent   TEXT
+        );
+        CREATE INDEX sessions_user ON sessions(user_id);
+        CREATE INDEX sessions_expiry ON sessions(expires_at);
+
+        -- created_by is deliberately not a foreign key: tokens outlive the user who made them.
+        CREATE TABLE api_tokens (
+          id           TEXT PRIMARY KEY,
+          name         TEXT NOT NULL,
+          secret_hash  TEXT NOT NULL UNIQUE,
+          role         TEXT NOT NULL CHECK (role IN ('operator', 'programmer', 'admin')),
+          permissions  TEXT,
+          created_by   TEXT NOT NULL,
+          created_at   TEXT NOT NULL,
+          expires_at   TEXT,
+          last_used_at TEXT,
+          revoked_at   TEXT
+        );
+
+        CREATE TABLE settings (
+          key        TEXT PRIMARY KEY,
+          value      TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+      `);
+    },
+  },
+  {
+    version: 2,
+    name: 'audit log',
+    up(db) {
+      db.exec(`
+        CREATE TABLE audit_log (
+          id          TEXT PRIMARY KEY,
+          at          TEXT NOT NULL,
+          actor_kind  TEXT NOT NULL,
+          actor_id    TEXT NOT NULL,
+          actor_name  TEXT NOT NULL,
+          via         TEXT NOT NULL,
+          command     TEXT NOT NULL,
+          show_id     TEXT,
+          input       TEXT,
+          ok          INTEGER NOT NULL,
+          error_code  TEXT,
+          undoable    INTEGER NOT NULL DEFAULT 0,
+          duration_ms REAL
+        );
+        CREATE INDEX audit_at ON audit_log(at);
+        CREATE INDEX audit_actor ON audit_log(actor_id, at);
+      `);
+    },
+  },
+];
+
+/**
+ * Venue database (`venues/<id>.sqlite`). M1 stores only the venue metadata; the entity tables
+ * are created empty so later milestones can fill them without a destructive migration.
+ * Entity rows are `(id, data JSON)` documents validated with the `@beacon/core` schemas.
+ */
+export const VENUE_MIGRATIONS: readonly Migration[] = [
+  {
+    version: 1,
+    name: 'venue metadata and rig tables',
+    up(db) {
+      db.exec(`
+        CREATE TABLE venue (
+          id         TEXT PRIMARY KEY,
+          name       TEXT NOT NULL,
+          notes      TEXT,
+          settings   TEXT NOT NULL,
+          plan       TEXT,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL
+        );
+        CREATE TABLE profiles (id TEXT PRIMARY KEY, data TEXT NOT NULL);
+        CREATE TABLE fixtures (id TEXT PRIMARY KEY, data TEXT NOT NULL);
+        CREATE TABLE groups   (id TEXT PRIMARY KEY, data TEXT NOT NULL);
+        CREATE TABLE presets  (id TEXT PRIMARY KEY, data TEXT NOT NULL);
+      `);
+    },
+  },
+];
+
+/** Show database (`shows/<id>.sqlite`): show metadata plus empty programming tables. */
+export const SHOW_MIGRATIONS: readonly Migration[] = [
+  {
+    version: 1,
+    name: 'show metadata and programming tables',
+    up(db) {
+      db.exec(`
+        CREATE TABLE show (
+          id          TEXT PRIMARY KEY,
+          name        TEXT NOT NULL,
+          description TEXT,
+          venue_id    TEXT NOT NULL,
+          settings    TEXT NOT NULL,
+          created_at  TEXT NOT NULL,
+          updated_at  TEXT NOT NULL
+        );
+        CREATE TABLE cuelists (id TEXT PRIMARY KEY, data TEXT NOT NULL);
+        CREATE TABLE cues (
+          id         TEXT PRIMARY KEY,
+          cuelist_id TEXT NOT NULL REFERENCES cuelists(id) ON DELETE CASCADE,
+          data       TEXT NOT NULL
+        );
+        CREATE INDEX cues_cuelist ON cues(cuelist_id);
+        CREATE TABLE presets (id TEXT PRIMARY KEY, data TEXT NOT NULL);
+        CREATE TABLE effects (id TEXT PRIMARY KEY, data TEXT NOT NULL);
+      `);
+    },
+  },
+];

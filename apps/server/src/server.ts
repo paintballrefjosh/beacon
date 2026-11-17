@@ -1,0 +1,213 @@
+import { mkdirSync } from 'node:fs';
+import { BeaconError } from '@beacon/core';
+import type { CommandRegistry } from '@beacon/core';
+import fastifyCookie from '@fastify/cookie';
+import fastifyWebsocket from '@fastify/websocket';
+import Fastify from 'fastify';
+import type { FastifyInstance } from 'fastify';
+import { AuthService } from './auth/auth-service.js';
+import type { AuthOptions } from './auth/auth-service.js';
+import { Catalog } from './catalog/catalog.js';
+import { createRegistry, missingDefinitions } from './commands/handlers.js';
+import { auditMiddleware, changesMiddleware, rateLimitMiddleware } from './commands/middleware.js';
+import type { RateLimitOptions } from './commands/rate-limit.js';
+import type { EngineFacade } from './engine/facade.js';
+import { FakeEngine } from './engine/fake-engine.js';
+import { ChangeEmitter, EventBus } from './events/bus.js';
+import { credentialsFromRequest, registerAuthHook } from './http/auth-hook.js';
+import type { RouteDeps } from './http/deps.js';
+import { registerErrorHandling } from './http/errors.js';
+import { adminRoutes } from './http/routes-admin.js';
+import { authRoutes } from './http/routes-auth.js';
+import { commandRoutes, docsHtml } from './http/routes-commands.js';
+import { resourceRoutes } from './http/routes-resources.js';
+import { API_PREFIX, decorateRequests, isSameOrigin, mountRoutes } from './http/route.js';
+import type { RouteDef } from './http/route.js';
+import type { ServerContext, Services } from './services.js';
+import { SystemDb } from './system/system-db.js';
+import { WsHub } from './ws/hub.js';
+import type { WsHubOptions } from './ws/hub.js';
+
+export const SERVER_VERSION = '0.0.0';
+
+export interface ServerOptions {
+  /** Where `system.sqlite`, `venues/`, `shows/`, `snapshots/` and `backups/` live. */
+  dataDir: string;
+  /**
+   * Bind address for {@link BeaconServer.listen}. Defaults to the persisted `network.host`
+   * setting, which itself defaults to `127.0.0.1` (LAN access is an explicit Admin choice).
+   */
+  host?: string;
+  /** Port for `listen()`. Defaults to the `network.port` setting, default 8080. 0 = any free port. */
+  port?: number;
+  /** pino level (`silent` in tests). Default `info`. */
+  logLevel?: string;
+  /** The DMX engine. Defaults to an in-memory {@link FakeEngine}. */
+  engine?: EngineFacade;
+  /** Clock seam for tests. */
+  now?: () => number;
+  auth?: AuthOptions;
+  /** Per-token command rate limit; `false` disables. Default: burst 100, 50 per second. */
+  rateLimit?: RateLimitOptions | false;
+  ws?: WsHubOptions;
+}
+
+export interface BeaconServer {
+  app: FastifyInstance;
+  services: Services;
+  registry: CommandRegistry<ServerContext>;
+  hub: WsHub;
+  /** Start listening; resolves to the base URL. Not needed for `app.inject` tests. */
+  listen(): Promise<string>;
+  close(): Promise<void>;
+}
+
+/** Strip `?token=` from logged URLs. */
+function redactUrl(url: string | undefined): string | undefined {
+  return url?.replace(/([?&]token=)[^&]*/gi, '$1[redacted]');
+}
+
+/**
+ * Build the server: databases, registry, REST routes, WebSocket and docs. Nothing listens until
+ * {@link BeaconServer.listen}, so tests can use `app.inject()` or listen on port 0.
+ */
+export function createServer(options: ServerOptions): BeaconServer {
+  const now = options.now ?? Date.now;
+  mkdirSync(options.dataDir, { recursive: true });
+
+  const app = Fastify({
+    logger: {
+      level: options.logLevel ?? 'info',
+      serializers: {
+        req(request: {
+          method?: string;
+          url?: string;
+          host?: string;
+          socket?: { remoteAddress?: string };
+        }) {
+          return {
+            method: request.method,
+            url: redactUrl(request.url),
+            host: request.host,
+            remoteAddress: request.socket?.remoteAddress,
+          };
+        },
+      },
+    },
+    // Never trust X-Forwarded-For: the loopback-only setup check relies on the TCP peer.
+    trustProxy: false,
+  });
+
+  const system = new SystemDb(options.dataDir, now);
+  const catalog = new Catalog(options.dataDir, now, (error, id) => {
+    app.log.error({ err: error, id }, 'skipping unreadable venue/show file');
+  });
+  const currentShow = system.settings.currentShowId;
+  if (currentShow && !catalog.shows.exists(currentShow)) system.settings.set('currentShowId', null);
+
+  const bus = new EventBus((error) => app.log.error({ err: error }, 'event listener failed'));
+  const services: Services = {
+    dataDir: options.dataDir,
+    system,
+    catalog,
+    auth: new AuthService(system, { now, ...options.auth }),
+    engine: options.engine ?? new FakeEngine(),
+    bus,
+    changes: new ChangeEmitter(bus, now),
+    live: { grandMaster: 1, blackout: false },
+    logger: app.log,
+    now,
+  };
+
+  const registry = createRegistry({
+    onMiddlewareError: (error, middleware) =>
+      app.log.error({ err: error, middleware }, 'command middleware failed'),
+  });
+  registry
+    .use(auditMiddleware())
+    .use(rateLimitMiddleware(options.rateLimit ?? { capacity: 100, refillPerSec: 50 }))
+    .use(changesMiddleware());
+  const missing = missingDefinitions(registry).map((def) => def.name);
+  app.log.debug({ missing }, 'commands without a handler yet');
+
+  const deps: RouteDeps = { services, registry };
+  const hub = new WsHub(deps, options.ws);
+
+  decorateRequests(app);
+  registerErrorHandling(app);
+  void app.register(fastifyCookie);
+  registerAuthHook(app, services.auth);
+  app.addHook('onSend', (_request, reply, payload, done) => {
+    void reply.header('x-content-type-options', 'nosniff');
+    done(null, payload);
+  });
+
+  const routes: RouteDef[] = [];
+  routes.push(
+    ...authRoutes(deps),
+    ...adminRoutes(deps),
+    ...resourceRoutes(deps),
+    ...commandRoutes(deps, () => routes, SERVER_VERSION),
+  );
+  mountRoutes(app, routes);
+
+  app.get('/api/docs', (_request, reply) =>
+    reply.type('text/html; charset=utf-8').send(docsHtml()),
+  );
+
+  // The WebSocket plugin must be loaded before its routes are declared, hence the nested plugin.
+  void app.register(fastifyWebsocket, { options: { maxPayload: 1024 * 1024 } });
+  void app.register((instance, _opts, done) => {
+    instance.get(
+      `${API_PREFIX}/ws`,
+      {
+        websocket: true,
+        preValidation: (request, _reply, hookDone) => {
+          try {
+            const auth = services.auth.authenticate(credentialsFromRequest(request, true));
+            if (!auth) throw BeaconError.unauthorized();
+            // A cookie session must come from our own origin (cross-site WebSocket hijacking).
+            if (auth.sessionIdHash && !isSameOrigin(request)) {
+              throw BeaconError.forbidden('Cross-origin WebSocket rejected');
+            }
+            request.beaconAuth = auth;
+            hookDone();
+          } catch (error) {
+            hookDone(error as Error);
+          }
+        },
+      },
+      (socket, request) => {
+        const auth = request.beaconAuth;
+        if (!auth) {
+          socket.close(4401, 'unauthorized');
+          return;
+        }
+        hub.attach(socket, credentialsFromRequest(request, true), auth.actor);
+      },
+    );
+    done();
+  });
+
+  app.addHook('onClose', (_instance, done) => {
+    hub.close();
+    catalog.close();
+    system.close();
+    done();
+  });
+
+  return {
+    app,
+    services,
+    registry,
+    hub,
+    async listen() {
+      const host = options.host ?? system.settings.get('network.host');
+      const port = options.port ?? system.settings.get('network.port');
+      return app.listen({ host, port });
+    },
+    async close() {
+      await app.close();
+    },
+  };
+}

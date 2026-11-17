@@ -1,0 +1,93 @@
+import {
+  BeaconError,
+  newId,
+  venuePlanSchema,
+  venueSchema,
+  venueSettingsSchema,
+} from '@beacon/core';
+import type { Venue, VenueId } from '@beacon/core';
+import type { Database as Db } from 'better-sqlite3';
+import { VENUE_MIGRATIONS } from '../db/migrations.js';
+import { nowIso } from '../system/util.js';
+import { FileRepo } from './file-repo.js';
+import type { FileRepoOptions } from './file-repo.js';
+
+interface VenueRow {
+  id: string;
+  name: string;
+  notes: string | null;
+  settings: string;
+  plan: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+function readVenue(db: Db): Venue {
+  const row = db.prepare('SELECT * FROM venue LIMIT 1').get() as VenueRow | undefined;
+  if (!row) throw new Error('venue file has no venue row');
+  return venueSchema.parse({
+    id: row.id,
+    name: row.name,
+    ...(row.notes ? { notes: row.notes } : {}),
+    settings: venueSettingsSchema.parse(JSON.parse(row.settings)),
+    ...(row.plan ? { plan: venuePlanSchema.parse(JSON.parse(row.plan)) } : {}),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  });
+}
+
+export interface NewVenue {
+  name: string;
+  notes?: string | undefined;
+  createHouseLook: boolean;
+}
+
+/** `<dataDir>/venues/<id>.sqlite`, one file per venue. */
+export class VenueRepo extends FileRepo {
+  constructor(options: Omit<FileRepoOptions, 'kind' | 'migrations'>) {
+    super({ ...options, kind: 'venue', migrations: VENUE_MIGRATIONS });
+  }
+
+  list(): Venue[] {
+    return this.tryOpenAll((db) => readVenue(db)).sort(
+      (a, b) => a.name.localeCompare(b.name) || a.createdAt.localeCompare(b.createdAt),
+    );
+  }
+
+  get(id: string): Venue | undefined {
+    return this.exists(id) ? readVenue(this.open(id)) : undefined;
+  }
+
+  require(id: string): Venue {
+    const venue = this.get(id);
+    if (!venue) throw BeaconError.notFound('Venue not found', { venueId: id });
+    return venue;
+  }
+
+  create(input: NewVenue): Venue {
+    const id = newId<VenueId>();
+    const at = nowIso(this.options.now);
+    const db = this.open(id, true);
+    // The House Lights preset and House cuelist are created once presets and cuelists have
+    // storage (M3); until then only the venue's intent is recorded in its settings.
+    const settings = venueSettingsSchema.parse({ createHouseLook: input.createHouseLook });
+    db.prepare(
+      `INSERT INTO venue (id, name, notes, settings, plan, created_at, updated_at)
+       VALUES (?, ?, ?, ?, NULL, ?, ?)`,
+    ).run(id, input.name, input.notes ?? null, JSON.stringify(settings), at, at);
+    return this.require(id);
+  }
+
+  rename(id: string, name: string): Venue {
+    this.require(id);
+    this.open(id)
+      .prepare('UPDATE venue SET name = ?, updated_at = ? WHERE id = ?')
+      .run(name, nowIso(this.options.now), id);
+    return this.require(id);
+  }
+
+  delete(id: string): void {
+    this.require(id);
+    this.removeFile(id);
+  }
+}
