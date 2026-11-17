@@ -1,0 +1,374 @@
+import { BeaconError, effectivePermissions, hasPermission } from '@beacon/core';
+import type {
+  Actor,
+  ApiToken,
+  Permission,
+  Role,
+  RolePermissionOverrides,
+  User,
+} from '@beacon/core';
+import { FailureThrottle } from './throttle.js';
+import type { ThrottleOptions } from './throttle.js';
+import { burnVerification, hashSecret, verifySecret } from './passwords.js';
+import type { NewCredential } from './passwords.js';
+import { publicToken, publicUser } from '../system/accounts-store.js';
+import type { TokenRecord, UserRecord } from '../system/accounts-store.js';
+import type { SystemDb } from '../system/system-db.js';
+import { randomToken, sha256Hex } from '../system/util.js';
+
+export const TOKEN_PREFIX = 'bcn_';
+
+export interface AuthOptions {
+  now?: () => number;
+  /** Absolute session lifetime. Default 14 days. */
+  sessionTtlMs?: number;
+  /** Lockout for repeated failures per user + IP. Defaults: 5 failures, 30 s doubling to 15 min. */
+  userThrottle?: Partial<ThrottleOptions>;
+  /** Looser per-IP lockout that stops one address spraying many user names. */
+  ipThrottle?: Partial<ThrottleOptions>;
+  /** Minimum gap between `last_used` / `last_seen` writes. Default 60 s. */
+  touchIntervalMs?: number;
+}
+
+export interface LoginResult {
+  user: User;
+  /** The raw session id for the cookie. Only its hash is stored. */
+  sessionId: string;
+  expiresAt: Date;
+}
+
+export interface Credentials {
+  /** `Authorization: Bearer` value or `?token=`. */
+  token?: string | undefined;
+  /** The session cookie value. */
+  sessionId?: string | undefined;
+}
+
+export interface Authenticated {
+  actor: Actor;
+  /** Present for sessions. */
+  user?: User;
+  /** Present for tokens. */
+  token?: ApiToken;
+  sessionIdHash?: string;
+}
+
+const DAY = 24 * 60 * 60 * 1000;
+
+/** Authentication, sessions, API tokens and account administration. */
+export class AuthService {
+  readonly #sys: SystemDb;
+  readonly #now: () => number;
+  readonly #sessionTtlMs: number;
+  readonly #touchIntervalMs: number;
+  readonly #userThrottle: FailureThrottle;
+  readonly #ipThrottle: FailureThrottle;
+  readonly #tokenTouched = new Map<string, number>();
+
+  constructor(sys: SystemDb, options: AuthOptions = {}) {
+    this.#sys = sys;
+    this.#now = options.now ?? Date.now;
+    this.#sessionTtlMs = options.sessionTtlMs ?? 14 * DAY;
+    this.#touchIntervalMs = options.touchIntervalMs ?? 60_000;
+    this.#userThrottle = new FailureThrottle({
+      threshold: 5,
+      baseDelayMs: 30_000,
+      maxDelayMs: 15 * 60_000,
+      forgetAfterMs: 60 * 60_000,
+      now: this.#now,
+      ...options.userThrottle,
+    });
+    this.#ipThrottle = new FailureThrottle({
+      threshold: 25,
+      baseDelayMs: 30_000,
+      maxDelayMs: 15 * 60_000,
+      forgetAfterMs: 60 * 60_000,
+      now: this.#now,
+      ...options.ipThrottle,
+    });
+  }
+
+  get sessionTtlMs(): number {
+    return this.#sessionTtlMs;
+  }
+
+  // ---- permissions -------------------------------------------------------------------------
+
+  roleOverrides(): RolePermissionOverrides {
+    return this.#sys.roleOverrides.get();
+  }
+
+  /** A role's effective permissions: defaults plus the admin's overrides. */
+  permissionsForRole(role: Role): Permission[] {
+    return effectivePermissions(role, this.roleOverrides());
+  }
+
+  // ---- accounts ----------------------------------------------------------------------------
+
+  needsSetup(): boolean {
+    return this.#sys.users.count() === 0;
+  }
+
+  async createUser(input: { name: string; role: Role; credential: NewCredential }): Promise<User> {
+    const secretHash = await hashSecret(input.credential.secret);
+    return publicUser(
+      this.#sys.users.create({
+        name: input.name,
+        role: input.role,
+        credentialKind: input.credential.kind,
+        secretHash,
+      }),
+    );
+  }
+
+  /** First-run bootstrap: creates the first Admin, and refuses once any user exists. */
+  async bootstrapAdmin(input: { name: string; credential: NewCredential }): Promise<User> {
+    if (!this.needsSetup()) throw BeaconError.conflict('Setup has already been completed');
+    const secretHash = await hashSecret(input.credential.secret);
+    // Re-check after the (async) hash: two racing setups must not both succeed.
+    if (!this.needsSetup()) throw BeaconError.conflict('Setup has already been completed');
+    return publicUser(
+      this.#sys.users.create({
+        name: input.name,
+        role: 'admin',
+        credentialKind: input.credential.kind,
+        secretHash,
+      }),
+    );
+  }
+
+  listUsers(): User[] {
+    return this.#sys.users.list().map(publicUser);
+  }
+
+  getUser(id: string): User {
+    return publicUser(this.#sys.users.require(id));
+  }
+
+  async updateUser(
+    id: string,
+    patch: { name?: string; role?: Role; disabled?: boolean; credential?: NewCredential },
+  ): Promise<User> {
+    const current = this.#sys.users.require(id);
+    const losesAdmin =
+      current.role === 'admin' &&
+      !current.disabled &&
+      ((patch.role !== undefined && patch.role !== 'admin') || patch.disabled === true);
+    if (losesAdmin && this.#sys.users.countEnabledAdmins(id) === 0) {
+      throw BeaconError.conflict('There must always be at least one enabled Admin');
+    }
+    const secretHash = patch.credential ? await hashSecret(patch.credential.secret) : undefined;
+    const updated = this.#sys.users.update(id, {
+      ...(patch.name !== undefined ? { name: patch.name } : {}),
+      ...(patch.role !== undefined ? { role: patch.role } : {}),
+      ...(patch.disabled !== undefined ? { disabled: patch.disabled } : {}),
+      ...(patch.credential && secretHash
+        ? { credentialKind: patch.credential.kind, secretHash }
+        : {}),
+    });
+    if (patch.credential || patch.disabled === true) this.#sys.sessions.deleteForUser(id);
+    return publicUser(updated);
+  }
+
+  deleteUser(id: string): void {
+    const current = this.#sys.users.require(id);
+    if (
+      current.role === 'admin' &&
+      !current.disabled &&
+      this.#sys.users.countEnabledAdmins(id) === 0
+    ) {
+      throw BeaconError.conflict('There must always be at least one enabled Admin');
+    }
+    this.#sys.users.delete(id);
+  }
+
+  setRoleOverrides(overrides: RolePermissionOverrides): RolePermissionOverrides {
+    this.#sys.roleOverrides.set(overrides);
+    return this.#sys.roleOverrides.get();
+  }
+
+  // ---- login / sessions --------------------------------------------------------------------
+
+  /**
+   * Verify a name + PIN/password and open a session. Failures (unknown user, wrong secret,
+   * disabled account) are indistinguishable to the caller and count towards the lockout.
+   */
+  async login(input: {
+    name: string;
+    secret: string;
+    ip?: string | undefined;
+    userAgent?: string | undefined;
+  }): Promise<LoginResult> {
+    const ip = input.ip ?? 'unknown';
+    const userKey = `${input.name.toLowerCase()}|${ip}`;
+    this.#userThrottle.check(userKey);
+    this.#ipThrottle.check(ip);
+
+    const record = this.#sys.users.getByName(input.name);
+    let ok = false;
+    if (record && !record.disabled) ok = await verifySecret(record.secretHash, input.secret);
+    else await burnVerification(input.secret);
+
+    if (!ok || !record) {
+      this.#userThrottle.fail(userKey);
+      this.#ipThrottle.fail(ip);
+      throw BeaconError.unauthorized('Invalid name or PIN/password');
+    }
+    this.#userThrottle.succeed(userKey);
+
+    const sessionId = randomToken(32);
+    this.#sys.sessions.create(sha256Hex(sessionId), record.id, this.#sessionTtlMs, {
+      ip: input.ip,
+      userAgent: input.userAgent,
+    });
+    this.#sys.users.touchLogin(record.id);
+    this.#sys.sessions.purgeExpired();
+    return {
+      user: publicUser(this.#sys.users.require(record.id)),
+      sessionId,
+      expiresAt: new Date(this.#now() + this.#sessionTtlMs),
+    };
+  }
+
+  /** Open a session for a user without a login attempt (first-run setup). */
+  openSession(userId: string, meta: { ip?: string; userAgent?: string } = {}): LoginResult {
+    const user = this.#sys.users.require(userId);
+    const sessionId = randomToken(32);
+    this.#sys.sessions.create(sha256Hex(sessionId), user.id, this.#sessionTtlMs, meta);
+    this.#sys.users.touchLogin(user.id);
+    return {
+      user: publicUser(user),
+      sessionId,
+      expiresAt: new Date(this.#now() + this.#sessionTtlMs),
+    };
+  }
+
+  logout(sessionId: string): void {
+    this.#sys.sessions.delete(sha256Hex(sessionId));
+  }
+
+  // ---- tokens ------------------------------------------------------------------------------
+
+  /**
+   * Create an API token. The secret is returned here and nowhere else: only its SHA-256 is
+   * stored (tokens are 256 random bits, so a fast hash is safe). A creator can only hand out
+   * permissions they hold themselves.
+   */
+  createToken(
+    creator: Actor,
+    input: {
+      name: string;
+      role: Role;
+      permissions?: Permission[] | undefined;
+      expiresAt?: string | undefined;
+    },
+  ): { token: ApiToken; secret: string } {
+    if (creator.kind !== 'user') {
+      throw BeaconError.forbidden('Only a signed-in user can create API tokens');
+    }
+    const granted = input.permissions ?? this.permissionsForRole(input.role);
+    const missing = granted.filter((p) => !hasPermission(creator, p));
+    if (missing.length > 0) {
+      throw BeaconError.forbidden(
+        `You cannot grant permissions you do not have: ${missing.join(', ')}`,
+      );
+    }
+    if (input.expiresAt && Date.parse(input.expiresAt) <= this.#now()) {
+      throw BeaconError.validation('expiresAt must be in the future');
+    }
+    const secret = `${TOKEN_PREFIX}${randomToken(32)}`;
+    const record = this.#sys.tokens.create({
+      name: input.name,
+      secretHash: sha256Hex(secret),
+      role: input.role,
+      permissions: input.permissions,
+      createdBy: creator.id,
+      expiresAt: input.expiresAt,
+    });
+    return { token: publicToken(record), secret };
+  }
+
+  listTokens(): ApiToken[] {
+    return this.#sys.tokens.list().map(publicToken);
+  }
+
+  revokeToken(id: string): ApiToken {
+    const token = this.#sys.tokens.require(id);
+    this.#sys.tokens.revoke(token.id);
+    return publicToken(this.#sys.tokens.require(id));
+  }
+
+  // ---- authentication ----------------------------------------------------------------------
+
+  /**
+   * Resolve credentials to an actor. Returns `null` when none were presented (or a session is
+   * unknown/expired); throws `UNAUTHORIZED` for a presented token that is bad, revoked or
+   * expired, so a script gets a clear message instead of silently acting as nobody.
+   */
+  authenticate(credentials: Credentials): Authenticated | null {
+    if (credentials.token) return this.#authenticateToken(credentials.token);
+    if (credentials.sessionId) return this.#authenticateSession(credentials.sessionId);
+    return null;
+  }
+
+  #authenticateToken(secret: string): Authenticated {
+    const record = this.#sys.tokens.getBySecretHash(sha256Hex(secret));
+    if (!record) throw BeaconError.unauthorized('Invalid API token');
+    if (record.revokedAt) throw BeaconError.unauthorized('API token has been revoked');
+    if (record.expiresAt && Date.parse(record.expiresAt) <= this.#now()) {
+      throw BeaconError.unauthorized('API token has expired');
+    }
+    this.#touchToken(record);
+    return { actor: this.#tokenActor(record), token: publicToken(record) };
+  }
+
+  #touchToken(record: TokenRecord): void {
+    const now = this.#now();
+    const last = this.#tokenTouched.get(record.id);
+    if (last !== undefined && now - last < this.#touchIntervalMs) return;
+    this.#tokenTouched.set(record.id, now);
+    this.#sys.tokens.touchLastUsed(record.id);
+  }
+
+  #tokenActor(record: TokenRecord): Actor {
+    return {
+      kind: 'token',
+      id: record.id,
+      displayName: record.name,
+      role: record.permissions ? null : record.role,
+      permissions: record.permissions ?? this.permissionsForRole(record.role),
+      via: 'api',
+    };
+  }
+
+  #authenticateSession(sessionId: string): Authenticated | null {
+    const idHash = sha256Hex(sessionId);
+    const session = this.#sys.sessions.get(idHash);
+    if (!session) return null;
+    const now = this.#now();
+    if (Date.parse(session.expiresAt) <= now) {
+      this.#sys.sessions.delete(idHash);
+      return null;
+    }
+    const user = this.#sys.users.get(session.userId);
+    if (!user || user.disabled) {
+      this.#sys.sessions.delete(idHash);
+      return null;
+    }
+    if (now - Date.parse(session.lastSeenAt) >= this.#touchIntervalMs) {
+      this.#sys.sessions.touch(idHash);
+    }
+    return { actor: this.#userActor(user), user: publicUser(user), sessionIdHash: idHash };
+  }
+
+  #userActor(user: UserRecord): Actor {
+    return {
+      kind: 'user',
+      id: user.id,
+      displayName: user.name,
+      role: user.role,
+      permissions: this.permissionsForRole(user.role),
+      via: 'ui',
+    };
+  }
+}

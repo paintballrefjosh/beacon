@@ -1,0 +1,109 @@
+import { BeaconError, newId, showSchema, showSettingsSchema } from '@beacon/core';
+import type { Show, ShowId, VenueId } from '@beacon/core';
+import type { Database as Db } from 'better-sqlite3';
+import { SHOW_MIGRATIONS } from '../db/migrations.js';
+import { nowIso } from '../system/util.js';
+import { FileRepo } from './file-repo.js';
+import type { FileRepoOptions } from './file-repo.js';
+
+interface ShowRow {
+  id: string;
+  name: string;
+  description: string | null;
+  venue_id: string;
+  settings: string;
+  created_at: string;
+  updated_at: string;
+}
+
+function readShow(db: Db): Show {
+  const row = db.prepare('SELECT * FROM show LIMIT 1').get() as ShowRow | undefined;
+  if (!row) throw new Error('show file has no show row');
+  return showSchema.parse({
+    id: row.id,
+    name: row.name,
+    ...(row.description ? { description: row.description } : {}),
+    venueId: row.venue_id,
+    settings: showSettingsSchema.parse(JSON.parse(row.settings)),
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  });
+}
+
+export interface NewShow {
+  name: string;
+  venueId: VenueId;
+  description?: string | undefined;
+}
+
+/** `<dataDir>/shows/<id>.sqlite`, one file per show. */
+export class ShowRepo extends FileRepo {
+  constructor(options: Omit<FileRepoOptions, 'kind' | 'migrations'>) {
+    super({ ...options, kind: 'show', migrations: SHOW_MIGRATIONS });
+  }
+
+  list(): Show[] {
+    return this.tryOpenAll((db) => readShow(db)).sort(
+      (a, b) => a.name.localeCompare(b.name) || a.createdAt.localeCompare(b.createdAt),
+    );
+  }
+
+  /** Shows that use a venue (a venue cannot be deleted while this is non-empty). */
+  listForVenue(venueId: string): Show[] {
+    return this.list().filter((show) => show.venueId === venueId);
+  }
+
+  get(id: string): Show | undefined {
+    return this.exists(id) ? readShow(this.open(id)) : undefined;
+  }
+
+  require(id: string): Show {
+    const show = this.get(id);
+    if (!show) throw BeaconError.notFound('Show not found', { showId: id });
+    return show;
+  }
+
+  create(input: NewShow): Show {
+    const id = newId<ShowId>();
+    const at = nowIso(this.options.now);
+    const db = this.open(id, true);
+    db.prepare(
+      `INSERT INTO show (id, name, description, venue_id, settings, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    ).run(
+      id,
+      input.name,
+      input.description ?? null,
+      input.venueId,
+      JSON.stringify(showSettingsSchema.parse({})),
+      at,
+      at,
+    );
+    return this.require(id);
+  }
+
+  rename(id: string, name: string): Show {
+    this.require(id);
+    this.open(id)
+      .prepare('UPDATE show SET name = ?, updated_at = ? WHERE id = ?')
+      .run(name, nowIso(this.options.now), id);
+    return this.require(id);
+  }
+
+  /** Copy a show's whole file (all of its data) into a new show. */
+  async duplicate(id: string, name: string): Promise<Show> {
+    this.require(id);
+    const newShowId = newId<ShowId>();
+    await this.open(id).backup(this.path(newShowId));
+    const at = nowIso(this.options.now);
+    this.open(newShowId)
+      .prepare('UPDATE show SET id = ?, name = ?, created_at = ?, updated_at = ?')
+      .run(newShowId, name, at, at);
+    return this.require(newShowId);
+  }
+
+  delete(id: string): void {
+    this.require(id);
+    this.removeFile(id);
+  }
+}

@@ -1,0 +1,14 @@
+export { createServer, SERVER_VERSION } from './server.js';
+export type { BeaconServer, ServerOptions } from './server.js';
+export { DEFAULT_HOST, DEFAULT_PORT, configFromEnv, defaultDataDir } from './config.js';
+export { DMX_CHANNELS } from './engine/facade.js';
+export type { EngineFacade, EngineStats } from './engine/facade.js';
+export { FakeEngine } from './engine/fake-engine.js';
+export type { ServerContext, Services } from './services.js';
+export { redactInput } from './system/audit-store.js';
+export { TOKEN_PREFIX } from './auth/auth-service.js';
+export type { AuthOptions } from './auth/auth-service.js';
+export { openDatabase, SchemaTooNewError } from './db/migrate.js';
+export type { Migration, MigrationResult } from './db/migrate.js';
+export { SYSTEM_MIGRATIONS, SHOW_MIGRATIONS, VENUE_MIGRATIONS } from './db/migrations.js';
+export { runCli, createAdminCommand } from './cli.js';

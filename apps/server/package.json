@@ -1,0 +1,44 @@
+{
+  "name": "@beacon/server",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Beacon server: REST + WebSocket API, auth, persistence and the command registry host.",
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "bin": {
+    "beacon-server": "./dist/main.js"
+  },
+  "exports": {
+    ".": {
+      "@beacon/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "dev": "tsx --conditions=@beacon/source src/main.ts",
+    "start": "node dist/main.js"
+  },
+  "dependencies": {
+    "@beacon/core": "workspace:*",
+    "@fastify/cookie": "^11.1.5",
+    "@fastify/websocket": "^11.3.7",
+    "@node-rs/argon2": "^2.2.2",
+    "better-sqlite3": "^13.2.0",
+    "fastify": "^5.12.8",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/ws": "^8.18.2",
+    "tsx": "^4.23.15",
+    "ws": "^8.23.0"
+  }
+}
