@@ -1,0 +1,421 @@
+import {
+  BeaconError,
+  actorSchema,
+  apiTokenSchema,
+  commandDescriptorSchema,
+  errorShapeSchema,
+  getCommandDefinition,
+  outputConfigSchema,
+  showIdSchema,
+  showSchema,
+  snapshotSchema,
+  userSchema,
+  venueSchema,
+} from '@beacon/core';
+import type {
+  AnyCommandDefinition,
+  CommandName,
+  CommandOutput,
+  CommandRawInput,
+  OutputConfig,
+  ShowId,
+  VenueId,
+} from '@beacon/core';
+import { z } from 'zod';
+import { parseOutput } from './commands.js';
+import type { InputFor, OutputFor, RawCommandRunner } from './commands.js';
+import { BeaconSocket } from './socket.js';
+import type { BeaconSocketOptions } from './socket.js';
+
+export const API_PREFIX = '/api/v1';
+export const SESSION_COOKIE = 'beacon_session';
+
+export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
+
+export interface BeaconClientOptions {
+  /**
+   * Server origin, e.g. `http://127.0.0.1:8080`. Leave empty in the browser to use the page's
+   * own origin (cookies and the dev proxy then just work).
+   */
+  baseUrl?: string;
+  /** API token (`Authorization: Bearer`). Without one the client relies on the session cookie. */
+  token?: string;
+  /** Override `fetch` (tests, custom agents). */
+  fetch?: FetchLike;
+  /** Default timeout for REST calls. 0 disables. Default 15 s. */
+  timeoutMs?: number;
+}
+
+export const settingsSchema = z.looseObject({
+  'network.host': z.string(),
+  'network.port': z.number().int(),
+  'startup.mode': z.enum(['onOpen', 'onBoot']),
+  'venue.createHouseLook': z.boolean(),
+  showLock: z.boolean(),
+  currentShowId: showIdSchema.nullable(),
+  outputs: outputConfigSchema,
+});
+export type ServerSettings = z.infer<typeof settingsSchema>;
+export type SettingsPatch = Partial<
+  Pick<ServerSettings, 'network.host' | 'network.port' | 'startup.mode' | 'venue.createHouseLook'>
+>;
+
+export const serverStatusSchema = z.object({
+  showLocked: z.boolean(),
+  currentShowId: showIdSchema.nullable(),
+  serverTime: z.string(),
+  engine: z.record(z.string(), z.unknown()),
+});
+export type ServerStatus = z.infer<typeof serverStatusSchema>;
+
+export const networkInterfaceSchema = z.object({
+  name: z.string(),
+  address: z.string(),
+  netmask: z.string(),
+  broadcast: z.string(),
+  cidr: z.number().int(),
+  mac: z.string(),
+  internal: z.boolean(),
+});
+export type NetworkInterface = z.infer<typeof networkInterfaceSchema>;
+
+export const artNetNodeSchema = z.object({
+  ip: z.string(),
+  sourceAddress: z.string(),
+  port: z.number().int(),
+  shortName: z.string(),
+  longName: z.string(),
+  nodeReport: z.string(),
+  oem: z.number().int(),
+  estaManufacturer: z.number().int(),
+  versionInfo: z.number().int(),
+  netSwitch: z.number().int(),
+  subSwitch: z.number().int(),
+  numPorts: z.number().int(),
+  outputPortAddresses: z.array(z.number().int()),
+  inputPortAddresses: z.array(z.number().int()),
+  mac: z.string(),
+  bindIndex: z.number().int(),
+});
+export type ArtNetNode = z.infer<typeof artNetNodeSchema>;
+
+export const meSchema = z.object({
+  actor: actorSchema,
+  user: userSchema.nullable(),
+  token: apiTokenSchema.nullable(),
+});
+export type Me = z.infer<typeof meSchema>;
+
+export type LoginInput = { name: string } & ({ pin: string } | { password: string });
+export type SetupInput = LoginInput;
+
+interface RequestOptions<S extends z.ZodType | undefined> {
+  body?: unknown;
+  query?: Record<string, string | number | boolean | undefined>;
+  schema?: S;
+  timeoutMs?: number;
+  signal?: AbortSignal;
+}
+
+type Parsed<S> = S extends z.ZodType ? z.output<S> : undefined;
+
+/** Error for a request that never got an HTTP response (offline, refused, timed out). */
+export function networkError(message: string, cause?: unknown): BeaconError {
+  return new BeaconError('INTERNAL', message, { details: { network: true }, cause });
+}
+
+/** Was this error produced by {@link networkError}? */
+export function isNetworkError(error: unknown): boolean {
+  return BeaconError.is(error) && error.details?.['network'] === true;
+}
+
+function errorFromResponse(response: Response, body: unknown): BeaconError {
+  const wrapped = z.object({ error: errorShapeSchema }).safeParse(body);
+  if (wrapped.success) {
+    const error = BeaconError.fromShape(wrapped.data.error);
+    const retryAfter = Number(response.headers.get('retry-after'));
+    if (
+      error.code === 'RATE_LIMITED' &&
+      retryAfter > 0 &&
+      error.details?.['retryAfterSec'] == null
+    ) {
+      return new BeaconError('RATE_LIMITED', error.message, {
+        details: { ...error.details, retryAfterSec: retryAfter },
+      });
+    }
+    return error;
+  }
+  return new BeaconError('INTERNAL', `Unexpected response from server (HTTP ${response.status})`);
+}
+
+/**
+ * Typed client for the Beacon REST API (SPEC §9). Works in the browser (session cookie) and in
+ * Node (API token, or the cookie captured from `login`).
+ */
+export class BeaconClient implements RawCommandRunner {
+  readonly baseUrl: string;
+  #token: string | undefined;
+  /** Session cookie captured from a `Set-Cookie` header (Node only; browsers keep it hidden). */
+  #sessionCookie: string | undefined;
+  readonly #fetch: FetchLike;
+  readonly #timeoutMs: number;
+
+  constructor(options: BeaconClientOptions = {}) {
+    this.baseUrl = (options.baseUrl ?? '').replace(/\/+$/, '');
+    this.#token = options.token;
+    this.#fetch = options.fetch ?? ((input, init) => globalThis.fetch(input, init));
+    this.#timeoutMs = options.timeoutMs ?? 15_000;
+  }
+
+  get token(): string | undefined {
+    return this.#token;
+  }
+
+  setToken(token: string | undefined): void {
+    this.#token = token;
+  }
+
+  /**
+   * The `Cookie` header value for the current session, when this client captured one (Node).
+   * Pass it to a WebSocket implementation that supports headers (such as `ws`).
+   */
+  get cookieHeader(): string | undefined {
+    return this.#sessionCookie ? `${SESSION_COOKIE}=${this.#sessionCookie}` : undefined;
+  }
+
+  // ---- low level ----------------------------------------------------------------------------
+
+  /** Perform a request and parse the JSON response with `schema` (if given). */
+  async request<S extends z.ZodType | undefined = undefined>(
+    method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE',
+    path: string,
+    options: RequestOptions<S> = {},
+  ): Promise<Parsed<S>> {
+    const full = path.startsWith('/api/') ? path : `${API_PREFIX}${path}`;
+    const search = new URLSearchParams();
+    for (const [key, value] of Object.entries(options.query ?? {})) {
+      if (value !== undefined) search.set(key, String(value));
+    }
+    const query = search.size > 0 ? `?${search.toString()}` : '';
+    const target = `${this.baseUrl}${full}${query}`;
+
+    const headers: Record<string, string> = { accept: 'application/json' };
+    if (options.body !== undefined) headers['content-type'] = 'application/json';
+    if (this.#token) headers['authorization'] = `Bearer ${this.#token}`;
+    else if (this.#sessionCookie) headers['cookie'] = `${SESSION_COOKIE}=${this.#sessionCookie}`;
+
+    const timeoutMs = options.timeoutMs ?? this.#timeoutMs;
+    const controller = new AbortController();
+    const onAbort = () => controller.abort();
+    options.signal?.addEventListener('abort', onAbort, { once: true });
+    const timer = timeoutMs > 0 ? setTimeout(() => controller.abort(), timeoutMs) : undefined;
+    let response: Response;
+    try {
+      response = await this.#fetch(target, {
+        method,
+        headers,
+        ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
+        signal: controller.signal,
+      });
+    } catch (error) {
+      if (options.signal?.aborted) throw error;
+      throw networkError(
+        controller.signal.aborted
+          ? 'The server did not respond in time'
+          : 'Cannot reach the server',
+        error,
+      );
+    } finally {
+      if (timer) clearTimeout(timer);
+      options.signal?.removeEventListener('abort', onAbort);
+    }
+
+    this.#captureCookie(response);
+    const text = await response.text();
+    let body: unknown;
+    if (text) {
+      try {
+        body = JSON.parse(text) as unknown;
+      } catch {
+        body = undefined;
+      }
+    }
+    if (!response.ok) throw errorFromResponse(response, body);
+    if (!options.schema) return undefined as Parsed<S>;
+    const parsed = options.schema.safeParse(body);
+    if (!parsed.success) {
+      throw BeaconError.internal(`Unexpected response from ${method} ${path}`, parsed.error);
+    }
+    return parsed.data as Parsed<S>;
+  }
+
+  #captureCookie(response: Response): void {
+    const headers = response.headers as Headers & { getSetCookie?: () => string[] };
+    const cookies = headers.getSetCookie?.() ?? [];
+    for (const cookie of cookies) {
+      const match = new RegExp(`^${SESSION_COOKIE}=([^;]*)`).exec(cookie);
+      if (!match) continue;
+      this.#sessionCookie = match[1] ? match[1] : undefined;
+    }
+  }
+
+  // ---- auth ---------------------------------------------------------------------------------
+
+  health() {
+    return this.request('GET', '/health', {
+      schema: z.object({ ok: z.literal(true), version: z.string() }),
+    });
+  }
+
+  /** Is first-run setup still needed (no Admin exists)? */
+  setupStatus() {
+    return this.request('GET', '/setup', { schema: z.object({ needsSetup: z.boolean() }) });
+  }
+
+  /** Create the first Admin and sign in. Accepted only from the server machine (loopback). */
+  async setup(input: SetupInput) {
+    const { user } = await this.request('POST', '/setup', {
+      body: input,
+      schema: z.object({ user: userSchema }),
+    });
+    return user;
+  }
+
+  async login(input: LoginInput) {
+    const { user } = await this.request('POST', '/auth/login', {
+      body: input,
+      schema: z.object({ user: userSchema }),
+    });
+    return user;
+  }
+
+  async logout(): Promise<void> {
+    try {
+      await this.request('POST', '/auth/logout');
+    } finally {
+      this.#sessionCookie = undefined;
+    }
+  }
+
+  me() {
+    return this.request('GET', '/auth/me', { schema: meSchema });
+  }
+
+  // ---- reads --------------------------------------------------------------------------------
+
+  status() {
+    return this.request('GET', '/status', { schema: serverStatusSchema });
+  }
+
+  listShows() {
+    return this.request('GET', '/shows', { schema: z.array(showSchema) });
+  }
+
+  getShow(id: ShowId) {
+    return this.request('GET', `/shows/${id}`, { schema: showSchema });
+  }
+
+  listVenues() {
+    return this.request('GET', '/venues', { schema: z.array(venueSchema) });
+  }
+
+  getVenue(id: VenueId) {
+    return this.request('GET', `/venues/${id}`, { schema: venueSchema });
+  }
+
+  listSnapshots(showId?: ShowId) {
+    return this.request('GET', '/snapshots', {
+      ...(showId ? { query: { showId } } : {}),
+      schema: z.array(snapshotSchema),
+    });
+  }
+
+  getSettings() {
+    return this.request('GET', '/settings', { schema: settingsSchema });
+  }
+
+  updateSettings(patch: SettingsPatch) {
+    return this.request('PUT', '/settings', { body: patch, schema: settingsSchema });
+  }
+
+  getOutputs() {
+    return this.request('GET', '/outputs', { schema: outputConfigSchema });
+  }
+
+  /** Validate, apply live and save an output configuration (`output.configure`). */
+  putOutputs(config: OutputConfig) {
+    return this.request('PUT', '/outputs', { body: config, schema: outputConfigSchema });
+  }
+
+  outputInterfaces() {
+    return this.request('GET', '/outputs/interfaces', {
+      schema: z.array(networkInterfaceSchema),
+    });
+  }
+
+  /** Discover Art-Net nodes; takes about `timeoutMs` to answer. */
+  outputNodes(options: { timeoutMs?: number; interface?: string } = {}) {
+    return this.request('GET', '/outputs/nodes', {
+      query: { timeoutMs: options.timeoutMs, interface: options.interface },
+      timeoutMs: (options.timeoutMs ?? 1500) + 15_000,
+      schema: z.array(artNetNodeSchema),
+    });
+  }
+
+  /** The command registry as the server sees it (`GET /commands`). */
+  listCommands() {
+    return this.request('GET', '/commands', { schema: z.array(commandDescriptorSchema) });
+  }
+
+  // ---- commands -----------------------------------------------------------------------------
+
+  rawCommand(name: string, input: unknown = {}): Promise<unknown> {
+    return this.request('POST', `/commands/${encodeURIComponent(name)}`, {
+      body: input ?? {},
+      schema: z.unknown(),
+    });
+  }
+
+  /**
+   * Run a command from its core definition. Input and output types come from the definition's
+   * zod schemas; the output is validated against it.
+   */
+  async command<D extends AnyCommandDefinition>(
+    def: D,
+    input: CommandRawInput<D>,
+  ): Promise<CommandOutput<D>> {
+    return parseOutput(def, await this.rawCommand(def.name, input));
+  }
+
+  /** Like {@link command}, looking the definition up by name (`'show.create'`). */
+  async commandByName<N extends CommandName>(name: N, input: InputFor<N>): Promise<OutputFor<N>> {
+    const def = getCommandDefinition(name);
+    if (!def) throw BeaconError.notFound(`Unknown command "${name}"`);
+    return parseOutput(def, await this.rawCommand(name, input)) as OutputFor<N>;
+  }
+
+  // ---- websocket ----------------------------------------------------------------------------
+
+  /**
+   * Create a (not yet connected) WebSocket client that shares this client's credentials. Call
+   * `connect()` on it. When the socket cannot connect it asks `me()` whether the session is
+   * still valid so the UI learns about an expired login (browsers hide the HTTP 401).
+   */
+  createSocket(options: Partial<BeaconSocketOptions> = {}): BeaconSocket {
+    const cookie = this.cookieHeader;
+    return new BeaconSocket({
+      baseUrl: this.baseUrl,
+      ...(this.#token ? { token: this.#token } : {}),
+      ...(cookie ? { cookie } : {}),
+      checkAuth: async () => {
+        try {
+          await this.me();
+          return true;
+        } catch (error) {
+          return !(BeaconError.is(error) && error.code === 'UNAUTHORIZED');
+        }
+      },
+      ...options,
+    });
+  }
+}

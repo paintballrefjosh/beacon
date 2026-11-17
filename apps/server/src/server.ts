@@ -23,6 +23,7 @@ import { authRoutes } from './http/routes-auth.js';
 import { commandRoutes, docsHtml } from './http/routes-commands.js';
 import { outputRoutes } from './http/routes-outputs.js';
 import { resourceRoutes } from './http/routes-resources.js';
+import { registerStaticWeb } from './http/static-web.js';
 import { API_PREFIX, decorateRequests, isSameOrigin, mountRoutes } from './http/route.js';
 import type { RouteDef } from './http/route.js';
 import type { NetworkServices, ServerContext, Services } from './services.js';
@@ -58,6 +59,11 @@ export interface ServerOptions {
   /** Per-token command rate limit; `false` disables. Default: burst 100, 50 per second. */
   rateLimit?: RateLimitOptions | false;
   ws?: WsHubOptions;
+  /**
+   * Directory with the built web UI to serve (`index.html` plus assets). Default: the
+   * monorepo's `apps/web/dist` or `BEACON_WEB_DIR`, if built; `false` serves no UI.
+   */
+  web?: string | false;
 }
 
 export interface BeaconServer {
@@ -163,6 +169,7 @@ export function createServer(options: ServerOptions): BeaconServer {
     ...commandRoutes(deps, () => routes, SERVER_VERSION),
   );
   mountRoutes(app, routes);
+  registerStaticWeb(app, options.web);
 
   app.get('/api/docs', (_request, reply) =>
     reply.type('text/html; charset=utf-8').send(docsHtml()),

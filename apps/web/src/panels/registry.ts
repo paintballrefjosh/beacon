@@ -1,0 +1,36 @@
+import type { Permission } from '@beacon/core';
+import { channelTestPanel } from './channel-test.js';
+import { outputMonitorPanel } from './output-monitor.js';
+import { outputSettingsPanel } from './output-settings.js';
+import type { PanelDefinition } from './panel-definition.js';
+import { showsPanel } from './shows.js';
+import { visualizer3dPanel } from './visualizer3d.js';
+
+/**
+ * Every panel the workspace knows. To add one: create `src/panels/<name>.tsx` exporting a
+ * `definePanel({...})` value, import it above and add it to this list. Nothing else changes:
+ * the "Add panel" menu, permission filtering and layout restore all read this list.
+ */
+export const PANELS: readonly PanelDefinition[] = [
+  visualizer3dPanel,
+  showsPanel,
+  outputMonitorPanel,
+  outputSettingsPanel,
+  channelTestPanel,
+];
+
+const BY_ID: ReadonlyMap<string, PanelDefinition> = new Map(
+  PANELS.map((panel) => [panel.id, panel]),
+);
+
+export function getPanel(id: string): PanelDefinition | undefined {
+  return BY_ID.get(id);
+}
+
+/** The panels an actor may open, in registry order. */
+export function availablePanels(
+  can: (permission: Permission | null) => boolean,
+  panels: readonly PanelDefinition[] = PANELS,
+): PanelDefinition[] {
+  return panels.filter((panel) => can(panel.permission));
+}

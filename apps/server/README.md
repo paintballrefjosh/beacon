@@ -29,6 +29,10 @@ stream-terminated packets and the databases are closed.
 | `--log-level <level>`  | `BEACON_LOG_LEVEL`                           | `info` (`trace`, `debug`, `info`, `warn`, `error`, `silent`) |
 | `--pin` / `--password` | `BEACON_ADMIN_PIN` / `BEACON_ADMIN_PASSWORD` | `create-admin` only                                          |
 
+The built web UI (`apps/web/dist`) is served from the same port when it exists, with `index.html`
+as the fallback for page routes (never for `/api/*`). `BEACON_WEB_DIR=<path>` serves another
+build; `BEACON_WEB_DIR=off` serves the API only.
+
 `create-admin` writes an Admin straight into the data directory, so it also recovers a lost
 Admin login. On a fresh install you can instead open the server URL from the same machine and
 call `POST /api/v1/setup`.

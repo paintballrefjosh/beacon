@@ -1,0 +1,159 @@
+/*
+ * Beacon design tokens.
+ *
+ * Every colour, size and radius used by the UI is a CSS variable defined here, so a theme is just
+ * a block of overrides. Themes (set as `data-theme` on <html>):
+ *   dark  - default, for the lighting booth
+ *   dim   - "stage dark": lower luminance and warm accent so the screen does not spill light
+ *   light - for bright rooms and printing
+ * Text/background pairs meet WCAG AA (4.5:1) in all three themes.
+ */
+
+:root,
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  --bg-app: #0f1216;
+  --bg-surface: #161b21;
+  --bg-raised: #1d242c;
+  --bg-sunken: #0b0e11;
+  --bg-hover: #26303a;
+  --bg-active: #2f3b47;
+  --border: #2b3540;
+  --border-strong: #3d4a58;
+
+  --text: #e8edf2;
+  --text-muted: #9fadba;
+  --text-faint: #7d8b98;
+
+  --accent: #ffb84d;
+  --accent-hover: #ffc973;
+  --accent-contrast: #1a1200;
+  --accent-soft: rgba(255, 184, 77, 0.16);
+
+  --danger: #ff6b6b;
+  --danger-bg: #5c1f24;
+  --warn: #ffcf5c;
+  --warn-bg: #4a3a10;
+  --ok: #4ade80;
+  --ok-bg: #12402a;
+  --info: #6cb6ff;
+
+  --focus-ring: #6cb6ff;
+  --overlay: rgba(4, 6, 8, 0.65);
+  --shadow: 0 8px 28px rgba(0, 0, 0, 0.5);
+
+  --dmx-zero: #161b21;
+  --dmx-full: #ffb84d;
+}
+
+[data-theme='dim'] {
+  color-scheme: dark;
+
+  --bg-app: #07090b;
+  --bg-surface: #0d1013;
+  --bg-raised: #12161a;
+  --bg-sunken: #040506;
+  --bg-hover: #1a2026;
+  --bg-active: #222a31;
+  --border: #1d242a;
+  --border-strong: #2a343c;
+
+  --text: #b9c3cc;
+  --text-muted: #8a97a2;
+  --text-faint: #6c7883;
+
+  --accent: #d98b2b;
+  --accent-hover: #e89d3f;
+  --accent-contrast: #120a00;
+  --accent-soft: rgba(217, 139, 43, 0.16);
+
+  --danger: #e66a6a;
+  --danger-bg: #3d1619;
+  --warn: #d9b04c;
+  --warn-bg: #352a0c;
+  --ok: #46b873;
+  --ok-bg: #0e2e1e;
+  --info: #5a9bd6;
+
+  --focus-ring: #5a9bd6;
+  --overlay: rgba(0, 0, 0, 0.75);
+  --shadow: 0 8px 28px rgba(0, 0, 0, 0.7);
+
+  --dmx-zero: #0d1013;
+  --dmx-full: #d98b2b;
+}
+
+[data-theme='light'] {
+  color-scheme: light;
+
+  --bg-app: #eef1f4;
+  --bg-surface: #ffffff;
+  --bg-raised: #f6f8fa;
+  --bg-sunken: #e3e8ec;
+  --bg-hover: #e8edf1;
+  --bg-active: #d9e0e6;
+  --border: #cfd7de;
+  --border-strong: #aab6c1;
+
+  --text: #16202a;
+  --text-muted: #4a5865;
+  --text-faint: #5f6d7a;
+
+  --accent: #b45f00;
+  --accent-hover: #9a5200;
+  --accent-contrast: #ffffff;
+  --accent-soft: rgba(180, 95, 0, 0.12);
+
+  --danger: #b3261e;
+  --danger-bg: #fbe3e1;
+  --warn: #7a5200;
+  --warn-bg: #fff1cc;
+  --ok: #17603a;
+  --ok-bg: #d9f3e3;
+  --info: #0b5cad;
+
+  --focus-ring: #0b5cad;
+  --overlay: rgba(20, 28, 36, 0.4);
+  --shadow: 0 8px 28px rgba(20, 28, 36, 0.25);
+
+  --dmx-zero: #ffffff;
+  --dmx-full: #e58a1f;
+}
+
+:root {
+  --font-sans:
+    system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans', sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', 'Cascadia Mono', Menlo, Consolas, monospace;
+
+  --text-xs: 0.75rem;
+  --text-sm: 0.8125rem;
+  --text-md: 0.9375rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.5rem;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 14px;
+
+  /* Operator-facing controls (GO, lock, keypad, top bar) never go below this. */
+  --touch-min: 44px;
+  /* Dense controls inside panels: compact with a mouse, touch-sized on coarse pointers. */
+  --control-h: 34px;
+
+  --topbar-h: 52px;
+  --statusbar-h: 30px;
+}
+
+@media (pointer: coarse) {
+  :root {
+    --control-h: 44px;
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "name": "@beacon/client",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Typed REST + WebSocket client for the Beacon API. Isomorphic: runs in the browser and in Node 24 (global fetch/WebSocket).",
+  "license": "GPL-3.0-only",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "@beacon/source": "./src/index.ts",
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@beacon/core": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@beacon/server": "workspace:*",
+    "@types/ws": "^8.18.2",
+    "ws": "^8.23.0"
+  }
+}
