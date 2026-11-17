@@ -1,0 +1,142 @@
+import { z } from 'zod';
+
+/**
+ * Permission keys (SPEC §2.1).
+ *
+ * `show.open` is the one addition to the spec table: the table gives Programmers
+ * "show.manage (open only)", which we model as a separate key. `show.manage` implies
+ * `show.open` (see {@link hasPermission}).
+ */
+export const PERMISSIONS = [
+  'show.view',
+  'playback.run',
+  'programmer.live',
+  'programmer.blind',
+  'program.edit',
+  'layout.edit',
+  'layout.publish',
+  'patch.edit',
+  'library.edit',
+  'rdm.control',
+  'rdm.view',
+  'output.configure',
+  'surfaces.configure',
+  'show.open',
+  'show.manage',
+  'integrations.manage',
+  'users.manage',
+  'system.settings',
+  'show.lock',
+] as const;
+export type Permission = (typeof PERMISSIONS)[number];
+export const permissionSchema = z.enum(PERMISSIONS);
+
+export const PERMISSION_DESCRIPTIONS: Readonly<Record<Permission, string>> = {
+  'show.view': 'View show data, cues and preview',
+  'playback.run': 'GO/Back/Jump, release, masters, blackout, tempo tap',
+  'programmer.live': 'Use the programmer on live output',
+  'programmer.blind': 'Use the programmer in blind',
+  'program.edit': 'Record/edit cues, cuelists, presets, groups, effects',
+  'layout.edit': 'Edit their own UI layouts',
+  'layout.publish': 'Publish default layouts for a role',
+  'patch.edit': 'Patch, fixture positions, venue edits',
+  'library.edit': 'Import/create/edit fixture profiles',
+  'rdm.control': 'RDM discovery, addressing, mode changes',
+  'rdm.view': 'View RDM devices, status and sensors',
+  'output.configure': 'Universes, protocols, interfaces',
+  'surfaces.configure': 'MIDI/OSC/control surface mappings',
+  'show.open': 'Open/switch shows (subset of show.manage)',
+  'show.manage': 'Create/open/duplicate/delete/export shows and venues',
+  'integrations.manage': 'API tokens, MCP access, integrations',
+  'users.manage': 'Users, roles, permissions',
+  'system.settings': 'Server settings, network binding, updates',
+  'show.lock': 'Toggle Show Lock',
+};
+
+export const ROLES = ['operator', 'programmer', 'admin'] as const;
+export type Role = (typeof ROLES)[number];
+export const roleSchema = z.enum(ROLES);
+
+const OPERATOR: readonly Permission[] = [
+  'show.view',
+  'playback.run',
+  'layout.edit',
+  'rdm.view',
+  'show.lock',
+];
+
+const PROGRAMMER: readonly Permission[] = [
+  ...OPERATOR,
+  'programmer.live',
+  'programmer.blind',
+  'program.edit',
+  'library.edit',
+  'surfaces.configure',
+  'show.open', // "show.manage (open only)"
+];
+
+/** Default permissions per role, exactly as the SPEC §2.1 table. */
+export const DEFAULT_ROLE_PERMISSIONS: Readonly<Record<Role, readonly Permission[]>> = {
+  operator: OPERATOR,
+  programmer: PROGRAMMER,
+  admin: PERMISSIONS,
+};
+
+/**
+ * Admin-configured per-role toggles. `true` grants a permission the role lacks by default,
+ * `false` revokes one it has; anything not mentioned keeps its default.
+ */
+export const rolePermissionOverridesSchema = z.partialRecord(
+  roleSchema,
+  z.partialRecord(permissionSchema, z.boolean()),
+);
+export type RolePermissionOverrides = z.infer<typeof rolePermissionOverridesSchema>;
+
+/** Permissions that the admin role can never lose, to prevent locking everyone out. */
+export const ADMIN_LOCKOUT_PROTECTED: readonly Permission[] = ['users.manage', 'system.settings'];
+
+/** The effective permissions of a role after applying admin overrides. */
+export function effectivePermissions(
+  role: Role,
+  overrides?: RolePermissionOverrides,
+): Permission[] {
+  const roleOverrides = overrides?.[role];
+  const result = new Set<Permission>(DEFAULT_ROLE_PERMISSIONS[role]);
+  if (roleOverrides) {
+    for (const permission of PERMISSIONS) {
+      const toggle = roleOverrides[permission];
+      if (toggle === true) result.add(permission);
+      else if (toggle === false) result.delete(permission);
+    }
+  }
+  if (role === 'admin') for (const p of ADMIN_LOCKOUT_PROTECTED) result.add(p);
+  return PERMISSIONS.filter((p) => result.has(p));
+}
+
+/** Anything that can be checked for a permission: a user, token or actor. */
+export interface PermissionSubject {
+  role: Role | null;
+  /**
+   * An explicit, already-resolved permission list (e.g. a token's custom permission set, or an
+   * actor resolved at login). When present it is used as-is and `overrides` are ignored.
+   */
+  permissions?: readonly Permission[] | undefined;
+}
+
+/**
+ * Does `subject` hold `permission`?
+ *
+ * - With an explicit `permissions` list, that list decides.
+ * - Otherwise the role's defaults decide, adjusted by admin `overrides`.
+ * - `show.manage` implies `show.open`.
+ */
+export function hasPermission(
+  subject: PermissionSubject,
+  permission: Permission,
+  overrides?: RolePermissionOverrides,
+): boolean {
+  const granted: readonly Permission[] =
+    subject.permissions ?? (subject.role ? effectivePermissions(subject.role, overrides) : []);
+  if (granted.includes(permission)) return true;
+  return permission === 'show.open' && granted.includes('show.manage');
+}

@@ -1,0 +1,97 @@
+import type { z } from 'zod';
+import type { Permission } from '../permissions.js';
+
+export const COMMAND_CATEGORIES = [
+  'system',
+  'show',
+  'venue',
+  'playback',
+  'selection',
+  'programmer',
+  'recording',
+  'patch',
+  'rdm',
+  'output',
+] as const;
+export type CommandCategory = (typeof COMMAND_CATEGORIES)[number];
+
+/**
+ * Command names are dot-namespaced camelCase segments: `cuelist.go`, `master.grand.set`.
+ * The only bare names are the global `undo` and `redo`.
+ */
+export const COMMAND_NAME_PATTERN = /^[a-z][a-zA-Z0-9]*(\.[a-z][a-zA-Z0-9]*)*$/;
+
+export interface CommandDefinitionInit<N extends string, I extends z.ZodType, O extends z.ZodType> {
+  /** Unique, dot-namespaced, e.g. `cuelist.go`. */
+  name: N;
+  /** Short human title (UI menus, MCP tool title). */
+  title: string;
+  /** What it does; used verbatim for OpenAPI and MCP tool descriptions. */
+  description: string;
+  category: CommandCategory;
+  /** The permission an actor needs. */
+  permission: Permission;
+  /** Whether the server records an inverse patch for undo/redo (data edits only). */
+  undoable: boolean;
+  input: I;
+  output: O;
+  /**
+   * Affects live DMX output or playback state (GO, masters, programmer-live, channel tests).
+   * Blocked by Show Lock for non-UI actors (see {@link isBlockedByShowLock}).
+   * Default `false`.
+   */
+  liveOutput?: boolean;
+  /**
+   * Edits show/venue data or switches shows. Blocked by Show Lock for non-UI actors.
+   * Defaults to the value of `undoable`; set explicitly for non-undoable edits such as
+   * `show.delete`.
+   */
+  showEdit?: boolean;
+}
+
+/** A command definition: pure data, no handler. Safe to import from the UI, MCP and docs. */
+export interface CommandDefinition<
+  N extends string = string,
+  I extends z.ZodType = z.ZodType,
+  O extends z.ZodType = z.ZodType,
+> {
+  readonly name: N;
+  readonly title: string;
+  readonly description: string;
+  readonly category: CommandCategory;
+  readonly permission: Permission;
+  readonly undoable: boolean;
+  readonly liveOutput: boolean;
+  readonly showEdit: boolean;
+  readonly input: I;
+  readonly output: O;
+}
+
+/** Any definition, whatever its schemas. */
+export type AnyCommandDefinition = CommandDefinition;
+
+export type CommandInput<D extends AnyCommandDefinition> = z.output<D['input']>;
+export type CommandRawInput<D extends AnyCommandDefinition> = z.input<D['input']>;
+export type CommandOutput<D extends AnyCommandDefinition> = z.output<D['output']>;
+
+export function defineCommand<N extends string, I extends z.ZodType, O extends z.ZodType>(
+  init: CommandDefinitionInit<N, I, O>,
+): CommandDefinition<N, I, O> {
+  if (!COMMAND_NAME_PATTERN.test(init.name)) {
+    throw new Error(
+      `Invalid command name "${init.name}": use dot-namespaced camelCase, e.g. "cuelist.go"`,
+    );
+  }
+  return Object.freeze({
+    name: init.name,
+    title: init.title,
+    description: init.description,
+    category: init.category,
+    permission: init.permission,
+    undoable: init.undoable,
+    liveOutput: init.liveOutput ?? false,
+    showEdit: init.showEdit ?? init.undoable,
+    input: init.input,
+    output: init.output,
+  });
+}

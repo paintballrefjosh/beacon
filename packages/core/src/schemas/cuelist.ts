@@ -1,0 +1,162 @@
+import { z } from 'zod';
+import { attributeCategorySchema } from '../attributes.js';
+import { cuelistIdSchema, cueIdSchema } from '../ids.js';
+import { fixtureValuesSchema } from './attribute-value.js';
+import { nameSchema, normalizedSchema } from './common.js';
+import { effectInstanceSchema } from './effect.js';
+
+// ---------------------------------------------------------------------------
+// Cue numbers
+// ---------------------------------------------------------------------------
+
+/**
+ * A cue number is a positive decimal string with at most 2 decimal places and no leading
+ * zeros: "1", "1.5", "10.25", "0.5". It is a string (not a number) so "1.50" vs "1.5" and
+ * display round-trip exactly; order it with {@link compareCueNumbers}.
+ */
+export const CUE_NUMBER_PATTERN = /^(0|[1-9]\d{0,5})(\.\d{1,2})?$/;
+
+export const cueNumberSchema = z
+  .string()
+  .regex(CUE_NUMBER_PATTERN, 'cue number must be a positive number with at most 2 decimal places')
+  .refine((s) => cueNumberToHundredths(s) > 0, { message: 'cue number must be greater than 0' });
+export type CueNumber = z.infer<typeof cueNumberSchema>;
+
+/** The cue number as an integer count of hundredths ("1.5" -> 150). Invalid input -> NaN. */
+export function cueNumberToHundredths(n: string): number {
+  const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(n);
+  if (!match) return Number.NaN;
+  return Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0'));
+}
+
+/**
+ * Numeric comparator for cue numbers: "1" < "1.5" < "2" < "10". Equal numbers ("1.5" and
+ * "1.50") compare as 0. Invalid strings sort after valid ones (lexicographically among
+ * themselves) so a comparator never throws.
+ */
+export function compareCueNumbers(a: string, b: string): number {
+  const x = cueNumberToHundredths(a);
+  const y = cueNumberToHundredths(b);
+  const xBad = Number.isNaN(x);
+  const yBad = Number.isNaN(y);
+  if (xBad || yBad) {
+    if (xBad && yBad) return a < b ? -1 : a > b ? 1 : 0;
+    return xBad ? 1 : -1;
+  }
+  return x - y;
+}
+
+/** Canonical text for a valid cue number: "1.50" -> "1.5", "2.00" -> "2". */
+export function normalizeCueNumber(n: string): string {
+  const h = cueNumberToHundredths(n);
+  if (Number.isNaN(h)) return n;
+  const whole = Math.floor(h / 100);
+  const frac = h % 100;
+  if (frac === 0) return String(whole);
+  return `${whole}.${String(frac).padStart(2, '0').replace(/0$/, '')}`;
+}
+
+// ---------------------------------------------------------------------------
+// Cue timing / trigger / link
+// ---------------------------------------------------------------------------
+
+export const CUE_CURVES = ['linear', 'ease', 'snap'] as const;
+
+const secondsSchema = z.number().min(0).max(3600);
+
+export const cueTimingSchema = z.object({
+  fadeInSec: secondsSchema.default(2),
+  fadeOutSec: secondsSchema.default(2),
+  delayInSec: secondsSchema.default(0),
+  delayOutSec: secondsSchema.default(0),
+  /** Per-category overrides of fade/delay for non-intensity attributes. */
+  byCategory: z
+    .partialRecord(
+      attributeCategorySchema,
+      z.object({ fadeSec: secondsSchema, delaySec: secondsSchema.default(0) }),
+    )
+    .optional(),
+  curve: z.enum(CUE_CURVES).optional(),
+});
+export type CueTiming = z.infer<typeof cueTimingSchema>;
+
+export const cueTriggerSchema = z.discriminatedUnion('kind', [
+  /** Manual GO. */
+  z.object({ kind: z.literal('go') }),
+  /** Fires `waitSec` after the previous cue completes. */
+  z.object({ kind: z.literal('follow'), waitSec: secondsSchema }),
+  /** Fires `waitSec` after the previous cue starts. */
+  z.object({ kind: z.literal('wait'), waitSec: secondsSchema }),
+  /** Later milestone. */
+  z.object({ kind: z.literal('timecode'), frame: z.string().min(1).max(32) }),
+]);
+export type CueTrigger = z.infer<typeof cueTriggerSchema>;
+
+export const cueLinkSchema = z.object({
+  cueId: cueIdSchema,
+  loopCount: z.number().int().min(1).optional(),
+});
+export type CueLink = z.infer<typeof cueLinkSchema>;
+
+export const cueModeSchema = z.enum(['blocked', 'tracking']);
+
+export const cueSchema = z.object({
+  id: cueIdSchema,
+  number: cueNumberSchema,
+  name: z.string().trim().max(200).default(''),
+  notes: z.string().max(5000).optional(),
+  mode: cueModeSchema.default('blocked'),
+  values: fixtureValuesSchema.default({}),
+  effects: z.array(effectInstanceSchema).default([]),
+  timing: cueTimingSchema.default({
+    fadeInSec: 2,
+    fadeOutSec: 2,
+    delayInSec: 0,
+    delayOutSec: 0,
+  }),
+  trigger: cueTriggerSchema.default({ kind: 'go' }),
+  link: cueLinkSchema.optional(),
+  /** Move-in-black (SPEC §5.3). */
+  markEnabled: z.boolean().default(true),
+});
+export type Cue = z.infer<typeof cueSchema>;
+
+// ---------------------------------------------------------------------------
+// Cuelist
+// ---------------------------------------------------------------------------
+
+export const cuelistSchema = z
+  .object({
+    id: cuelistIdSchema,
+    number: z.number().int().min(1),
+    name: nameSchema,
+    /** Higher wins (LTP). */
+    priority: z.number().int().default(0),
+    intensityMerge: z.enum(['HTP', 'LTP']).default('HTP'),
+    unrecordedFixtures: z.enum(['release', 'hold']).default('release'),
+    releaseTimeSec: secondsSchema.default(2),
+    wrap: z.boolean().default(false),
+    masterLevel: normalizedSchema.default(1),
+    /** Ordered by cue number. */
+    cues: z.array(cueSchema).default([]),
+  })
+  .superRefine((list, ctx) => {
+    const ids = new Set<string>();
+    const numbers = new Set<number>();
+    list.cues.forEach((cue, i) => {
+      if (ids.has(cue.id)) {
+        ctx.addIssue({ code: 'custom', path: ['cues', i, 'id'], message: 'duplicate cue id' });
+      }
+      ids.add(cue.id);
+      const n = cueNumberToHundredths(cue.number);
+      if (numbers.has(n)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['cues', i, 'number'],
+          message: `duplicate cue number ${cue.number}`,
+        });
+      }
+      numbers.add(n);
+    });
+  });
+export type Cuelist = z.infer<typeof cuelistSchema>;
