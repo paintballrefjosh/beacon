@@ -13,6 +13,7 @@ import {
   showUnlock,
   snapshotCreate,
   snapshotRestore,
+  summarizeActor,
   systemPing,
   venueCreate,
   venueDelete,
@@ -22,7 +23,9 @@ import {
 import type { AnyCommandDefinition, CommandRegistryOptions } from '@beacon/core';
 import { seedShowHouseLook } from '../catalog/house-look.js';
 import type { ServerContext } from '../services.js';
+import { registerAdminHandlers } from './handlers-admin.js';
 import { registerCueHandlers } from './handlers-cues.js';
+import { registerLayoutHandlers } from './handlers-layout.js';
 import { registerPlanHandlers } from './handlers-plan.js';
 import { registerPlaybackHandlers } from './handlers-playback.js';
 import { registerRecordHandlers } from './handlers-record.js';
@@ -45,6 +48,8 @@ export function registerHandlers(registry: CommandRegistry<ServerContext>): void
   registerPlaybackHandlers(registry);
   registerRecordHandlers(registry);
   registerUndoHandlers(registry);
+  registerAdminHandlers(registry);
+  registerLayoutHandlers(registry);
 
   // ---- venues ------------------------------------------------------------------------------
 
@@ -118,13 +123,23 @@ export function registerHandlers(registry: CommandRegistry<ServerContext>): void
 
   registry.register(showDelete, (input, { services }) => {
     const show = services.catalog.shows.require(input.showId);
-    if (services.system.settings.currentShowId === show.id) {
-      throw BeaconError.conflict('The open show cannot be deleted. Open another show first.', {
-        showId: show.id,
-      });
+    const open = services.system.settings.currentShowId === show.id;
+    if (open) {
+      if (!input.force) {
+        throw BeaconError.conflict(
+          'The open show cannot be deleted. Open another show first, or delete it with force: true ' +
+            '(which releases playback and closes it).',
+          { showId: show.id },
+        );
+      }
+      // Close the show first: stop everything it is playing and unload its program (setting
+      // `currentShowId` to null makes the program service compile the empty program; the
+      // `show.changes` event for that is published by the changes middleware).
+      services.engine.releaseAll(0);
+      services.system.settings.set('currentShowId', null);
     }
     services.catalog.shows.delete(show.id);
-    return { showId: show.id, deleted: true as const };
+    return { showId: show.id, deleted: true as const, ...(open ? { closed: true } : {}) };
   });
 
   registry.register(snapshotCreate, async (input, { services }) => {
@@ -175,14 +190,27 @@ export function registerHandlers(registry: CommandRegistry<ServerContext>): void
 
   // ---- Show Lock ---------------------------------------------------------------------------
 
-  registry.register(showLock, (_input, { services }) => {
-    services.system.settings.set('showLock', true);
-    return { locked: true };
+  registry.register(showLock, (_input, { actor, services }) => {
+    const { settings } = services.system;
+    // Locking an already locked show keeps the original "locked by".
+    const info = settings.get('showLock')
+      ? settings.get('showLockedBy')
+      : { by: summarizeActor(actor), at: new Date(services.now()).toISOString() };
+    settings.set('showLock', true);
+    settings.set('showLockedBy', info);
+    return { locked: true, lockedBy: info?.by ?? null, lockedAt: info?.at ?? null };
   });
 
-  registry.register(showUnlock, (_input, { services }) => {
+  registry.register(showUnlock, (_input, { actor, services }) => {
+    // An AI client must not be able to lift the lock that exists to restrain it.
+    if (actor.via === 'mcp') {
+      throw BeaconError.forbidden(
+        'Show Lock cannot be released by an MCP client: unlock it from the UI, a control surface or the REST API',
+      );
+    }
     services.system.settings.set('showLock', false);
-    return { locked: false };
+    services.system.settings.set('showLockedBy', null);
+    return { locked: false, lockedBy: null, lockedAt: null };
   });
 
   // ---- output & masters --------------------------------------------------------------------
@@ -194,7 +222,9 @@ export function registerHandlers(registry: CommandRegistry<ServerContext>): void
 }
 
 /** Build a registry with every M1 handler bound. Middleware is added by the caller. */
-export function createRegistry(options?: CommandRegistryOptions): CommandRegistry<ServerContext> {
+export function createRegistry(
+  options?: CommandRegistryOptions<ServerContext>,
+): CommandRegistry<ServerContext> {
   const registry = new CommandRegistry<ServerContext>(options);
   registerHandlers(registry);
   return registry;

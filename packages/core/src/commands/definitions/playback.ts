@@ -107,6 +107,21 @@ export const masterBlackoutToggle = defineCommand({
   output: z.object({ blackout: z.boolean() }),
 });
 
+export const playbackRestoreHouseLook = defineCommand({
+  ...playback,
+  name: 'playback.restoreHouseLook',
+  title: 'Restore house look',
+  description:
+    "The Operator's panic action (SPEC §10.3): release every cuelist (over the " +
+    "`playback.restoreHouseReleaseSec` setting, default 1 s) and fire the venue's house look, " +
+    'the cuelist/cue named by `venue.settings.houseLook`, with a jump. Fails with CONFLICT if no ' +
+    'show is open, the venue has no house look or the open show has no such cuelist/cue. ' +
+    'Allowed for every actor even while Show Lock is on.',
+  showLockExempt: true,
+  input: z.object({}),
+  output: z.object({ cuelistId: cuelistIdSchema, cueId: cueIdSchema }),
+});
+
 const bpmSchema = z.number().min(20).max(300);
 
 export const tempoTap = defineCommand({
@@ -134,6 +149,7 @@ export const playbackCommands = [
   cuelistRelease,
   cuelistReleaseAll,
   cuelistSetMaster,
+  playbackRestoreHouseLook,
   masterGrandSet,
   masterBlackoutToggle,
   tempoTap,

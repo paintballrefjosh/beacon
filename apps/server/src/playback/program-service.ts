@@ -66,7 +66,9 @@ export function affectsProgram(event: ShowChangeEvent): boolean {
   switch (event.entity) {
     case 'settings':
       // Switching shows, and the playback settings the program carries.
-      return event.ids.some((id) => id === 'currentShowId' || id.startsWith('playback.'));
+      return event.ids.some(
+        (id) => id === 'currentShowId' || id === 'playback.backTimeSec' || id === 'playback.snapAt',
+      );
     case 'venue':
       // Parked values live in the venue settings.
       return event.patch.length === 0 || event.patch.some((op) => op.path.startsWith('/settings'));

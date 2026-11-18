@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { defineCommand } from '../define.js';
 import { timestampSchema } from '../../schemas/common.js';
+import { actorSummarySchema } from '../actor.js';
 
 export const systemPing = defineCommand({
   name: 'system.ping',
@@ -60,7 +61,13 @@ export const redo = defineCommand({
   output: historyResult,
 });
 
-const lockOutput = z.object({ locked: z.boolean() });
+const lockOutput = z.object({
+  locked: z.boolean(),
+  /** Who locked the show (null once unlocked). */
+  lockedBy: actorSummarySchema.nullable().optional(),
+  /** When it was locked (null once unlocked). */
+  lockedAt: timestampSchema.nullable().optional(),
+});
 
 export const showLock = defineCommand({
   name: 'show.lock',
@@ -78,7 +85,9 @@ export const showLock = defineCommand({
 export const showUnlock = defineCommand({
   name: 'show.unlock',
   title: 'Unlock show',
-  description: 'Turn Show Lock off.',
+  description:
+    'Turn Show Lock off. MCP (AI) actors cannot release the lock: only the UI, the REST API ' +
+    'and control surfaces can.',
   category: 'system',
   permission: 'show.lock',
   undoable: false,

@@ -109,7 +109,12 @@ export class AuthService {
     return this.#sys.users.count() === 0;
   }
 
-  async createUser(input: { name: string; role: Role; credential: NewCredential }): Promise<User> {
+  async createUser(input: {
+    name: string;
+    role: Role;
+    credential: NewCredential;
+    layoutLocked?: boolean | undefined;
+  }): Promise<User> {
     const secretHash = await hashSecret(input.credential.secret);
     return publicUser(
       this.#sys.users.create({
@@ -117,6 +122,7 @@ export class AuthService {
         role: input.role,
         credentialKind: input.credential.kind,
         secretHash,
+        layoutLocked: input.layoutLocked,
       }),
     );
   }
@@ -147,7 +153,13 @@ export class AuthService {
 
   async updateUser(
     id: string,
-    patch: { name?: string; role?: Role; disabled?: boolean; credential?: NewCredential },
+    patch: {
+      name?: string;
+      role?: Role;
+      disabled?: boolean;
+      layoutLocked?: boolean;
+      credential?: NewCredential;
+    },
   ): Promise<User> {
     const current = this.#sys.users.require(id);
     const losesAdmin =
@@ -162,6 +174,7 @@ export class AuthService {
       ...(patch.name !== undefined ? { name: patch.name } : {}),
       ...(patch.role !== undefined ? { role: patch.role } : {}),
       ...(patch.disabled !== undefined ? { disabled: patch.disabled } : {}),
+      ...(patch.layoutLocked !== undefined ? { layoutLocked: patch.layoutLocked } : {}),
       ...(patch.credential && secretHash
         ? { credentialKind: patch.credential.kind, secretHash }
         : {}),

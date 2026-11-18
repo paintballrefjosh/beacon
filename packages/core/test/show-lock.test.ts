@@ -70,7 +70,17 @@ describe('isBlockedByShowLock', () => {
   });
 
   it('classifies every built-in command as exactly one of: exempt, live, or edit', () => {
-    const exempt = new Set(['show.lock', 'show.unlock', 'snapshot.create', 'system.ping']);
+    const exempt = new Set([
+      'show.lock',
+      'show.unlock',
+      'snapshot.create',
+      'system.ping',
+      'playback.restoreHouseLook',
+      'layout.save',
+      'layout.delete',
+      'layout.publish',
+      'layout.unpublish',
+    ]);
     for (const def of ALL_COMMAND_DEFINITIONS) {
       const blocked = isBlockedByShowLock(def, actor('token', 'mcp'), true);
       expect(blocked, def.name).toBe(!exempt.has(def.name));

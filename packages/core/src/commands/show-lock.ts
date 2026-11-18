@@ -13,17 +13,24 @@ import type { CommandDefinition } from './define.js';
  *       ("Playback from trusted surfaces still works").
  *
  * Commands that are neither `liveOutput` nor `showEdit` (reads, `show.lock`, `show.unlock`,
- * `snapshot.create`, `system.ping`) are never blocked, so the lock can always be released.
+ * `snapshot.create`, `system.ping`, the `layout.*` UI-preference commands) are never blocked, so
+ * the lock can always be released. Commands flagged `showLockExempt` are never blocked either:
+ * `playback.restoreHouseLook`, the Operator's panic action, works for every actor.
+ *
+ * Administration commands (`user.*`, `role.*`, `token.*`, `settings.update`) are `showEdit`:
+ * while the lock is on they are UI-only, so a token (or an AI) cannot create tokens or users
+ * mid-service. (Show Lock is enforced for the commands; reading data is never blocked.)
  *
  * Everything else — REST/WS clients with API tokens (including Companion), MCP, and surfaces
  * running non-playback commands — is blocked with `SHOW_LOCKED`.
  */
 export function isBlockedByShowLock(
-  def: Pick<CommandDefinition, 'liveOutput' | 'showEdit' | 'category'>,
+  def: Pick<CommandDefinition, 'liveOutput' | 'showEdit' | 'showLockExempt' | 'category'>,
   actor: Pick<Actor, 'kind' | 'via'>,
   showLocked: boolean,
 ): boolean {
   if (!showLocked) return false;
+  if (def.showLockExempt) return false;
   if (!def.liveOutput && !def.showEdit) return false;
   if (actor.kind === 'system') return false;
   if (actor.via === 'ui') return false;

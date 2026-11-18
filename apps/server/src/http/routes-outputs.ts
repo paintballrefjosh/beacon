@@ -1,4 +1,10 @@
-import { BeaconError, jsonValueSchema, outputConfigSchema, summarizeActor } from '@beacon/core';
+import {
+  BeaconError,
+  jsonValueSchema,
+  outputConfigSchema,
+  summarizeActor,
+  universeSchema,
+} from '@beacon/core';
 import type { Actor, JsonValue } from '@beacon/core';
 import { z } from 'zod';
 import { resolveInterface, validateOutputConfig } from '../engine/output-plan.js';
@@ -47,6 +53,14 @@ const nodesQuerySchema = z.object({
   interface: z.string().min(1).max(200).optional(),
 });
 
+const outputValuesSchema = z.object({
+  universe: universeSchema,
+  /** When the snapshot was taken. */
+  at: z.string(),
+  /** 512 slot values, 0-255 (slot 1 is index 0). */
+  values: z.array(z.number().int().min(0).max(255)).length(512),
+});
+
 function toJson(value: unknown): JsonValue {
   return jsonValueSchema.parse(JSON.parse(JSON.stringify(value)));
 }
@@ -55,6 +69,11 @@ function toJson(value: unknown): JsonValue {
 export function outputRoutes(deps: RouteDeps): RouteDef[] {
   const { services } = deps;
   const { system, engine, network, changes } = services;
+  const outputValues = (universe: number) => ({
+    universe,
+    at: new Date(services.now()).toISOString(),
+    values: [...engine.getUniverse(universe)],
+  });
 
   return [
     defineRoute({
@@ -153,6 +172,33 @@ export function outputRoutes(deps: RouteDeps): RouteDef[] {
           );
         }
       },
+    }),
+
+    defineRoute({
+      method: 'GET',
+      path: '/outputs/:universe/values',
+      summary: 'Current DMX values of a universe',
+      description:
+        'The 512 slot values (0-255; slot 1 is index 0) the engine is outputting for the ' +
+        'universe right now: a snapshot of what the `output:N` WebSocket topic streams. Any ' +
+        'universe number works; one that is not sent anywhere reads as all zeros.',
+      tags: ['Output'],
+      auth: { permission: 'show.view' },
+      params: z.object({ universe: z.coerce.number().pipe(universeSchema) }),
+      response: outputValuesSchema,
+      handler: ({ params }) => outputValues(params.universe),
+    }),
+
+    defineRoute({
+      method: 'GET',
+      path: '/output/values',
+      summary: 'Current DMX values of a universe (query form)',
+      description: 'Same as `GET /outputs/{universe}/values`, with `?universe=N` (default 1).',
+      tags: ['Output'],
+      auth: { permission: 'show.view' },
+      query: z.object({ universe: z.coerce.number().pipe(universeSchema).default(1) }),
+      response: outputValuesSchema,
+      handler: ({ query }) => outputValues(query.universe),
     }),
   ];
 }

@@ -470,7 +470,8 @@ describe('WebSocket subscriptions and show.changes', () => {
     const opEntities = opSocket
       .events('show.changes')
       .map((m) => (m.data as ShowChangeEvent).entity);
-    expect(opEntities).toEqual(['settings']);
+    // Show Lock sends two settings events: `showLock` and `showLockedBy`.
+    expect(opEntities).toEqual(['settings', 'settings']);
 
     const audit = await adminSocket.waitFor((m) => m.topic === 'audit');
     expect(audit.data).toMatchObject({

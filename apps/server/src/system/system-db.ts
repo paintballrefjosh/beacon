@@ -5,6 +5,7 @@ import { openDatabase } from '../db/migrate.js';
 import type { MigrationResult } from '../db/migrate.js';
 import { RoleOverrideStore, SessionStore, TokenStore, UserStore } from './accounts-store.js';
 import { AuditStore } from './audit-store.js';
+import { LayoutStore } from './layout-store.js';
 import { SettingsStore } from './settings-store.js';
 
 export const SYSTEM_DB_FILE = 'system.sqlite';
@@ -19,6 +20,7 @@ export class SystemDb {
   readonly roleOverrides: RoleOverrideStore;
   readonly settings: SettingsStore;
   readonly audit: AuditStore;
+  readonly layouts: LayoutStore;
 
   constructor(dataDir: string, now: () => number = Date.now) {
     const { db, migration } = openDatabase(join(dataDir, SYSTEM_DB_FILE), {
@@ -35,6 +37,7 @@ export class SystemDb {
     this.roleOverrides = new RoleOverrideStore(db);
     this.settings = new SettingsStore(db, now);
     this.audit = new AuditStore(db);
+    this.layouts = new LayoutStore(db, now);
   }
 
   close(): void {

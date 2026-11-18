@@ -25,6 +25,9 @@ export const commandDescriptorSchema = z.object({
   undoable: z.boolean(),
   liveOutput: z.boolean(),
   showEdit: z.boolean(),
+  showLockExempt: z.boolean(),
+  secretInputs: z.array(z.string()),
+  secretOutputs: z.array(z.string()),
   inputSchema: z.record(z.string(), z.unknown()),
   outputSchema: z.record(z.string(), z.unknown()),
 });
@@ -40,6 +43,9 @@ export function describeCommand(def: AnyCommandDefinition): CommandDescriptor {
     undoable: def.undoable,
     liveOutput: def.liveOutput,
     showEdit: def.showEdit,
+    showLockExempt: def.showLockExempt,
+    secretInputs: [...def.secretInputs],
+    secretOutputs: [...def.secretOutputs],
     inputSchema: inputJsonSchema(def),
     outputSchema: outputJsonSchema(def),
   };

@@ -10,7 +10,11 @@ import {
   playbackStateSchema,
   programDiagnosticsSchema,
   programmerBufferSchema,
+  layoutSchema,
   showIdSchema,
+  showLockInfoSchema,
+  showLockStateSchema,
+  uiSettingsSchema,
   showSchema,
   snapshotSchema,
   statePreviewSchema,
@@ -28,6 +32,7 @@ import type {
   VenueId,
   cueIdSchema,
   cuelistIdSchema,
+  roleSchema,
 } from '@beacon/core';
 import { z } from 'zod';
 import { parseOutput } from './commands.js';
@@ -62,7 +67,11 @@ export const settingsSchema = z.looseObject({
   'programmer.clearAfterRecord': z.boolean(),
   'playback.backTimeSec': z.number().nullable(),
   'playback.snapAt': z.union([z.literal(0), z.literal(0.5)]),
+  'playback.restoreHouseReleaseSec': z.number(),
+  'playback.confirmReleaseAll': z.boolean(),
+  'playback.confirmRestoreHouse': z.boolean(),
   showLock: z.boolean(),
+  showLockedBy: showLockInfoSchema.nullable(),
   currentShowId: showIdSchema.nullable(),
   outputs: outputConfigSchema,
 });
@@ -77,11 +86,15 @@ export type SettingsPatch = Partial<
     | 'programmer.clearAfterRecord'
     | 'playback.backTimeSec'
     | 'playback.snapAt'
+    | 'playback.restoreHouseReleaseSec'
+    | 'playback.confirmReleaseAll'
+    | 'playback.confirmRestoreHouse'
   >
 >;
 
 export const serverStatusSchema = z.object({
   showLocked: z.boolean(),
+  showLock: showLockStateSchema,
   currentShowId: showIdSchema.nullable(),
   serverTime: z.string(),
   engine: z.record(z.string(), z.unknown()),
@@ -367,6 +380,45 @@ export class BeaconClient implements RawCommandRunner {
 
   updateSettings(patch: SettingsPatch) {
     return this.request('PUT', '/settings', { body: patch, schema: settingsSchema });
+  }
+
+  /** The settings every signed-in UI respects (confirmations, house-look release time, ...). */
+  getUiSettings() {
+    return this.request('GET', '/settings/ui', { schema: uiSettingsSchema });
+  }
+
+  /** Whether Show Lock is on, who turned it on and when. */
+  getShowLock() {
+    return this.request('GET', '/show-lock', { schema: showLockStateSchema });
+  }
+
+  /** The 512 current DMX values of a universe (`show.view`). */
+  getOutputValues(universe: number) {
+    return this.request('GET', `/outputs/${universe}/values`, {
+      schema: z.object({
+        universe: z.number().int(),
+        at: z.string(),
+        values: z.array(z.number().int().min(0).max(255)).length(512),
+      }),
+    });
+  }
+
+  // ---- layouts ------------------------------------------------------------------------------
+
+  /** My layouts (working layout first) and my role's default; `all` lists everything (Admin). */
+  listLayouts(options: { all?: boolean } = {}) {
+    return this.request('GET', '/layouts', {
+      ...(options.all ? { query: { all: 'true' } } : {}),
+      schema: z.array(layoutSchema),
+    });
+  }
+
+  /** The layout published for a role (default: mine); rejects with NOT_FOUND when there is none. */
+  getDefaultLayout(role?: z.input<typeof roleSchema>) {
+    return this.request('GET', '/layouts/default', {
+      ...(role ? { query: { role } } : {}),
+      schema: layoutSchema,
+    });
   }
 
   // ---- programmer, playback and previews ------------------------------------------------------

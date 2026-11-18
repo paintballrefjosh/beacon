@@ -1,10 +1,11 @@
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { DEFAULT_NETWORK_HOST, DEFAULT_NETWORK_PORT } from '@beacon/core';
 
 /** Default bind address: loopback only (SPEC §9.1, §14). LAN access is an explicit Admin setting. */
-export const DEFAULT_HOST = '127.0.0.1';
+export const DEFAULT_HOST = DEFAULT_NETWORK_HOST;
 /** Default HTTP port. 8080 is easy to remember and rarely taken on a lighting desk. */
-export const DEFAULT_PORT = 8080;
+export const DEFAULT_PORT = DEFAULT_NETWORK_PORT;
 
 export interface DataDirEnv {
   platform: NodeJS.Platform;

@@ -47,9 +47,18 @@ export interface NewAuditEntry {
 export interface AuditQuery {
   /** Only entries at or after this ISO timestamp. */
   since?: string | undefined;
+  /** Only entries before this ISO timestamp. */
+  until?: string | undefined;
+  /** Only entries older than this audit id (paging cursor: ids are time-ordered). */
+  before?: string | undefined;
   /** Actor id or display name (case-insensitive). */
   actor?: string | undefined;
   command?: string | undefined;
+  /** Entries of a command category: these command names, or names starting with `prefix`. */
+  category?: { commands: readonly string[]; prefix: string } | undefined;
+  via?: ActorSummary['via'] | undefined;
+  /** `true`: only successful calls; `false`: only failed or rejected ones. */
+  ok?: boolean | undefined;
   limit?: number | undefined;
 }
 
@@ -120,9 +129,33 @@ export class AuditStore {
       where.push('(actor_id = ? OR actor_name = ? COLLATE NOCASE)');
       params.push(query.actor, query.actor);
     }
+    if (query.until) {
+      where.push('at < ?');
+      params.push(query.until);
+    }
+    if (query.before) {
+      where.push('id < ?');
+      params.push(query.before);
+    }
     if (query.command) {
       where.push('command = ?');
       params.push(query.command);
+    }
+    if (query.category) {
+      const { commands, prefix } = query.category;
+      const marks = commands.map(() => '?').join(', ');
+      where.push(
+        `(${commands.length > 0 ? `command IN (${marks}) OR ` : ''}substr(command, 1, ?) = ?)`,
+      );
+      params.push(...commands, prefix.length, prefix);
+    }
+    if (query.via) {
+      where.push('via = ?');
+      params.push(query.via);
+    }
+    if (query.ok !== undefined) {
+      where.push('ok = ?');
+      params.push(query.ok ? 1 : 0);
     }
     const limit = Math.min(Math.max(query.limit ?? AUDIT_DEFAULT_LIMIT, 1), AUDIT_MAX_LIMIT);
     const sql = `SELECT * FROM audit_log ${where.length ? `WHERE ${where.join(' AND ')}` : ''}

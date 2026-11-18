@@ -105,6 +105,19 @@ const REGISTERED = [
   'cuelist.release',
   'cuelist.releaseAll',
   'cuelist.setMaster',
+  'playback.restoreHouseLook',
+  'user.create',
+  'user.update',
+  'user.delete',
+  'user.setPin',
+  'role.setPermissions',
+  'token.create',
+  'token.revoke',
+  'settings.update',
+  'layout.save',
+  'layout.delete',
+  'layout.publish',
+  'layout.unpublish',
 ];
 
 describe('command registry', () => {
@@ -350,13 +363,20 @@ describe('command handlers', () => {
   });
 
   it('show.lock / show.unlock toggle the persisted lock', async () => {
-    expect((await run('show.lock')).body).toEqual({ locked: true });
+    expect((await run('show.lock')).body).toMatchObject({
+      locked: true,
+      lockedBy: { kind: 'user', displayName: 'admin-user', via: 'ui' },
+    });
     expect(server.services.system.settings.showLocked).toBe(true);
     expect(
       (await api<{ showLocked: boolean }>(server, 'GET', v1('/status'), { cookie })).body
         .showLocked,
     ).toBe(true);
-    expect((await run('show.unlock')).body).toEqual({ locked: false });
+    expect((await run('show.unlock')).body).toEqual({
+      locked: false,
+      lockedBy: null,
+      lockedAt: null,
+    });
     expect(server.services.system.settings.showLocked).toBe(false);
   });
 
@@ -468,6 +488,7 @@ describe('command handlers', () => {
         'show.update',
         'settings.update',
         'snapshot.create',
+        'settings.update',
         'settings.update',
         'venue.update',
         'show.create',
@@ -594,7 +615,11 @@ describe('REST convenience routes and resource reads', () => {
       'programmer.clearAfterRecord': true,
       'playback.backTimeSec': null,
       'playback.snapAt': 0,
+      'playback.restoreHouseReleaseSec': 1,
+      'playback.confirmReleaseAll': true,
+      'playback.confirmRestoreHouse': false,
       showLock: false,
+      showLockedBy: null,
       currentShowId: null,
       outputs: DEFAULT_OUTPUT_CONFIG,
     });
@@ -970,9 +995,7 @@ describe('audit log', () => {
     });
     // Account events are audited too.
     const commands = server.services.system.audit.query({ limit: 100 }).map((e) => e.command);
-    expect(commands).toEqual(
-      expect.arrayContaining(['auth.login', 'users.create', 'tokens.create']),
-    );
+    expect(commands).toEqual(expect.arrayContaining(['auth.login', 'user.create', 'token.create']));
     const failed = server.services.system.audit
       .query({ command: 'auth.login' })
       .filter((e) => !e.ok);

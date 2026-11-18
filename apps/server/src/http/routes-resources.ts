@@ -1,7 +1,13 @@
 import {
+  ALL_COMMAND_DEFINITIONS,
   BeaconError,
+  ACTOR_VIA,
   auditEntrySchema,
+  auditIdSchema,
   nameSchema,
+  settingsPatchSchema,
+  settingsSchema,
+  showLockStateSchema,
   showCreate,
   showDuplicate,
   showIdSchema,
@@ -10,8 +16,8 @@ import {
   snapshotIdSchema,
   snapshotRestore,
   snapshotSchema,
-  summarizeActor,
   timestampSchema,
+  uiSettingsSchema,
   venueCreate,
   venueIdSchema,
   venueSchema,
@@ -19,9 +25,7 @@ import {
 import type { Actor } from '@beacon/core';
 import { z } from 'zod';
 import { AUDIT_DEFAULT_LIMIT, AUDIT_MAX_LIMIT } from '../system/audit-store.js';
-import { settingsPatchSchema, settingsSchema } from '../system/settings-store.js';
-import type { SettingsPatch } from '../system/settings-store.js';
-import { audited, executeCommand } from './deps.js';
+import { executeCommand } from './deps.js';
 import type { RouteDeps } from './deps.js';
 import { defineRoute } from './route.js';
 import type { RouteDef } from './route.js';
@@ -30,20 +34,47 @@ const showIdParam = z.object({ id: showIdSchema });
 const venueIdParam = z.object({ id: venueIdSchema });
 
 const auditQuerySchema = z.object({
+  /** Only entries at or after this time. */
   since: timestampSchema.optional(),
+  /** Only entries before this time. */
+  until: timestampSchema.optional(),
+  /** Paging cursor: only entries older than this audit id (the `X-Next-Cursor` of the last page). */
+  before: auditIdSchema.optional(),
   actor: z.string().min(1).max(200).optional(),
   command: z.string().min(1).max(100).optional(),
+  /** A command category (`playback`, `admin`, `show`, ...) or a non-command source (`auth`). */
+  category: z.string().min(1).max(50).optional(),
+  via: z.enum(ACTOR_VIA).optional(),
+  /** `true`: only successful calls; `false`: only failed or rejected ones. */
+  ok: z
+    .enum(['true', 'false'])
+    .transform((v) => v === 'true')
+    .optional(),
   limit: z.coerce.number().int().min(1).max(AUDIT_MAX_LIMIT).default(AUDIT_DEFAULT_LIMIT),
 });
+
+/** Command names of a category (the audit log only stores names). */
+function commandsInCategory(category: string): string[] {
+  return ALL_COMMAND_DEFINITIONS.filter((def) => def.category === category).map((def) => def.name);
+}
 
 const snapshotsQuerySchema = z.object({ showId: showIdSchema.optional() });
 
 const statusSchema = z.object({
   showLocked: z.boolean(),
+  /** Who locked the show and when. */
+  showLock: showLockStateSchema,
   currentShowId: showIdSchema.nullable(),
   serverTime: timestampSchema,
   engine: z.record(z.string(), z.unknown()),
 });
+
+function showLockState(deps: RouteDeps) {
+  const { settings } = deps.services.system;
+  const info = settings.get('showLockedBy');
+  const locked = settings.showLocked;
+  return { locked, by: locked ? (info?.by ?? null) : null, at: locked ? (info?.at ?? null) : null };
+}
 
 export function resourceRoutes(deps: RouteDeps): RouteDef[] {
   const { services } = deps;
@@ -62,10 +93,26 @@ export function resourceRoutes(deps: RouteDeps): RouteDef[] {
       response: statusSchema,
       handler: () => ({
         showLocked: system.settings.showLocked,
+        showLock: showLockState(deps),
         currentShowId: system.settings.currentShowId,
         serverTime: new Date(services.now()).toISOString(),
         engine: { ...services.engine.stats() },
       }),
+    }),
+
+    defineRoute({
+      method: 'GET',
+      path: '/show-lock',
+      summary: 'Show Lock state',
+      description:
+        'Whether Show Lock is on, who turned it on and when. Change it with the `show.lock` and ' +
+        '`show.unlock` commands; changes are pushed as `show.changes` events (entity `settings`, ' +
+        'ids `showLock` and `showLockedBy`). While locked, non-UI callers cannot change live ' +
+        'output or edit the show (SPEC §11.4).',
+      tags: ['System'],
+      auth: { permission: 'show.view' },
+      response: showLockStateSchema,
+      handler: () => showLockState(deps),
     }),
 
     // ---- shows ----------------------------------------------------------------------------
@@ -117,13 +164,25 @@ export function resourceRoutes(deps: RouteDeps): RouteDef[] {
       method: 'DELETE',
       path: '/shows/:id',
       summary: 'Delete a show',
-      description: 'Runs the `show.delete` command. The open show cannot be deleted.',
+      description:
+        'Runs the `show.delete` command. The open show is only deleted with `?force=true`: it is ' +
+        'closed first (playback released, program unloaded); otherwise 409.',
       tags: ['Shows'],
       auth: 'authenticated',
       params: showIdParam,
-      response: z.object({ showId: showIdSchema, deleted: z.literal(true) }),
-      handler: ({ actor, params, request }) =>
-        run(actor, 'show.delete', { showId: params.id }, request.id),
+      query: z.object({ force: z.enum(['true', 'false']).optional() }),
+      response: z.object({
+        showId: showIdSchema,
+        deleted: z.literal(true),
+        closed: z.boolean().optional(),
+      }),
+      handler: ({ actor, params, query, request }) =>
+        run(
+          actor,
+          'show.delete',
+          { showId: params.id, ...(query.force === 'true' ? { force: true } : {}) },
+          request.id,
+        ),
     }),
     defineRoute({
       method: 'POST',
@@ -286,14 +345,29 @@ export function resourceRoutes(deps: RouteDeps): RouteDef[] {
       path: '/audit',
       summary: 'Audit log',
       description:
-        'Every command run through the registry (including rejected ones) and every account, ' +
-        'token and settings change, newest first. PINs, passwords and token secrets are never ' +
-        'recorded.',
+        'Every command run through the registry (including rejected ones and calls to unknown ' +
+        'commands) and every login and output change, newest first. Needs `users.manage` ' +
+        '(Admins; there is no separate audit permission). PINs, passwords and token secrets ' +
+        'are never recorded. Filter with `since`/`until`, `actor` (id or name), `command`, ' +
+        '`category`, `via` (`ui`, `api`, `mcp`, `surface`) and `ok`. Page with `limit` and ' +
+        '`before`: when a page is full the `X-Next-Cursor` response header holds the value to ' +
+        'pass as `before` for the next (older) page.',
       tags: ['Audit'],
       auth: { permission: 'users.manage' },
       query: auditQuerySchema,
       response: z.array(auditEntrySchema),
-      handler: ({ query }) => system.audit.query(query),
+      handler: ({ query, reply }) => {
+        const { category, ...rest } = query;
+        const rows = system.audit.query({
+          ...rest,
+          ...(category
+            ? { category: { commands: commandsInCategory(category), prefix: `${category}.` } }
+            : {}),
+        });
+        const last = rows[rows.length - 1];
+        if (last && rows.length === query.limit) void reply.header('x-next-cursor', last.id);
+        return rows;
+      },
     }),
 
     // ---- settings -------------------------------------------------------------------------
@@ -313,28 +387,30 @@ export function resourceRoutes(deps: RouteDeps): RouteDef[] {
       method: 'PUT',
       path: '/settings',
       summary: 'Update server settings',
-      description: 'Send any subset of the writable settings; the full settings are returned.',
+      description:
+        'Runs the `settings.update` command: send any subset of the writable settings; the ' +
+        'full settings are returned.',
       tags: ['Settings'],
       auth: { permission: 'system.settings' },
       body: settingsPatchSchema,
       response: settingsSchema,
-      async handler({ actor, body }) {
-        const user = actor as Actor;
-        await audited(services, user, 'settings.update', body, () => {
-          for (const key of Object.keys(body) as (keyof SettingsPatch)[]) {
-            const value = body[key];
-            if (value === undefined) continue;
-            system.settings.set(key, value);
-            services.changes.emit({
-              entity: 'settings',
-              op: 'update',
-              ids: [key],
-              patch: [{ op: 'replace', path: '/value', value }],
-              actor: summarizeActor(user),
-            });
-          }
-        });
-        return system.settings.all();
+      handler: ({ actor, body, request }) => run(actor, 'settings.update', body, request.id),
+    }),
+    defineRoute({
+      method: 'GET',
+      path: '/settings/ui',
+      summary: 'Settings the UI needs',
+      description:
+        "The playback settings every signed-in user's UI respects: whether to confirm " +
+        '"Release All" (`playback.confirmReleaseAll`, default true) and "Restore House Look" ' +
+        '(`playback.confirmRestoreHouse`, default false), the house-look release time, back ' +
+        'time and snap point. Change them with `settings.update` (Admin).',
+      tags: ['Settings'],
+      auth: { permission: 'show.view' },
+      response: uiSettingsSchema,
+      handler: () => {
+        const all = system.settings.all();
+        return uiSettingsSchema.parse(all);
       },
     }),
   ];

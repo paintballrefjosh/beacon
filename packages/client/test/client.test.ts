@@ -202,3 +202,34 @@ describe('BeaconClient raw bodies', () => {
     expect(bad.code).toBe('VALIDATION');
   });
 });
+
+describe('BeaconClient workspace and operator helpers', () => {
+  it('reads Show Lock, UI settings, DMX values and layouts', async () => {
+    const harness = await startServer();
+    const admin = await signedInClient(harness, 'admin', 'root');
+
+    expect(await admin.getShowLock()).toEqual({ locked: false, by: null, at: null });
+    await admin.command(showLock, {});
+    const locked = await admin.getShowLock();
+    expect(locked).toMatchObject({ locked: true, by: { displayName: 'root' } });
+    expect((await admin.status()).showLock).toEqual(locked);
+
+    expect(await admin.getUiSettings()).toMatchObject({
+      'playback.confirmReleaseAll': true,
+      'playback.confirmRestoreHouse': false,
+    });
+    await admin.command(outputSetChannelTest, { universe: 1, channel: 3, value: 99 });
+    const values = await admin.getOutputValues(1);
+    expect(values.values).toHaveLength(512);
+    expect(values.values[2]).toBe(99);
+
+    expect(await admin.listLayouts()).toEqual([]);
+    const missing = await rejection(admin.getDefaultLayout());
+    expect(missing.code).toBe('NOT_FOUND');
+    const saved = await admin.request('POST', '/layouts', {
+      body: { name: 'Mine', payload: { a: 1 } },
+      schema: z.object({ id: z.string() }),
+    });
+    expect((await admin.listLayouts()).map((l) => l.id)).toEqual([saved.id]);
+  });
+});

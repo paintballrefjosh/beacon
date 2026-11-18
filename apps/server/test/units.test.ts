@@ -309,7 +309,7 @@ describe('create-admin CLI', () => {
     await server.close();
 
     const system = new SystemDb(dataDir);
-    expect(system.audit.query({ command: 'users.create' })[0]?.actor.displayName).toBe(
+    expect(system.audit.query({ command: 'user.create' })[0]?.actor.displayName).toBe(
       'beacon-server CLI',
     );
     system.close();

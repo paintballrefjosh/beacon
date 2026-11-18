@@ -123,6 +123,38 @@ export const SYSTEM_MIGRATIONS: readonly Migration[] = [
       `);
     },
   },
+  {
+    version: 4,
+    name: 'layouts and the per-user layout lock',
+    up(db) {
+      // Layouts (SPEC §10.1) are opaque JSON documents. `scope = 'user'` rows belong to
+      // `owner_id` (named layouts, plus at most one working layout with `current = 1`);
+      // `scope = 'role'` rows are the published default of `role` (at most one per role).
+      // Deleting a user deletes their layouts. `layout_locked` stops a user from changing
+      // their own layouts (an Admin sets it with `user.update`).
+      db.exec(`
+        ALTER TABLE users ADD COLUMN layout_locked INTEGER NOT NULL DEFAULT 0;
+
+        CREATE TABLE layouts (
+          id         TEXT PRIMARY KEY,
+          name       TEXT NOT NULL,
+          scope      TEXT NOT NULL CHECK (scope IN ('user', 'role')),
+          owner_id   TEXT REFERENCES users(id) ON DELETE CASCADE,
+          role       TEXT CHECK (role IN ('operator', 'programmer', 'admin')),
+          current    INTEGER NOT NULL DEFAULT 0,
+          payload    TEXT NOT NULL,
+          created_at TEXT NOT NULL,
+          updated_at TEXT NOT NULL,
+          CHECK ((scope = 'user' AND owner_id IS NOT NULL AND role IS NULL)
+              OR (scope = 'role' AND owner_id IS NULL AND role IS NOT NULL AND current = 0))
+        );
+        CREATE UNIQUE INDEX layouts_role_default ON layouts(role) WHERE scope = 'role';
+        CREATE UNIQUE INDEX layouts_user_current ON layouts(owner_id) WHERE current = 1;
+        CREATE UNIQUE INDEX layouts_user_name ON layouts(owner_id, name COLLATE NOCASE)
+          WHERE scope = 'user' AND current = 0;
+      `);
+    },
+  },
 ];
 
 /**

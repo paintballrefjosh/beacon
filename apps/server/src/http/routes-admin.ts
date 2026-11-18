@@ -1,50 +1,34 @@
 import {
-  BeaconError,
-  DEFAULT_ROLE_PERMISSIONS,
-  ROLES,
   apiTokenSchema,
-  jsonValueSchema,
   nameSchema,
-  permissionSchema,
+  passwordSchema,
+  pinSchema,
   roleSchema,
   rolePermissionOverridesSchema,
-  summarizeActor,
-  timestampSchema,
+  rolePermissionsSchema,
+  tokenCreate,
   tokenIdSchema,
+  userCreate,
   userSchema,
 } from '@beacon/core';
-import type { Actor, JsonValue, Permission, Role } from '@beacon/core';
+import type { Actor } from '@beacon/core';
 import { z } from 'zod';
-import {
-  CREDENTIAL_MESSAGE,
-  passwordSchema,
-  pickCredential,
-  pinSchema,
-} from '../auth/passwords.js';
-import { AUTH_CHANGED_TOPIC } from '../events/bus.js';
-import { audited } from './deps.js';
+import { CREDENTIAL_MESSAGE } from '../auth/passwords.js';
+import { describeRoles } from '../commands/handlers-admin.js';
+import { executeCommand } from './deps.js';
 import type { RouteDeps } from './deps.js';
 import { defineRoute } from './route.js';
 import type { RouteDef } from './route.js';
 
 const idParam = z.object({ id: z.uuid() });
 
-const createUserBody = z
-  .object({
-    name: nameSchema,
-    role: roleSchema,
-    pin: pinSchema.optional(),
-    password: passwordSchema.optional(),
-  })
-  .refine((v) => (v.pin === undefined) !== (v.password === undefined), {
-    message: CREDENTIAL_MESSAGE,
-  });
-
+/** Body of `PATCH /users/{id}` (the fields of `user.update` besides the id). */
 const updateUserBody = z
   .object({
     name: nameSchema.optional(),
     role: roleSchema.optional(),
     disabled: z.boolean().optional(),
+    layoutLocked: z.boolean().optional(),
     pin: pinSchema.optional(),
     password: passwordSchema.optional(),
   })
@@ -52,52 +36,16 @@ const updateUserBody = z
     message: CREDENTIAL_MESSAGE,
   });
 
-const createTokenBody = z
-  .object({
-    name: nameSchema,
-    /** The role whose permissions the token gets. Give this or `permissions`, not both. */
-    role: roleSchema.optional(),
-    /** A custom permission set (at least one). The token then has `role: null`. */
-    permissions: z.array(permissionSchema).min(1).optional(),
-    expiresAt: timestampSchema.optional(),
-  })
-  .refine((v) => (v.role === undefined) !== (v.permissions === undefined), {
-    message: 'Give either a role or a custom permissions list',
-  });
-
-const rolePermissionsResponse = z.object({
-  overrides: rolePermissionOverridesSchema,
-  defaults: z.record(roleSchema, z.array(permissionSchema)),
-  effective: z.record(roleSchema, z.array(permissionSchema)),
-});
-
-function toJson(value: unknown): JsonValue {
-  return jsonValueSchema.parse(JSON.parse(JSON.stringify(value)));
-}
-
+/**
+ * Users, roles and API tokens. Every change runs the matching registry command (`user.*`,
+ * `role.setPermissions`, `token.*`), so it is permission-checked, audited, rate-limited, blocked
+ * by Show Lock for non-UI callers and announced on `show.changes` like any other command.
+ */
 export function adminRoutes(deps: RouteDeps): RouteDef[] {
   const { services } = deps;
-  const { auth, changes } = services;
-  const authChanged = () => services.bus.publish({ topic: AUTH_CHANGED_TOPIC, data: null });
-
-  const emitUser = (
-    actor: Actor,
-    op: 'create' | 'update' | 'delete',
-    id: string,
-    value?: unknown,
-  ) =>
-    changes.emit({
-      entity: 'user',
-      op,
-      ids: [id],
-      patch:
-        op === 'create'
-          ? [{ op: 'add', path: '', value: toJson(value) }]
-          : op === 'update'
-            ? [{ op: 'replace', path: '', value: toJson(value) }]
-            : [],
-      actor: summarizeActor(actor),
-    });
+  const { auth } = services;
+  const run = (actor: Actor | null, name: string, input: unknown, requestId: string) =>
+    executeCommand(deps, actor as Actor, name, input, requestId);
 
   return [
     // ---- users ----------------------------------------------------------------------------
@@ -115,26 +63,14 @@ export function adminRoutes(deps: RouteDeps): RouteDef[] {
       method: 'POST',
       path: '/users',
       summary: 'Create a user',
+      description: 'Runs the `user.create` command.',
       tags: ['Users'],
       auth: { permission: 'users.manage' },
-      body: createUserBody,
+      body: userCreate.input,
       response: userSchema,
       status: 201,
       responses: { 409: 'A user with that name exists' },
-      async handler({ actor, body }) {
-        const user = actor as Actor;
-        const credential = pickCredential(body);
-        if (!credential) throw BeaconError.validation(CREDENTIAL_MESSAGE);
-        const created = await audited(
-          services,
-          user,
-          'users.create',
-          { name: body.name, role: body.role },
-          () => auth.createUser({ name: body.name, role: body.role, credential }),
-        );
-        emitUser(user, 'create', created.id, created);
-        return created;
-      },
+      handler: ({ actor, body, request }) => run(actor, 'user.create', body, request.id),
     }),
 
     defineRoute({
@@ -153,53 +89,44 @@ export function adminRoutes(deps: RouteDeps): RouteDef[] {
       path: '/users/:id',
       summary: 'Update a user',
       description:
-        'Rename, change role, disable/enable, or set a new PIN/password (which signs the user ' +
-        'out everywhere). The last enabled Admin cannot be demoted or disabled.',
+        "Runs the `user.update` command: rename, change role, disable/enable, lock the user's " +
+        'layout (`layoutLocked`), or set a new PIN/password (which signs the user out ' +
+        'everywhere). The last enabled Admin cannot be demoted or disabled.',
       tags: ['Users'],
       auth: { permission: 'users.manage' },
       params: idParam,
       body: updateUserBody,
       response: userSchema,
-      async handler({ actor, params, body }) {
-        const user = actor as Actor;
-        const credential = pickCredential(body);
-        const updated = await audited(
-          services,
-          user,
-          'users.update',
-          { id: params.id, ...body },
-          () =>
-            auth.updateUser(params.id, {
-              ...(body.name !== undefined ? { name: body.name } : {}),
-              ...(body.role !== undefined ? { role: body.role } : {}),
-              ...(body.disabled !== undefined ? { disabled: body.disabled } : {}),
-              ...(credential ? { credential } : {}),
-            }),
-        );
-        emitUser(user, 'update', updated.id, updated);
-        authChanged();
-        return updated;
-      },
+      handler: ({ actor, params, body, request }) =>
+        run(actor, 'user.update', { userId: params.id, ...body }, request.id),
+    }),
+
+    defineRoute({
+      method: 'PUT',
+      path: '/users/:id/pin',
+      summary: "Set a user's PIN",
+      description: 'Runs the `user.setPin` command. Signs the user out everywhere.',
+      tags: ['Users'],
+      auth: { permission: 'users.manage' },
+      params: idParam,
+      body: z.object({ pin: pinSchema }),
+      response: userSchema,
+      handler: ({ actor, params, body, request }) =>
+        run(actor, 'user.setPin', { userId: params.id, pin: body.pin }, request.id),
     }),
 
     defineRoute({
       method: 'DELETE',
       path: '/users/:id',
       summary: 'Delete a user',
-      description: 'You cannot delete yourself or the last enabled Admin.',
+      description:
+        'Runs the `user.delete` command. You cannot delete yourself or the last enabled Admin.',
       tags: ['Users'],
       auth: { permission: 'users.manage' },
       params: idParam,
       status: 204,
-      async handler({ actor, params }) {
-        const user = actor as Actor;
-        await audited(services, user, 'users.delete', { id: params.id }, () => {
-          if (params.id === user.id)
-            throw BeaconError.conflict('You cannot delete your own account');
-          auth.deleteUser(params.id);
-        });
-        emitUser(user, 'delete', params.id);
-        authChanged();
+      async handler({ actor, params, request }) {
+        await run(actor, 'user.delete', { userId: params.id }, request.id);
       },
     }),
 
@@ -211,8 +138,8 @@ export function adminRoutes(deps: RouteDeps): RouteDef[] {
       description: "The admin overrides plus each role's defaults and effective permissions.",
       tags: ['Users'],
       auth: { permission: 'users.manage' },
-      response: rolePermissionsResponse,
-      handler: () => describeRoles(deps),
+      response: rolePermissionsSchema,
+      handler: () => describeRoles(services),
     }),
 
     defineRoute({
@@ -220,27 +147,15 @@ export function adminRoutes(deps: RouteDeps): RouteDef[] {
       path: '/roles/permissions',
       summary: 'Replace role permission overrides',
       description:
-        '`true` grants a permission the role lacks by default, `false` revokes one it has. ' +
-        'Admins always keep `users.manage` and `system.settings`.',
+        'Runs the `role.setPermissions` command. `true` grants a permission the role lacks by ' +
+        'default, `false` revokes one it has. Admins always keep `users.manage` and ' +
+        '`system.settings`.',
       tags: ['Users'],
       auth: { permission: 'users.manage' },
       body: rolePermissionOverridesSchema,
-      response: rolePermissionsResponse,
-      async handler({ actor, body }) {
-        const user = actor as Actor;
-        await audited(services, user, 'roles.setPermissions', body, () =>
-          auth.setRoleOverrides(body),
-        );
-        changes.emit({
-          entity: 'settings',
-          op: 'update',
-          ids: ['rolePermissions'],
-          patch: [{ op: 'replace', path: '/value', value: toJson(auth.roleOverrides()) }],
-          actor: summarizeActor(user),
-        });
-        authChanged();
-        return describeRoles(deps);
-      },
+      response: rolePermissionsSchema,
+      handler: ({ actor, body, request }) =>
+        run(actor, 'role.setPermissions', { overrides: body }, request.id),
     }),
 
     // ---- tokens ---------------------------------------------------------------------------
@@ -260,70 +175,31 @@ export function adminRoutes(deps: RouteDeps): RouteDef[] {
       path: '/tokens',
       summary: 'Create an API token',
       description:
-        'The response is the only time the `secret` is returned; store it now. Send it as ' +
-        "`Authorization: Bearer <secret>`. Give either a `role` (the token gets that role's " +
-        'permissions) or a custom `permissions` list (the token then has `role: null`). You ' +
-        'can only grant permissions you hold.',
+        'Runs the `token.create` command. The response is the only time the `secret` is ' +
+        'returned; store it now. Send it as `Authorization: Bearer <secret>`. Give either a ' +
+        "`role` (the token gets that role's permissions) or a custom `permissions` list (the " +
+        'token then has `role: null`). You can only grant permissions you hold.',
       tags: ['Tokens'],
       auth: { permission: 'integrations.manage' },
-      body: createTokenBody,
-      response: z.object({ token: apiTokenSchema, secret: z.string() }),
+      body: tokenCreate.input,
+      response: tokenCreate.output,
       status: 201,
-      async handler({ actor, body }) {
-        const user = actor as Actor;
-        const created = await audited(
-          services,
-          user,
-          'tokens.create',
-          { name: body.name, role: body.role, permissions: body.permissions },
-          () => auth.createToken(user, body),
-        );
-        changes.emit({
-          entity: 'token',
-          op: 'create',
-          ids: [created.token.id],
-          patch: [{ op: 'add', path: '', value: toJson(created.token) }],
-          actor: summarizeActor(user),
-        });
-        return created;
-      },
+      handler: ({ actor, body, request }) => run(actor, 'token.create', body, request.id),
     }),
 
     defineRoute({
       method: 'DELETE',
       path: '/tokens/:id',
       summary: 'Revoke an API token',
-      description: 'Takes effect immediately, including for open WebSocket sessions.',
+      description:
+        'Runs the `token.revoke` command. Takes effect immediately, including for open ' +
+        'WebSocket sessions.',
       tags: ['Tokens'],
       auth: { permission: 'integrations.manage' },
       params: z.object({ id: tokenIdSchema }),
       response: apiTokenSchema,
-      async handler({ actor, params }) {
-        const user = actor as Actor;
-        const revoked = await audited(services, user, 'tokens.revoke', { id: params.id }, () =>
-          auth.revokeToken(params.id),
-        );
-        changes.emit({
-          entity: 'token',
-          op: 'update',
-          ids: [revoked.id],
-          patch: [{ op: 'replace', path: '/revokedAt', value: revoked.revokedAt ?? null }],
-          actor: summarizeActor(user),
-        });
-        authChanged();
-        return revoked;
-      },
+      handler: ({ actor, params, request }) =>
+        run(actor, 'token.revoke', { tokenId: params.id }, request.id),
     }),
   ];
-}
-
-function describeRoles(deps: RouteDeps) {
-  const { auth } = deps.services;
-  const defaults: Partial<Record<Role, readonly Permission[]>> = {};
-  const effective: Partial<Record<Role, Permission[]>> = {};
-  for (const role of ROLES) {
-    defaults[role] = DEFAULT_ROLE_PERMISSIONS[role];
-    effective[role] = auth.permissionsForRole(role);
-  }
-  return { overrides: auth.roleOverrides(), defaults, effective };
 }

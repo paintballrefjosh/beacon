@@ -2,6 +2,7 @@ import {
   cueEventSchema,
   engineEventSchema,
   fixtureStateEventSchema,
+  mastersEventSchema,
   playbackEventSchema,
   programmerEventSchema,
   showChangeEventSchema,
@@ -10,6 +11,7 @@ import type {
   CueEvent,
   EngineEvent,
   FixtureStateEvent,
+  MastersEvent,
   PlaybackEvent,
   ProgrammerBuffer,
   ShowChangeEvent,
@@ -60,7 +62,15 @@ export interface TopicEventMap {
   'show.changes': ShowChangeEvent;
   'engine.events': EngineEvent;
   'engine.stats': EngineStatsEvent;
+  /** Cuelist state events of the `playback` topic. */
   playback: PlaybackEvent;
+  /**
+   * Grand Master / blackout changes, also carried by the server's `playback` topic (as
+   * `{ type: 'masters', ... }`): subscribing to `masters` subscribes to `playback` and delivers
+   * only those events, `playback` handlers only the cuelist ones. The current values arrive
+   * right after subscribing.
+   */
+  masters: MastersEvent;
   /** The subscriber's own programmer buffer. */
   programmer: ProgrammerBuffer;
   /** Per-fixture visual state: full on subscribe / program change / periodically, else deltas. */
@@ -83,6 +93,7 @@ const TOPIC_SCHEMAS: Readonly<Record<string, z.ZodType>> = {
   'engine.events': engineEventSchema,
   'engine.stats': engineStatsEventSchema,
   playback: playbackEventSchema,
+  masters: mastersEventSchema,
   programmer: programmerEventSchema,
   'state:fixtures': fixtureStateEventSchema,
   'cue.events': cueEventSchema,

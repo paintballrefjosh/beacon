@@ -1,10 +1,13 @@
 import {
   BeaconError,
+  apiTokenSchema,
   jsonValueSchema,
+  settingsPatchSchema,
   showSchema,
   snapshotRestore,
   snapshotSchema,
   summarizeActor,
+  userSchema,
   venueSchema,
 } from '@beacon/core';
 import type { CommandMiddleware, JsonValue, ShowId, VenueId } from '@beacon/core';
@@ -14,6 +17,23 @@ import type { ServerContext } from '../services.js';
 import { eventsFromChanges } from '../undo/middleware.js';
 import { TokenBucketLimiter } from './rate-limit.js';
 import type { RateLimitOptions } from './rate-limit.js';
+
+/**
+ * The input of a call as it may be written to the audit log: the fields the command declares in
+ * `secretInputs` (PINs, passwords) are replaced by `[redacted]` whatever their value. (The audit
+ * store additionally masks anything with a secret-looking key name, at any depth.)
+ */
+export function auditableInput(secretInputs: readonly string[], rawInput: unknown): unknown {
+  if (secretInputs.length === 0 || typeof rawInput !== 'object' || rawInput === null) {
+    return rawInput;
+  }
+  if (Array.isArray(rawInput)) return rawInput;
+  const copy: Record<string, unknown> = { ...(rawInput as Record<string, unknown>) };
+  for (const field of secretInputs) {
+    if (field in copy) copy[field] = '[redacted]';
+  }
+  return copy;
+}
 
 /** Audit log (SPEC §11.4): every call is recorded, including those rejected by a gate. */
 export function auditMiddleware(): CommandMiddleware<ServerContext> {
@@ -25,7 +45,7 @@ export function auditMiddleware(): CommandMiddleware<ServerContext> {
         actor: summarizeActor(actor),
         command: call.def.name,
         showId: call.ctx.showId ?? null,
-        input: call.rawInput,
+        input: auditableInput(call.def.secretInputs, call.rawInput),
         ok: outcome.ok,
         errorCode: outcome.ok ? undefined : outcome.error.code,
         undoable: call.def.undoable,
@@ -123,8 +143,16 @@ const CHANGE_MAPPERS: Readonly<Record<string, Mapper>> = {
     };
   },
   'show.delete': (output) => {
-    const { showId } = output as { showId: ShowId };
-    return { entity: 'show', op: 'delete', ids: [showId], showId, patch: [] };
+    const { showId, closed } = output as { showId: ShowId; closed?: boolean };
+    const deleted: Omit<ChangeInput, 'actor'> = {
+      entity: 'show',
+      op: 'delete',
+      ids: [showId],
+      showId,
+      patch: [],
+    };
+    // Deleting the open show closed it first: tell clients that no show is open any more.
+    return closed ? [settingChange('currentShowId', null), deleted] : deleted;
   },
   'show.open': (output) => {
     const show = showSchema.parse(output);
@@ -185,9 +213,59 @@ const CHANGE_MAPPERS: Readonly<Record<string, Mapper>> = {
       },
     ];
   },
-  'show.lock': () => settingChange('showLock', true),
-  'show.unlock': () => settingChange('showLock', false),
+  'show.lock': (output) => [
+    settingChange('showLock', true),
+    settingChange('showLockedBy', lockInfo(output)),
+  ],
+  'show.unlock': () => [settingChange('showLock', false), settingChange('showLockedBy', null)],
+  'user.create': (output) => {
+    const user = userSchema.parse(output);
+    return created('user', user.id, user);
+  },
+  'user.update': (output) => userUpdated(output),
+  'user.setPin': (output) => userUpdated(output),
+  'user.delete': (output) => {
+    const { userId } = output as { userId: string };
+    return { entity: 'user', op: 'delete', ids: [userId], patch: [] };
+  },
+  'role.setPermissions': (output) =>
+    settingChange('rolePermissions', (output as { overrides: unknown }).overrides),
+  'token.create': (output) => {
+    // The output also carries the one-time `secret`: only the token metadata is broadcast.
+    const token = apiTokenSchema.parse((output as { token: unknown }).token);
+    return created('token', token.id, token);
+  },
+  'token.revoke': (output) => {
+    const token = apiTokenSchema.parse(output);
+    return {
+      entity: 'token',
+      op: 'update',
+      ids: [token.id],
+      patch: [{ op: 'replace', path: '/revokedAt', value: token.revokedAt ?? null }],
+    };
+  },
+  'settings.update': (_output, input) => {
+    const patch = settingsPatchSchema.parse(input);
+    return Object.entries(patch)
+      .filter(([, value]) => value !== undefined)
+      .map(([key, value]) => settingChange(key, value));
+  },
 };
+
+function lockInfo(output: unknown): JsonValue | null {
+  const { lockedBy, lockedAt } = output as { lockedBy?: unknown; lockedAt?: unknown };
+  return lockedBy && lockedAt ? toJson({ by: lockedBy, at: lockedAt }) : null;
+}
+
+function userUpdated(output: unknown): Omit<ChangeInput, 'actor'> {
+  const user = userSchema.parse(output);
+  return {
+    entity: 'user',
+    op: 'update',
+    ids: [user.id],
+    patch: [{ op: 'replace', path: '', value: toJson(user) }],
+  };
+}
 
 /** Publishes a `show.changes` event for every successful show/venue/snapshot/lock mutation. */
 export function changesMiddleware(): CommandMiddleware<ServerContext> {
