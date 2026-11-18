@@ -246,9 +246,9 @@ export function registerCueHandlers(registry: CommandRegistry<ServerContext>): v
       ...(input.link ? { link: input.link } : {}),
       markEnabled: input.markEnabled,
     });
-    s.atomic(() => s.showWriter.put('cues', cue, null));
-    ctx.recorder.summary = `Created ${cueLabel(cue)} in ${cuelistLabel(list)}`;
-    return cue;
+    const stored = s.atomic(() => s.putCue(cue, null));
+    ctx.recorder.summary = `Created ${cueLabel(stored)} in ${cuelistLabel(list)}`;
+    return stored;
   });
 
   registry.register(cueUpdate, (input, ctx) => {
@@ -287,8 +287,7 @@ export function registerCueHandlers(registry: CommandRegistry<ServerContext>): v
     }
     if (input.markEnabled !== undefined) draft['markEnabled'] = input.markEnabled;
 
-    const next = cueRecordSchema.parse(draft);
-    s.atomic(() => s.showWriter.put('cues', next, current));
+    const next = s.atomic(() => s.putCue(cueRecordSchema.parse(draft), current));
     ctx.recorder.summary = `Updated ${cueLabel(next)}`;
     return next;
   });
@@ -337,8 +336,7 @@ export function registerCueHandlers(registry: CommandRegistry<ServerContext>): v
     const current = requireCue(s, input.cueId);
     const number = normalizeCueNumber(input.number);
     assertCueNumberFree(s.program.cues(current.cuelistId), number, current.id);
-    const next = { ...current, number };
-    s.atomic(() => s.showWriter.put('cues', next, current));
+    const next = s.atomic(() => s.putCue({ ...current, number }, current));
     ctx.recorder.summary = `Moved cue ${current.number} to ${number}`;
     return next;
   });
@@ -346,8 +344,7 @@ export function registerCueHandlers(registry: CommandRegistry<ServerContext>): v
   registry.register(cueSetMode, (input, ctx) => {
     const s = openProgramSession(ctx);
     const current = requireCue(s, input.cueId);
-    const next = { ...current, mode: input.mode };
-    s.atomic(() => s.showWriter.put('cues', next, current));
+    const next = s.atomic(() => s.putCue({ ...current, mode: input.mode }, current));
     ctx.recorder.summary = `Set ${cueLabel(current)} to ${input.mode}`;
     return next;
   });
@@ -355,12 +352,12 @@ export function registerCueHandlers(registry: CommandRegistry<ServerContext>): v
   registry.register(cueSetTiming, (input, ctx) => {
     const s = openProgramSession(ctx);
     const current = requireCue(s, input.cueId);
-    const next = cueRecordSchema.parse({
+    const changed = cueRecordSchema.parse({
       ...current,
       ...(input.timing ? { timing: applyTimingPatch(current.timing, input.timing) } : {}),
       ...(input.trigger ? { trigger: input.trigger } : {}),
     });
-    s.atomic(() => s.showWriter.put('cues', next, current));
+    const next = s.atomic(() => s.putCue(changed, current));
     ctx.recorder.summary = `Changed timing of ${cueLabel(current)}`;
     return next;
   });

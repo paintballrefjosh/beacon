@@ -51,6 +51,7 @@ export const presetRecord = defineCommand({
 export const presetUpdate = defineCommand({
   ...programming,
   name: 'preset.update',
+  idempotent: true,
   title: 'Update preset',
   description:
     'Rename a preset, renumber it (unique within its category and scope), and/or patch its ' +
@@ -84,6 +85,7 @@ export const presetReferencesSchema = z.object({
 export const presetDelete = defineCommand({
   ...programming,
   name: 'preset.delete',
+  destructive: true,
   title: 'Delete preset',
   description:
     'Delete a preset. `mode: "plain"` (default) leaves cue references dangling: they stay in ' +

@@ -28,6 +28,11 @@ export const commandDescriptorSchema = z.object({
   showLockExempt: z.boolean(),
   secretInputs: z.array(z.string()),
   secretOutputs: z.array(z.string()),
+  /** Offered to MCP clients as a generated tool. */
+  mcp: z.boolean(),
+  readOnly: z.boolean(),
+  destructive: z.boolean(),
+  idempotent: z.boolean(),
   inputSchema: z.record(z.string(), z.unknown()),
   outputSchema: z.record(z.string(), z.unknown()),
 });
@@ -46,6 +51,10 @@ export function describeCommand(def: AnyCommandDefinition): CommandDescriptor {
     showLockExempt: def.showLockExempt,
     secretInputs: [...def.secretInputs],
     secretOutputs: [...def.secretOutputs],
+    mcp: def.mcp,
+    readOnly: def.readOnly,
+    destructive: def.destructive,
+    idempotent: def.idempotent,
     inputSchema: inputJsonSchema(def),
     outputSchema: outputJsonSchema(def),
   };

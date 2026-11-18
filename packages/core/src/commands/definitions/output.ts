@@ -4,6 +4,7 @@ import { dmxAddressSchema, universeSchema } from '../../schemas/common.js';
 
 export const outputSetChannelTest = defineCommand({
   name: 'output.setChannelTest',
+  mcp: false,
   title: 'Set test channel',
   description:
     'Admin debug tool: force a raw DMX channel on a universe to a value (0-255), overriding ' +

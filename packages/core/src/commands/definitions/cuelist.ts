@@ -53,6 +53,7 @@ export const cuelistCreate = defineCommand({
 export const cuelistUpdate = defineCommand({
   ...programming,
   name: 'cuelist.update',
+  idempotent: true,
   title: 'Update cuelist',
   description:
     'Change a cuelist: name, number, priority, intensity merge (HTP/LTP), what happens to ' +
@@ -75,6 +76,7 @@ export const cuelistUpdate = defineCommand({
 export const cuelistDelete = defineCommand({
   ...programming,
   name: 'cuelist.delete',
+  destructive: true,
   title: 'Delete cuelist',
   description: 'Delete a cuelist and all of its cues. Undo restores the cuelist and its cues.',
   input: z.object({ cuelistId: cuelistIdSchema }),

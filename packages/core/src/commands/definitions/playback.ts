@@ -60,6 +60,7 @@ export const cuelistJump = defineCommand({
 export const cuelistRelease = defineCommand({
   ...playback,
   name: 'cuelist.release',
+  idempotent: true,
   title: 'Release cuelist',
   description:
     'Fade a cuelist out over its release time (or releaseTimeSec) and restore lower layers.',
@@ -73,6 +74,7 @@ export const cuelistRelease = defineCommand({
 export const cuelistReleaseAll = defineCommand({
   ...playback,
   name: 'cuelist.releaseAll',
+  idempotent: true,
   title: 'Release all cuelists',
   description: 'Release every active cuelist.',
   input: z.object({}),
@@ -82,6 +84,7 @@ export const cuelistReleaseAll = defineCommand({
 export const cuelistSetMaster = defineCommand({
   ...playback,
   name: 'cuelist.setMaster',
+  idempotent: true,
   title: 'Set cuelist master',
   description: "Set a cuelist's master level (0..1), which scales its intensity contribution.",
   input: z.object({ cuelistId: cuelistIdSchema, level: normalizedSchema }),
@@ -91,6 +94,7 @@ export const cuelistSetMaster = defineCommand({
 export const masterGrandSet = defineCommand({
   ...playback,
   name: 'master.grand.set',
+  idempotent: true,
   title: 'Set Grand Master',
   description: 'Set the Grand Master level (0..1), which scales all intensity.',
   input: z.object({ level: normalizedSchema }),
@@ -136,6 +140,7 @@ export const tempoTap = defineCommand({
 export const tempoSet = defineCommand({
   ...playback,
   name: 'tempo.set',
+  idempotent: true,
   title: 'Set tempo',
   description: 'Set the global tempo in beats per minute.',
   input: z.object({ bpm: bpmSchema }),

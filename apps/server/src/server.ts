@@ -18,6 +18,8 @@ import type { RateLimitOptions } from './commands/rate-limit.js';
 import type { EngineFacade } from './engine/facade.js';
 import { FakeEngine } from './engine/fake-engine.js';
 import { ChangeEmitter, EventBus } from './events/bus.js';
+import { registerMcp } from './mcp/gateway.js';
+import type { McpGateway, McpGatewayOptions } from './mcp/gateway.js';
 import { PlaybackService } from './playback/playback-service.js';
 import { ProgramService } from './playback/program-service.js';
 import { ProgrammerService } from './playback/programmer-service.js';
@@ -84,6 +86,8 @@ export interface ServerOptions {
    * disables the bundled library (the user library still works).
    */
   libraryDir?: string | false;
+  /** MCP server tuning (tests). */
+  mcp?: Omit<McpGatewayOptions, 'version'>;
 }
 
 export interface BeaconServer {
@@ -91,6 +95,8 @@ export interface BeaconServer {
   services: Services;
   registry: CommandRegistry<ServerContext>;
   hub: WsHub;
+  /** The MCP server mounted at `/mcp` (SPEC §11). */
+  mcp: McpGateway;
   /** Start listening; resolves to the base URL. Not needed for `app.inject` tests. */
   listen(): Promise<string>;
   close(): Promise<void>;
@@ -228,6 +234,7 @@ export function createServer(options: ServerOptions): BeaconServer {
   );
   registerImageBodies(app);
   mountRoutes(app, routes);
+  const mcp = registerMcp(app, deps, { version: SERVER_VERSION, ...options.mcp });
   registerStaticWeb(app, options.web);
 
   app.get('/api/docs', (_request, reply) =>
@@ -316,6 +323,7 @@ export function createServer(options: ServerOptions): BeaconServer {
     services,
     registry,
     hub,
+    mcp,
     async listen() {
       const host = options.host ?? system.settings.get('network.host');
       const port = options.port ?? system.settings.get('network.port');

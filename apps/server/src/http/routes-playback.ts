@@ -7,11 +7,13 @@ import {
   previewMergeSchema,
   programDiagnosticsSchema,
   programmerBufferSchema,
+  reviewListSchema,
   statePreviewSchema,
   venueIdSchema,
 } from '@beacon/core';
 import type { Actor } from '@beacon/core';
 import { z } from 'zod';
+import { listReviews } from '../commands/handlers-review.js';
 import { computeCueState, computeProgrammerPreview } from '../playback/cue-state.js';
 import type { RouteDeps } from './deps.js';
 import { defineRoute } from './route.js';
@@ -106,6 +108,21 @@ export function playbackRoutes(deps: RouteDeps): RouteDef[] {
       response: statePreviewSchema,
       handler: ({ params, query }) =>
         computeCueState(services, params.id, params.cueId, query.merged),
+    }),
+    defineRoute({
+      method: 'GET',
+      path: '/reviews',
+      summary: 'Cues waiting for review',
+      description:
+        'Cues of the open show that an AI (MCP) client recorded or changed and a person has ' +
+        "not yet approved (`cue.approve`) or rejected (`cue.reject`), newest first. Each item's " +
+        '`review.previous` is the cue as it was before the first pending change (null for a new ' +
+        'cue). Pending cues play normally; the review is informational. Changes are also pushed ' +
+        'as `show.changes` cue events that carry `review`.',
+      tags: ['Cuelists'],
+      auth: { permission: 'show.view' },
+      response: reviewListSchema,
+      handler: () => listReviews(services),
     }),
     defineRoute({
       method: 'GET',

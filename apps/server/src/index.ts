@@ -25,3 +25,6 @@ export { openDatabase, SchemaTooNewError } from './db/migrate.js';
 export type { Migration, MigrationResult } from './db/migrate.js';
 export { SYSTEM_MIGRATIONS, SHOW_MIGRATIONS, VENUE_MIGRATIONS } from './db/migrations.js';
 export { runCli, createAdminCommand } from './cli.js';
+export { MCP_PATH } from './mcp/gateway.js';
+export type { McpGateway } from './mcp/gateway.js';
+export { generatedTools, toolNameFor } from './mcp/generated.js';

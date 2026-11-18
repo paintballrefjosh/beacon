@@ -210,10 +210,10 @@ function recordCue(
       values,
     });
   }
-  s.atomic(() => s.showWriter.put('cues', cue, existing ?? null));
-  ctx.recorder.summary = `Recorded ${cueLabel(cue)} in cuelist ${list.number} "${list.name}"`;
+  const stored = s.atomic(() => s.putCue(cue, existing ?? null));
+  ctx.recorder.summary = `Recorded ${cueLabel(stored)} in cuelist ${list.number} "${list.name}"`;
   afterRecord(ctx, input.clearProgrammer);
-  return { cue, created: !existing };
+  return { cue: stored, created: !existing };
 }
 
 /** Entries of `values` that belong to a preset category (colour intents are Colour). */
@@ -269,8 +269,7 @@ export function registerRecordHandlers(registry: CommandRegistry<ServerContext>)
     requireNonEmpty(programmed, 'into the cue');
     const values = mergeFixtureValues(current.values, programmed, source.profileOf, source.lookup);
     assertValuesValid(s, values, current.values);
-    const next = cueRecordSchema.parse({ ...current, values });
-    s.atomic(() => s.showWriter.put('cues', next, current));
+    const next = s.atomic(() => s.putCue(cueRecordSchema.parse({ ...current, values }), current));
     ctx.recorder.summary = `Updated ${cueLabel(next)} from the programmer`;
     afterRecord(ctx, input.clearProgrammer);
     return { cue: next };
@@ -329,8 +328,7 @@ export function registerRecordHandlers(registry: CommandRegistry<ServerContext>)
         source.lookup,
       );
       assertValuesValid(s, values, current.values);
-      const next = cueRecordSchema.parse({ ...current, values });
-      s.atomic(() => s.showWriter.put('cues', next, current));
+      const next = s.atomic(() => s.putCue(cueRecordSchema.parse({ ...current, values }), current));
       ctx.recorder.summary = `Committed blind edits to ${cueLabel(next)}`;
       afterRecord(ctx, input.clearProgrammer);
       return { target: { kind: 'cue' as const, cue: next } };

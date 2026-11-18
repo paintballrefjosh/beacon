@@ -46,6 +46,7 @@ export const profileAdd = defineCommand({
 
 export const profileUpdate = defineCommand({
   name: 'profile.update',
+  idempotent: true,
   title: 'Update fixture profile',
   description:
     'Change fields of a venue profile. Modes in use by fixtures cannot be removed, and a ' +
@@ -60,6 +61,7 @@ export const profileUpdate = defineCommand({
 
 export const profileDelete = defineCommand({
   name: 'profile.delete',
+  destructive: true,
   title: 'Delete fixture profile',
   description:
     'Remove a profile from the venue. Fails with CONFLICT, listing the fixtures, while any ' +

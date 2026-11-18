@@ -29,6 +29,7 @@ import { registerLayoutHandlers } from './handlers-layout.js';
 import { registerPlanHandlers } from './handlers-plan.js';
 import { registerPlaybackHandlers } from './handlers-playback.js';
 import { registerRecordHandlers } from './handlers-record.js';
+import { registerReviewHandlers } from './handlers-review.js';
 import { registerProgramHandlers } from './handlers-program.js';
 import { registerRigHandlers } from './handlers-rig.js';
 import { registerUndoHandlers } from './handlers-undo.js';
@@ -47,6 +48,7 @@ export function registerHandlers(registry: CommandRegistry<ServerContext>): void
   registerCueHandlers(registry);
   registerPlaybackHandlers(registry);
   registerRecordHandlers(registry);
+  registerReviewHandlers(registry);
   registerUndoHandlers(registry);
   registerAdminHandlers(registry);
   registerLayoutHandlers(registry);
