@@ -31,6 +31,7 @@ export const ROLE_LAYOUTS: Readonly<Record<Role, LayoutSpec>> = {
     { panel: 'outputMonitor', reference: 'shows', direction: 'right' },
     { panel: 'visualizer3d', reference: 'outputMonitor', direction: 'within' },
     { panel: 'cuelists', reference: 'shows', direction: 'below', size: 320 },
+    { panel: 'playback', reference: 'cuelists', direction: 'within' },
   ],
   programmer: [
     { panel: 'shows', size: 520 },
@@ -39,6 +40,8 @@ export const ROLE_LAYOUTS: Readonly<Record<Role, LayoutSpec>> = {
     { panel: 'cuelists', reference: 'shows', direction: 'within', inactive: true },
     { panel: 'cueSheet', reference: 'outputMonitor', direction: 'within', inactive: true },
     { panel: 'cueEditor', reference: 'outputMonitor', direction: 'within', inactive: true },
+    { panel: 'programmer', reference: 'outputMonitor', direction: 'below', size: 420 },
+    { panel: 'playback', reference: 'cuelists', direction: 'within', inactive: true },
   ],
   admin: [
     { panel: 'shows', size: 460 },
@@ -48,6 +51,8 @@ export const ROLE_LAYOUTS: Readonly<Record<Role, LayoutSpec>> = {
     { panel: 'visualizer3d', reference: 'channelTest', direction: 'within' },
     { panel: 'cuelists', reference: 'shows', direction: 'within', inactive: true },
     { panel: 'cueSheet', reference: 'outputMonitor', direction: 'within', inactive: true },
+    { panel: 'programmer', reference: 'outputMonitor', direction: 'within', inactive: true },
+    { panel: 'playback', reference: 'cuelists', direction: 'within', inactive: true },
   ],
 };
 

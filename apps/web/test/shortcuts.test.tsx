@@ -1,0 +1,104 @@
+import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { cueFocus } from '../src/state/cue-focus.js';
+import { fixtureSelection } from '../src/state/selection.js';
+import { GlobalShortcuts, shortcutFor } from '../src/state/shortcuts.js';
+import { FakeProgram, makeCue, makeCuelist, renderProgram } from './program-helpers.js';
+
+function key(init: KeyboardEventInit, target: Element = document.body): KeyboardEvent {
+  const event = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init });
+  target.dispatchEvent(event);
+  return event;
+}
+
+describe('shortcutFor', () => {
+  const press = (init: KeyboardEventInit, target?: Element) => {
+    let result: ReturnType<typeof shortcutFor> = null;
+    const listener = (event: KeyboardEvent) => (result = shortcutFor(event));
+    document.addEventListener('keydown', listener, { once: true });
+    key(init, target);
+    return result;
+  };
+
+  afterEach(() => (document.body.innerHTML = ''));
+
+  it('maps Space, Shift+Space and Escape', () => {
+    expect(press({ code: 'Space', key: ' ' })).toBe('go');
+    expect(press({ code: 'Space', key: ' ', shiftKey: true })).toBe('back');
+    expect(press({ key: 'Escape' })).toBe('clearSelection');
+    expect(press({ key: 'Backspace' })).toBeNull();
+    expect(press({ key: 'b' })).toBeNull();
+  });
+
+  it('stays out of the way of typing, widgets, dialogs and modifiers', () => {
+    const input = document.body.appendChild(document.createElement('input'));
+    const button = document.body.appendChild(document.createElement('button'));
+    const slider = document.body.appendChild(document.createElement('div'));
+    slider.setAttribute('role', 'slider');
+    expect(press({ code: 'Space', key: ' ' }, input)).toBeNull();
+    expect(press({ code: 'Space', key: ' ' }, button)).toBeNull();
+    expect(press({ code: 'Space', key: ' ' }, slider)).toBeNull();
+    expect(press({ code: 'Space', key: ' ', ctrlKey: true })).toBeNull();
+    expect(press({ code: 'Space', key: ' ', repeat: true })).toBeNull();
+    const dialog = document.body.appendChild(document.createElement('div'));
+    dialog.setAttribute('role', 'dialog');
+    expect(press({ code: 'Space', key: ' ' })).toBeNull();
+    expect(press({ key: 'Escape' })).toBeNull();
+  });
+});
+
+describe('GlobalShortcuts', () => {
+  beforeEach(() => {
+    cueFocus.clear();
+    fixtureSelection.clear();
+  });
+
+  function setup(role: 'admin' | 'operator' = 'operator') {
+    const program = new FakeProgram();
+    const list = makeCuelist(1, 'Worship', (id) => [makeCue(id, '1')]);
+    program.cuelists = [list];
+    renderProgram(
+      <>
+        <GlobalShortcuts />
+        <button type="button">A button</button>
+        <input aria-label="Type here" />
+      </>,
+      { program, role },
+    );
+    return { program, list };
+  }
+
+  it('Space runs GO and Shift+Space Back on the focused cuelist', async () => {
+    const { program, list } = setup();
+    await screen.findByText('A button');
+    key({ code: 'Space', key: ' ' });
+    expect(program.callsOf('cuelist.go')).toHaveLength(0); // nothing focused yet
+    cueFocus.focusCuelist(list.id);
+    const go = key({ code: 'Space', key: ' ' });
+    expect(go.defaultPrevented).toBe(true);
+    key({ code: 'Space', key: ' ', shiftKey: true });
+    await waitFor(() => expect(program.calls).toHaveLength(2));
+    expect(program.calls).toEqual([
+      { name: 'cuelist.go', input: { cuelistId: list.id } },
+      { name: 'cuelist.back', input: { cuelistId: list.id } },
+    ]);
+  });
+
+  it('does not fire while typing or on a focused button', async () => {
+    const { program, list } = setup();
+    cueFocus.focusCuelist(list.id);
+    const input = await screen.findByLabelText('Type here');
+    fireEvent.keyDown(input, { code: 'Space', key: ' ' });
+    fireEvent.keyDown(screen.getByText('A button'), { code: 'Space', key: ' ' });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(program.calls).toHaveLength(0);
+  });
+
+  it('Escape clears the selection', async () => {
+    setup('admin');
+    await screen.findByText('A button');
+    fixtureSelection.set(['a', 'b']);
+    key({ key: 'Escape' });
+    expect(fixtureSelection.get()).toEqual([]);
+  });
+});

@@ -9,7 +9,7 @@ import {
 } from '@beacon/core';
 import type { CueRecord, CueTrigger } from '@beacon/core';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { FormEvent, KeyboardEvent, MouseEvent } from 'react';
+import type { CSSProperties, FormEvent, KeyboardEvent, MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HistoryButtons, useProgramHistory } from '../api/history.js';
 import { useActiveCue } from '../api/playback.js';
@@ -405,6 +405,13 @@ function CueSheetPanel() {
           {cues.map((cue, index) => {
             const isSelected = selection.includes(cue.id);
             const isLive = active?.cueId === cue.id;
+            const isNext =
+              active !== null &&
+              !isLive &&
+              (active.nextCueId !== null
+                ? active.nextCueId === cue.id
+                : active.nextCueNumber === cue.number);
+            const fading = isLive && active.progress < 1;
             const wait = triggerWait(cue.trigger);
             const modeLabel = t(`cueSheet.mode.${cue.mode}`);
             const cell = (col: Col, content: string, className = '') => (
@@ -431,10 +438,18 @@ function CueSheetPanel() {
             return (
               <div
                 key={cue.id}
-                className={`${grid.row} ${isSelected ? grid.selected : ''} ${isLive ? styles.live : ''}`}
+                className={`${grid.row} ${isSelected ? grid.selected : ''} ${isLive ? styles.live : ''} ${isNext ? styles.next : ''}`}
                 role="row"
                 aria-rowindex={index + 2}
                 aria-selected={isSelected}
+                aria-current={isLive ? 'true' : undefined}
+                data-live={isLive ? 'true' : undefined}
+                data-next={isNext ? 'true' : undefined}
+                data-fading={fading ? 'true' : undefined}
+                title={
+                  isLive ? t('cueSheet.liveTitle') : isNext ? t('cueSheet.nextTitle') : undefined
+                }
+                style={fading ? ({ '--progress': active.progress } as CSSProperties) : undefined}
                 data-id={cue.id}
                 data-number={cue.number}
                 onClick={(event) => onRowClick(event, cue.id)}

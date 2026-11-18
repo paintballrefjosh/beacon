@@ -193,6 +193,7 @@ function PresetsPanel() {
       </div>
       {canEdit && editMode ? <p className={styles.hint}>{t('presets.editHint')}</p> : null}
       {body}
+      {actions.dialog}
 
       {canEdit ? (
         <>

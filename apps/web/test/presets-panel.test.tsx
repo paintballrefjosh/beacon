@@ -2,9 +2,10 @@ import { newId } from '@beacon/core';
 import type { FixtureId } from '@beacon/core';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import type { PanelProps } from '../src/panels/panel-definition.js';
 import { presetsPanel } from '../src/panels/presets.js';
+import { fixtureSelection } from '../src/state/selection.js';
 import { FakeProgram, makeCue, makeCuelist, makePreset, renderProgram } from './program-helpers.js';
 
 const PresetsPanel = presetsPanel.component;
@@ -31,6 +32,8 @@ function setup() {
 }
 
 describe('Presets panel', () => {
+  beforeEach(() => fixtureSelection.clear());
+
   it('groups presets by category tabs with counts and starts on the first filled one', async () => {
     const user = userEvent.setup();
     renderProgram(<PresetsPanel {...panelProps} />, { program: setup() });
@@ -65,19 +68,81 @@ describe('Presets panel', () => {
     expect(within(screen.getByRole('button', { name: /Full/ })).queryByRole('img')).toBeNull();
   });
 
-  it('leaves Apply and Record disabled, with a tooltip, until the programmer exists', async () => {
+  it('applies a tapped preset to the selected fixtures by reference', async () => {
     const user = userEvent.setup();
-    renderProgram(<PresetsPanel {...panelProps} />, { program: setup() });
+    const program = setup();
+    fixtureSelection.set(['fx-a', 'fx-b']);
+    renderProgram(<PresetsPanel {...panelProps} />, { program });
+    await user.click(await screen.findByRole('button', { name: /Full/ }));
+    await waitFor(() => expect(program.callsOf('programmer.applyPreset')).toHaveLength(1));
+    expect(program.callsOf('programmer.applyPreset')[0]?.input).toEqual({
+      presetId: program.presets[0]?.id,
+      fixtureIds: ['fx-a', 'fx-b'],
+    });
+  });
+
+  it('asks for a selection instead of applying to nothing', async () => {
+    const user = userEvent.setup();
+    const program = setup();
+    renderProgram(<PresetsPanel {...panelProps} />, { program });
+    await user.click(await screen.findByRole('button', { name: /Full/ }));
+    expect(await screen.findByText(/Select fixtures first/)).toBeInTheDocument();
+    expect(program.callsOf('programmer.applyPreset')).toHaveLength(0);
+  });
+
+  it('records the programmer into a preset through the record dialog', async () => {
+    const user = userEvent.setup();
+    const program = setup();
+    program.on('preset.recordFromProgrammer', () => ({
+      preset: makePreset('Color', 3, 'Sunset'),
+      created: true,
+    }));
+    renderProgram(<PresetsPanel {...panelProps} />, { program });
+    await user.click(await screen.findByRole('tab', { name: /^Color/ }));
+    await user.click(screen.getByRole('button', { name: 'Record' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByLabelText('Category')).toHaveValue('Color');
+    await user.type(within(dialog).getByLabelText('Name (optional)'), 'Sunset');
+    await user.click(within(dialog).getByRole('button', { name: 'Record preset' }));
+    await waitFor(() => expect(program.callsOf('preset.recordFromProgrammer')).toHaveLength(1));
+    expect(program.callsOf('preset.recordFromProgrammer')[0]?.input).toMatchObject({
+      category: 'Color',
+      name: 'Sunset',
+      merge: false,
+      global: false,
+    });
+  });
+
+  it('asks before recording over an existing preset number', async () => {
+    const user = userEvent.setup();
+    const program = setup();
+    program.on('preset.recordFromProgrammer', () => ({
+      preset: makePreset('Color', 1, 'Warm'),
+      created: false,
+    }));
+    renderProgram(<PresetsPanel {...panelProps} />, { program });
+    await user.click(await screen.findByRole('tab', { name: /^Color/ }));
+    await user.click(screen.getByRole('button', { name: 'Record' }));
+    const dialog = await screen.findByRole('dialog');
+    await user.type(within(dialog).getByLabelText('Number'), '1');
+    await user.click(within(dialog).getByRole('button', { name: 'Record preset' }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent(/already exists/);
+    expect(program.callsOf('preset.recordFromProgrammer')).toHaveLength(0);
+    await user.click(within(dialog).getByRole('button', { name: 'Overwrite' }));
+    await waitFor(() => expect(program.callsOf('preset.recordFromProgrammer')).toHaveLength(1));
+    expect(program.callsOf('preset.recordFromProgrammer')[0]?.input).toMatchObject({ number: 1 });
+  });
+
+  it('leaves Apply and Record disabled, with a tooltip, without program.edit', async () => {
+    const user = userEvent.setup();
+    renderProgram(<PresetsPanel {...panelProps} />, { program: setup(), role: 'operator' });
     await screen.findByRole('button', { name: /Full/ });
     const apply = screen.getByRole('button', { name: 'Apply' });
     const record = screen.getByRole('button', { name: 'Record' });
     expect(apply).toBeDisabled();
     expect(record).toBeDisabled();
-    expect(apply.parentElement).toHaveAttribute(
-      'title',
-      expect.stringMatching(/needs the programmer/),
-    );
-    // Tapping a tile only marks it for now.
+    expect(apply.parentElement).toHaveAttribute('title', expect.stringMatching(/permission/));
+    // Tapping a tile only marks it.
     const full = screen.getByRole('button', { name: /Full/ });
     await user.click(full);
     expect(full).toHaveAttribute('aria-pressed', 'true');

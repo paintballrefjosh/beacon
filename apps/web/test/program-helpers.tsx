@@ -10,7 +10,9 @@ import type {
   GroupId,
   Preset,
   PresetCategory,
+  PlaybackState,
   PresetId,
+  ProgrammerBuffer,
   Role,
 } from '@beacon/core';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -105,6 +107,17 @@ export class FakeProgram {
   cuelists: CuelistWithCues[] = [];
   readonly calls: RecordedCall[] = [];
   readonly handlers = new Map<string, CommandHandler>();
+  /** `GET /programmer`; push changes to a panel with `socket.emit('programmer', buffer)`. */
+  programmer: ProgrammerBuffer = {
+    selection: [],
+    stepping: null,
+    values: {},
+    mode: 'live',
+    target: null,
+    highlight: false,
+  };
+  /** `GET /playback`; `null` derives an idle state from the cuelists. */
+  playback: PlaybackState | null = null;
 
   on(name: string, handler: CommandHandler): void {
     this.handlers.set(name, handler);
@@ -112,6 +125,28 @@ export class FakeProgram {
 
   callsOf(name: string): RecordedCall[] {
     return this.calls.filter((c) => c.name === name);
+  }
+
+  private idlePlayback(): PlaybackState {
+    return {
+      programVersion: 1,
+      grandMaster: 1,
+      blackout: false,
+      cuelists: this.cuelists.map((list) => ({
+        cuelistId: list.id,
+        number: list.number,
+        name: list.name,
+        activeCueId: null,
+        activeCueNumber: null,
+        activeCueName: null,
+        nextCueId: list.cues[0]?.id ?? null,
+        nextCueNumber: list.cues[0]?.number ?? null,
+        progress: 1,
+        pendingTriggerSec: null,
+        master: list.masterLevel,
+        releasing: false,
+      })),
+    };
   }
 
   private listItem(list: CuelistWithCues, withCues: boolean) {
@@ -132,6 +167,10 @@ export class FakeProgram {
       ...rigClient,
       request: (method: string, path: string, options?: Record<string, unknown>) => {
         if (method === 'GET') {
+          if (path === '/programmer') return Promise.resolve(structuredClone(this.programmer));
+          if (path === '/playback') {
+            return Promise.resolve(structuredClone(this.playback ?? this.idlePlayback()));
+          }
           if (path === '/groups') return Promise.resolve(structuredClone(this.groups));
           if (path === '/presets') return Promise.resolve(structuredClone(this.presets));
           if (path === '/cuelists') {

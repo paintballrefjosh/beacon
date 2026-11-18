@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LiveSync } from '../api/live-sync.js';
 import { useCan, useMe } from '../api/session.js';
+import { SelectionSyncHost } from '../state/selection-sync.js';
+import { GlobalShortcuts } from '../state/shortcuts.js';
 import { getPanel, PANELS } from '../panels/registry.js';
 import type { PanelDefinition } from '../panels/panel-definition.js';
 import { PromptDialog } from '../ui/dialog.js';
@@ -197,6 +199,8 @@ export function Workspace({ layoutStore: provided }: WorkspaceProps) {
         {t('workspace.skipToWorkspace')}
       </a>
       <LiveSync />
+      <SelectionSyncHost />
+      <GlobalShortcuts />
       <TopBar
         theme={theme}
         onThemeChange={setTheme}
