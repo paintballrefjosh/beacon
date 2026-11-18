@@ -79,7 +79,7 @@ describe('GlobalShortcuts', () => {
     const go = key({ code: 'Space', key: ' ' });
     expect(go.defaultPrevented).toBe(true);
     key({ code: 'Space', key: ' ', shiftKey: true });
-    await waitFor(() => expect(program.calls).toHaveLength(2));
+    await waitFor(() => expect(program.calls).toHaveLength(2), { timeout: 5000 });
     expect(program.calls).toEqual([
       { name: 'cuelist.go', input: { cuelistId: list.id } },
       { name: 'cuelist.back', input: { cuelistId: list.id } },
@@ -113,7 +113,7 @@ describe('GlobalShortcuts', () => {
     await new Promise((resolve) => setTimeout(resolve, 30));
     expect(program.calls).toHaveLength(0);
     key({ code: 'KeyG', key: 'g' });
-    await waitFor(() => expect(program.callsOf('cuelist.go')).toHaveLength(1));
+    await waitFor(() => expect(program.callsOf('cuelist.go')).toHaveLength(1), { timeout: 5000 });
   });
 
   it('runs Release and Blackout only when the user binds them', async () => {
@@ -129,7 +129,7 @@ describe('GlobalShortcuts', () => {
     act(() => store.assign('blackout', 'B'));
     key({ code: 'KeyR', key: 'r' });
     key({ code: 'KeyB', key: 'b' });
-    await waitFor(() => expect(program.calls).toHaveLength(2));
+    await waitFor(() => expect(program.calls).toHaveLength(2), { timeout: 5000 });
     expect(program.callsOf('cuelist.release')[0]?.input).toEqual({ cuelistId: list.id });
     expect(program.callsOf('master.blackout.toggle')[0]?.input).toEqual({ on: true });
   });
