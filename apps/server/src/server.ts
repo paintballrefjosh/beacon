@@ -1,5 +1,5 @@
 import { mkdirSync } from 'node:fs';
-import { BeaconError } from '@beacon/core';
+import { BeaconError, summarizeActor } from '@beacon/core';
 import type { CommandRegistry } from '@beacon/core';
 import fastifyCookie from '@fastify/cookie';
 import fastifyWebsocket from '@fastify/websocket';
@@ -9,6 +9,7 @@ import type { FastifyInstance } from 'fastify';
 import { AuthService } from './auth/auth-service.js';
 import type { AuthOptions } from './auth/auth-service.js';
 import { Catalog } from './catalog/catalog.js';
+import { recordAudit } from './commands/audit.js';
 import { createRegistry, missingDefinitions } from './commands/handlers.js';
 import { auditMiddleware, changesMiddleware, rateLimitMiddleware } from './commands/middleware.js';
 import { UndoService } from './undo/undo-service.js';
@@ -24,6 +25,7 @@ import { credentialsFromRequest, registerAuthHook } from './http/auth-hook.js';
 import type { RouteDeps } from './http/deps.js';
 import { registerErrorHandling } from './http/errors.js';
 import { adminRoutes } from './http/routes-admin.js';
+import { layoutRoutes } from './http/routes-layouts.js';
 import { authRoutes } from './http/routes-auth.js';
 import { commandRoutes, docsHtml } from './http/routes-commands.js';
 import { libraryRoutes, registerLibraryBodyParsers } from './http/routes-library.js';
@@ -177,6 +179,17 @@ export function createServer(options: ServerOptions): BeaconServer {
   const registry = createRegistry({
     onMiddlewareError: (error, middleware) =>
       app.log.error({ err: error, middleware }, 'command middleware failed'),
+    // Calls to commands that do not exist never reach the middleware: audit them here.
+    onUnknownCommand: (name, rawInput, ctx) => {
+      recordAudit(services, {
+        actor: summarizeActor(ctx.actor),
+        command: name,
+        showId: ctx.showId ?? null,
+        input: rawInput,
+        ok: false,
+        errorCode: 'NOT_FOUND',
+      });
+    },
   });
   registry
     .use(auditMiddleware())
@@ -203,6 +216,7 @@ export function createServer(options: ServerOptions): BeaconServer {
   routes.push(
     ...authRoutes(deps),
     ...adminRoutes(deps),
+    ...layoutRoutes(deps),
     ...resourceRoutes(deps),
     ...rigRoutes(deps),
     ...programRoutes(deps),

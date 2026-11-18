@@ -123,6 +123,59 @@ describe('migration runner', () => {
     upgraded.db.close();
   });
 
+  it('migration 4 adds layouts and layout_locked, keeping users, after a backup', () => {
+    const dir = makeTempDir();
+    const path = join(dir, 'system.sqlite');
+    const old = openDatabase(path, {
+      kind: 'system',
+      migrations: SYSTEM_MIGRATIONS.slice(0, 3),
+      backupDir: join(dir, 'backups'),
+    });
+    old.db
+      .prepare(
+        `INSERT INTO users (id, name, role, credential_kind, secret_hash, created_at, updated_at)
+         VALUES ('u1', 'Ann', 'operator', 'pin', 'h', 't', 't')`,
+      )
+      .run();
+    expect(tables(old.db)).not.toContain('layouts');
+    old.db.close();
+
+    const upgraded = openDatabase(path, {
+      kind: 'system',
+      migrations: SYSTEM_MIGRATIONS,
+      backupDir: join(dir, 'backups'),
+    });
+    expect(upgraded.migration).toMatchObject({
+      kind: 'system',
+      from: 3,
+      to: SYSTEM_MIGRATIONS.length,
+    });
+    expect(upgraded.migration.backupPath).toBeDefined();
+    expect(tables(upgraded.db)).toContain('layouts');
+    expect(upgraded.db.prepare('SELECT id, layout_locked FROM users').all()).toEqual([
+      { id: 'u1', layout_locked: 0 },
+    ]);
+
+    const insert = upgraded.db.prepare(
+      `INSERT INTO layouts (id, name, scope, owner_id, role, current, payload, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, '{}', 't', 't')`,
+    );
+    insert.run('l1', 'Main', 'user', 'u1', null, 0);
+    insert.run('l2', 'Current', 'user', 'u1', null, 1);
+    insert.run('r1', 'Default', 'role', null, 'operator', 0);
+    // One working layout per user, one default per role, unique names per user.
+    expect(() => insert.run('l3', 'Other', 'user', 'u1', null, 1)).toThrow();
+    expect(() => insert.run('r2', 'Default 2', 'role', null, 'operator', 0)).toThrow();
+    expect(() => insert.run('l4', 'main', 'user', 'u1', null, 0)).toThrow();
+    // A user layout needs an owner; a role default must not have one.
+    expect(() => insert.run('l5', 'x', 'user', null, null, 0)).toThrow();
+    expect(() => insert.run('r3', 'x', 'role', 'u1', 'admin', 0)).toThrow();
+    // Deleting the user deletes their layouts, not the role default.
+    upgraded.db.prepare("DELETE FROM users WHERE id = 'u1'").run();
+    expect(upgraded.db.prepare('SELECT id FROM layouts').all()).toEqual([{ id: 'r1' }]);
+    upgraded.db.close();
+  });
+
   it('does not back up or touch a database that is already current', () => {
     const dir = makeTempDir();
     const path = join(dir, 'venue.sqlite');

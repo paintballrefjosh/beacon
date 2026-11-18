@@ -1,5 +1,5 @@
 import { showChangeEventSchema } from '@beacon/core';
-import type { Permission, ShowChangeEvent } from '@beacon/core';
+import type { Actor, Permission, ShowChangeEvent } from '@beacon/core';
 
 /** Internal bus topic: credentials or roles changed, so open sockets must be re-checked. */
 export const AUTH_CHANGED_TOPIC = 'auth.changed';
@@ -13,6 +13,11 @@ export interface BusEvent {
   requires?: Permission;
   /** If set, only sessions of this actor (user or token) receive it (the `programmer` topic). */
   actor?: { kind: string; id: string };
+  /**
+   * If set, only sessions whose (current) actor passes this filter receive it (layout changes:
+   * their owner and the holders of the role they are the default of).
+   */
+  audience?: (actor: Actor) => boolean;
 }
 
 export type BusListener = (event: BusEvent) => void;
@@ -54,7 +59,10 @@ const RESTRICTED: Partial<Record<ShowChangeEvent['entity'], Permission>> = {
   token: 'integrations.manage',
 };
 
-export type ChangeInput = Omit<ShowChangeEvent, 'at' | 'revision'>;
+export type ChangeInput = Omit<ShowChangeEvent, 'at' | 'revision'> & {
+  /** Restricts delivery to sessions whose actor passes the filter (not part of the event). */
+  audience?: (actor: Actor) => boolean;
+};
 
 /**
  * Publishes `show.changes` events (SPEC §9.4, §9.6). It stamps each event with the time and a
@@ -72,13 +80,19 @@ export class ChangeEmitter {
   }
 
   emit(change: ChangeInput): ShowChangeEvent {
+    const { audience, ...rest } = change;
     const event: ShowChangeEvent = showChangeEventSchema.parse({
-      ...change,
+      ...rest,
       at: new Date(this.#now()).toISOString(),
       ...(change.showId ? { revision: this.#nextRevision(change.showId) } : {}),
     });
     const requires = RESTRICTED[event.entity];
-    this.#bus.publish({ topic: 'show.changes', data: event, ...(requires ? { requires } : {}) });
+    this.#bus.publish({
+      topic: 'show.changes',
+      data: event,
+      ...(requires ? { requires } : {}),
+      ...(audience ? { audience } : {}),
+    });
     return event;
   }
 

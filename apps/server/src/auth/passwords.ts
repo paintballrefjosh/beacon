@@ -1,12 +1,14 @@
+import { passwordSchema, pinSchema } from '@beacon/core';
 import { hash, verify } from '@node-rs/argon2';
-import { z } from 'zod';
 
-/** PINs are short by nature (volunteers type them on a tablet), so only a floor is enforced. */
-export const PIN_MIN_LENGTH = 4;
-export const PASSWORD_MIN_LENGTH = 8;
-
-export const pinSchema = z.string().min(PIN_MIN_LENGTH).max(64);
-export const passwordSchema = z.string().min(PASSWORD_MIN_LENGTH).max(256);
+// The PIN/password rules live in `@beacon/core` (the `user.*` commands share them).
+export {
+  CREDENTIAL_MESSAGE,
+  PASSWORD_MIN_LENGTH,
+  PIN_MIN_LENGTH,
+  passwordSchema,
+  pinSchema,
+} from '@beacon/core';
 
 /** A new credential: exactly one of `pin` or `password`. */
 export const newCredentialShape = {
@@ -37,8 +39,6 @@ export function exactlyOneCredential(input: {
 }): boolean {
   return pickCredential(input) !== undefined;
 }
-
-export const CREDENTIAL_MESSAGE = 'provide exactly one of "pin" or "password"';
 
 export function hashSecret(secret: string): Promise<string> {
   // @node-rs/argon2 defaults to argon2id (m=19 MiB, t=2, p=1: the OWASP minimum profile).

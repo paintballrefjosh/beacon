@@ -323,4 +323,40 @@ describe('BeaconSocket timing (scripted socket)', () => {
     expect(seen).toEqual([{ type: 'error', message: 'boom', fatal: false }]);
     expect(errors.length).toBe(1);
   });
+  it('splits the playback topic: masters events go to `masters` handlers only', () => {
+    const socket = make();
+    const playback: unknown[] = [];
+    const masters: unknown[] = [];
+    const offPlayback = socket.subscribe('playback', (event) => playback.push(event));
+    const offMasters = socket.subscribe('masters', (event) => masters.push(event));
+    socket.connect();
+    const ws = FakeSocket.instances[0];
+    ws?.open();
+    // Both client topics are the server's `playback` topic.
+    const subscribed = (ws?.sent ?? []).map((m) => JSON.parse(m) as { topics: string[] });
+    expect(subscribed.flatMap((m) => m.topics)).toEqual(['playback']);
+
+    ws?.message({
+      type: 'event',
+      topic: 'playback',
+      data: { type: 'masters', grandMaster: 0.5, blackout: true },
+    });
+    ws?.message({
+      type: 'event',
+      topic: 'playback',
+      data: { cuelistId: '018f0000-0000-7000-8000-000000000000', activeCue: '1', progress: 1 },
+    });
+    expect(masters).toEqual([{ type: 'masters', grandMaster: 0.5, blackout: true }]);
+    expect(playback).toHaveLength(1);
+
+    // The server topic is only dropped once neither view is subscribed.
+    const before = ws?.sent.length ?? 0;
+    offPlayback();
+    expect(ws?.sent.length).toBe(before);
+    offMasters();
+    expect(JSON.parse(ws?.sent.at(-1) ?? '{}')).toMatchObject({
+      type: 'unsubscribe',
+      topics: ['playback'],
+    });
+  });
 });

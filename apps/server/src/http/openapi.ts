@@ -228,9 +228,11 @@ export function buildOpenApiDocument({ routes, commands, version }: OpenApiInput
       description:
         `${def.description}\n\nRequires permission \`${def.permission}\`.` +
         (def.undoable ? ' Undoable.' : '') +
-        (def.liveOutput || def.showEdit
-          ? ' Blocked with SHOW_LOCKED for non-UI callers while Show Lock is on.'
-          : ''),
+        (def.showLockExempt
+          ? ' Never blocked by Show Lock.'
+          : def.liveOutput || def.showEdit
+            ? ' Blocked with SHOW_LOCKED for non-UI callers while Show Lock is on.'
+            : ''),
       tags: ['Commands'],
       requestBody: {
         required: true,
@@ -260,6 +262,7 @@ export function buildOpenApiDocument({ routes, commands, version }: OpenApiInput
       'x-beacon-undoable': def.undoable,
       'x-beacon-live-output': def.liveOutput,
       'x-beacon-show-edit': def.showEdit,
+      'x-beacon-show-lock-exempt': def.showLockExempt,
     });
   }
 

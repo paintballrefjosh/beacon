@@ -11,6 +11,7 @@ import {
   fixtureUnpark,
   masterBlackoutToggle,
   masterGrandSet,
+  playbackRestoreHouseLook,
   programmerApplyPreset,
   programmerClear,
   programmerHighlight,
@@ -28,6 +29,8 @@ import {
 import type {
   AttributeValue,
   CommandRegistry,
+  CuelistId,
+  CueId,
   Id,
   Preset,
   ProgrammerBuffer,
@@ -322,15 +325,61 @@ export function registerPlaybackHandlers(registry: CommandRegistry<ServerContext
   });
 
   registry.register(masterGrandSet, (input, { services }) => {
-    services.engine.setGrandMaster(input.level);
-    services.live.grandMaster = input.level;
+    services.playback.setGrandMaster(input.level);
     return { level: input.level };
   });
 
   registry.register(masterBlackoutToggle, (input, { services }) => {
     const on = input.on ?? !services.live.blackout;
-    services.engine.setBlackout(on);
-    services.live.blackout = on;
+    services.playback.setBlackout(on);
     return { blackout: on };
+  });
+
+  registry.register(playbackRestoreHouseLook, async (_input, { services }) => {
+    const compiled = services.program.ensureFresh();
+    if (!compiled?.showId || !compiled.venueId) {
+      throw BeaconError.conflict('No show is open, so there is no house look to restore');
+    }
+    const venue = services.catalog.venues.require(compiled.venueId);
+    const target = venue.settings.houseLook;
+    if (!target) {
+      throw BeaconError.conflict(
+        `Venue "${venue.name}" has no house look. Choose one with venue.setHouseLook.`,
+      );
+    }
+    const def = compiled.program.cuelists.find((list) => list.number === target.cuelistNumber);
+    if (!def) {
+      throw BeaconError.conflict(
+        `The house look's cuelist ${target.cuelistNumber} does not exist in the open show`,
+        { cuelistNumber: target.cuelistNumber },
+      );
+    }
+    const index =
+      target.cueNumber === undefined
+        ? def.cues.length > 0
+          ? 0
+          : -1
+        : PlaybackService.cueIndexOf(def, { cueNumber: target.cueNumber });
+    const cue = def.cues[index];
+    if (!cue) {
+      throw BeaconError.conflict(
+        target.cueNumber === undefined
+          ? `The house look's cuelist "${def.name}" has no cues`
+          : `The house look's cue ${target.cueNumber} does not exist in cuelist "${def.name}"`,
+        { cuelistNumber: target.cuelistNumber, cueNumber: target.cueNumber ?? null },
+      );
+    }
+    const releaseSec = services.system.settings.get('playback.restoreHouseReleaseSec');
+    // The engine runs its commands in order: everything is released, then the house cue is
+    // jumped to (a jump into the cuelist that was just released starts it again).
+    await services.playback.transport(
+      def,
+      () => {
+        services.engine.releaseAll(releaseSec);
+        services.engine.jump(def.id, index);
+      },
+      { cueId: cue.id },
+    );
+    return { cuelistId: def.id as CuelistId, cueId: cue.id as CueId };
   });
 }

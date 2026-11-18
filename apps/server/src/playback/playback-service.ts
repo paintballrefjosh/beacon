@@ -3,6 +3,7 @@ import type {
   Id,
   CuelistPlaybackState,
   CuelistRuntimeState,
+  MastersEvent,
   PlaybackEvent,
   PlaybackState,
   ProgramCuelist,
@@ -159,6 +160,31 @@ export class PlaybackService {
       pendingTriggerSec: state.pendingTriggerSec,
       programVersion,
     };
+  }
+
+  // ---- masters -----------------------------------------------------------------------------
+
+  /** The `playback` event describing the Grand Master and blackout. */
+  mastersEvent(): MastersEvent {
+    return { type: 'masters', grandMaster: this.#live.grandMaster, blackout: this.#live.blackout };
+  }
+
+  /** Set the Grand Master (0..1) and publish the change on the `playback` topic. */
+  setGrandMaster(level: number): void {
+    this.#engine.setGrandMaster(level);
+    this.#live.grandMaster = level;
+    this.#publishMasters();
+  }
+
+  /** Switch blackout and publish the change on the `playback` topic. */
+  setBlackout(on: boolean): void {
+    this.#engine.setBlackout(on);
+    this.#live.blackout = on;
+    this.#publishMasters();
+  }
+
+  #publishMasters(): void {
+    this.#bus.publish({ topic: 'playback', data: this.mastersEvent() });
   }
 
   /** Current `playback` events for every cuelist (sent to a client that just subscribed). */

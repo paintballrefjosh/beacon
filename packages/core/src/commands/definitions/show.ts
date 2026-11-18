@@ -64,13 +64,25 @@ export const showDuplicate = defineCommand({
 export const showDelete = defineCommand({
   name: 'show.delete',
   title: 'Delete show',
-  description: 'Permanently delete a show. The currently open show cannot be deleted.',
+  description:
+    'Permanently delete a show. The currently open show is only deleted with `force: true`: it ' +
+    'is closed first (every cuelist is released, the program is unloaded and no show is open ' +
+    'afterwards); without `force` deleting the open show fails with CONFLICT.',
   category: 'show',
   permission: 'show.manage',
   undoable: false,
   showEdit: true,
-  input: z.object({ showId: showIdSchema }),
-  output: z.object({ showId: showIdSchema, deleted: z.literal(true) }),
+  input: z.object({
+    showId: showIdSchema,
+    /** Also delete the show if it is the open one (closing it first). */
+    force: z.boolean().optional(),
+  }),
+  output: z.object({
+    showId: showIdSchema,
+    deleted: z.literal(true),
+    /** True when the show was the open one and was closed first. */
+    closed: z.boolean().optional(),
+  }),
 });
 
 export const snapshotCreate = defineCommand({

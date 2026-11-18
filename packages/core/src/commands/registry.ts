@@ -65,12 +65,17 @@ export interface CommandMiddleware<Ctx extends CommandContext = CommandContext> 
   after?(call: CommandCall<Ctx>, outcome: CommandOutcome): MaybePromise<void>;
 }
 
-export interface CommandRegistryOptions {
+export interface CommandRegistryOptions<Ctx extends CommandContext = CommandContext> {
   /**
    * Validate handler return values against the output schema (a failure is an INTERNAL
    * error). Defaults to on unless `NODE_ENV === 'production'`.
    */
   validateOutput?: boolean;
+  /**
+   * Called when `run` is asked for a command that does not exist, so the caller can audit the
+   * attempt (no middleware runs for unknown commands).
+   */
+  onUnknownCommand?: (name: string, rawInput: unknown, ctx: Ctx) => void;
   /** Called when a middleware `after` hook throws. */
   onMiddlewareError?: (error: unknown, middleware: string, call: CommandCall<never>) => void;
 }
@@ -91,8 +96,10 @@ export class CommandRegistry<Ctx extends CommandContext = CommandContext> {
   readonly #middleware: CommandMiddleware<Ctx>[] = [];
   readonly #validateOutput: boolean;
   readonly #onMiddlewareError: NonNullable<CommandRegistryOptions['onMiddlewareError']>;
+  readonly #onUnknownCommand: CommandRegistryOptions<Ctx>['onUnknownCommand'];
 
-  constructor(options: CommandRegistryOptions = {}) {
+  constructor(options: CommandRegistryOptions<Ctx> = {}) {
+    this.#onUnknownCommand = options.onUnknownCommand;
     this.#validateOutput = options.validateOutput ?? defaultValidateOutput();
     this.#onMiddlewareError = options.onMiddlewareError ?? (() => undefined);
   }
@@ -137,6 +144,11 @@ export class CommandRegistry<Ctx extends CommandContext = CommandContext> {
   async run(name: string, rawInput: unknown, ctx: Ctx): Promise<CommandOutcome> {
     const entry = this.#commands.get(name);
     if (!entry) {
+      try {
+        this.#onUnknownCommand?.(name, rawInput, ctx);
+      } catch {
+        // Auditing an attempt must never change its outcome.
+      }
       return { ok: false, error: BeaconError.notFound(`Unknown command "${name}"`, { name }) };
     }
     const call: CommandCall<Ctx> = {

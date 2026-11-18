@@ -126,11 +126,23 @@ describe('OpenAPI document', () => {
       const input = op?.requestBody.content['application/json'].schema as Json;
       const expectedInput = inputJsonSchema(def) as Json;
       delete expectedInput['$schema'];
-      expect(input, def.name).toEqual(expectedInput);
       const output = op?.responses['200']?.content?.['application/json'].schema as Json;
       const expectedOutput = outputJsonSchema(def) as Json;
       delete expectedOutput['$schema'];
-      expect(output, def.name).toEqual(expectedOutput);
+      for (const [actual, expected] of [
+        [input, expectedInput],
+        [output, expectedOutput],
+      ] as const) {
+        if (expected['$defs']) {
+          // Recursive schemas (opaque JSON payloads): the document hoists `$defs` into
+          // `components`, so compare what is left at the top level.
+          const { $defs: _defs, ...rest } = expected;
+          expect(Object.keys(actual).sort(), def.name).toEqual(Object.keys(rest).sort());
+          expect(actual['required'], def.name).toEqual(rest['required']);
+        } else {
+          expect(actual, def.name).toEqual(expected);
+        }
+      }
     }
     // Commands without a handler are not advertised.
     expect(doc.paths['/commands/tempo.set']).toBeUndefined();
@@ -172,6 +184,15 @@ describe('OpenAPI document', () => {
       ['/tokens', 'post'],
       ['/tokens/{id}', 'delete'],
       ['/status', 'get'],
+      ['/show-lock', 'get'],
+      ['/settings/ui', 'get'],
+      ['/layouts', 'get'],
+      ['/layouts', 'post'],
+      ['/layouts/default', 'get'],
+      ['/layouts/{id}', 'patch'],
+      ['/layouts/{id}/publish', 'post'],
+      ['/outputs/{universe}/values', 'get'],
+      ['/output/values', 'get'],
       ['/ws', 'get'],
     ];
     for (const [path, method] of expected) {
@@ -181,9 +202,14 @@ describe('OpenAPI document', () => {
     const audit = doc.paths['/audit']?.['get'] as { parameters: { name: string; in: string }[] };
     expect(audit.parameters.map((p) => p.name).sort()).toEqual([
       'actor',
+      'before',
+      'category',
       'command',
       'limit',
+      'ok',
       'since',
+      'until',
+      'via',
     ]);
     const login = doc.paths['/auth/login']?.['post'] as {
       security?: unknown;

@@ -87,6 +87,11 @@ interface PendingCommand {
 const OPEN = 1;
 const MAX_TOPICS_PER_MESSAGE = 64;
 
+/** The topic to subscribe to on the server: `masters` is a view of the `playback` topic. */
+function serverTopicOf(topic: string): string {
+  return topic === 'masters' ? 'playback' : topic;
+}
+
 function socketUrl(options: BeaconSocketOptions): string {
   if (options.url) return options.url;
   let base = options.baseUrl ?? '';
@@ -359,7 +364,21 @@ export class BeaconSocket implements RawCommandRunner {
     }
   }
 
-  #dispatch(topic: string, data: unknown): void {
+  /**
+   * Route an event from the server. The `playback` topic also carries the Grand Master /
+   * blackout (`type: 'masters'`); those are delivered to `masters` handlers, so `playback`
+   * handlers only ever see cuelist events.
+   */
+  #dispatch(serverTopic: string, data: unknown): void {
+    const isMasters =
+      serverTopic === 'playback' &&
+      typeof data === 'object' &&
+      data !== null &&
+      (data as { type?: unknown }).type === 'masters';
+    this.#deliver(isMasters ? 'masters' : serverTopic, data);
+  }
+
+  #deliver(topic: string, data: unknown): void {
     const handlers = this.#handlers.get(topic);
     if (!handlers || handlers.size === 0) return;
     const schema = schemaForTopic(topic);
@@ -395,8 +414,10 @@ export class BeaconSocket implements RawCommandRunner {
       handlers = new Set();
       this.#handlers.set(topic, handlers);
     }
+    const serverTopic = serverTopicOf(topic);
     handlers.add(handler);
-    if (first) this.#sendSubscribe([topic]);
+    // Subscribing is idempotent on the server, and a repeat makes it resend the current state.
+    if (first) this.#sendSubscribe([serverTopic]);
     let active = true;
     return () => {
       if (!active) return;
@@ -406,7 +427,9 @@ export class BeaconSocket implements RawCommandRunner {
       set.delete(handler);
       if (set.size === 0) {
         this.#handlers.delete(topic);
-        this.#sendRaw({ type: 'unsubscribe', topics: [topic] });
+        if (this.#serverRefs(serverTopic) === 0) {
+          this.#sendRaw({ type: 'unsubscribe', topics: [serverTopic] });
+        }
       }
     };
   }
@@ -421,8 +444,17 @@ export class BeaconSocket implements RawCommandRunner {
     }
   }
 
+  /** How many client topics with handlers use this server topic. */
+  #serverRefs(serverTopic: string): number {
+    let n = 0;
+    for (const [topic, set] of this.#handlers) {
+      if (set.size > 0 && serverTopicOf(topic) === serverTopic) n++;
+    }
+    return n;
+  }
+
   #resubscribe(): void {
-    const topics = [...this.#handlers.keys()];
+    const topics = [...new Set([...this.#handlers.keys()].map(serverTopicOf))];
     if (topics.length > 0) this.#sendSubscribe(topics);
   }
 

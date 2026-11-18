@@ -57,7 +57,7 @@ export async function createAdminCommand(
       system.audit.record({
         at: new Date().toISOString(),
         actor: { kind: 'system', id: 'cli', displayName: 'beacon-server CLI', via: 'api' },
-        command: 'users.create',
+        command: 'user.create',
         showId: null,
         input: { name, role: 'admin' },
         ok: true,

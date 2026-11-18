@@ -12,6 +12,8 @@ export const COMMAND_CATEGORIES = [
   'patch',
   'rdm',
   'output',
+  'admin',
+  'layout',
 ] as const;
 export type CommandCategory = (typeof COMMAND_CATEGORIES)[number];
 
@@ -47,6 +49,21 @@ export interface CommandDefinitionInit<N extends string, I extends z.ZodType, O 
    * `show.delete`.
    */
   showEdit?: boolean;
+  /**
+   * Never blocked by Show Lock, for any actor (the Operator's panic action
+   * `playback.restoreHouseLook`, and UI-preference commands). Default `false`.
+   */
+  showLockExempt?: boolean;
+  /**
+   * Top-level input fields that hold secrets (PINs, passwords). The audit log records them as
+   * `[redacted]`, and they are never part of change events.
+   */
+  secretInputs?: readonly string[];
+  /**
+   * Top-level output fields that hold secrets shown once to the caller (a new API token's
+   * `secret`). They are never audited or broadcast.
+   */
+  secretOutputs?: readonly string[];
 }
 
 /** A command definition: pure data, no handler. Safe to import from the UI, MCP and docs. */
@@ -63,6 +80,9 @@ export interface CommandDefinition<
   readonly undoable: boolean;
   readonly liveOutput: boolean;
   readonly showEdit: boolean;
+  readonly showLockExempt: boolean;
+  readonly secretInputs: readonly string[];
+  readonly secretOutputs: readonly string[];
   readonly input: I;
   readonly output: O;
 }
@@ -91,6 +111,9 @@ export function defineCommand<N extends string, I extends z.ZodType, O extends z
     undoable: init.undoable,
     liveOutput: init.liveOutput ?? false,
     showEdit: init.showEdit ?? init.undoable,
+    showLockExempt: init.showLockExempt ?? false,
+    secretInputs: Object.freeze([...(init.secretInputs ?? [])]),
+    secretOutputs: Object.freeze([...(init.secretOutputs ?? [])]),
     input: init.input,
     output: init.output,
   });

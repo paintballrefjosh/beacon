@@ -26,6 +26,7 @@ interface UserRow {
   credential_kind: CredentialKind;
   secret_hash: string;
   disabled: number;
+  layout_locked: number;
   created_at: string;
   updated_at: string;
   last_login_at: string | null;
@@ -37,6 +38,7 @@ function toUser(row: UserRow): UserRecord {
     name: row.name,
     role: row.role,
     disabled: row.disabled === 1,
+    layoutLocked: row.layout_locked === 1,
     createdAt: row.created_at,
     credentialKind: row.credential_kind,
     secretHash: row.secret_hash,
@@ -56,12 +58,14 @@ export interface NewUser {
   role: Role;
   credentialKind: CredentialKind;
   secretHash: string;
+  layoutLocked?: boolean | undefined;
 }
 
 export interface UserPatch {
   name?: string;
   role?: Role;
   disabled?: boolean;
+  layoutLocked?: boolean;
   credentialKind?: CredentialKind;
   secretHash?: string;
 }
@@ -96,10 +100,20 @@ export class UserStore {
     try {
       this.#db
         .prepare(
-          `INSERT INTO users (id, name, role, credential_kind, secret_hash, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          `INSERT INTO users (id, name, role, credential_kind, secret_hash, layout_locked,
+             created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         )
-        .run(id, input.name, input.role, input.credentialKind, input.secretHash, at, at);
+        .run(
+          id,
+          input.name,
+          input.role,
+          input.credentialKind,
+          input.secretHash,
+          input.layoutLocked ? 1 : 0,
+          at,
+          at,
+        );
     } catch (error) {
       if (isUniqueViolation(error)) {
         throw BeaconError.conflict(`A user named "${input.name}" already exists`);
@@ -138,19 +152,21 @@ export class UserStore {
       name: patch.name ?? current.name,
       role: patch.role ?? current.role,
       disabled: patch.disabled ?? current.disabled,
+      layoutLocked: patch.layoutLocked ?? current.layoutLocked ?? false,
       credentialKind: patch.credentialKind ?? current.credentialKind,
       secretHash: patch.secretHash ?? current.secretHash,
     };
     try {
       this.#db
         .prepare(
-          `UPDATE users SET name = ?, role = ?, disabled = ?, credential_kind = ?, secret_hash = ?,
-             updated_at = ? WHERE id = ?`,
+          `UPDATE users SET name = ?, role = ?, disabled = ?, layout_locked = ?,
+             credential_kind = ?, secret_hash = ?, updated_at = ? WHERE id = ?`,
         )
         .run(
           next.name,
           next.role,
           next.disabled ? 1 : 0,
+          next.layoutLocked ? 1 : 0,
           next.credentialKind,
           next.secretHash,
           nowIso(this.#now),

@@ -537,6 +537,29 @@ description (used for OpenAPI, MCP and surface binding).
   `fixture.delete`
 - **RDM:** `rdm.discover`, `rdm.identify`, `rdm.setAddress`, `rdm.setPersonality`, `rdm.setLabel`
 - **System:** `undo`, `redo`, `show.lock`, `show.unlock`, `snapshot.create`, `show.open`
+- **Administration:** `user.create`, `user.update`, `user.delete`, `user.setPin` and
+  `role.setPermissions` (`users.manage`), `token.create` and `token.revoke` (`integrations.manage`),
+  `settings.update` (`system.settings`). The REST routes for these run the same commands, so they are
+  audited, rate-limited and listed in `GET /commands`. PINs, passwords and token secrets are
+  declared as secret fields: they never reach the audit log or `show.changes` events. There is no
+  separate `audit.view` permission; reading the audit log (`GET /audit`, the `audit` topic) needs
+  `users.manage`.
+- **Layouts:** `layout.save`, `layout.delete` (`layout.edit`; a user's own layouts, API tokens have
+  none), `layout.publish`, `layout.unpublish` (`layout.publish`; one default per role). Layouts are
+  opaque JSON (max 512 KB). `users.layoutLocked` stops a user changing their own layouts.
+- **Operator:** `playback.restoreHouseLook` (`playback.run`) releases every cuelist over
+  `playback.restoreHouseReleaseSec` and jumps to the venue's house cue. `playback.confirmReleaseAll`
+  and `playback.confirmRestoreHouse` are settings the UI uses to decide whether to ask first.
+- **Show deletion:** `show.delete` refuses the open show (CONFLICT) unless `force: true`, which
+  closes it first (releases playback, unloads the program).
+
+**Show Lock policy.** While locked, a command is refused with `SHOW_LOCKED` when it affects live
+output or edits the show and the caller is not the UI (`via: 'ui'`). Control surfaces may still run
+playback commands. Administration commands count as show edits, so they are UI-only while locked.
+Never blocked: reads, `show.lock`, `show.unlock`, `snapshot.create`, `layout.*` (personal workspace
+preferences) and `playback.restoreHouseLook` (the operator's "get the house lights back" action).
+MCP clients can lock but cannot unlock. `GET /show-lock` (also `/status`) tells who locked it and
+when; the change is pushed as `settings` events (`showLock`, `showLockedBy`).
 
 ### 9.4 WebSocket
 
@@ -554,7 +577,10 @@ description (used for OpenAPI, MCP and surface binding).
 
 - `show.changes` sends JSON patches so every client (other monitors, other users) stays in sync live.
 - `state:fixtures` streams resolved fixture attribute state (≤ 30 Hz) for visualizers.
-- `output:N` streams raw DMX for the output monitor.
+- `output:N` streams raw DMX for the output monitor. `GET /outputs/{universe}/values` returns the
+  current 512 values once.
+- The `playback` topic also carries `{ "type": "masters", "grandMaster": 1, "blackout": false }`
+  events (the current values arrive right after subscribing).
 
 ### 9.5 Undo/Redo
 - **Per user, per show.** Your undo only reverses your own changes, never another user's or an AI

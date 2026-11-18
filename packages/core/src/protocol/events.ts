@@ -89,6 +89,22 @@ export const playbackEventSchema = z.object({
 export type PlaybackEvent = z.infer<typeof playbackEventSchema>;
 
 /**
+ * A `playback` topic event that is not about a cuelist: the Grand Master / blackout changed.
+ * It is also sent once right after subscribing (together with one cuelist event per cuelist).
+ * Tell it apart from a cuelist event by `type: 'masters'` (cuelist events have `cuelistId`).
+ */
+export const mastersEventSchema = z.object({
+  type: z.literal('masters'),
+  grandMaster: normalizedSchema,
+  blackout: z.boolean(),
+});
+export type MastersEvent = z.infer<typeof mastersEventSchema>;
+
+/** Everything the `playback` topic can carry. */
+export const playbackTopicEventSchema = z.union([mastersEventSchema, playbackEventSchema]);
+export type PlaybackTopicEvent = z.infer<typeof playbackTopicEventSchema>;
+
+/**
  * Known topics: `playback`, `show.changes`, `state:fixtures`, `programmer` (the subscriber's
  * own programmer buffer), `rdm`, `audit`, `engine.stats` (about 1 Hz engine counters),
  * `engine.events` (engine errors and restarts), `cue.events` (cue started / completed /

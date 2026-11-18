@@ -275,6 +275,11 @@ export class WsHub {
       });
     }
     if (topics.includes(PLAYBACK_TOPIC)) {
+      this.#send(session, {
+        type: 'event',
+        topic: PLAYBACK_TOPIC,
+        data: services.playback.mastersEvent(),
+      });
       for (const data of services.playback.snapshotEvents()) {
         this.#send(session, { type: 'event', topic: PLAYBACK_TOPIC, data });
       }
@@ -347,6 +352,7 @@ export class WsHub {
     for (const session of this.#sessions) {
       if (!session.topics.has(event.topic)) continue;
       if (event.requires && !hasPermission(session.actor, event.requires)) continue;
+      if (event.audience && !event.audience(session.actor)) continue;
       if (
         event.actor &&
         (event.actor.kind !== session.actor.kind || event.actor.id !== session.actor.id)
