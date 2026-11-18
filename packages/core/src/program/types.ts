@@ -38,6 +38,12 @@ export interface ProgramSlot {
   snap: boolean;
   /** Invert at output (pan/tilt invert from the fixture). */
   invert: boolean;
+  /**
+   * Normalized offset added at output (pan/tilt offset from the fixture, `0` for every other
+   * slot). Output order: `value + offset` -> clamp to 0..1 -> `invert` -> `curve` -> encode, so
+   * the offset is in the attribute's own direction and an inverted axis is inverted last.
+   */
+  offset: number;
   /** Dimmer curve at output (intensity slots only). */
   curve: DimmerCurveId;
   /**

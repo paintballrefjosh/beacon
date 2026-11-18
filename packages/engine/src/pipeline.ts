@@ -160,7 +160,7 @@ export const virtualDimmerStage: PipelineStage = {
   },
 };
 
-/** Stage 7: invert and dimmer curves. */
+/** Stage 7: pan/tilt offset, clamp, invert and dimmer curves. */
 export const outputTransformStage: PipelineStage = {
   name: 'outputTransform',
   run(state) {

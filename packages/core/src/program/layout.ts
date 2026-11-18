@@ -28,8 +28,13 @@ import type { ProgramSlot } from './types.js';
  * - **swapPanTilt**: the Pan and Tilt attributes (per cell) trade the DMX channel they drive
  *   (universe/address/resolution/default); keys, invert and capabilities stay with the
  *   attribute. Only done when both exist for a cell.
- * - **Pan/tilt offset** (`panOffsetDeg`/`tiltOffsetDeg`) is NOT applied: the slot contract has
- *   no offset field, so this is TODO for the output transform.
+ * - **Pan/tilt offset** (`panOffsetDeg`/`tiltOffsetDeg`): `slot.offset` is the offset in
+ *   degrees divided by the range in degrees of the DMX channel the attribute drives
+ *   (`profile.physical.panRangeDeg`/`tiltRangeDeg`), clamped to -1..1; with `swapPanTilt` the
+ *   Pan attribute drives the tilt channel, so its offset is converted with `tiltRangeDeg` (and
+ *   vice versa). The engine adds it before clamping and inverting (see `ProgramSlot.offset`).
+ *   A non-zero offset whose range is unknown is ignored (`offset` 0) with a warning. Every
+ *   cell of a multi-cell fixture gets the same offset. All other slots have offset 0.
  * - **Virtual dimmer**: a fixture with any `ColorAdd_*` channel and no `Dimmer` channel at all
  *   gets one virtual `Dimmer` slot (universe 0, address 0, default 0, intensity) and every
  *   `ColorAdd_*` slot of the fixture is `scaledBy` it. One per fixture even for multi-cell
@@ -210,6 +215,7 @@ export function buildSlotLayout(
         invert:
           (channel.attribute === 'Pan' && fixture.invertPan) ||
           (channel.attribute === 'Tilt' && fixture.invertTilt),
+        offset: 0,
         curve: intensity ? DIMMER_CURVE_IDS[fixture.dimmerCurve] : 0,
         scaledBy: -1,
       };
@@ -218,7 +224,8 @@ export function buildSlotLayout(
       localChannels.push(channel);
     }
 
-    if (fixture.swapPanTilt) swapPanTilt(local);
+    const swapped = fixture.swapPanTilt ? swapPanTilt(local) : new Set<ProgramSlot>();
+    applyPanTiltOffsets(fixture, profile, local, swapped, diagnostics);
 
     if (virtualDimmer) {
       const vIndex = base + local.length;
@@ -237,6 +244,7 @@ export function buildSlotLayout(
         intensity: true,
         snap: false,
         invert: false,
+        offset: 0,
         curve: DIMMER_CURVE_IDS[fixture.dimmerCurve],
         scaledBy: -1,
       });
@@ -272,8 +280,12 @@ function push(map: Map<string, number[]>, key: string, value: number): void {
   else map.set(key, [value]);
 }
 
-/** Trade the physical DMX channel of Pan and Tilt for each cell that has both. */
-function swapPanTilt(local: ProgramSlot[]): void {
+/**
+ * Trade the physical DMX channel of Pan and Tilt for each cell that has both. Returns the slots
+ * that were swapped.
+ */
+function swapPanTilt(local: ProgramSlot[]): Set<ProgramSlot> {
+  const swapped = new Set<ProgramSlot>();
   const byCell = new Map<string, { pan?: ProgramSlot; tilt?: ProgramSlot }>();
   for (const slot of local) {
     const dot = slot.attribute.indexOf('.');
@@ -301,5 +313,45 @@ function swapPanTilt(local: ProgramSlot[]): void {
     tilt.address = phys.address;
     tilt.resolution = phys.resolution;
     tilt.default = phys.default;
+    swapped.add(pan);
+    swapped.add(tilt);
+  }
+  return swapped;
+}
+
+/** Set `slot.offset` of the fixture's Pan and Tilt slots (see the module notes). */
+function applyPanTiltOffsets(
+  fixture: Fixture,
+  profile: FixtureProfile,
+  local: ProgramSlot[],
+  swapped: ReadonlySet<ProgramSlot>,
+  diagnostics: Diagnostic[],
+): void {
+  const axes = [
+    { name: 'Pan', degrees: fixture.panOffsetDeg, own: 'panRangeDeg', other: 'tiltRangeDeg' },
+    { name: 'Tilt', degrees: fixture.tiltOffsetDeg, own: 'tiltRangeDeg', other: 'panRangeDeg' },
+  ] as const;
+  for (const axis of axes) {
+    if (!axis.degrees) continue;
+    const targets = local.filter((slot) => slot.attribute.split('.')[0] === axis.name);
+    if (targets.length === 0) continue;
+    const missing = new Set<string>();
+    for (const slot of targets) {
+      // A swapped attribute moves the other physical axis, so that axis' range is the scale.
+      const rangeKey = swapped.has(slot) ? axis.other : axis.own;
+      const range = profile.physical?.[rangeKey];
+      if (range === undefined) {
+        missing.add(rangeKey);
+        continue;
+      }
+      slot.offset = Math.max(-1, Math.min(1, axis.degrees / range));
+    }
+    for (const rangeKey of missing) {
+      diagnostics.push({
+        level: 'warning',
+        message: `Fixture "${fixture.name}": ${axis.name.toLowerCase()} offset of ${axis.degrees} deg ignored, profile ${profile.model} has no physical.${rangeKey}`,
+        ref: { fixtureId: fixture.id },
+      });
+    }
   }
 }

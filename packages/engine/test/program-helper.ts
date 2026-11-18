@@ -25,6 +25,7 @@ export function slot(spec: Partial<ProgramSlot> & { key: string }): ProgramSlot 
     intensity: attribute === 'Dimmer',
     snap: false,
     invert: false,
+    offset: 0,
     curve: 0,
     scaledBy: -1,
     ...spec,

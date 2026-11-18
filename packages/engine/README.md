@@ -93,8 +93,11 @@ frame (zero fade) and tests drive the pipeline with a virtual clock (`pipeline.r
 - `masters`: Grand Master x Blackout scale every intensity slot, virtual ones included. The
   result is copied to the shared slot buffer (see below).
 - `virtualDimmer`: slots with `scaledBy` are multiplied by their virtual dimmer slot.
-- `outputTransform`: invert, then the dimmer curve (square = v^2, s-curve = smoothstep) for
-  intensity slots.
+- `outputTransform`: per slot `value + offset` (the pan/tilt offset, `ProgramSlot.offset`, a
+  normalized amount computed from `panOffsetDeg`/`tiltOffsetDeg` and the profile's pan/tilt
+  range), clamp to 0..1, invert, then the dimmer curve (square = v^2, s-curve = smoothstep) for
+  intensity slots. The offset therefore moves the axis in its own direction and an inverted
+  axis is inverted last. The published slot values are before all of this.
 - `encode`: 8/16/24-bit big-endian into the private `base` buffers; virtual slots (universe 0)
   and slots addressing outside the engine are skipped (the latter are reported once).
 - `testLayer`: **last**. Copies `base` into the shared output and overlays the raw DMX test
@@ -125,7 +128,14 @@ Curves: linear, ease (smoothstep), snap (jumps at the end of the delay). Discret
 (`snap: true`) jump at the end of the delay (`snapAt` 0) or at `snapAt` of the fade. Slots that do
 not change still count towards the cue's nominal completion time. Slots that share timing share a
 _transition group_, so a frame does one progress calculation per group plus an add/multiply per
-slot.
+slot. Group ids are static per timing key (selector x discrete), which is what lets a cue that
+sets every slot of its cuelist be rebased in bulk: when the previous transition has finished,
+a GO swaps the cuelist's `from`/`to` arrays (the old targets are the new start values), copies
+the cue's values (kept in the cuelist's local slot order) into `to` and assigns the non-intensity
+groups by range; only intensity slots (fade direction depends on the values) and mark presets
+still in flight are handled per slot. Anything else (first GO, GO mid-fade, partial cues, release
+leftovers) takes the per-slot path with identical results (`PlaybackOptions.fastRebase: false`
+forces it, and a test compares the two on randomised scenarios).
 
 - A slot the cuelist does not hold yet starts from the value of the stack below (what is
   visible), except HTP intensity, which starts from 0.
@@ -150,6 +160,17 @@ slot.
   slot of the fixture, or the next cue sets one), the next cue's non-intensity values are preset
   using that cue's per-category fade (without its delay), if the next cue has `markEnabled`. A
   colour-only cuelist never moves fixtures it does not light.
+
+**Loading cost.** `loadProgram` does the heavy work when the message arrives (between frames):
+the per-slot tables, all arrays at the program's size, and a fresh runtime with per-cue lookups
+(local slot order, cue values in local order, per-fixture lists for marks) for every cuelist.
+The frame that applies the program only swaps these in and carries the programmer, parked values
+and active cuelists over, so the frame after a load costs a few milliseconds instead of 40-75
+(64 universes: the handler takes about 10 ms warm and 25-55 ms for a first or cold load, the
+applying frame 2-10 ms). The handler time is a stall of the worker's event loop (frame start
+lateness), not frame time. `EngineRuntime` also runs a one-off JIT warm-up on a small synthetic
+show (`warmUpPlayback`, about 30 ms at worker start, before the first frame) so that the stages,
+cue transitions and program preparation are already optimized when the real program arrives.
 
 **Reloading** (`loadProgram` while running). Cuelists are matched by id: an active list stays on
 the same cue **id** (if it was deleted, it stays at the nearest index and the engine reports a

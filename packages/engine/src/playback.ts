@@ -24,7 +24,7 @@ import type { CueEvent } from './types.js';
  * ## Frame (stage order = SPEC §5.1)
  *
  *   defaults -> cuelists -> programmer -> parked -> masters -> virtual dimmer -> output transform
- *   -> encode (to `base`); the pipeline's `testLayer` stage then overlays raw DMX test values.
+ *   (offset, clamp, invert, curve) -> encode (to `base`); the pipeline's `testLayer` stage then overlays raw DMX test values.
  *
  * Everything the frame touches is preallocated at `load()` (slot count changes reallocate; a
  * frame allocates nothing). When nothing is moving and nothing changed, the frame is skipped
@@ -39,7 +39,12 @@ import type { CueEvent } from './types.js';
  * just `from + (to - from) * progress[group]`. Group 0 means "settled at `value`". Step groups
  * (discrete attributes, `snap` curve, release of non-intensity) hold `from` and jump to `to`
  * at `t1`. `dropAtEnd` slots stop being claimed by the cuelist once their group finishes.
- * Starting a cue rebases every claimed slot onto fresh groups (`from` = its current value).
+ * Starting a cue rebases every claimed slot onto fresh groups (`from` = its current value). Group
+ * ids are static per timing key, so a cue that sets every slot of its cuelist can be rebased with
+ * array copies and range fills (`fireFast`), see there.
+ *
+ * Programs are prepared (`prepareProgram`: tables, arrays, per-cue lookups) when they arrive and
+ * only swapped in at the start of a frame (`applyProgram`).
  */
 
 /** Slot values reported to listeners are only recomputed this often while animating. */
@@ -48,6 +53,18 @@ export const REPORT_INTERVAL_MS = 100;
 const NO_PRIORITY = -2147483648;
 /** Transition groups per cuelist (slots that share timing share a group). Ids fit an Int8. */
 const MAX_GROUPS = 64;
+/**
+ * Group ids are static per timing key (`key = selector * 2 + discrete`, 14 keys): the groups of a
+ * cue's own transition are `GROUP_MAIN + key`, those of a mark (move-in-black preset) are
+ * `GROUP_MARK + key`, and release/unrecorded-slot groups are allocated from `GROUP_DYNAMIC` up.
+ * Static ids let a cue fire write whole ranges of slots at once (see `fireFast`).
+ */
+const GROUP_MAIN = 1;
+const GROUP_MARK = 15;
+const GROUP_DYNAMIC = 29;
+/** Non-intensity timing keys (`selector 2..6`) are 4..13; `keyStart` has a boundary per key. */
+const KEY_FIRST = 4;
+const KEY_END = 14;
 const KIND_LINEAR = 0;
 const KIND_EASE = 1;
 const KIND_STEP = 2;
@@ -63,6 +80,11 @@ const CATEGORY_INDEX: Record<string, number> = {
   Control: 4,
 };
 const CATEGORY_NAMES = ['Intensity', 'Position', 'Color', 'Beam', 'Control'] as const;
+/**
+ * Per-slot flags packed in one byte (`slotMeta`): bit 0 = discrete (snap), bits 1..3 = category
+ * index, bit 7 = intensity (so `meta >= META_INTENSITY` tests it).
+ */
+const META_INTENSITY = 128;
 
 export interface PlaybackOptions {
   /** Cuelist states: on every transition and at most every 100 ms while animating. */
@@ -77,6 +99,11 @@ export interface PlaybackOptions {
   createSlotBuffer?: (slotCount: number, programVersion: number) => Float32Array;
   /** Added to frame time to get a wall-clock `at` for cue events. Default: now - monotonic now. */
   wallOffsetMs?: number;
+  /**
+   * Use the bulk cue rebase when a cue sets every slot of its cuelist (default true). The result
+   * is identical to the per-slot rebase; `false` exists so tests can check exactly that.
+   */
+  fastRebase?: boolean;
 }
 
 /** Cuelist state used to resume after a worker restart (see `EngineState`). */
@@ -87,7 +114,7 @@ export interface RestoredCuelist {
 }
 
 type Command =
-  | { kind: 'load'; program: PlaybackProgram }
+  | { kind: 'load'; prepared: PreparedProgram }
   | { kind: 'go'; cuelistId: string }
   | { kind: 'back'; cuelistId: string }
   | { kind: 'jump'; cuelistId: string; cueIndex: number }
@@ -111,12 +138,38 @@ class CuelistRt {
   readonly localOf: Int32Array;
   /** Per cue, per entry of `cue.slots`: the local index. */
   readonly cueLocal: Int32Array[];
+  /** Per cue, per entry of `cue.slots`: `slotMeta` of that slot (see `META_*`). */
+  readonly cueMeta: Uint8Array[];
+  /** Per cue: it sets every slot of the union, so a fire leaves no leftover claims. */
+  readonly cueFull: boolean[];
+  /** Per full cue: its values in local order (a fire copies it into `to`); null otherwise. */
+  readonly cueToLocal: (Float32Array | null)[];
+  /**
+   * Locals are ordered: intensity slots `[0, intCount)`, then the others sorted by timing key
+   * (`keyStart[key] .. keyStart[key + 1]`, keys 4..13), each ascending by slot index.
+   */
+  readonly intCount: number;
+  readonly keyStart: Int32Array;
+  /** `slotMeta` per local. */
+  readonly localMeta: Uint8Array;
+  /** Fixtures with a local slot: locals `fixLocals[fixStart[j] .. fixStart[j + 1])`, intensity first. */
+  readonly fixStart: Int32Array;
+  readonly fixIntEnd: Int32Array;
+  readonly fixLocals: Int32Array;
+  /** Locals given a mark transition since the last cue fire (their group is a mark group). */
+  readonly markList: Int32Array;
+  readonly markVal: Float32Array;
+  markCount = 0;
+  /** Some claim may have `dropAtEnd` set (conservative). */
+  hasDrops = false;
 
-  /** Settled value (valid when `grp` is 0). */
-  readonly value: Float32Array;
-  readonly from: Float32Array;
-  readonly to: Float32Array;
-  /** Transition group per local slot; 0 = settled at `value`. */
+  /**
+   * While settled (`grp` 0) the current value is `from` and `to` equals it (invariant relied on
+   * by `fireFast`); during a transition `from` is where it started.
+   */
+  from: Float32Array;
+  to: Float32Array;
+  /** Transition group per local slot; 0 = settled at `from`. */
   readonly grp: Uint8Array;
   readonly claim: Uint8Array;
   readonly dropAtEnd: Uint8Array;
@@ -133,7 +186,7 @@ class CuelistRt {
   readonly gKind = new Uint8Array(MAX_GROUPS);
   readonly gDone = new Uint8Array(MAX_GROUPS);
   readonly gDrop = new Uint8Array(MAX_GROUPS);
-  nextGroup = 1;
+  nextGroup = GROUP_DYNAMIC;
   /** Groups that have not reached their end yet (the cuelist is animating while > 0). */
   busyGroups = 0;
 
@@ -156,33 +209,100 @@ class CuelistRt {
   /** Fixtures that received a mark (move-in-black) at the last cue completion. */
   lastMarked = 0;
 
-  constructor(def: ProgramCuelist, index: number, slotCount: number) {
+  constructor(
+    def: ProgramCuelist,
+    index: number,
+    slotCount: number,
+    slotMeta: Uint8Array,
+    fixtureOf: Int32Array,
+    fixtureCount: number,
+  ) {
     this.def = def;
     this.index = index;
     this.htp = def.intensityMerge === 'HTP';
     this.releaseHold = def.unrecordedFixtures === 'hold';
     this.master = def.masterLevel;
+    this.gT0.fill(-Infinity);
+    this.gT1.fill(-Infinity);
+    this.gDone.fill(1);
 
     const marker = new Uint8Array(slotCount);
     for (const cue of def.cues)
       for (let k = 0; k < cue.slots.length; k++) marker[cue.slots[k]!] = 1;
     let n = 0;
-    for (let s = 0; s < slotCount; s++) n += marker[s]!;
+    let nInt = 0;
+    const keyCount = new Int32Array(KEY_END + 1);
+    for (let s = 0; s < slotCount; s++) {
+      if (marker[s] !== 1) continue;
+      n++;
+      const m = slotMeta[s]!;
+      if (m >= META_INTENSITY) nInt++;
+      else keyCount[KEY_FIRST + (m & 15)]!++;
+    }
+    this.intCount = nInt;
+    this.keyStart = new Int32Array(KEY_END + 1);
+    const keyNext = new Int32Array(KEY_END + 1);
+    let at = nInt;
+    for (let key = KEY_FIRST; key < KEY_END; key++) {
+      this.keyStart[key] = keyNext[key] = at;
+      at += keyCount[key]!;
+    }
+    this.keyStart[KEY_END] = at;
     this.localSlots = new Int32Array(n);
     this.localOf = new Int32Array(slotCount).fill(-1);
-    let l = 0;
+    this.localMeta = new Uint8Array(n);
+    let li = 0;
     for (let s = 0; s < slotCount; s++) {
-      if (marker[s] === 1) {
-        this.localSlots[l] = s;
-        this.localOf[s] = l++;
-      }
+      if (marker[s] !== 1) continue;
+      const m = slotMeta[s]!;
+      const l = m >= META_INTENSITY ? li++ : keyNext[KEY_FIRST + (m & 15)]!++;
+      this.localSlots[l] = s;
+      this.localOf[s] = l;
+      this.localMeta[l] = m;
     }
     this.cueLocal = def.cues.map((cue) => {
       const local = new Int32Array(cue.slots.length);
       for (let k = 0; k < cue.slots.length; k++) local[k] = this.localOf[cue.slots[k]!]!;
       return local;
     });
-    this.value = new Float32Array(n);
+    this.cueMeta = def.cues.map((cue) => {
+      const meta = new Uint8Array(cue.slots.length);
+      for (let k = 0; k < cue.slots.length; k++) meta[k] = slotMeta[cue.slots[k]!]!;
+      return meta;
+    });
+    this.cueFull = def.cues.map((cue) => cue.slots.length === n);
+    this.cueToLocal = def.cues.map((cue, c) => {
+      if (!this.cueFull[c]) return null;
+      const toLocal = new Float32Array(n);
+      const local = this.cueLocal[c]!;
+      for (let k = 0; k < local.length; k++) toLocal[local[k]!] = cue.values[k]!;
+      return toLocal;
+    });
+
+    // Fixture -> locals (CSR over the fixtures that have any), intensity first.
+    const perFixture = new Int32Array(fixtureCount + 1);
+    for (let l = 0; l < n; l++) perFixture[fixtureOf[this.localSlots[l]!]! + 1]!++;
+    let listed = 0;
+    for (let f = 0; f < fixtureCount; f++) if (perFixture[f + 1]! > 0) listed++;
+    this.fixStart = new Int32Array(listed + 1);
+    this.fixIntEnd = new Int32Array(listed);
+    this.fixLocals = new Int32Array(n);
+    const fixSlot = new Int32Array(fixtureCount).fill(-1);
+    let j = 0;
+    for (let f = 0; f < fixtureCount; f++) {
+      if (perFixture[f + 1]! === 0) continue;
+      fixSlot[f] = j;
+      this.fixStart[j + 1] = this.fixStart[j]! + perFixture[f + 1]!;
+      j++;
+    }
+    const fill = this.fixStart.slice(0, listed);
+    for (let l = 0; l < nInt; l++)
+      this.fixLocals[fill[fixSlot[fixtureOf[this.localSlots[l]!]!]!]!++] = l;
+    for (let jj = 0; jj < listed; jj++) this.fixIntEnd[jj] = fill[jj]!;
+    for (let l = nInt; l < n; l++)
+      this.fixLocals[fill[fixSlot[fixtureOf[this.localSlots[l]!]!]!]!++] = l;
+    this.markList = new Int32Array(n);
+    this.markVal = new Float32Array(n);
     this.from = new Float32Array(n);
     this.to = new Float32Array(n);
     this.grp = new Uint8Array(n);
@@ -193,6 +313,185 @@ class CuelistRt {
     this.claimList = new Int32Array(n);
     this.linkTaken = new Int32Array(def.cues.length);
   }
+}
+
+/**
+ * Everything derived from a program that does not depend on the running state: static per-slot
+ * tables, per-frame and programmer/parked arrays at the program's size, and a fresh runtime per
+ * cuelist (with the per-cue lookups). Built by {@link prepareProgram} when the program arrives
+ * (between frames); installing it at the start of a frame is then cheap.
+ */
+interface PreparedProgram {
+  program: PlaybackProgram;
+  slotKeys: string[];
+  defaults: Float32Array;
+  isIntensity: Uint8Array;
+  isSnap: Uint8Array;
+  category: Uint8Array;
+  slotMeta: Uint8Array;
+  invert: Uint8Array;
+  offset: Float64Array;
+  curve: Uint8Array;
+  scaledBy: Int32Array;
+  outIndex: Int32Array;
+  outBytes: Uint8Array;
+  fixtureOf: Int32Array;
+  fixStart: Int32Array;
+  fixSlots: Int32Array;
+  fixIntEnd: Int32Array;
+  intensityList: Int32Array;
+  scaledList: Int32Array;
+  transformList: Int32Array;
+  outList: Int32Array;
+  /** Slots addressing a universe/channel the engine does not have. */
+  skipped: number;
+  layer: Float32Array;
+  cur: Float32Array;
+  mergePrio: Int32Array;
+  pClaim: Uint8Array;
+  pCurVal: Float32Array;
+  pCurMix: Float32Array;
+  pFromVal: Float32Array;
+  pToVal: Float32Array;
+  pFromMix: Float32Array;
+  pToMix: Float32Array;
+  pT0: Float64Array;
+  pT1: Float64Array;
+  pBusy: Uint8Array;
+  pPos: Int32Array;
+  pList: Int32Array;
+  kClaim: Uint8Array;
+  kVal: Float32Array;
+  kList: Int32Array;
+  cuelists: CuelistRt[];
+}
+
+function prepareProgram(program: PlaybackProgram, universeCount: number): PreparedProgram {
+  const slots = program.slots;
+  const n = slots.length;
+  const slotKeys = new Array<string>(n);
+  const defaults = new Float32Array(n);
+  const isIntensity = new Uint8Array(n);
+  const isSnap = new Uint8Array(n);
+  const category = new Uint8Array(n);
+  const slotMeta = new Uint8Array(n);
+  const invert = new Uint8Array(n);
+  const offset = new Float64Array(n);
+  const curve = new Uint8Array(n);
+  const scaledBy = new Int32Array(n).fill(-1);
+  const outIndex = new Int32Array(n).fill(-1);
+  const outBytes = new Uint8Array(n);
+  const fixtureOf = new Int32Array(n);
+  const fixtureIndex = new Map<string, number>();
+  const intensityList: number[] = [];
+  const scaledList: number[] = [];
+  const transformList: number[] = [];
+  const outList: number[] = [];
+  let skipped = 0;
+  let lastFixtureId: string | null = null;
+  let lastFixture = -1;
+  for (let s = 0; s < n; s++) {
+    const slot = slots[s]!;
+    slotKeys[s] = slot.key;
+    defaults[s] = slot.default;
+    isIntensity[s] = slot.intensity ? 1 : 0;
+    isSnap[s] = slot.snap ? 1 : 0;
+    category[s] = CATEGORY_INDEX[slot.category] ?? 4;
+    slotMeta[s] = (slot.intensity ? META_INTENSITY : 0) | (category[s]! << 1) | (slot.snap ? 1 : 0);
+    invert[s] = slot.invert ? 1 : 0;
+    offset[s] = Number.isFinite(slot.offset) ? slot.offset : 0;
+    curve[s] = slot.curve;
+    scaledBy[s] = slot.scaledBy;
+    // Slots of a fixture are normally contiguous: only look the fixture up when it changes.
+    if (slot.fixtureId !== lastFixtureId) {
+      lastFixtureId = slot.fixtureId;
+      let f = fixtureIndex.get(lastFixtureId);
+      if (f === undefined) {
+        f = fixtureIndex.size;
+        fixtureIndex.set(lastFixtureId, f);
+      }
+      lastFixture = f;
+    }
+    fixtureOf[s] = lastFixture;
+    if (slot.intensity) intensityList.push(s);
+    if (slot.scaledBy >= 0) scaledList.push(s);
+    if (slot.invert || offset[s] !== 0 || (slot.intensity && slot.curve !== 0))
+      transformList.push(s);
+    if (slot.universe > 0) {
+      const bytes = slot.resolution / 8;
+      if (slot.universe > universeCount || slot.address < 1 || slot.address + bytes - 1 > 512) {
+        skipped++;
+      } else {
+        outIndex[s] = (slot.universe - 1) * CHANNELS_PER_UNIVERSE + slot.address - 1;
+        outBytes[s] = bytes;
+        outList.push(s);
+      }
+    }
+  }
+
+  // Fixture -> slots (CSR).
+  const fixtureCount = fixtureIndex.size;
+  const fixStart = new Int32Array(fixtureCount + 1);
+  for (let s = 0; s < n; s++) fixStart[fixtureOf[s]! + 1]!++;
+  for (let f = 0; f < fixtureCount; f++) fixStart[f + 1]! += fixStart[f]!;
+  const fixSlots = new Int32Array(n);
+  const fixIntEnd = new Int32Array(fixtureCount);
+  const fill = fixStart.slice(0, fixtureCount);
+  for (let s = 0; s < n; s++) {
+    if (isIntensity[s] === 1) fixSlots[fill[fixtureOf[s]!]!++] = s;
+  }
+  for (let f = 0; f < fixtureCount; f++) fixIntEnd[f] = fill[f]!;
+  for (let s = 0; s < n; s++) {
+    if (isIntensity[s] !== 1) fixSlots[fill[fixtureOf[s]!]!++] = s;
+  }
+
+  const layer = new Float32Array(n);
+  layer.set(defaults);
+  return {
+    program,
+    slotKeys,
+    defaults,
+    isIntensity,
+    isSnap,
+    category,
+    slotMeta,
+    invert,
+    curve,
+    offset,
+    scaledBy,
+    outIndex,
+    outBytes,
+    fixtureOf,
+    fixStart,
+    fixSlots,
+    fixIntEnd,
+    intensityList: Int32Array.from(intensityList),
+    scaledList: Int32Array.from(scaledList),
+    transformList: Int32Array.from(transformList),
+    outList: Int32Array.from(outList),
+    skipped,
+    layer,
+    cur: new Float32Array(n),
+    mergePrio: new Int32Array(n).fill(NO_PRIORITY),
+    pClaim: new Uint8Array(n),
+    pCurVal: new Float32Array(n),
+    pCurMix: new Float32Array(n),
+    pFromVal: new Float32Array(n),
+    pToVal: new Float32Array(n),
+    pFromMix: new Float32Array(n),
+    pToMix: new Float32Array(n),
+    pT0: new Float64Array(n),
+    pT1: new Float64Array(n),
+    pBusy: new Uint8Array(n),
+    pPos: new Int32Array(n),
+    pList: new Int32Array(n),
+    kClaim: new Uint8Array(n),
+    kVal: new Float32Array(n),
+    kList: new Int32Array(n),
+    cuelists: program.cuelists.map(
+      (def, index) => new CuelistRt(def, index, n, slotMeta, fixtureOf, fixtureCount),
+    ),
+  };
 }
 
 export class PlaybackEngine {
@@ -212,6 +511,7 @@ export class PlaybackEngine {
   private readonly onCueEvent: PlaybackOptions['onCueEvent'];
   private readonly onNotice: PlaybackOptions['onNotice'];
   private readonly createSlotBuffer: NonNullable<PlaybackOptions['createSlotBuffer']>;
+  private readonly fastRebase: boolean;
 
   private program: PlaybackProgram | null = null;
   private queue: Command[] = [];
@@ -221,34 +521,36 @@ export class PlaybackEngine {
 
   // ---- static per-slot data
   private slotKeys: string[] = [];
-  private defaults = new Float32Array(0);
-  private isIntensity = new Uint8Array(0);
-  private isSnap = new Uint8Array(0);
-  private category = new Uint8Array(0);
-  private invert = new Uint8Array(0);
-  private curve = new Uint8Array(0);
-  private scaledBy = new Int32Array(0);
-  private outIndex = new Int32Array(0);
-  private outBytes = new Uint8Array(0);
-  private fixtureOf = new Int32Array(0);
-  private fixStart = new Int32Array(1);
+  private defaults: Float32Array = new Float32Array(0);
+  private isIntensity: Uint8Array = new Uint8Array(0);
+  private isSnap: Uint8Array = new Uint8Array(0);
+  private category: Uint8Array = new Uint8Array(0);
+  private slotMeta: Uint8Array = new Uint8Array(0);
+  private invert: Uint8Array = new Uint8Array(0);
+  private offset: Float64Array = new Float64Array(0);
+  private curve: Uint8Array = new Uint8Array(0);
+  private scaledBy: Int32Array = new Int32Array(0);
+  private outIndex: Int32Array = new Int32Array(0);
+  private outBytes: Uint8Array = new Uint8Array(0);
+  private fixtureOf: Int32Array = new Int32Array(0);
+  private fixStart: Int32Array = new Int32Array(1);
   /** Slots grouped by fixture, intensity slots first; `fixIntEnd[f]` ends the intensity part. */
-  private fixSlots = new Int32Array(0);
-  private fixIntEnd = new Int32Array(0);
-  private intensityList = new Int32Array(0);
-  private scaledList = new Int32Array(0);
-  private transformList = new Int32Array(0);
-  private outList = new Int32Array(0);
+  private fixSlots: Int32Array = new Int32Array(0);
+  private fixIntEnd: Int32Array = new Int32Array(0);
+  private intensityList: Int32Array = new Int32Array(0);
+  private scaledList: Int32Array = new Int32Array(0);
+  private transformList: Int32Array = new Int32Array(0);
+  private outList: Int32Array = new Int32Array(0);
 
   // ---- per-frame arrays
-  private layer = new Float32Array(0);
-  private cur = new Float32Array(0);
-  private mergePrio = new Int32Array(0);
+  private layer: Float32Array = new Float32Array(0);
+  private cur: Float32Array = new Float32Array(0);
+  private mergePrio: Int32Array = new Int32Array(0);
 
   // ---- cuelists
   private cuelists: CuelistRt[] = [];
   private cuelistById = new Map<string, CuelistRt>();
-  private order = new Int32Array(0);
+  private order: Int32Array = new Int32Array(0);
   private orderCount = 0;
   private orderDirty = true;
   private activeCount = 0;
@@ -256,25 +558,25 @@ export class PlaybackEngine {
   private settings = { backTimeSec: null as number | null, snapAt: 0 as 0 | 0.5 };
 
   // ---- programmer
-  private pClaim = new Uint8Array(0);
-  private pCurVal = new Float32Array(0);
-  private pCurMix = new Float32Array(0);
-  private pFromVal = new Float32Array(0);
-  private pToVal = new Float32Array(0);
-  private pFromMix = new Float32Array(0);
-  private pToMix = new Float32Array(0);
-  private pT0 = new Float64Array(0);
-  private pT1 = new Float64Array(0);
-  private pBusy = new Uint8Array(0);
-  private pPos = new Int32Array(0);
-  private pList = new Int32Array(0);
+  private pClaim: Uint8Array = new Uint8Array(0);
+  private pCurVal: Float32Array = new Float32Array(0);
+  private pCurMix: Float32Array = new Float32Array(0);
+  private pFromVal: Float32Array = new Float32Array(0);
+  private pToVal: Float32Array = new Float32Array(0);
+  private pFromMix: Float32Array = new Float32Array(0);
+  private pToMix: Float32Array = new Float32Array(0);
+  private pT0: Float64Array = new Float64Array(0);
+  private pT1: Float64Array = new Float64Array(0);
+  private pBusy: Uint8Array = new Uint8Array(0);
+  private pPos: Int32Array = new Int32Array(0);
+  private pList: Int32Array = new Int32Array(0);
   private pCount = 0;
   private pBusyCount = 0;
 
   // ---- parked
-  private kClaim = new Uint8Array(0);
-  private kVal = new Float32Array(0);
-  private kList = new Int32Array(0);
+  private kClaim: Uint8Array = new Uint8Array(0);
+  private kVal: Float32Array = new Float32Array(0);
+  private kList: Int32Array = new Int32Array(0);
   private kCount = 0;
 
   // ---- change tracking
@@ -289,13 +591,14 @@ export class PlaybackEngine {
   // Selector: 0 intensity up, 1 intensity down, 2..6 non-intensity category.
   private readonly selT0 = new Float64Array(7);
   private readonly selFade = new Float64Array(7);
-  private readonly selUsed = new Uint8Array(7);
   private readonly catFade = new Float64Array(5);
   private readonly catDelay = new Float64Array(5);
   /** Group per (selector * 2 + discrete) for the cue being fired / the mark being applied. */
   private readonly keyGroup = new Int8Array(14);
   private readonly leftGroup = new Int8Array(14);
   private curveKind = KIND_LINEAR;
+  private fastUsed = 0;
+  private leftoverEnd = -Infinity;
   private snapFraction = 0;
 
   constructor(universeCount: number, base: Uint8Array, options: PlaybackOptions = {}) {
@@ -308,6 +611,7 @@ export class PlaybackEngine {
     this.onCueEvent = options.onCueEvent;
     this.onNotice = options.onNotice;
     this.createSlotBuffer = options.createSlotBuffer ?? ((n) => new Float32Array(n));
+    this.fastRebase = options.fastRebase ?? true;
     this.wallOffsetMs = options.wallOffsetMs ?? Date.now() - performance.now();
   }
 
@@ -317,7 +621,8 @@ export class PlaybackEngine {
 
   loadProgram(program: PlaybackProgram): void {
     validateProgram(program);
-    this.queue.push({ kind: 'load', program });
+    // The heavy part runs now (between frames); the frame only swaps the result in.
+    this.queue.push({ kind: 'load', prepared: prepareProgram(program, this.universeCount) });
   }
   go(cuelistId: string): void {
     this.queue.push({ kind: 'go', cuelistId });
@@ -423,20 +728,55 @@ export class PlaybackEngine {
   stageCuelists(): void {
     if (!this.computeFrame) return;
     if (this.orderDirty) this.rebuildOrder();
-    const { layer, mergePrio, isIntensity } = this;
+    const { layer, mergePrio } = this;
     for (let o = 0; o < this.orderCount; o++) {
       const rt = this.cuelists[this.order[o]!]!;
       this.advanceGroups(rt);
       const prio = rt.def.priority;
       const htp = rt.htp;
       const master = rt.master;
-      const { claimList, localSlots, grp, value, from, to, gP } = rt;
+      const { localSlots, grp, from, to, gP, intCount } = rt;
+      // The lowest list in the order starts from an empty merge (`mergePrio` is reset every
+      // frame), so its intensity needs no comparison. Locals are ordered intensity first.
+      const first = o === 0;
+      if (rt.claimCount === localSlots.length) {
+        // Dense: every local slot is claimed, so walk them in order (no claim list).
+        for (let l = 0; l < intCount; l++) {
+          const g = grp[l]!;
+          const f = from[l]!;
+          const v = (g === 0 ? f : f + (to[l]! - f) * gP[g]!) * master;
+          const s = localSlots[l]!;
+          if (first) {
+            layer[s] = v;
+            mergePrio[s] = prio;
+          } else {
+            const p = mergePrio[s]!;
+            if (p === NO_PRIORITY || prio > p) {
+              layer[s] = v;
+              mergePrio[s] = prio;
+            } else if (htp) {
+              if (v > layer[s]!) layer[s] = v;
+            } else {
+              layer[s] = v;
+            }
+          }
+        }
+        for (let l = intCount, n = localSlots.length; l < n; l++) {
+          const g = grp[l]!;
+          const f = from[l]!;
+          // non-intensity: later lists (higher priority / more recent) overwrite
+          layer[localSlots[l]!] = g === 0 ? f : f + (to[l]! - f) * gP[g]!;
+        }
+        continue;
+      }
+      const claimList = rt.claimList;
       for (let i = rt.claimCount - 1; i >= 0; i--) {
         const l = claimList[i]!;
         const g = grp[l]!;
-        let v = g === 0 ? value[l]! : from[l]! + (to[l]! - from[l]!) * gP[g]!;
+        const f = from[l]!;
+        let v = g === 0 ? f : f + (to[l]! - f) * gP[g]!;
         const s = localSlots[l]!;
-        if (isIntensity[s] === 1) {
+        if (l < intCount) {
           v *= master;
           const p = mergePrio[s]!;
           if (p === NO_PRIORITY || prio > p) {
@@ -448,7 +788,7 @@ export class PlaybackEngine {
             layer[s] = v;
           }
         } else {
-          layer[s] = v; // non-intensity: later lists (higher priority / more recent) overwrite
+          layer[s] = v;
         }
       }
     }
@@ -504,13 +844,16 @@ export class PlaybackEngine {
     }
   }
 
-  /** Stage `outputTransform`: invert, then the dimmer curve for intensity slots. */
+  /**
+   * Stage `outputTransform`: per slot `value + offset` (pan/tilt offset), clamp to 0..1, invert,
+   * then the dimmer curve for intensity slots.
+   */
   stageOutputTransform(): void {
     if (!this.computeFrame) return;
-    const { cur, transformList, invert, curve, isIntensity } = this;
+    const { cur, transformList, invert, offset, curve, isIntensity } = this;
     for (let i = 0; i < transformList.length; i++) {
       const s = transformList[i]!;
-      let v = cur[s]!;
+      let v = cur[s]! + offset[s]!;
       v = v < 0 ? 0 : v > 1 ? 1 : v;
       if (invert[s] === 1) v = 1 - v;
       if (isIntensity[s] === 1) {
@@ -567,7 +910,7 @@ export class PlaybackEngine {
   private execute(command: Command, t: number): void {
     switch (command.kind) {
       case 'load':
-        this.applyProgram(command.program, t);
+        this.applyProgram(command.prepared, t);
         break;
       case 'go':
         this.cmdGo(command.cuelistId, t);
@@ -720,8 +1063,18 @@ export class PlaybackEngine {
     return g;
   }
 
-  /** Group for selector `sel` of the current timing scratch (normal transitions). */
-  private groupFor(rt: CuelistRt, cache: Int8Array, sel: number, discrete: number): number {
+  /**
+   * Group for selector `sel` of the current timing scratch, with the static id
+   * `base + sel * 2 + discrete` (`GROUP_MAIN` for a cue's transition, `GROUP_MARK` for a mark).
+   * `cache` holds the ids already set up for the current fire/mark.
+   */
+  private groupFor(
+    rt: CuelistRt,
+    cache: Int8Array,
+    sel: number,
+    discrete: number,
+    base: number,
+  ): number {
     const key = sel * 2 + discrete;
     const cached = cache[key]!;
     if (cached !== 0) return cached;
@@ -734,9 +1087,28 @@ export class PlaybackEngine {
     } else if (kind === KIND_STEP) {
       t1 = t0;
     }
-    const g = this.newGroup(rt, t0, t1, kind, false);
+    const g = base + key;
+    rt.gT0[g] = t0;
+    rt.gT1[g] = t1;
+    rt.gKind[g] = kind;
+    rt.gDone[g] = 0;
+    rt.gDrop[g] = 0;
+    rt.busyGroups++;
     cache[key] = g;
     return g;
+  }
+
+  /** Forget every group (no slot may still refer to one): static ones become "done". */
+  private resetGroups(rt: CuelistRt): void {
+    const { gT0, gT1, gDone, gDrop } = rt;
+    for (let g = 1; g < GROUP_DYNAMIC; g++) {
+      gT0[g] = -Infinity;
+      gT1[g] = -Infinity;
+      gDone[g] = 1;
+      gDrop[g] = 0;
+    }
+    rt.nextGroup = GROUP_DYNAMIC;
+    rt.busyGroups = 0;
   }
 
   /** Progress of every group at time `t` (no bookkeeping). */
@@ -777,7 +1149,7 @@ export class PlaybackEngine {
     for (let i = rt.claimCount - 1; i >= 0; i--) {
       const l = rt.claimList[i]!;
       if (rt.grp[l] !== g) continue;
-      rt.value[l] = rt.to[l]!;
+      rt.from[l] = rt.to[l]!;
       rt.grp[l] = 0;
       if (rt.dropAtEnd[l] === 1) {
         rt.dropAtEnd[l] = 0;
@@ -789,7 +1161,7 @@ export class PlaybackEngine {
   /** Current value of a claimed local slot; call `refreshP(rt, t)` first. */
   private valueOf(rt: CuelistRt, l: number): number {
     const g = rt.grp[l]!;
-    return g === 0 ? rt.value[l]! : rt.from[l]! + (rt.to[l]! - rt.from[l]!) * rt.gP[g]!;
+    return g === 0 ? rt.from[l]! : rt.from[l]! + (rt.to[l]! - rt.from[l]!) * rt.gP[g]!;
   }
 
   private fireCue(rt: CuelistRt, idx: number, t: number, manual: boolean, isBack: boolean): void {
@@ -807,73 +1179,164 @@ export class PlaybackEngine {
     this.resolveTiming(cue.timing, isBack, t);
     // Progress of the *old* groups at `t` (current values), then start over with fresh groups.
     this.refreshP(rt, t);
-    rt.nextGroup = 1;
-    rt.busyGroups = 0;
     this.keyGroup.fill(0);
     this.leftGroup.fill(0);
-    const selUsed = this.selUsed;
-    selUsed.fill(0);
+    this.leftoverEnd = -Infinity;
 
-    const { layer, isIntensity, isSnap, category, keyGroup } = this;
-    const { value, from: fromA, to: toA, grp, claim, dropAtEnd, stamp: stampA, gP } = rt;
+    const used = this.fireFast(rt, idx, t) ? this.fastUsed : this.fireGeneral(rt, idx);
+    // Nominal end of the cue: the longest fade among the categories it actually sets.
+    let complete = t;
+    for (let sel = 0; sel < 7; sel++) {
+      if ((used & (1 << sel)) !== 0) {
+        const end = this.selT0[sel]! + this.selFade[sel]!;
+        if (end > complete) complete = end;
+      }
+    }
+    if (this.leftoverEnd > complete) complete = this.leftoverEnd;
+    rt.markCount = 0;
+
+    rt.cueIndex = idx;
+    rt.startMs = t;
+    rt.completeAt = complete;
+    rt.completed = false;
+    rt.triggerAt = Infinity;
+    this.scheduleTrigger(rt);
+    this.stateDirty = true;
+    this.emitCue('started', rt, cue, t);
+  }
+
+  /**
+   * Rebase a cue that sets every slot of its cuelist onto a settled state, with array copies
+   * and ranges instead of per-slot work: the old transition has finished (so every slot's new
+   * start value is its old target, which is just a swap of `from` and `to`), the cue's values
+   * are already in local order, and non-intensity slots have a static group per timing key.
+   * Only intensity slots (whose fade direction depends on the values) and mark presets still in
+   * flight need per-slot work. Returns false (nothing changed) when the preconditions fail.
+   */
+  private fireFast(rt: CuelistRt, idx: number, t: number): boolean {
+    const toLocal = rt.cueToLocal[idx];
+    const n = rt.localSlots.length;
+    if (!this.fastRebase || !toLocal || rt.claimCount !== n) return false;
+    const gT1 = rt.gT1;
+    for (let g = GROUP_MAIN; g < GROUP_MARK; g++) if (gT1[g]! > t) return false;
+    for (let g = GROUP_DYNAMIC; g < rt.nextGroup; g++) if (gT1[g]! > t) return false;
+
+    // Mark presets may still be fading: their start value is the value they have right now.
+    const { markList, markVal } = rt;
+    for (let j = 0; j < rt.markCount; j++) markVal[j] = this.valueOf(rt, markList[j]!);
+
+    const oldFrom = rt.from;
+    rt.from = rt.to;
+    rt.to = oldFrom;
+    oldFrom.set(toLocal);
+    const { from, to, grp, localMeta, keyStart } = rt;
+    for (let j = 0; j < rt.markCount; j++) from[markList[j]!] = markVal[j]!;
+    if (rt.hasDrops) {
+      rt.dropAtEnd.fill(0);
+      rt.hasDrops = false;
+    }
+    this.resetGroups(rt);
+
+    const keyGroup = this.keyGroup;
+    let used = 0;
+    for (let l = 0, nInt = rt.intCount; l < nInt; l++) {
+      const f = from[l]!;
+      const v = to[l]!;
+      const sel = v >= f ? 0 : 1;
+      used |= 1 << sel;
+      if (f === v) {
+        grp[l] = 0;
+        continue;
+      }
+      const discrete = localMeta[l]! & 1;
+      let g = keyGroup[sel * 2 + discrete]!;
+      if (g === 0) g = this.groupFor(rt, keyGroup, sel, discrete, GROUP_MAIN);
+      grp[l] = g;
+    }
+    for (let key = KEY_FIRST; key < KEY_END; key++) {
+      const start = keyStart[key]!;
+      const end = keyStart[key + 1]!;
+      if (start === end) continue;
+      used |= 1 << (key >> 1);
+      let changed = false;
+      for (let l = start; l < end; l++) {
+        if (from[l] !== to[l]) {
+          changed = true;
+          break;
+        }
+      }
+      if (changed) {
+        grp.fill(this.groupFor(rt, keyGroup, key >> 1, key & 1, GROUP_MAIN), start, end);
+      } else {
+        grp.fill(0, start, end);
+      }
+    }
+    this.fastUsed = used;
+    return true;
+  }
+
+  /** The general rebase: per cue slot, from what the cuelist (or the stack below) shows now. */
+  private fireGeneral(rt: CuelistRt, idx: number): number {
+    const cue = rt.def.cues[idx]!;
+    this.resetGroups(rt);
+    const { layer, isIntensity, category, keyGroup } = this;
+    const { from: fromA, to: toA, grp, claim, dropAtEnd, stamp: stampA, gP } = rt;
     const local = rt.cueLocal[idx]!;
+    const meta = rt.cueMeta[idx]!;
     const slots = cue.slots;
     const values = cue.values;
-    const stamp = ++rt.stampCounter;
+    // Without leftovers (every claimed slot is set by this cue) nothing needs to be stamped.
+    const full = rt.cueFull[idx]!;
+    const stamp = full ? 0 : ++rt.stampCounter;
     const htp = rt.htp;
+    let used = 0; // selectors in use, one bit each
+    rt.hasDrops = false; // cue slots clear their flag below, leftovers set it again
 
     for (let k = 0; k < slots.length; k++) {
-      const s = slots[k]!;
       const l = local[k]!;
       const to = values[k]!;
-      const intensity = isIntensity[s] === 1;
+      const m = meta[k]!;
+      const intensity = m >= META_INTENSITY;
       let from: number;
       if (claim[l] === 1) {
         const g = grp[l]!;
-        from = g === 0 ? value[l]! : fromA[l]! + (toA[l]! - fromA[l]!) * gP[g]!;
+        const f = fromA[l]!;
+        from = g === 0 ? f : f + (toA[l]! - f) * gP[g]!;
       } else {
         // Not claimed: start from what the stack below shows (intensity HTP: from 0).
-        from = intensity && htp ? 0 : layer[s]!;
+        from = intensity && htp ? 0 : layer[slots[k]!]!;
         claim[l] = 1;
         rt.claimPos[l] = rt.claimCount;
         rt.claimList[rt.claimCount++] = l;
       }
-      stampA[l] = stamp;
+      if (!full) stampA[l] = stamp;
       dropAtEnd[l] = 0;
-      const sel = intensity ? (to >= from ? 0 : 1) : 2 + category[s]!;
-      selUsed[sel] = 1;
+      const sel = intensity ? (to >= from ? 0 : 1) : 2 + ((m >> 1) & 7);
+      used |= 1 << sel;
       if (from === to) {
-        value[l] = to;
+        fromA[l] = to;
+        toA[l] = to;
         grp[l] = 0;
         continue;
       }
-      const discrete = isSnap[s]!;
-      const key = sel * 2 + discrete;
-      let g = keyGroup[key]!;
-      if (g === 0) g = this.groupFor(rt, keyGroup, sel, discrete);
+      const discrete = m & 1;
+      let g = keyGroup[sel * 2 + discrete]!;
+      if (g === 0) g = this.groupFor(rt, keyGroup, sel, discrete, GROUP_MAIN);
       fromA[l] = from;
       toA[l] = to;
       grp[l] = g;
     }
 
-    // Nominal end of the cue: the longest fade among the categories it actually sets.
-    let complete = t;
-    for (let sel = 0; sel < 7; sel++) {
-      if (selUsed[sel] === 1) {
-        const end = this.selT0[sel]! + this.selFade[sel]!;
-        if (end > complete) complete = end;
-      }
-    }
-
     // Slots the cuelist holds but this cue does not set: release them or hold them as they are.
     // (Every cue slot is claimed now, so there are leftovers only if more are claimed than set.)
-    for (let i = rt.claimCount > slots.length ? rt.claimCount - 1 : -1; i >= 0; i--) {
+    for (let i = !full && rt.claimCount > slots.length ? rt.claimCount - 1 : -1; i >= 0; i--) {
       const l = rt.claimList[i]!;
       if (stampA[l] === stamp) continue;
       const g = grp[l]!;
-      const current = g === 0 ? value[l]! : fromA[l]! + (toA[l]! - fromA[l]!) * gP[g]!;
+      const current = g === 0 ? fromA[l]! : fromA[l]! + (toA[l]! - fromA[l]!) * gP[g]!;
       if (rt.releaseHold) {
-        value[l] = current;
+        fromA[l] = current;
+        toA[l] = current;
         grp[l] = 0;
         dropAtEnd[l] = 0;
         continue;
@@ -898,21 +1361,14 @@ export class PlaybackEngine {
         const end = t0 + this.selFade[sel]!;
         lg = this.newGroup(rt, t0, kind === KIND_STEP ? (sel === 1 ? t0 : end) : end, kind, true);
         this.leftGroup[sel] = lg;
-        if (end > complete) complete = end;
+        if (end > this.leftoverEnd) this.leftoverEnd = end;
       }
       fromA[l] = current;
       grp[l] = lg;
       dropAtEnd[l] = 1;
+      rt.hasDrops = true;
     }
-
-    rt.cueIndex = idx;
-    rt.startMs = t;
-    rt.completeAt = complete;
-    rt.completed = false;
-    rt.triggerAt = Infinity;
-    this.scheduleTrigger(rt);
-    this.stateDirty = true;
-    this.emitCue('started', rt, cue, t);
+    return used;
   }
 
   /** Schedule the next cue's follow/wait trigger relative to the current cue. */
@@ -998,56 +1454,63 @@ export class PlaybackEngine {
   private markAhead(rt: CuelistRt, nextIdx: number, t: number): void {
     const cue = rt.def.cues[nextIdx]!;
     const cueSlots = cue.slots;
-    const local = rt.cueLocal[nextIdx]!;
+    const toLocal = rt.cueToLocal[nextIdx] ?? null; // full cue: every local slot is set
     this.resolveTiming(cue.timing, false, t);
     for (let c = 0; c < 5; c++) this.selT0[2 + c] = t; // no delay for a preset
     this.refreshP(rt, t);
     const markGroups = this.leftGroup; // scratch, free between cue fires
     markGroups.fill(0);
     let marked = 0;
-    const { layer, isSnap, category, fixStart, fixSlots, fixIntEnd } = this;
-    const fixtureCount = fixStart.length - 1;
-    for (let f = 0; f < fixtureCount; f++) {
+    const layer = this.layer;
+    const { localSlots, localMeta, claim, fixStart, fixIntEnd, fixLocals, markList } = rt;
+    const listed = fixIntEnd.length;
+    for (let f = 0; f < listed; f++) {
       const end = fixStart[f + 1]!;
       const intEnd = fixIntEnd[f]!;
       let dark = true;
       let controlled = false;
       for (let j = fixStart[f]!; j < intEnd; j++) {
-        const s = fixSlots[j]!;
-        const l = rt.localOf[s]!;
-        if (l >= 0 && rt.claim[l] === 1) {
+        const l = fixLocals[j]!;
+        if (claim[l] === 1) {
           controlled = true;
           if (this.valueOf(rt, l) > EPS) {
             dark = false;
             break;
           }
-        } else if (!controlled && lowerBound(cueSlots, s) >= 0) {
+        } else if (!controlled && (toLocal !== null || lowerBound(cueSlots, localSlots[l]!) >= 0)) {
           controlled = true;
         }
       }
       if (!dark || !controlled) continue;
       let any = false;
       for (let j = intEnd; j < end; j++) {
-        const s = fixSlots[j]!;
-        const k = lowerBound(cueSlots, s);
-        if (k < 0) continue;
-        const l = local[k]!;
-        const to = cue.values[k]!;
-        const claimed = rt.claim[l] === 1;
-        const from = claimed ? this.valueOf(rt, l) : layer[s]!;
+        const l = fixLocals[j]!;
+        let to: number;
+        if (toLocal !== null) {
+          to = toLocal[l]!;
+        } else {
+          const k = lowerBound(cueSlots, localSlots[l]!);
+          if (k < 0) continue;
+          to = cue.values[k]!;
+        }
+        const claimed = claim[l] === 1;
+        const from = claimed ? this.valueOf(rt, l) : layer[localSlots[l]!]!;
         if (claimed && Math.abs(from - to) <= EPS && rt.dropAtEnd[l] === 0) continue;
         if (!claimed) this.addClaim(rt, l);
         rt.dropAtEnd[l] = 0;
         any = true;
         if (from === to) {
-          rt.value[l] = to;
+          rt.from[l] = to;
+          rt.to[l] = to;
           rt.grp[l] = 0;
           continue;
         }
-        const g = this.groupFor(rt, markGroups, 2 + category[s]!, isSnap[s]!);
+        const m = localMeta[l]!;
+        const g = this.groupFor(rt, markGroups, 2 + ((m >> 1) & 7), m & 1, GROUP_MARK);
         rt.from[l] = from;
         rt.to[l] = to;
         rt.grp[l] = g;
+        markList[rt.markCount++] = l;
       }
       if (any) marked++;
     }
@@ -1071,6 +1534,7 @@ export class PlaybackEngine {
       rt.to[l] = 0;
       rt.grp[l] = group;
       rt.dropAtEnd[l] = 1;
+      rt.hasDrops = true;
     }
     rt.releasing = true;
     rt.releaseStartMs = t;
@@ -1105,8 +1569,9 @@ export class PlaybackEngine {
       rt.dropAtEnd[l] = 0;
     }
     rt.claimCount = 0;
-    rt.nextGroup = 1;
-    rt.busyGroups = 0;
+    rt.markCount = 0;
+    rt.hasDrops = false;
+    this.resetGroups(rt);
     rt.linkTaken.fill(0);
     if (rt.active) {
       rt.active = false;
@@ -1127,12 +1592,27 @@ export class PlaybackEngine {
     this.activeCount++;
     this.orderDirty = true;
     rt.releasing = false;
-    for (let k = 0; k < cue.slots.length; k++) {
-      const l = local[k]!;
-      if (rt.claim[l] === 0) this.addClaim(rt, l);
-      rt.value[l] = cue.values[k]!;
-      rt.grp[l] = 0;
-      rt.dropAtEnd[l] = 0;
+    const toLocal = rt.cueToLocal[idx];
+    if (toLocal && rt.claimCount === 0) {
+      // A cue that sets every slot of a cuelist with no claims: settle them all in bulk.
+      const n = toLocal.length;
+      rt.from.set(toLocal);
+      rt.to.set(toLocal);
+      rt.grp.fill(0);
+      rt.claim.fill(1);
+      rt.dropAtEnd.fill(0);
+      const ids = identity(n);
+      rt.claimList.set(ids);
+      rt.claimPos.set(ids);
+      rt.claimCount = n;
+    } else {
+      for (let k = 0; k < cue.slots.length; k++) {
+        const l = local[k]!;
+        if (rt.claim[l] === 0) this.addClaim(rt, l);
+        rt.from[l] = rt.to[l] = cue.values[k]!;
+        rt.grp[l] = 0;
+        rt.dropAtEnd[l] = 0;
+      }
     }
     rt.cueIndex = idx;
     rt.startMs = t;
@@ -1277,126 +1757,88 @@ export class PlaybackEngine {
   // Program loading and remapping
   // ====================================================================================
 
-  private applyProgram(program: PlaybackProgram, t: number): void {
+  /**
+   * Install a prepared program at the start of a frame: carry the programmer, parked values and
+   * active cuelists over from the previous program by key/id and swap the arrays in. All the
+   * allocation and per-slot table building already happened in `prepareProgram`.
+   */
+  private applyProgram(prepared: PreparedProgram, t: number): void {
+    const program = prepared.program;
     this.base.fill(0);
     const oldKeys = this.slotKeys;
     const oldCuelists = this.cuelists;
     const oldProgrammer = this.snapshotProgrammer(t);
     const oldParked = this.snapshotParked();
 
-    const slots = program.slots;
-    const n = slots.length;
+    const n = prepared.slotKeys.length;
     this.program = program;
     this.programVersion = program.version;
     this.slotCount = n;
     this.settings = { ...program.settings };
-    this.slotKeys = slots.map((s) => s.key);
-
-    const keyToIndex = new Map<string, number>();
-    this.defaults = new Float32Array(n);
-    this.isIntensity = new Uint8Array(n);
-    this.isSnap = new Uint8Array(n);
-    this.category = new Uint8Array(n);
-    this.invert = new Uint8Array(n);
-    this.curve = new Uint8Array(n);
-    this.scaledBy = new Int32Array(n).fill(-1);
-    this.outIndex = new Int32Array(n).fill(-1);
-    this.outBytes = new Uint8Array(n);
-    this.fixtureOf = new Int32Array(n);
-    const fixtureIndex = new Map<string, number>();
-    const intensityList: number[] = [];
-    const scaledList: number[] = [];
-    const transformList: number[] = [];
-    const outList: number[] = [];
-    let skipped = 0;
-    for (let s = 0; s < n; s++) {
-      const slot = slots[s]!;
-      keyToIndex.set(slot.key, s);
-      this.defaults[s] = slot.default;
-      this.isIntensity[s] = slot.intensity ? 1 : 0;
-      this.isSnap[s] = slot.snap ? 1 : 0;
-      this.category[s] = CATEGORY_INDEX[slot.category] ?? 4;
-      this.invert[s] = slot.invert ? 1 : 0;
-      this.curve[s] = slot.curve;
-      this.scaledBy[s] = slot.scaledBy;
-      let f = fixtureIndex.get(slot.fixtureId);
-      if (f === undefined) {
-        f = fixtureIndex.size;
-        fixtureIndex.set(slot.fixtureId, f);
-      }
-      this.fixtureOf[s] = f;
-      if (slot.intensity) intensityList.push(s);
-      if (slot.scaledBy >= 0) scaledList.push(s);
-      if (slot.invert || (slot.intensity && slot.curve !== 0)) transformList.push(s);
-      if (slot.universe > 0) {
-        const bytes = slot.resolution / 8;
-        if (
-          slot.universe > this.universeCount ||
-          slot.address < 1 ||
-          slot.address + bytes - 1 > 512
-        ) {
-          skipped++;
-        } else {
-          this.outIndex[s] = (slot.universe - 1) * CHANNELS_PER_UNIVERSE + slot.address - 1;
-          this.outBytes[s] = bytes;
-          outList.push(s);
-        }
-      }
-    }
-    if (skipped > 0) {
+    this.slotKeys = prepared.slotKeys;
+    this.defaults = prepared.defaults;
+    this.isIntensity = prepared.isIntensity;
+    this.isSnap = prepared.isSnap;
+    this.category = prepared.category;
+    this.slotMeta = prepared.slotMeta;
+    this.invert = prepared.invert;
+    this.offset = prepared.offset;
+    this.curve = prepared.curve;
+    this.scaledBy = prepared.scaledBy;
+    this.outIndex = prepared.outIndex;
+    this.outBytes = prepared.outBytes;
+    this.fixtureOf = prepared.fixtureOf;
+    this.intensityList = prepared.intensityList;
+    this.scaledList = prepared.scaledList;
+    this.transformList = prepared.transformList;
+    this.outList = prepared.outList;
+    this.fixStart = prepared.fixStart;
+    this.fixSlots = prepared.fixSlots;
+    this.fixIntEnd = prepared.fixIntEnd;
+    if (prepared.skipped > 0) {
       this.notice(
-        `${skipped} slot(s) address a universe/channel outside the engine and are not output`,
+        `${prepared.skipped} slot(s) address a universe/channel outside the engine and are not output`,
       );
     }
-    this.intensityList = Int32Array.from(intensityList);
-    this.scaledList = Int32Array.from(scaledList);
-    this.transformList = Int32Array.from(transformList);
-    this.outList = Int32Array.from(outList);
 
-    // Fixture -> slots (CSR).
-    const fixtureCount = fixtureIndex.size;
-    this.fixStart = new Int32Array(fixtureCount + 1);
-    for (let s = 0; s < n; s++) this.fixStart[this.fixtureOf[s]! + 1]!++;
-    for (let f = 0; f < fixtureCount; f++) this.fixStart[f + 1]! += this.fixStart[f]!;
-    this.fixSlots = new Int32Array(n);
-    this.fixIntEnd = new Int32Array(fixtureCount);
-    const fill = this.fixStart.slice(0, fixtureCount);
-    for (let s = 0; s < n; s++) {
-      if (this.isIntensity[s] === 1) this.fixSlots[fill[this.fixtureOf[s]!]!++] = s;
-    }
-    for (let f = 0; f < fixtureCount; f++) this.fixIntEnd[f] = fill[f]!;
-    for (let s = 0; s < n; s++) {
-      if (this.isIntensity[s] !== 1) this.fixSlots[fill[this.fixtureOf[s]!]!++] = s;
-    }
-
-    this.layer = new Float32Array(n);
-    this.layer.set(this.defaults);
-    this.cur = new Float32Array(n);
-    this.mergePrio = new Int32Array(n).fill(NO_PRIORITY);
+    this.layer = prepared.layer;
+    this.cur = prepared.cur;
+    this.mergePrio = prepared.mergePrio;
     this.published = this.createSlotBuffer(n, program.version);
 
-    // Programmer and parked: re-created at the new size, then remapped by slot key.
-    this.pClaim = new Uint8Array(n);
-    this.pCurVal = new Float32Array(n);
-    this.pCurMix = new Float32Array(n);
-    this.pFromVal = new Float32Array(n);
-    this.pToVal = new Float32Array(n);
-    this.pFromMix = new Float32Array(n);
-    this.pToMix = new Float32Array(n);
-    this.pT0 = new Float64Array(n);
-    this.pT1 = new Float64Array(n);
-    this.pBusy = new Uint8Array(n);
-    this.pPos = new Int32Array(n);
-    this.pList = new Int32Array(n);
+    // Programmer and parked: fresh arrays at the new size, then remapped by slot key.
+    this.pClaim = prepared.pClaim;
+    this.pCurVal = prepared.pCurVal;
+    this.pCurMix = prepared.pCurMix;
+    this.pFromVal = prepared.pFromVal;
+    this.pToVal = prepared.pToVal;
+    this.pFromMix = prepared.pFromMix;
+    this.pToMix = prepared.pToMix;
+    this.pT0 = prepared.pT0;
+    this.pT1 = prepared.pT1;
+    this.pBusy = prepared.pBusy;
+    this.pPos = prepared.pPos;
+    this.pList = prepared.pList;
     this.pCount = 0;
     this.pBusyCount = 0;
-    this.kClaim = new Uint8Array(n);
-    this.kVal = new Float32Array(n);
-    this.kList = new Int32Array(n);
+    this.kClaim = prepared.kClaim;
+    this.kVal = prepared.kVal;
+    this.kList = prepared.kList;
     this.kCount = 0;
+    const keys = prepared.slotKeys;
+    let keyToIndex: Map<string, number> | null = null;
+    // Slot index of `key` in the new program; `hint` is its index in the old one (usually equal).
+    const resolve = (key: string, hint: number): number => {
+      if (keys[hint] === key) return hint;
+      if (keyToIndex === null) {
+        keyToIndex = new Map();
+        for (let s = 0; s < n; s++) keyToIndex.set(keys[s]!, s);
+      }
+      return keyToIndex.get(key) ?? -1;
+    };
     for (const entry of oldProgrammer) {
-      const s = keyToIndex.get(entry.key);
-      if (s === undefined) continue;
+      const s = resolve(entry.key, entry.slot);
+      if (s < 0) continue;
       this.pClaim[s] = 1;
       this.pPos[s] = this.pCount;
       this.pList[this.pCount++] = s;
@@ -1404,25 +1846,24 @@ export class PlaybackEngine {
       this.pCurMix[s] = entry.mix;
     }
     for (const entry of oldParked) {
-      const s = keyToIndex.get(entry.key);
-      if (s === undefined) continue;
+      const s = resolve(entry.key, entry.slot);
+      if (s < 0) continue;
       this.kClaim[s] = 1;
       this.kVal[s] = entry.value;
       this.kList[this.kCount++] = s;
     }
 
-    // Cuelists: new runtime, carrying state by cuelist id / cue id / slot key.
+    // Cuelists: the prepared runtimes carry state by cuelist id / cue id / slot key.
     const previousById = new Map<string, CuelistRt>();
     for (const rt of oldCuelists) previousById.set(rt.def.id, rt);
-    this.cuelists = [];
+    this.cuelists = prepared.cuelists;
     this.cuelistById = new Map();
     this.order = new Int32Array(program.cuelists.length);
     this.orderCount = 0;
     this.activeCount = 0;
     this.orderDirty = true;
-    program.cuelists.forEach((def, index) => {
-      const rt = new CuelistRt(def, index, n);
-      this.cuelists.push(rt);
+    prepared.cuelists.forEach((rt) => {
+      const def = rt.def;
       this.cuelistById.set(def.id, rt);
       const old = previousById.get(def.id);
       if (!old) return;
@@ -1442,12 +1883,13 @@ export class PlaybackEngine {
         // 'hold' keeps what the old cuelist held, even slots the (new) cue does not set.
         for (let i = 0; i < old.claimCount; i++) {
           const ol = old.claimList[i]!;
-          const s = keyToIndex.get(oldKeys[old.localSlots[ol]!]!);
-          if (s === undefined) continue;
+          const oldSlot = old.localSlots[ol]!;
+          const s = resolve(oldKeys[oldSlot]!, oldSlot);
+          if (s < 0) continue;
           const l = rt.localOf[s]!;
           if (l < 0 || rt.claim[l] === 1) continue;
           this.addClaim(rt, l);
-          rt.value[l] = this.valueOf(old, ol);
+          rt.from[l] = rt.to[l] = this.valueOf(old, ol);
         }
       }
     });
@@ -1456,22 +1898,24 @@ export class PlaybackEngine {
     this.forceCompute = true;
   }
 
-  private snapshotProgrammer(t: number): { key: string; value: number; mix: number }[] {
-    const out: { key: string; value: number; mix: number }[] = [];
+  private snapshotProgrammer(
+    t: number,
+  ): { key: string; slot: number; value: number; mix: number }[] {
+    const out: { key: string; slot: number; value: number; mix: number }[] = [];
     for (let i = 0; i < this.pCount; i++) {
       const s = this.pList[i]!;
       if (this.pBusy[s] === 1) this.evalProgrammer(s, t);
       if (this.pClaim[s] === 0) continue;
-      out.push({ key: this.slotKeys[s]!, value: this.pCurVal[s]!, mix: this.pCurMix[s]! });
+      out.push({ key: this.slotKeys[s]!, slot: s, value: this.pCurVal[s]!, mix: this.pCurMix[s]! });
     }
     return out;
   }
 
-  private snapshotParked(): { key: string; value: number }[] {
-    const out: { key: string; value: number }[] = [];
+  private snapshotParked(): { key: string; slot: number; value: number }[] {
+    const out: { key: string; slot: number; value: number }[] = [];
     for (let i = 0; i < this.kCount; i++) {
       const s = this.kList[i]!;
-      out.push({ key: this.slotKeys[s]!, value: this.kVal[s]! });
+      out.push({ key: this.slotKeys[s]!, slot: s, value: this.kVal[s]! });
     }
     return out;
   }
@@ -1541,6 +1985,16 @@ function lowerBound(sorted: Int32Array, x: number): number {
     else hi = mid - 1;
   }
   return -1;
+}
+
+let identityCache = new Int32Array(0);
+/** `[0, 1, ..., n - 1]` (a shared, read-only view). */
+function identity(n: number): Int32Array {
+  if (identityCache.length < n) {
+    identityCache = new Int32Array(n);
+    for (let i = 0; i < n; i++) identityCache[i] = i;
+  }
+  return identityCache.subarray(0, n);
 }
 
 function clamp01(v: number): number {

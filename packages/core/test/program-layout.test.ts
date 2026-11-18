@@ -219,6 +219,87 @@ describe('buildSlotLayout', () => {
     expect(slots[0]?.address).toBe(1);
   });
 
+  describe('pan/tilt offset', () => {
+    const panTilt = () => [
+      ch(0, 'Pan', { resolution: 16 }),
+      ch(2, 'Tilt', { resolution: 16 }),
+      ch(4, 'Dimmer'),
+    ];
+
+    it('is the offset in degrees over the profile range, per axis', () => {
+      const p = profile(panTilt(), { physical: { panRangeDeg: 540, tiltRangeDeg: 270 } });
+      const f = fixture(1, p, { panOffsetDeg: 27, tiltOffsetDeg: -13.5 });
+      const { slots, diagnostics } = layout([f], [p]);
+      expect(diagnostics).toEqual([]);
+      expect(slots[0]?.offset).toBeCloseTo(0.05, 10);
+      expect(slots[1]?.offset).toBeCloseTo(-0.05, 10);
+      expect(slots[2]?.offset).toBe(0); // not a pan/tilt slot
+    });
+
+    it('is 0 without an offset, and does not need a range then', () => {
+      const p = profile(panTilt());
+      const { slots, diagnostics } = layout([fixture(1, p)], [p]);
+      expect(diagnostics).toEqual([]);
+      expect(slots.map((s) => s.offset)).toEqual([0, 0, 0]);
+    });
+
+    it('clamps to -1..1', () => {
+      const p = profile(panTilt(), { physical: { panRangeDeg: 100, tiltRangeDeg: 100 } });
+      const { slots } = layout([fixture(1, p, { panOffsetDeg: 250, tiltOffsetDeg: -250 })], [p]);
+      expect(slots[0]?.offset).toBe(1);
+      expect(slots[1]?.offset).toBe(-1);
+    });
+
+    it('is ignored with a warning when the range is unknown', () => {
+      const p = profile(panTilt(), { physical: { panRangeDeg: 540 } });
+      const f = fixture(1, p, { panOffsetDeg: 54, tiltOffsetDeg: 10 });
+      const { slots, diagnostics } = layout([f], [p]);
+      expect(slots[0]?.offset).toBeCloseTo(0.1, 10); // pan range known
+      expect(slots[1]?.offset).toBe(0); // no tiltRangeDeg
+      expect(diagnostics).toHaveLength(1);
+      expect(diagnostics[0]).toMatchObject({
+        level: 'warning',
+        ref: { fixtureId: f.id },
+      });
+      expect(diagnostics[0]?.message).toContain('tilt offset');
+      expect(diagnostics[0]?.message).toContain('physical.tiltRangeDeg');
+    });
+
+    it('does not warn about an axis the fixture does not have', () => {
+      const p = profile([ch(0, 'Pan'), ch(1, 'Dimmer')]);
+      const { diagnostics } = layout([fixture(1, p, { tiltOffsetDeg: 10 })], [p]);
+      expect(diagnostics).toEqual([]);
+    });
+
+    it('uses the range of the DMX channel the attribute drives with swapPanTilt', () => {
+      const p = profile(panTilt(), { physical: { panRangeDeg: 540, tiltRangeDeg: 270 } });
+      const f = fixture(1, p, { swapPanTilt: true, panOffsetDeg: 27, tiltOffsetDeg: 27 });
+      const { slots } = layout([f], [p]);
+      // The Pan attribute drives the tilt channel (270 deg), the Tilt attribute the pan channel.
+      expect(slots[0]).toMatchObject({ attribute: 'Pan', address: 3 });
+      expect(slots[0]?.offset).toBeCloseTo(0.1, 10);
+      expect(slots[1]).toMatchObject({ attribute: 'Tilt', address: 1 });
+      expect(slots[1]?.offset).toBeCloseTo(0.05, 10);
+    });
+
+    it('keeps the own range when swapPanTilt cannot swap (only one axis)', () => {
+      const p = profile([ch(0, 'Pan')], { physical: { panRangeDeg: 360, tiltRangeDeg: 90 } });
+      const { slots } = layout([fixture(1, p, { swapPanTilt: true, panOffsetDeg: 36 })], [p]);
+      expect(slots[0]?.offset).toBeCloseTo(0.1, 10);
+    });
+
+    it('applies to every cell of a multi-cell fixture, with inversion kept separate', () => {
+      const p = profile([ch(0, 'Pan', { cell: 0 }), ch(1, 'Pan', { cell: 1 }), ch(2, 'Dimmer')], {
+        cells: 2,
+        physical: { panRangeDeg: 200 },
+      });
+      const { slots } = layout([fixture(1, p, { panOffsetDeg: 20, invertPan: true })], [p]);
+      expect(slots[0]).toMatchObject({ attribute: 'Pan.0', invert: true });
+      expect(slots[0]?.offset).toBeCloseTo(0.1, 10);
+      expect(slots[1]?.offset).toBeCloseTo(0.1, 10);
+    });
+  });
+
   it('reports fixtures with a missing profile or mode and skips them', () => {
     const p = profile([ch(0, 'Dimmer')]);
     const missingProfile = fixture(1, profile([ch(0, 'Dimmer')]));
