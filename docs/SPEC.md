@@ -783,6 +783,9 @@ Each milestone ends with something usable. The 3D visualizer is deliberately las
 | 5 | Undo scope | **Per user** (and per API/MCP token) | §9.5 |
 | 6 | GDTF-Share | File import only until the access terms are verified; in-app download later if allowed | §7 |
 | 7 | House look | Created by default for new venues; **configurable** setting | §4.1 |
+| 8 | Patch permission | Patching stays **Admin-only**; Programmers do not get `patch.edit` | §2.1 |
+| 9 | Audit log access | **Admin-only** (via `users.manage`); no separate permission | §2.1, §9.3 |
+| 10 | Pan/tilt offsets with swap | Offsets follow the **attribute** (logical control): with swap on, the pan offset lands on the tilt motor, scaled by the tilt range. Revisit later (option: follow the physical motor) | §4.3 |
 
 ### Open
 - **macOS signing:** will the project get an Apple Developer account for signed/notarized builds, or
