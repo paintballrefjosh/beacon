@@ -118,6 +118,7 @@ export const cueUpdateBodySchema = z.object(cueUpdateShape).refine(updateValues,
 export const cueUpdate = defineCommand({
   ...programming,
   name: 'cue.update',
+  idempotent: true,
   title: 'Update cue',
   description:
     "Change any fields of a cue. `values` replaces all of the cue's values; `valuesPatch` edits " +
@@ -134,6 +135,7 @@ export const cueUpdate = defineCommand({
 export const cueDelete = defineCommand({
   ...programming,
   name: 'cue.delete',
+  destructive: true,
   title: 'Delete cues',
   description:
     'Delete cues. Links in other cues of the same list that pointed at a deleted cue are ' +
@@ -145,6 +147,7 @@ export const cueDelete = defineCommand({
 export const cueMove = defineCommand({
   ...programming,
   name: 'cue.move',
+  idempotent: true,
   title: 'Renumber cue',
   description:
     'Give a cue a new number, which moves it within the cuelist. Rejected (CONFLICT) when ' +
@@ -156,6 +159,7 @@ export const cueMove = defineCommand({
 export const cueSetMode = defineCommand({
   ...programming,
   name: 'cue.setMode',
+  idempotent: true,
   title: 'Set cue mode',
   description:
     'Set a cue to "blocked" (it records everything it should show) or "tracking" (it only ' +
@@ -167,6 +171,7 @@ export const cueSetMode = defineCommand({
 export const cueSetTiming = defineCommand({
   ...programming,
   name: 'cue.setTiming',
+  idempotent: true,
   title: 'Set cue timing',
   description:
     'Change the timing of a cue (fade in/out, delay in/out, per-category overrides, curve) and/or ' +
@@ -187,6 +192,7 @@ export const cueSetTiming = defineCommand({
 export const cueRenumber = defineCommand({
   ...programming,
   name: 'cue.renumber',
+  idempotent: true,
   title: 'Renumber cuelist',
   description:
     'Renumber every cue of a cuelist in order: the first gets `start`, the next `start + step`, ' +

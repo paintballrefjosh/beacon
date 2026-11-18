@@ -29,6 +29,7 @@ export const venueCreate = defineCommand({
 
 export const venueRename = defineCommand({
   name: 'venue.rename',
+  idempotent: true,
   title: 'Rename venue',
   description: 'Change the name of a venue.',
   category: 'venue',
@@ -41,6 +42,8 @@ export const venueRename = defineCommand({
 
 export const venueDelete = defineCommand({
   name: 'venue.delete',
+  mcp: false,
+  destructive: true,
   title: 'Delete venue',
   description: 'Permanently delete a venue. Fails if any show still uses it.',
   category: 'venue',
@@ -53,6 +56,7 @@ export const venueDelete = defineCommand({
 
 export const venueSetHouseLook = defineCommand({
   name: 'venue.setHouseLook',
+  idempotent: true,
   title: 'Set house look',
   description:
     "Choose which cuelist (by number) and cue (by number, default the list's first cue) is the " +
@@ -95,6 +99,7 @@ export type PlanChanges = z.infer<typeof planChangesSchema>;
 
 export const venueSetPlan = defineCommand({
   name: 'venue.setPlan',
+  idempotent: true,
   title: 'Set plan settings',
   description:
     "Change the open show's venue 2D plan: stage size (meters), grid, snap, label mode and the " +

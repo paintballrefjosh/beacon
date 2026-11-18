@@ -11,6 +11,7 @@ import {
   playbackStateSchema,
   programDiagnosticsSchema,
   programmerBufferSchema,
+  reviewListSchema,
   layoutIdSchema,
   layoutSchema,
   rolePermissionsSchema,
@@ -76,6 +77,10 @@ export const settingsSchema = z.looseObject({
   'playback.restoreHouseReleaseSec': z.number(),
   'playback.confirmReleaseAll': z.boolean(),
   'playback.confirmRestoreHouse': z.boolean(),
+  'mcp.enabled': z.boolean(),
+  'mcp.requireReview': z.boolean(),
+  'mcp.rateLimitPerMinute': z.number().int(),
+  'mcp.allowedOrigins': z.array(z.string()),
   showLock: z.boolean(),
   showLockedBy: showLockInfoSchema.nullable(),
   currentShowId: showIdSchema.nullable(),
@@ -95,6 +100,10 @@ export type SettingsPatch = Partial<
     | 'playback.restoreHouseReleaseSec'
     | 'playback.confirmReleaseAll'
     | 'playback.confirmRestoreHouse'
+    | 'mcp.enabled'
+    | 'mcp.requireReview'
+    | 'mcp.rateLimitPerMinute'
+    | 'mcp.allowedOrigins'
   >
 >;
 
@@ -574,6 +583,15 @@ export class BeaconClient implements RawCommandRunner {
       query: { merged },
       schema: statePreviewSchema,
     });
+  }
+
+  /**
+   * Cues of the open show that an AI (MCP) client recorded or changed and nobody has approved
+   * or rejected yet, newest first. Approve/reject them with the `cue.approve` / `cue.reject`
+   * commands.
+   */
+  listReviews() {
+    return this.request('GET', '/reviews', { schema: reviewListSchema });
   }
 
   /** The venue's parked values. */

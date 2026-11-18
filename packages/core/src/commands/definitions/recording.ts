@@ -91,6 +91,7 @@ export const cueInsert = defineCommand({
 export const cueUpdateFromProgrammer = defineCommand({
   ...recording,
   name: 'cue.updateFromProgrammer',
+  idempotent: true,
   title: 'Update cue from programmer',
   description:
     'Merge the caller\'s programmer into an existing cue (Vista "update"): programmed ' +
@@ -131,6 +132,7 @@ export const presetRecordFromProgrammer = defineCommand({
 export const programmerCommitBlind = defineCommand({
   ...recording,
   name: 'programmer.commitBlind',
+  idempotent: true,
   title: 'Commit blind edits',
   description:
     "Write the caller's staged (blind) values into the blind target set with " +

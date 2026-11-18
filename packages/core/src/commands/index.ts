@@ -11,6 +11,7 @@ import { cuelistDataCommands } from './definitions/cuelist.js';
 import { cueDataCommands } from './definitions/cue.js';
 import { programmerCommands } from './definitions/programmer.js';
 import { recordingCommands } from './definitions/recording.js';
+import { reviewCommands } from './definitions/review.js';
 import { adminCommands } from './definitions/admin.js';
 import { layoutCommands } from './definitions/layout.js';
 import type { AnyCommandDefinition } from './define.js';
@@ -33,6 +34,7 @@ export * from './definitions/cuelist.js';
 export * from './definitions/cue.js';
 export * from './definitions/programmer.js';
 export * from './definitions/recording.js';
+export * from './definitions/review.js';
 export * from './definitions/admin.js';
 export * from './definitions/layout.js';
 export * from './cue-numbering.js';
@@ -53,6 +55,7 @@ export const ALL_COMMAND_DEFINITIONS = [
   ...cueDataCommands,
   ...programmerCommands,
   ...recordingCommands,
+  ...reviewCommands,
   ...adminCommands,
   ...layoutCommands,
 ] as const;

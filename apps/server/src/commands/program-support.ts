@@ -13,6 +13,7 @@ import { RigReader } from '../catalog/rig.js';
 import type { ServerContext } from '../services.js';
 import { deepEqual } from '../undo/doc-json.js';
 import { EntityWriter } from '../undo/doc-tables.js';
+import { stampReview } from './review.js';
 import { listSome } from './rig-support.js';
 
 /**
@@ -31,6 +32,11 @@ export interface ProgramSession {
   venueWriter: EntityWriter;
   /** Run `fn` in a transaction on both databases. */
   atomic<T>(fn: () => T): T;
+  /**
+   * Write a cue (call inside `atomic`). Cues written by an MCP actor are stamped as pending
+   * review (see `stampReview`); the stored cue is returned and must be what the command outputs.
+   */
+  putCue(cue: CueRecord, before: CueRecord | null): CueRecord;
 }
 
 export function openProgramSession(ctx: ServerContext): ProgramSession {
@@ -40,6 +46,7 @@ export function openProgramSession(ctx: ServerContext): ProgramSession {
   const show = services.catalog.shows.require(showId);
   const venueDb = services.catalog.venues.handle(show.venueId);
   const showDb = services.catalog.shows.handle(showId);
+  const showWriter = new EntityWriter(ctx.recorder, 'show', showId, showDb);
   return {
     showId,
     venueId: show.venueId,
@@ -47,9 +54,14 @@ export function openProgramSession(ctx: ServerContext): ProgramSession {
     venueDb,
     rig: new RigReader(venueDb),
     program: new ProgramReader(venueDb, showDb),
-    showWriter: new EntityWriter(ctx.recorder, 'show', showId, showDb),
+    showWriter,
     venueWriter: new EntityWriter(ctx.recorder, 'venue', show.venueId, venueDb),
     atomic: (fn) => venueDb.transaction(() => showDb.transaction(fn)())(),
+    putCue(cue, before) {
+      const stored = stampReview(ctx, cue, before);
+      showWriter.put('cues', stored, before);
+      return stored;
+    },
   };
 }
 

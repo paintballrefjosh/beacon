@@ -39,6 +39,7 @@ export const showOpen = defineCommand({
 
 export const showRename = defineCommand({
   name: 'show.rename',
+  idempotent: true,
   title: 'Rename show',
   description: 'Change the name of a show.',
   category: 'show',
@@ -63,6 +64,8 @@ export const showDuplicate = defineCommand({
 
 export const showDelete = defineCommand({
   name: 'show.delete',
+  mcp: false,
+  destructive: true,
   title: 'Delete show',
   description:
     'Permanently delete a show. The currently open show is only deleted with `force: true`: it ' +
@@ -100,6 +103,8 @@ export const snapshotCreate = defineCommand({
 
 export const snapshotRestore = defineCommand({
   name: 'snapshot.restore',
+  mcp: false,
+  destructive: true,
   title: 'Restore snapshot',
   description:
     "Replace a show's data with a snapshot of it. An automatic safety snapshot of the current " +

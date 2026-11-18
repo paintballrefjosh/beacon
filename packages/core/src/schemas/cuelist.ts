@@ -2,7 +2,8 @@ import { z } from 'zod';
 import { attributeCategorySchema } from '../attributes.js';
 import { cuelistIdSchema, cueIdSchema } from '../ids.js';
 import { fixtureValuesSchema } from './attribute-value.js';
-import { nameSchema, normalizedSchema } from './common.js';
+import { ACTOR_KINDS } from '../commands/actor.js';
+import { nameSchema, normalizedSchema, timestampSchema } from './common.js';
 import { effectInstanceSchema } from './effect.js';
 
 // ---------------------------------------------------------------------------
@@ -100,7 +101,8 @@ export type CueLink = z.infer<typeof cueLinkSchema>;
 
 export const cueModeSchema = z.enum(['blocked', 'tracking']);
 
-export const cueSchema = z.object({
+/** A cue's own data, without its review state (what `review.previous` holds). */
+export const cueBaseSchema = z.object({
   id: cueIdSchema,
   number: cueNumberSchema,
   name: z.string().trim().max(200).default(''),
@@ -118,6 +120,39 @@ export const cueSchema = z.object({
   link: cueLinkSchema.optional(),
   /** Move-in-black (SPEC §5.3). */
   markEnabled: z.boolean().default(true),
+});
+export type CueWithoutReview = z.infer<typeof cueBaseSchema>;
+
+/** A cue as stored without its review state: the cue plus the cuelist it belongs to. */
+export const cueRecordBaseSchema = cueBaseSchema.extend({ cuelistId: cuelistIdSchema });
+export type CueRecordWithoutReview = z.infer<typeof cueRecordBaseSchema>;
+
+export const REVIEW_STATUSES = ['pending', 'approved'] as const;
+
+/**
+ * Review state of a cue (SPEC §11, M5). An AI client (`via: 'mcp'`) that creates or changes a
+ * cue leaves it `pending`: it still plays normally, but a human is asked to look at it. Approving
+ * removes `review`; rejecting restores `previous` (or deletes the cue when it is new).
+ *
+ * - `by` / `at`: who made the first pending change and when;
+ * - `previous`: the cue as it was before the first pending change (`null` for a new cue). Later
+ *   AI edits keep the original `previous`.
+ */
+export const cueReviewSchema = z.object({
+  status: z.enum(REVIEW_STATUSES),
+  by: z.object({
+    kind: z.enum(ACTOR_KINDS),
+    id: z.string().min(1),
+    displayName: z.string().min(1),
+  }),
+  at: timestampSchema,
+  previous: cueRecordBaseSchema.nullable(),
+});
+export type CueReview = z.infer<typeof cueReviewSchema>;
+
+export const cueSchema = cueBaseSchema.extend({
+  /** Present while an AI-made change waits for a human's approval; absent = no review needed. */
+  review: cueReviewSchema.optional(),
 });
 export type Cue = z.infer<typeof cueSchema>;
 

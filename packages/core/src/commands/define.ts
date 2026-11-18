@@ -64,6 +64,26 @@ export interface CommandDefinitionInit<N extends string, I extends z.ZodType, O 
    * `secret`). They are never audited or broadcast.
    */
   secretOutputs?: readonly string[];
+  /**
+   * Whether the command is offered to MCP clients as a generated tool (SPEC §11.2). Default
+   * `true`. Set `false` for administration and secret-bearing commands (users, roles, tokens,
+   * settings, layouts), for destructive show-level operations (`show.delete`,
+   * `snapshot.restore`) and for commands an AI must never run (approving or rejecting its own
+   * work). The command stays available over REST and WebSocket.
+   */
+  mcp?: boolean;
+  /** MCP `readOnlyHint`: the command never changes anything. Default `false`. */
+  readOnly?: boolean;
+  /**
+   * MCP `destructiveHint`: the command deletes data or overwrites it in a way that is hard to
+   * see coming. Default `false`.
+   */
+  destructive?: boolean;
+  /**
+   * MCP `idempotentHint`: repeating the call with the same input has no further effect (set
+   * and update commands). Default `false`.
+   */
+  idempotent?: boolean;
 }
 
 /** A command definition: pure data, no handler. Safe to import from the UI, MCP and docs. */
@@ -83,6 +103,10 @@ export interface CommandDefinition<
   readonly showLockExempt: boolean;
   readonly secretInputs: readonly string[];
   readonly secretOutputs: readonly string[];
+  readonly mcp: boolean;
+  readonly readOnly: boolean;
+  readonly destructive: boolean;
+  readonly idempotent: boolean;
   readonly input: I;
   readonly output: O;
 }
@@ -114,6 +138,10 @@ export function defineCommand<N extends string, I extends z.ZodType, O extends z
     showLockExempt: init.showLockExempt ?? false,
     secretInputs: Object.freeze([...(init.secretInputs ?? [])]),
     secretOutputs: Object.freeze([...(init.secretOutputs ?? [])]),
+    mcp: init.mcp ?? true,
+    readOnly: init.readOnly ?? false,
+    destructive: init.destructive ?? false,
+    idempotent: init.idempotent ?? false,
     input: init.input,
     output: init.output,
   });

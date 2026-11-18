@@ -70,6 +70,7 @@ const selectionInput = z
 export const selectionSet = defineCommand({
   ...selectionCommand,
   name: 'selection.set',
+  idempotent: true,
   title: 'Set selection',
   description:
     "Replace the caller's fixture selection. Fixtures come first (in the order given), then " +
@@ -93,6 +94,7 @@ export const selectionAdd = defineCommand({
 export const selectionClear = defineCommand({
   ...selectionCommand,
   name: 'selection.clear',
+  idempotent: true,
   title: 'Clear selection',
   description: "Clear the caller's selection.",
   input: z.object({}),
@@ -160,6 +162,7 @@ export const programmerSetAttribute = defineCommand({
 export const programmerSetIntensity = defineCommand({
   ...programmerCommand,
   name: 'programmer.setIntensity',
+  idempotent: true,
   title: 'Set intensity',
   description:
     "Set the intensity (Dimmer, 0..1) of fixtures in the caller's programmer. Shorthand for " +
@@ -171,6 +174,7 @@ export const programmerSetIntensity = defineCommand({
 export const programmerSetColor = defineCommand({
   ...programmerCommand,
   name: 'programmer.setColor',
+  idempotent: true,
   title: 'Set colour',
   description:
     "Set a colour on fixtures in the caller's programmer. The colour is a linear RGB intent " +
@@ -183,6 +187,7 @@ export const programmerSetColor = defineCommand({
 export const programmerApplyPreset = defineCommand({
   ...programmerCommand,
   name: 'programmer.applyPreset',
+  idempotent: true,
   title: 'Apply preset',
   description:
     "Apply a preset to fixtures in the caller's programmer BY REFERENCE: the programmer holds " +
@@ -197,6 +202,7 @@ export const programmerApplyPreset = defineCommand({
 export const programmerHighlight = defineCommand({
   ...programmerCommand,
   name: 'programmer.highlight',
+  idempotent: true,
   title: 'Highlight',
   description:
     'Highlight the selected fixtures on the output (output only, never recorded): intensity ' +
@@ -209,6 +215,7 @@ export const programmerHighlight = defineCommand({
 export const programmerClear = defineCommand({
   ...programmerCommand,
   name: 'programmer.clear',
+  idempotent: true,
   title: 'Clear programmer',
   description:
     "Clear the caller's programmer values and highlight (the selection, mode and blind target " +
@@ -220,6 +227,7 @@ export const programmerClear = defineCommand({
 export const programmerSetMode = defineCommand({
   ...programmerCommand,
   name: 'programmer.setMode',
+  idempotent: true,
   title: 'Set programmer mode',
   description:
     "Switch the caller's programmer between `live` (values go to the output, needs " +
@@ -233,6 +241,7 @@ export const programmerSetMode = defineCommand({
 export const programmerSetTarget = defineCommand({
   ...programmerCommand,
   name: 'programmer.setTarget',
+  idempotent: true,
   title: 'Set blind target',
   description:
     'Choose what a blind programmer edits: a cue or a preset (`null` clears it). ' +
@@ -261,6 +270,7 @@ const parkedResult = z.object({
 export const fixturePark = defineCommand({
   ...park,
   name: 'fixture.park',
+  idempotent: true,
   title: 'Park fixtures',
   description:
     'Park attribute values on fixtures (SPEC §5.1): they are pinned on the output above ' +
@@ -274,6 +284,7 @@ export const fixturePark = defineCommand({
 export const fixtureUnpark = defineCommand({
   ...park,
   name: 'fixture.unpark',
+  idempotent: true,
   title: 'Unpark fixtures',
   description:
     'Remove parked values: all of them from the given fixtures, or only some with ' +

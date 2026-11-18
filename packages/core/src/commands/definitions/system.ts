@@ -5,6 +5,7 @@ import { actorSummarySchema } from '../actor.js';
 
 export const systemPing = defineCommand({
   name: 'system.ping',
+  readOnly: true,
   title: 'Ping',
   description: 'Check that the server is reachable and responding. Optionally echoes a string.',
   category: 'system',
@@ -71,6 +72,7 @@ const lockOutput = z.object({
 
 export const showLock = defineCommand({
   name: 'show.lock',
+  idempotent: true,
   title: 'Lock show',
   description:
     'Turn Show Lock on. While locked, API/MCP/other non-UI actors cannot change live output or ' +
@@ -84,6 +86,8 @@ export const showLock = defineCommand({
 
 export const showUnlock = defineCommand({
   name: 'show.unlock',
+  idempotent: true,
+  mcp: false,
   title: 'Unlock show',
   description:
     'Turn Show Lock off. MCP (AI) actors cannot release the lock: only the UI, the REST API ' +

@@ -11,6 +11,8 @@ import { layoutPayloadSchema, layoutSchema } from '../../schemas/layout.js';
 const layout = {
   category: 'layout',
   undoable: false,
+  /** Personal UI workspace preferences: not for MCP clients. */
+  mcp: false,
 } as const;
 
 /** The fields of `layout.save` before cross-field validation (REST bodies reuse them). */

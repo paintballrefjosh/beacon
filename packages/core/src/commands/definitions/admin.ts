@@ -16,6 +16,8 @@ const admin = {
   category: 'admin',
   undoable: false,
   showEdit: true,
+  /** Never offered to MCP clients: accounts, credentials and settings are for humans. */
+  mcp: false,
 } as const;
 
 export const CREDENTIAL_MESSAGE = 'provide exactly one of "pin" or "password"';
@@ -78,6 +80,7 @@ export const userUpdate = defineCommand({
 export const userDelete = defineCommand({
   ...admin,
   name: 'user.delete',
+  destructive: true,
   title: 'Delete user',
   description:
     'Delete a user, their sessions and their layouts. You cannot delete yourself or the last ' +
@@ -146,6 +149,7 @@ export const tokenCreate = defineCommand({
 export const tokenRevoke = defineCommand({
   ...admin,
   name: 'token.revoke',
+  destructive: true,
   title: 'Revoke API token',
   description: 'Revoke a token. Takes effect immediately, including for open WebSocket sessions.',
   permission: 'integrations.manage',

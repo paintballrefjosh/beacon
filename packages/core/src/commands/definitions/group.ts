@@ -42,6 +42,7 @@ export const groupCreate = defineCommand({
 export const groupUpdate = defineCommand({
   ...programming,
   name: 'group.update',
+  idempotent: true,
   title: 'Update group',
   description:
     'Rename a group, change its number or colour, or replace its ordered fixture list. Only ' +
@@ -59,6 +60,7 @@ export const groupUpdate = defineCommand({
 export const groupDelete = defineCommand({
   ...programming,
   name: 'group.delete',
+  destructive: true,
   title: 'Delete group',
   description: 'Delete a group. Fixtures are not affected.',
   input: z.object({ groupId: groupIdSchema }),

@@ -36,6 +36,14 @@ const writableShape = {
   'playback.confirmReleaseAll': z.boolean(),
   /** SPEC §10.3: the UI asks for confirmation before "Restore House Look". */
   'playback.confirmRestoreHouse': z.boolean(),
+  /** SPEC §11: serve the MCP endpoint (`/mcp`). Turning it off ends all MCP sessions. */
+  'mcp.enabled': z.boolean(),
+  /** SPEC §11.4: cues an AI client records or changes wait for a human's approval. */
+  'mcp.requireReview': z.boolean(),
+  /** SPEC §11.4: tool/resource/prompt calls per minute and token (burst = the same number). */
+  'mcp.rateLimitPerMinute': z.number().int().min(1).max(100_000),
+  /** Extra browser origins allowed to call `/mcp` (DNS-rebinding protection). */
+  'mcp.allowedOrigins': z.array(z.string().min(1).max(200)).max(50),
 } as const;
 
 /** Settings an Admin can change (`settings.update`, `PUT /settings`), with defaults. */
@@ -50,6 +58,10 @@ export const writableSettingsSchema = z.object({
   'playback.restoreHouseReleaseSec': writableShape['playback.restoreHouseReleaseSec'].default(1),
   'playback.confirmReleaseAll': writableShape['playback.confirmReleaseAll'].default(true),
   'playback.confirmRestoreHouse': writableShape['playback.confirmRestoreHouse'].default(false),
+  'mcp.enabled': writableShape['mcp.enabled'].default(true),
+  'mcp.requireReview': writableShape['mcp.requireReview'].default(true),
+  'mcp.rateLimitPerMinute': writableShape['mcp.rateLimitPerMinute'].default(120),
+  'mcp.allowedOrigins': writableShape['mcp.allowedOrigins'].default([]),
 });
 
 /** Input of `settings.update`: any subset of the writable settings; unknown keys are rejected. */
@@ -65,6 +77,10 @@ export const settingsPatchSchema = z
     'playback.restoreHouseReleaseSec': writableShape['playback.restoreHouseReleaseSec'].optional(),
     'playback.confirmReleaseAll': writableShape['playback.confirmReleaseAll'].optional(),
     'playback.confirmRestoreHouse': writableShape['playback.confirmRestoreHouse'].optional(),
+    'mcp.enabled': writableShape['mcp.enabled'].optional(),
+    'mcp.requireReview': writableShape['mcp.requireReview'].optional(),
+    'mcp.rateLimitPerMinute': writableShape['mcp.rateLimitPerMinute'].optional(),
+    'mcp.allowedOrigins': writableShape['mcp.allowedOrigins'].optional(),
   })
   .strict();
 export type SettingsPatch = z.infer<typeof settingsPatchSchema>;

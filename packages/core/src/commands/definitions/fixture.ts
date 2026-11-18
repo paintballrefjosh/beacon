@@ -96,6 +96,7 @@ export const fixtureChangesShape = {
 
 export const fixtureUpdate = defineCommand({
   name: 'fixture.update',
+  idempotent: true,
   title: 'Update fixtures',
   description:
     'Bulk partial update: each entry names a fixture and the fields to change (name, number, ' +
@@ -123,6 +124,7 @@ const assignment = z.object({
 
 export const fixturePatch = defineCommand({
   name: 'fixture.patch',
+  idempotent: true,
   title: 'Patch fixtures',
   description:
     'Set universe and address for fixtures. Either `assignments` (explicit universe/address ' +
@@ -155,6 +157,7 @@ export const fixturePatch = defineCommand({
 
 export const fixtureUnpatch = defineCommand({
   name: 'fixture.unpatch',
+  destructive: true,
   title: 'Unpatch fixtures',
   description: 'Remove the universe/address of fixtures. They keep their number and position.',
   category: 'patch',
@@ -166,6 +169,7 @@ export const fixtureUnpatch = defineCommand({
 
 export const fixtureMove = defineCommand({
   name: 'fixture.move',
+  idempotent: true,
   title: 'Move fixtures',
   description:
     'Set fixture positions (meters, z = height) and/or rotations (degrees). Vectors are ' +
@@ -192,6 +196,7 @@ export const fixtureMove = defineCommand({
 
 export const fixtureDelete = defineCommand({
   name: 'fixture.delete',
+  destructive: true,
   title: 'Delete fixtures',
   description:
     'Delete fixtures from the venue. Fails (NOT_FOUND) without deleting anything if any id is unknown.',
@@ -204,6 +209,7 @@ export const fixtureDelete = defineCommand({
 
 export const fixtureRenumber = defineCommand({
   name: 'fixture.renumber',
+  idempotent: true,
   title: 'Renumber fixtures',
   description:
     'Give an ordered list of fixtures consecutive numbers: the first gets `start`, the next ' +
