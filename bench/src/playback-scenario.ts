@@ -60,6 +60,7 @@ function slotOf(
     intensity: false,
     snap: false,
     invert: false,
+    offset: 0,
     curve: 0,
     scaledBy: -1,
     ...fields,

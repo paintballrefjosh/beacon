@@ -225,6 +225,7 @@ describe('RealEngine', () => {
       intensity: n === 1,
       snap: false,
       invert: false,
+      offset: 0,
       curve: 0,
       scaledBy: -1,
     });

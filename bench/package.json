@@ -7,6 +7,7 @@
   "type": "module",
   "scripts": {
     "bench": "tsx --conditions=@beacon/source run.ts",
+    "profile": "tsx --conditions=@beacon/source src/profile-playback.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run"
   },

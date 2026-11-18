@@ -44,6 +44,16 @@ p99 and max), overruns, achieved frames per second, process CPU as a percentage 
   rolling frame-time window covers the last 512 frames (about 11.6 s at 44 Hz), which is the
   whole run at the default length.
 
+## Profiling cue transitions
+
+`pnpm --filter @beacon/bench profile 64 60` drives the same playback scenario in-process (no
+worker, no sink, virtual 44 Hz clock) and prints the `loadProgram()` call and load-frame times, the
+first GO frame, the steady frames and the frames in which a cue started. The p99 of the playback
+scenario comes from those transition frames (a GO rebases every claimed slot, about 33,700 at 64
+universes, and cues of different lists coincide), so look there first. Run
+`node --cpu-prof --conditions=@beacon/source --import tsx src/profile-playback.ts` from `bench/`
+for a CPU profile.
+
 ## Source or built mode
 
 `pnpm bench` runs from TypeScript source through `tsx` and the `@beacon/source` condition

@@ -6,6 +6,7 @@ import { CHANNELS_PER_UNIVERSE, ENGINE_STATE, HEADER } from './shared.js';
 import type { FrameInfo, OutputSink } from './sink.js';
 import { FrameStats } from './stats.js';
 import { SyntheticLoadStage } from './synthetic-load.js';
+import { warmUpPlayback } from './warmup.js';
 
 export interface EngineRuntimeOptions {
   config: Pick<
@@ -52,6 +53,7 @@ export class EngineRuntime {
 
   constructor(options: EngineRuntimeOptions) {
     const { universeCount, frameRateHz } = options.config;
+    warmUpPlayback(); // once per process, before the first frame: see warmup.ts
     this.clock = options.clock ?? systemClock;
     this.post = options.post;
     this.sinks = options.sinks;

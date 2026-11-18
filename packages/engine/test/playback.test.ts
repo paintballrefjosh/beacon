@@ -426,6 +426,52 @@ describe('output transform and encoding', () => {
     near(rig.value(1), 0.5); // published values are before the output transform
   });
 
+  it('adds the offset before clamping and inverting (pan/tilt offset)', () => {
+    const slots = [
+      slot({ key: 'a/Pan', address: 1, intensity: false, offset: 0.1 }),
+      slot({ key: 'b/Pan', address: 2, intensity: false, offset: 0.1, invert: true }),
+      slot({ key: 'c/Pan', address: 3, intensity: false, offset: -0.25 }),
+      slot({ key: 'd/Pan', address: 4, intensity: false, offset: 0.2, invert: true }),
+      slot({ key: 'e/Pan', address: 5, intensity: false, offset: 0.2 }),
+      slot({ key: 'f/Pan', address: 6, resolution: 16, intensity: false, offset: 0.25 }),
+    ];
+    const rig = createRig(
+      1,
+      program(slots, [
+        cuelist('L', [cue('c1', { 0: 0.5, 1: 0.5, 2: 0.1, 3: 0.9, 4: 0.9, 5: 0.5 })]),
+      ]),
+    );
+    rig.pb.go('L');
+    rig.step(0);
+    expect(rig.byte(1, 1)).toBe(153); // 0.5 + 0.1
+    expect(rig.byte(1, 2)).toBe(102); // 1 - (0.5 + 0.1): offset first, invert last
+    expect(rig.byte(1, 3)).toBe(0); // 0.1 - 0.25 clamps at 0
+    expect(rig.byte(1, 4)).toBe(0); // 0.9 + 0.2 clamps at 1, then inverts to 0
+    expect(rig.byte(1, 5)).toBe(255); // clamps at 1
+    const v = Math.round(0.75 * 65535);
+    expect([rig.byte(1, 6), rig.byte(1, 7)]).toEqual([v >> 8, v & 255]);
+    near(rig.value(0), 0.5); // published values are before the offset
+  });
+
+  it('applies the offset to a slot nothing sets (the default) and while fading', () => {
+    const slots = [
+      slot({ key: 'a/Pan', address: 1, intensity: false, default: 0.5, offset: 0.25 }),
+      slot({ key: 'b/Pan', address: 2, intensity: false, offset: 0.25 }),
+    ];
+    const rig = createRig(
+      1,
+      program(slots, [cuelist('L', [cue('c1', { 1: 0.5 }, { timing: { fadeInSec: 1 } })])]),
+    );
+    rig.step(0);
+    expect(rig.byte(1, 1)).toBe(191); // default 0.5 + 0.25
+    rig.pb.go('L');
+    rig.step(10);
+    rig.step(510);
+    expect(rig.byte(1, 2)).toBe(128); // 0.25 halfway through the fade, + 0.25
+    rig.step(1010);
+    expect(rig.byte(1, 2)).toBe(191); // 0.5 + 0.25
+  });
+
   it('encodes 16-bit slots across a fade (coarse byte first)', () => {
     const slots = [slot({ key: 'f/Pan', address: 5, resolution: 16, intensity: false })];
     const rig = createRig(

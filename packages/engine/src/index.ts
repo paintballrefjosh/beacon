@@ -14,6 +14,7 @@ export * from './stats.js';
 export * from './synthetic-load.js';
 export * from './typed-emitter.js';
 export * from './types.js';
+export * from './warmup.js';
 export type {
   CuelistRuntimeState,
   PlaybackProgram,
