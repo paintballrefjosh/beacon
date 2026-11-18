@@ -1,7 +1,8 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { cueFocus } from '../src/state/cue-focus.js';
 import { fixtureSelection } from '../src/state/selection.js';
+import { resetShortcutStores, shortcutStoreFor } from '../src/state/shortcut-registry.js';
 import { GlobalShortcuts, shortcutFor } from '../src/state/shortcuts.js';
 import { FakeProgram, makeCue, makeCuelist, renderProgram } from './program-helpers.js';
 
@@ -49,6 +50,7 @@ describe('shortcutFor', () => {
 
 describe('GlobalShortcuts', () => {
   beforeEach(() => {
+    resetShortcutStores();
     cueFocus.clear();
     fixtureSelection.clear();
   });
@@ -100,5 +102,44 @@ describe('GlobalShortcuts', () => {
     fixtureSelection.set(['a', 'b']);
     key({ key: 'Escape' });
     expect(fixtureSelection.get()).toEqual([]);
+  });
+
+  it('follows a rebinding: the new key works and the old one stops', async () => {
+    const { program, list } = setup();
+    cueFocus.focusCuelist(list.id);
+    await screen.findByText('A button');
+    act(() => shortcutStoreFor('user-operator').assign('go', 'G'));
+    key({ code: 'Space', key: ' ' });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(program.calls).toHaveLength(0);
+    key({ code: 'KeyG', key: 'g' });
+    await waitFor(() => expect(program.callsOf('cuelist.go')).toHaveLength(1));
+  });
+
+  it('runs Release and Blackout only when the user binds them', async () => {
+    const { program, list } = setup();
+    cueFocus.focusCuelist(list.id);
+    await screen.findByText('A button');
+    key({ code: 'KeyR', key: 'r' });
+    key({ code: 'KeyB', key: 'b' });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(program.calls).toHaveLength(0);
+    const store = shortcutStoreFor('user-operator');
+    act(() => store.assign('release', 'R'));
+    act(() => store.assign('blackout', 'B'));
+    key({ code: 'KeyR', key: 'r' });
+    key({ code: 'KeyB', key: 'b' });
+    await waitFor(() => expect(program.calls).toHaveLength(2));
+    expect(program.callsOf('cuelist.release')[0]?.input).toEqual({ cuelistId: list.id });
+    expect(program.callsOf('master.blackout.toggle')[0]?.input).toEqual({ on: true });
+  });
+
+  it('ignores a held key', async () => {
+    const { program, list } = setup();
+    cueFocus.focusCuelist(list.id);
+    await screen.findByText('A button');
+    key({ code: 'Space', key: ' ', repeat: true });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(program.calls).toHaveLength(0);
   });
 });

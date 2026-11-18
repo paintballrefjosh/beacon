@@ -15,6 +15,7 @@ import { presetsPanel } from './presets.js';
 import { programmerPanel } from './programmer.js';
 import { profileEditorPanel } from './profile-editor.js';
 import type { PanelDefinition } from './panel-definition.js';
+import { servicePanel } from './service.js';
 import { showsPanel } from './shows.js';
 import { visualizer3dPanel } from './visualizer3d.js';
 
@@ -24,6 +25,7 @@ import { visualizer3dPanel } from './visualizer3d.js';
  * the "Add panel" menu, permission filtering and layout restore all read this list.
  */
 export const PANELS: readonly PanelDefinition[] = [
+  servicePanel,
   visualizer3dPanel,
   showsPanel,
   outputMonitorPanel,

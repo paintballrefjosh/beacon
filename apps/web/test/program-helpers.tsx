@@ -106,6 +106,8 @@ export class FakeProgram {
   presets: Preset[] = [];
   cuelists: CuelistWithCues[] = [];
   readonly calls: RecordedCall[] = [];
+  /** How many times `GET /playback` was fetched (the polling fallback). */
+  playbackPolls = 0;
   readonly handlers = new Map<string, CommandHandler>();
   /** `GET /programmer`; push changes to a panel with `socket.emit('programmer', buffer)`. */
   programmer: ProgrammerBuffer = {
@@ -118,6 +120,10 @@ export class FakeProgram {
   };
   /** `GET /playback`; `null` derives an idle state from the cuelists. */
   playback: PlaybackState | null = null;
+  /** `GET /settings`; `null` answers like an Operator would get: forbidden. */
+  settings: Record<string, unknown> | null = null;
+  /** `GET /status`. */
+  showLocked = false;
 
   on(name: string, handler: CommandHandler): void {
     this.handlers.set(name, handler);
@@ -165,10 +171,16 @@ export class FakeProgram {
     const rigClient = this.rig.client() as unknown as Record<string, unknown>;
     const impl = {
       ...rigClient,
+      getSettings: () =>
+        this.settings
+          ? Promise.resolve(structuredClone(this.settings))
+          : Promise.reject(new Error('forbidden')),
+      status: () => Promise.resolve({ showLocked: this.showLocked, currentShowId: null }),
       request: (method: string, path: string, options?: Record<string, unknown>) => {
         if (method === 'GET') {
           if (path === '/programmer') return Promise.resolve(structuredClone(this.programmer));
           if (path === '/playback') {
+            this.playbackPolls++;
             return Promise.resolve(structuredClone(this.playback ?? this.idlePlayback()));
           }
           if (path === '/groups') return Promise.resolve(structuredClone(this.groups));
@@ -211,11 +223,19 @@ function Gate({ children }: { children: ReactElement }) {
 /** Render `ui` as a signed-in user of `role` against a FakeProgram (default: admin). */
 export function renderProgram(
   ui: ReactElement,
-  options: { program: FakeProgram; role?: Role },
+  options: { program: FakeProgram; role?: Role; layoutLocked?: boolean; without?: string[] },
 ): RenderResult & { queryClient: QueryClient; socket: FakeSocket } {
   const role = options.role ?? 'admin';
   const client = options.program.client();
-  const me = makeMe(role, role === 'admin' ? 'Admin' : `${role}-user`);
+  const base = makeMe(role, role === 'admin' ? 'Admin' : `${role}-user`);
+  const me = {
+    ...base,
+    actor: {
+      ...base.actor,
+      permissions: base.actor.permissions.filter((p) => !(options.without ?? []).includes(p)),
+    },
+    ...(options.layoutLocked ? { layoutLocked: true } : {}),
+  };
   (client as unknown as { me: () => Promise<unknown> }).me = () => Promise.resolve(me);
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } },

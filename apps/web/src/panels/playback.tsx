@@ -15,10 +15,12 @@ import { usePlaybackLive } from '../api/playback.js';
 import type { CuelistLive } from '../api/playback.js';
 import { useCuelists, useCuelistsWithCues } from '../api/program.js';
 import type { CuelistListItem, CuelistListWithCues } from '../api/program.js';
-import { useCan } from '../api/session.js';
+import { useCan, useMe } from '../api/session.js';
+import { formatSeconds } from '../i18n/format.js';
 import { percent } from '../lib/programmer-model.js';
 import { useOptimisticValue, useThrottledSender } from '../lib/use-live-value.js';
 import { cueFocus, useCueFocus } from '../state/cue-focus.js';
+import { bindingParts, useShortcutBindings } from '../state/shortcut-registry.js';
 import { Button } from '../ui/button.js';
 import { ConfirmDialog } from '../ui/dialog.js';
 import { Fader } from '../ui/fader.js';
@@ -27,6 +29,11 @@ import panel from '../ui/panel.module.css';
 import { BackIcon, PlayIcon, StopIcon } from '../ui/program-icons.js';
 import styles from './playback.module.css';
 import { definePanel } from './panel-definition.js';
+
+/** A binding as short text for a hint ("Shift+Space"), or a dash when unbound. */
+function shortcutLabel(binding: string | undefined): string {
+  return binding ? bindingParts(binding).join('+') : '—';
+}
 
 /** Grand Master and blackout can change in another window: re-read them this often. */
 const MASTER_POLL_MS = 2000;
@@ -60,10 +67,6 @@ function MasterFader(props: {
       <span className={styles.faderTitle}>{props.title}</span>
     </div>
   );
-}
-
-function formatSeconds(seconds: number): string {
-  return `${seconds.toFixed(1)} s`;
 }
 
 interface StripProps {
@@ -214,6 +217,7 @@ function PlaybackPanel() {
   const cuelists = useCuelists();
   const withCues = useCuelistsWithCues();
   const focus = useCueFocus();
+  const bindings = useShortcutBindings(useMe().actor.id);
   const [confirmAll, setConfirmAll] = useState(false);
   const [blackout, setBlackout] = useOptimisticValue<boolean>(live.blackout ?? false);
 
@@ -282,7 +286,10 @@ function PlaybackPanel() {
         </Button>
         <span className={panel.spacer} />
         <span className={panel.muted} title={t('shortcuts.help')}>
-          {t('playback.shortcutsShort')}
+          {t('playback.shortcutsShort', {
+            go: shortcutLabel(bindings.go[0]),
+            back: shortcutLabel(bindings.back[0]),
+          })}
         </span>
       </div>
 

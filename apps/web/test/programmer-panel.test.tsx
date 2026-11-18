@@ -359,6 +359,38 @@ describe('Programmer panel: position and beam', () => {
     expect((pans.at(-1)?.input['value'] as { value: number }).value).toBeCloseTo(0.501, 3);
   });
 
+  it('drops the optimistic pad position as soon as the programmer is cleared', async () => {
+    const rig = setup();
+    fixtureSelection.set([rig.mover1.id]);
+    const { socket } = renderProgram(<ProgrammerPanel {...panelProps} />, { program: rig.program });
+    const pad = await screen.findByRole('application', { name: 'Pan and tilt pad' });
+    layoutTrack(pad, 200, 200);
+    pointer(pad, 'pointerdown', 200, 0);
+    pointer(pad, 'pointerup', 200, 0);
+    expect(screen.getByLabelText('Pan and tilt')).toHaveTextContent('Pan 100%, tilt 100%');
+    // The server confirms: the programmer holds pan and tilt at 1.
+    act(() =>
+      socket.emit('programmer', {
+        ...rig.program.programmer,
+        values: {
+          [rig.mover1.id]: {
+            Pan: { kind: 'raw', value: 1 },
+            Tilt: { kind: 'raw', value: 1 },
+          },
+        },
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.getByLabelText('Pan and tilt')).toHaveTextContent('Pan 100%, tilt 100%'),
+    );
+    // Clear: the server's buffer is empty. The pad must not keep showing 100 % for ~900 ms.
+    act(() => socket.emit('programmer', { ...rig.program.programmer, values: {} }));
+    await waitFor(
+      () => expect(screen.getByLabelText('Pan and tilt')).toHaveTextContent('Pan 50%, tilt 50%'),
+      { timeout: 300 },
+    );
+  });
+
   it('offers capability buttons from the profile and a range fader for ranged ones', async () => {
     const user = userEvent.setup();
     const rig = setup();

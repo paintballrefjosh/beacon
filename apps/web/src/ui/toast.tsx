@@ -5,10 +5,21 @@ import styles from './toast.module.css';
 
 export type ToastKind = 'info' | 'success' | 'warning' | 'error';
 
+/** Confirmations of the user's own action (recorded, undone): visible, but out of the way. */
+export const BRIEF_TOAST_MS = 2500;
+
+/** Default lifetime by kind: successes are brief, warnings and errors stay readable. */
+const DEFAULT_DURATION_MS: Record<ToastKind, number> = {
+  success: 3500,
+  info: 5000,
+  warning: 8000,
+  error: 8000,
+};
+
 export interface ToastInput {
   kind?: ToastKind;
   message: string;
-  /** Milliseconds before it disappears; 0 keeps it until dismissed. Default 6000. */
+  /** Milliseconds before it disappears; 0 keeps it until dismissed. Default depends on the kind. */
   durationMs?: number;
 }
 
@@ -45,7 +56,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         const id = nextId.current++;
         const item: ToastItem = { ...toast, id, kind: toast.kind ?? 'info' };
         setItems((current) => [...current.slice(-4), item]);
-        const duration = toast.durationMs ?? 6000;
+        const duration = toast.durationMs ?? DEFAULT_DURATION_MS[item.kind];
         if (duration > 0) setTimeout(() => dismiss(id), duration);
       },
     }),

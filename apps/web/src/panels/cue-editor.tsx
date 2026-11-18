@@ -57,7 +57,7 @@ function ValueChip(props: { row: LookRow; presets: ReadonlyMap<string, Preset> }
         className={styles.presetChip}
         title={t('cueEditor.presetTitle', { category: preset.category })}
       >
-        P {preset.number} {preset.name}
+        {t('cueEditor.presetChip', { number: preset.number, name: preset.name })}
       </span>
     ) : (
       <span className={`${styles.presetChip} ${styles.missing}`}>

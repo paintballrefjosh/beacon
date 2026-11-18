@@ -543,7 +543,7 @@ function CueSheetPanel() {
                       void setMark(cue);
                     }}
                   >
-                    M
+                    {t('cueSheet.markShort')}
                   </button>
                 </div>
                 {cell('notes', cue.notes ?? '', grid.muted)}

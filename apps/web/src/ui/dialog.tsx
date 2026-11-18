@@ -22,6 +22,8 @@ export interface ModalProps {
   footer?: ReactNode;
   /** A wider dialog for forms with tables and previews. */
   wide?: boolean;
+  /** Called when Esc is pressed; call `preventDefault` to keep the dialog open. */
+  onEscapeKeyDown?: (event: KeyboardEvent) => void;
 }
 
 export function Modal({
@@ -32,6 +34,7 @@ export function Modal({
   children,
   footer,
   wide,
+  onEscapeKeyDown,
 }: ModalProps) {
   const container = useContext(PortalContainerContext);
   return (
@@ -40,6 +43,7 @@ export function Modal({
         <RadixDialog.Overlay className={styles.overlay} />
         <RadixDialog.Content
           className={wide ? `${styles.content} ${styles.wide}` : styles.content}
+          {...(onEscapeKeyDown ? { onEscapeKeyDown } : {})}
           {...(description ? {} : { 'aria-describedby': undefined })}
         >
           <RadixDialog.Title className={styles.title}>{title}</RadixDialog.Title>

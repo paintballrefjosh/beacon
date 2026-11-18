@@ -3,12 +3,13 @@ import type { DockviewApi, DockviewReadyEvent } from 'dockview-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LiveSync } from '../api/live-sync.js';
-import { useCan, useMe } from '../api/session.js';
+import { useCan, useLayoutLocked, useMe } from '../api/session.js';
 import { SelectionSyncHost } from '../state/selection-sync.js';
 import { GlobalShortcuts } from '../state/shortcuts.js';
 import { getPanel, PANELS } from '../panels/registry.js';
 import type { PanelDefinition } from '../panels/panel-definition.js';
-import { PromptDialog } from '../ui/dialog.js';
+import { ConfirmDialog, PromptDialog } from '../ui/dialog.js';
+import { ShortcutsDialog } from './shortcuts-dialog.js';
 import { useToast } from '../ui/toast.js';
 import { layoutForRole, resolveLayoutSpec } from './default-layouts.js';
 import {
@@ -20,7 +21,13 @@ import {
 } from './layout-manager.js';
 import { LocalStorageLayoutStore } from './layout-store.js';
 import type { LayoutStore } from './layout-store.js';
-import { GroupActions, PanelTab, buildPanelComponents } from './panel-host.js';
+import {
+  GroupActions,
+  LayoutLockContext,
+  PanelTab,
+  ScreenAccessContext,
+  buildPanelComponents,
+} from './panel-host.js';
 import {
   getScreens,
   supportsWindowManagement,
@@ -57,6 +64,11 @@ export function Workspace({ layoutStore: provided }: WorkspaceProps) {
   const [layoutNames, setLayoutNames] = useState<string[]>([]);
   const [savingAs, setSavingAs] = useState(false);
   const [placementOffer, setPlacementOffer] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [screenPrompt, setScreenPrompt] = useState(false);
+  const layoutLocked = useLayoutLocked();
+  const lockedRef = useRef(layoutLocked);
+  lockedRef.current = layoutLocked;
 
   const popoutDocuments = useCallback(
     () => (api ? api.getPopouts().map((popout) => popout.window.document) : []),
@@ -93,6 +105,8 @@ export function Workspace({ layoutStore: provided }: WorkspaceProps) {
     let timer: ReturnType<typeof setTimeout> | undefined;
 
     const save = () => {
+      // A locked layout is the administrator's: never overwrite it with local changes.
+      if (lockedRef.current) return;
       void captureSnapshot(api).then((snapshot) => {
         if (!cancelled) return store.saveCurrent(userKey, snapshot);
       });
@@ -184,6 +198,7 @@ export function Workspace({ layoutStore: provided }: WorkspaceProps) {
     });
 
   const enablePlacement = () => {
+    setScreenPrompt(false);
     void getScreens(true).then((screens) => {
       setPlacementOffer(screens === null);
       toast.push({
@@ -212,19 +227,36 @@ export function Workspace({ layoutStore: provided }: WorkspaceProps) {
         onSwitchLayout={switchLayout}
         onDeleteLayout={deleteLayout}
         onResetLayout={resetLayout}
-        onEnablePlacement={placementOffer ? enablePlacement : null}
+        onEnablePlacement={placementOffer ? () => setScreenPrompt(true) : null}
+        onOpenShortcuts={() => setShortcutsOpen(true)}
+        layoutLocked={layoutLocked}
       />
       <main id="workspace-main" className={styles.dockArea} tabIndex={-1}>
-        <DockviewReact
-          components={COMPONENTS}
-          defaultTabComponent={PanelTab}
-          rightHeaderActionsComponent={GroupActions}
-          watermarkComponent={Watermark}
-          theme={themeDark}
-          onReady={onReady}
-        />
+        <LayoutLockContext.Provider value={layoutLocked}>
+          <ScreenAccessContext.Provider value={() => setScreenPrompt(true)}>
+            <DockviewReact
+              components={COMPONENTS}
+              defaultTabComponent={PanelTab}
+              rightHeaderActionsComponent={GroupActions}
+              watermarkComponent={Watermark}
+              theme={themeDark}
+              disableDnd={layoutLocked}
+              disableFloatingGroups={layoutLocked}
+              onReady={onReady}
+            />
+          </ScreenAccessContext.Provider>
+        </LayoutLockContext.Provider>
       </main>
       <StatusBar />
+      <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
+      <ConfirmDialog
+        open={screenPrompt}
+        onOpenChange={setScreenPrompt}
+        title={t('layout.allowScreensTitle')}
+        message={t('layout.allowScreensMessage')}
+        confirmLabel={t('layout.allowScreensConfirm')}
+        onConfirm={enablePlacement}
+      />
       <PromptDialog
         open={savingAs}
         onOpenChange={setSavingAs}

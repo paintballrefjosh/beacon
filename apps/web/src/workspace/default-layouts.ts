@@ -23,16 +23,12 @@ export type LayoutSpec = readonly PanelPlacement[];
  * Default layouts per role. They are code for now; SPEC §10.1 has Admins publish defaults on
  * the server later, which replaces `layoutForRole`'s source but not its shape.
  *
- * Operator: simple, read-mostly. Programmer: working views. Admin: everything for setup.
+ * Operator: the Service panel only. Programmer: working views. Admin: everything for setup.
  */
 export const ROLE_LAYOUTS: Readonly<Record<Role, LayoutSpec>> = {
-  operator: [
-    { panel: 'shows' },
-    { panel: 'outputMonitor', reference: 'shows', direction: 'right' },
-    { panel: 'visualizer3d', reference: 'outputMonitor', direction: 'within' },
-    { panel: 'cuelists', reference: 'shows', direction: 'below', size: 320 },
-    { panel: 'playback', reference: 'cuelists', direction: 'within' },
-  ],
+  // Sunday mode (SPEC §10.3): the Service panel alone, big and calm. Nothing to edit, nothing
+  // to get lost in. Operators who are allowed to can still add panels from the top bar.
+  operator: [{ panel: 'service' }],
   programmer: [
     { panel: 'shows', size: 520 },
     { panel: 'outputMonitor', reference: 'shows', direction: 'right' },

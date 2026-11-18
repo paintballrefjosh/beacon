@@ -40,6 +40,7 @@ describe('panel registry', () => {
   it('registers the panels of this wave', () => {
     expect(PANELS.map((panel) => panel.id).sort()).toEqual(
       [
+        'service',
         'channelTest',
         'cueEditor',
         'cueSheet',
@@ -64,6 +65,7 @@ describe('panel registry', () => {
   it('filters the "Add panel" list by permission', () => {
     const ids = (role: Role) => availablePanels(canFor(role)).map((panel) => panel.id);
     expect(ids('operator')).toEqual([
+      'service',
       'visualizer3d',
       'shows',
       'outputMonitor',
@@ -75,6 +77,7 @@ describe('panel registry', () => {
       'library',
     ]);
     expect(ids('programmer')).toEqual([
+      'service',
       'visualizer3d',
       'shows',
       'outputMonitor',
@@ -92,6 +95,7 @@ describe('panel registry', () => {
       'profileEditor',
     ]);
     expect(ids('admin')).toEqual([
+      'service',
       'visualizer3d',
       'shows',
       'outputMonitor',

@@ -9,7 +9,7 @@ import { cueFocus } from '../../state/cue-focus.js';
 import { Button } from '../../ui/button.js';
 import controls from '../../ui/controls.module.css';
 import { ConfirmDialog } from '../../ui/dialog.js';
-import { useToast } from '../../ui/toast.js';
+import { BRIEF_TOAST_MS, useToast } from '../../ui/toast.js';
 import styles from '../programmer.module.css';
 
 type Kind = 'none' | 'cue' | 'preset';
@@ -79,6 +79,7 @@ export function BlindBar({ target, hasValues, canEdit, run }: BlindBarProps) {
       setConfirm(false);
       toast.push({
         kind: 'success',
+        durationMs: BRIEF_TOAST_MS,
         message:
           result.target.kind === 'cue'
             ? t('programmer.committedCue', { number: result.target.cue.number })

@@ -63,14 +63,42 @@ export function clampToScreen(bounds: Bounds, screen: Bounds): Bounds {
 }
 
 /**
+ * The current screen that is the same physical display as `old`. Labels identify a display
+ * (Chromium gives the OS name); two identical monitors share a label, so among those the one
+ * whose position is closest to the old one wins. Without a label only an identical geometry
+ * counts.
+ */
+export function matchDisplay(
+  old: ScreenInfo,
+  screens: readonly ScreenInfo[],
+): ScreenInfo | undefined {
+  if (old.label === '') {
+    return screens.find(
+      (screen) =>
+        screen.label === '' &&
+        screen.left === old.left &&
+        screen.top === old.top &&
+        screen.width === old.width &&
+        screen.height === old.height,
+    );
+  }
+  const same = screens.filter((screen) => screen.label === old.label);
+  return [...same].sort(
+    (a, b) =>
+      Math.hypot(a.left - old.left, a.top - old.top) -
+      Math.hypot(b.left - old.left, b.top - old.top),
+  )[0];
+}
+
+/**
  * Decide where a window should go, given where it was and the screens that exist now.
- * Returns `null` when it should stay where it is.
+ * Returns `null` when the saved coordinates are already right.
  *
- * 1. If a screen with the same label exists, keep the window at the same offset on it (moving
- *    it if that screen has moved in the desktop arrangement).
- * 2. If the old screen is gone and the saved position is no longer on any screen, move it onto
+ * 1. If the same display exists, keep the window at the same offset on it (moving it if that
+ *    display has moved in the desktop arrangement).
+ * 2. If the old display is gone and the saved position is no longer on any screen, move it onto
  *    the primary screen.
- * 3. Otherwise leave it.
+ * 3. Otherwise the saved coordinates stand.
  */
 export function planPlacement(
   saved: PopoutPlacement,
@@ -78,9 +106,7 @@ export function planPlacement(
 ): Bounds | null {
   if (screens.length === 0) return null;
   const old = saved.screen;
-  const sameDisplay = old
-    ? (screens.find((screen) => screen.label === old.label && screen.label !== '') ?? undefined)
-    : undefined;
+  const sameDisplay = old ? matchDisplay(old, screens) : undefined;
   if (old && sameDisplay) {
     const moved = sameDisplay.left !== old.left || sameDisplay.top !== old.top;
     const resized = sameDisplay.width !== old.width || sameDisplay.height !== old.height;
@@ -97,6 +123,21 @@ export function planPlacement(
   if (screenContaining(center(saved.bounds), screens)) return null;
   const primary = screens.find((screen) => screen.isPrimary) ?? screens[0];
   return primary ? clampToScreen(saved.bounds, primary) : null;
+}
+
+/** Bounds for a pop-out window that fills `screen` (with a margin for window chrome). */
+export function boundsOnScreen(screen: Bounds, margin = 40): Bounds {
+  return {
+    left: screen.left + margin,
+    top: screen.top + margin,
+    width: Math.max(320, screen.width - margin * 2),
+    height: Math.max(240, screen.height - margin * 2),
+  };
+}
+
+/** A readable name for a screen in a menu ("DELL U2720Q (main)", "Screen 2"). */
+export function screenName(screen: ScreenInfo, index: number): string {
+  return screen.label || `#${index + 1}`;
 }
 
 // ---- Window Management API glue (Chromium) ------------------------------------------------
@@ -180,19 +221,43 @@ export function capturePlacements(
   });
 }
 
-/** Move restored pop-out windows to the screens they were on (when permitted). */
+const NEAR_PX = 4;
+
+function nearly(a: Bounds, b: Bounds): boolean {
+  return (
+    Math.abs(a.left - b.left) <= NEAR_PX &&
+    Math.abs(a.top - b.top) <= NEAR_PX &&
+    Math.abs(a.width - b.width) <= NEAR_PX &&
+    Math.abs(a.height - b.height) <= NEAR_PX
+  );
+}
+
+/**
+ * Put restored pop-out windows where they were saved (when permitted). A browser may open a
+ * pop-up on the opener's screen whatever coordinates were asked for, so the window's actual
+ * position is compared with the target and it is moved when they differ.
+ */
 export function applyPlacements(
   popouts: readonly PopoutLike[],
   placements: readonly PopoutPlacement[],
   screens: readonly ScreenInfo[] | null,
 ): number {
-  if (!screens) return 0;
+  if (!screens || screens.length === 0) return 0;
   let moved = 0;
   for (const { group, window: win } of popouts) {
     const saved = placements.find((placement) => placement.groupId === group.id);
     if (!saved) continue;
-    const target = planPlacement(saved, screens);
+    const target =
+      planPlacement(saved, screens) ??
+      (screenContaining(center(saved.bounds), screens) ? saved.bounds : null);
     if (!target) continue;
+    const current: Bounds = {
+      left: win.screenX,
+      top: win.screenY,
+      width: win.outerWidth,
+      height: win.outerHeight,
+    };
+    if (nearly(current, target)) continue;
     try {
       win.moveTo(target.left, target.top);
       win.resizeTo(target.width, target.height);

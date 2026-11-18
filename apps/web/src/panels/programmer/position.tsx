@@ -1,5 +1,5 @@
 import { programmerSetAttribute } from '@beacon/core';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { percent, programmedValues, summarizeRaw } from '../../lib/programmer-model.js';
 import { useOptimisticValue, useThrottledSender } from '../../lib/use-live-value.js';
@@ -32,7 +32,7 @@ export function PositionSection(props: SectionProps) {
     x: panSummary.kind === 'value' ? panSummary.value : 0.5,
     y: tiltSummary.kind === 'value' ? tiltSummary.value : 0.5,
   };
-  const [current, setCurrent] = useOptimisticValue<PanTilt>(server);
+  const [current, setCurrent, , dropOptimistic] = useOptimisticValue<PanTilt>(server);
   const [fine, setFine] = useState(false);
   const latest = useRef(current);
   latest.current = current;
@@ -55,6 +55,19 @@ export function PositionSection(props: SectionProps) {
     }
   };
   const send = useThrottledSender(sendNow);
+
+  // The pad shows the optimistic position for a moment after a move. Once the server says the
+  // programmer holds no pan/tilt any more (Clear, release), that position is stale: drop it
+  // (and any send still queued) so the pad returns to the server's value at once instead of
+  // lingering for the settle time.
+  const wasActive = useRef(active);
+  useEffect(() => {
+    if (wasActive.current && !active) {
+      send.cancel();
+      dropOptimistic();
+    }
+    wasActive.current = active;
+  }, [active, dropOptimistic, send]);
 
   const move = (value: PanTilt) => {
     setCurrent(value);

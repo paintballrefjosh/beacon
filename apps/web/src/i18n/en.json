@@ -387,7 +387,8 @@
     "loading": "Loading…",
     "retry": "Try again",
     "back": "Back",
-    "save": "Save"
+    "save": "Save",
+    "done": "Done"
   },
   "errors": {
     "network": "Cannot reach the Beacon server. Check the connection and try again.",
@@ -473,7 +474,18 @@
     "enablePlacement": "Remember monitors for pop-outs",
     "enablePlacementHint": "Lets Beacon put pop-out windows back on the right screen",
     "placementEnabled": "Pop-out windows will be restored to their screens.",
-    "placementDenied": "Permission was not granted, so pop-outs open where the browser puts them."
+    "placementDenied": "Permission was not granted, so pop-outs open where the browser puts them.",
+    "popoutToScreen": "Pop out to screen…",
+    "popoutHere": "Pop out (default place)",
+    "screenLabel": "{{label}} ({{width}} × {{height}})",
+    "screenPrimary": "{{label}} (main)",
+    "screenUnnamed": "Screen {{n}}",
+    "allowScreens": "Allow screen access…",
+    "allowScreensTitle": "Remember which screen each window is on?",
+    "allowScreensMessage": "Your browser will ask whether Beacon may see your connected screens. This lets pop-out windows open on the right monitor when you restore a layout. Beacon never reads anything else.",
+    "allowScreensConfirm": "Continue",
+    "popoutFailed": "The browser blocked the pop-out. Allow pop-ups for this site and try again.",
+    "locked": "Layout is locked by an administrator."
   },
   "workspace": {
     "skipToWorkspace": "Skip to workspace",
@@ -1098,7 +1110,8 @@
     "renumberStart": "First cue number",
     "renumberStep": "Step",
     "liveTitle": "Running now",
-    "nextTitle": "Next GO runs this cue"
+    "nextTitle": "Next GO runs this cue",
+    "markShort": "M"
   },
   "cueEditor": {
     "panelTitle": "Cue Editor",
@@ -1160,7 +1173,8 @@
     "presetTitle": "{{category}} preset",
     "presetMissing": "P ? (deleted)",
     "percentInvalid": "Enter a percentage from 0 to 100.",
-    "dmxInvalid": "Enter a DMX value from 0 to {{max}}."
+    "dmxInvalid": "Enter a DMX value from 0 to {{max}}.",
+    "presetChip": "P {{number}} {{name}}"
   },
   "programmer": {
     "panelTitle": "Programmer",
@@ -1347,9 +1361,116 @@
     "progress": "Fade progress of {{name}}",
     "followIn": "Follow in {{time}}",
     "releasing": "Releasing…",
-    "shortcutsShort": "Space = GO · Shift+Space = Back"
+    "shortcutsShort": "{{go}} = GO · {{back}} = Back"
   },
   "shortcuts": {
-    "help": "Keyboard: Space = GO on the focused cuelist, Shift+Space = Back, Esc = clear the selection. Shortcuts are off while typing or when a button or slider has focus."
+    "help": "Keyboard: GO, Back and Clear selection have keys (see Keyboard shortcuts in the user menu). Shortcuts are off while typing, in dialogs, and when a button or slider has focus.",
+    "title": "Keyboard shortcuts",
+    "description": "Choose Change, then press the keys you want. Shortcuts never fire while you type, in a dialog, or for a key a focused button or slider uses itself.",
+    "open": "Keyboard shortcuts…",
+    "listLabel": "Shortcuts",
+    "change": "Change",
+    "clear": "Clear",
+    "reset": "Reset",
+    "resetAll": "Reset all to defaults",
+    "changeOf": "Change {{action}}",
+    "clearOf": "Clear {{action}}",
+    "resetOf": "Reset {{action}}",
+    "pressKeys": "Press the new keys… (Esc cancels)",
+    "unbound": "Not set",
+    "or": "or",
+    "conflict": "{{binding}} is already used by {{others}}.",
+    "moveHere": "Use it for {{action}}",
+    "errors": {
+      "invalid": "That key cannot be used.",
+      "reserved": "The browser keeps that shortcut for itself. Pick another."
+    },
+    "actions": {
+      "go": "GO",
+      "back": "Back",
+      "release": "Release cuelist",
+      "clearSelection": "Clear selection",
+      "undo": "Undo",
+      "redo": "Redo",
+      "highlight": "Highlight",
+      "blackout": "Toggle blackout"
+    },
+    "hints": {
+      "go": "GO on the focused cuelist",
+      "back": "Back on the focused cuelist",
+      "release": "Release the focused cuelist. No key by default.",
+      "clearSelection": "Deselect all fixtures",
+      "undo": "Undo your last change (in programming panels)",
+      "redo": "Redo what you undid (in programming panels)",
+      "highlight": "Turn Highlight on or off for the selection. No key by default.",
+      "blackout": "Turn blackout on or off. No key by default, on purpose."
+    },
+    "keys": {
+      "Space": "Space",
+      "Escape": "Esc",
+      "Enter": "Enter",
+      "Shift": "Shift",
+      "Ctrl": "Ctrl",
+      "Alt": "Alt",
+      "Meta": "Cmd",
+      "Tab": "Tab",
+      "Backspace": "Backspace",
+      "Delete": "Delete",
+      "ArrowUp": "↑",
+      "ArrowDown": "↓",
+      "ArrowLeft": "←",
+      "ArrowRight": "→"
+    }
+  },
+  "format": {
+    "seconds": "{{value}} s",
+    "milliseconds": "{{value}} ms"
+  },
+  "service": {
+    "panelTitle": "Service",
+    "panelDescription": "Big GO and Back, current and next cue, masters, Blackout and Restore House Look for running a service",
+    "go": "GO",
+    "back": "Back",
+    "now": "Now",
+    "next": "Next",
+    "nowLabel": "Current cue",
+    "nextLabel": "Next cue",
+    "idle": "Not running. Press GO to start.",
+    "status": {
+      "idle": "Not running",
+      "running": "Running",
+      "fading": "Fading",
+      "releasing": "Releasing…"
+    },
+    "fading": "Fading {{percent}}",
+    "progress": "Fade progress",
+    "followIn": "Next cue fires in {{time}}",
+    "endOfList": "End of the cuelist",
+    "stripLabel": "Cues around the current one",
+    "unnamedCue": "(no name)",
+    "mastersLabel": "Masters",
+    "actionsLabel": "House look and safety",
+    "cuelistMaster": "{{name}} master",
+    "blackoutOn": "BLACKOUT ON: tap to restore",
+    "blackoutBanner": "BLACKOUT: all output is forced to zero",
+    "restoreHouse": "Restore House Look",
+    "restoreHouseHoldHint_one": "Press and hold for {{count}} second",
+    "restoreHouseHoldHint_other": "Press and hold for {{count}} seconds",
+    "restoreHouseConfirmHint": "Asks you to confirm first",
+    "restoreHouseTitle": "Restore the house look?",
+    "restoreHouseMessage": "Every running cuelist is released and the house look comes on.",
+    "houseRestored": "House look restored.",
+    "pickCuelist": "Service cuelist",
+    "noCuelists": "No cuelists yet. Ask a programmer to set one up.",
+    "reasonNoPermission": "You do not have permission to run playback.",
+    "reasonDisconnected": "Not connected to the server. GO is off until the connection is back.",
+    "reasonNoCuelist": "No cuelist selected.",
+    "disconnectedTitle": "Connection to the server lost",
+    "disconnectedClosed": "This screen cannot control the lights right now. Output on the server keeps running. Check the network, then reload this page.",
+    "disconnectedReconnecting": "Trying to reconnect. The lights keep doing what they were doing."
+  },
+  "language": {
+    "menu": "Language",
+    "label": "Language"
   }
 }
