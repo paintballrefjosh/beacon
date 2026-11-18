@@ -7,6 +7,9 @@
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow);
+  /* Long menus (Add panel) scroll instead of running off the screen. */
+  max-height: calc(100vh - 2 * var(--space-4));
+  overflow-y: auto;
 }
 
 .item {

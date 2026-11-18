@@ -7,7 +7,7 @@ import { rigKeys } from '../lib/rig-cache.js';
 import { useClient } from './session.js';
 
 /** Do not retry "No show is open" (409) and permission errors: they will not fix themselves. */
-const retry = (count: number, error: unknown): boolean =>
+export const retry = (count: number, error: unknown): boolean =>
   !(BeaconError.is(error) && ['CONFLICT', 'FORBIDDEN', 'UNAUTHORIZED'].includes(error.code)) &&
   count < 2;
 

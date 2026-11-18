@@ -1,0 +1,195 @@
+import type { BeaconClient } from '@beacon/client';
+import { newId } from '@beacon/core';
+import type {
+  CueId,
+  CueRecord,
+  CuelistId,
+  CuelistWithCues,
+  FixtureId,
+  Group,
+  GroupId,
+  Preset,
+  PresetCategory,
+  PresetId,
+  Role,
+} from '@beacon/core';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { render } from '@testing-library/react';
+import type { RenderResult } from '@testing-library/react';
+import type { ReactElement } from 'react';
+import { AuthProvider, useAuth } from '../src/api/session.js';
+import { ToastProvider } from '../src/ui/toast.js';
+import { FakeSocket, makeMe } from './helpers.js';
+import { FakeRig } from './rig-helpers.js';
+import type { RecordedCall } from './rig-helpers.js';
+
+export function makeGroup(
+  number: number,
+  name: string,
+  fixtureIds: FixtureId[],
+  color?: string,
+): Group {
+  return { id: newId<GroupId>(), number, name, fixtureIds, ...(color ? { color } : {}) };
+}
+
+export function makePreset(
+  category: PresetCategory,
+  number: number,
+  name: string,
+  fixtureValues: Preset['values']['byFixture'] = {},
+  scope: Preset['scope'] = 'show',
+): Preset {
+  return {
+    id: newId<PresetId>(),
+    number,
+    name,
+    category,
+    scope,
+    values: { byFixture: fixtureValues, byProfile: {} },
+  };
+}
+
+export function makeCue(
+  cuelistId: CuelistId,
+  number: string,
+  fields: Partial<CueRecord> = {},
+): CueRecord {
+  return {
+    id: newId<CueId>(),
+    cuelistId,
+    number,
+    name: '',
+    mode: 'blocked',
+    values: {},
+    effects: [],
+    timing: { fadeInSec: 2, fadeOutSec: 2, delayInSec: 0, delayOutSec: 0 },
+    trigger: { kind: 'go' },
+    markEnabled: true,
+    ...fields,
+  };
+}
+
+export function makeCuelist(
+  number: number,
+  name: string,
+  cues: (id: CuelistId) => CueRecord[] = () => [],
+  fields: Partial<CuelistWithCues> = {},
+): CuelistWithCues {
+  const id = newId<CuelistId>();
+  return {
+    id,
+    number,
+    name,
+    priority: 0,
+    intensityMerge: 'HTP',
+    unrecordedFixtures: 'release',
+    releaseTimeSec: 2,
+    wrap: false,
+    masterLevel: 1,
+    ...fields,
+    cues: cues(id),
+  };
+}
+
+type CommandHandler = (input: Record<string, unknown>) => unknown;
+
+/**
+ * A scripted server for the programming panels: the rig (fixtures, profiles, history) from
+ * {@link FakeRig} plus groups, presets, cuelists and cues, served from in-memory lists. It
+ * records every command; a test scripts the answer to a command (or a failure) with `on`.
+ */
+export class FakeProgram {
+  readonly rig = new FakeRig();
+  groups: Group[] = [];
+  presets: Preset[] = [];
+  cuelists: CuelistWithCues[] = [];
+  readonly calls: RecordedCall[] = [];
+  readonly handlers = new Map<string, CommandHandler>();
+
+  on(name: string, handler: CommandHandler): void {
+    this.handlers.set(name, handler);
+  }
+
+  callsOf(name: string): RecordedCall[] {
+    return this.calls.filter((c) => c.name === name);
+  }
+
+  private listItem(list: CuelistWithCues, withCues: boolean) {
+    const { cues, ...rest } = list;
+    return { ...rest, cueCount: cues.length, ...(withCues ? { cues } : {}) };
+  }
+
+  readonly client = (): BeaconClient => {
+    const base = this.rig.client() as unknown as {
+      request: (
+        method: string,
+        path: string,
+        options?: Record<string, unknown>,
+      ) => Promise<unknown>;
+    };
+    const rigClient = this.rig.client() as unknown as Record<string, unknown>;
+    const impl = {
+      ...rigClient,
+      request: (method: string, path: string, options?: Record<string, unknown>) => {
+        if (method === 'GET') {
+          if (path === '/groups') return Promise.resolve(structuredClone(this.groups));
+          if (path === '/presets') return Promise.resolve(structuredClone(this.presets));
+          if (path === '/cuelists') {
+            const withCues = (options?.['query'] as { include?: string } | undefined)?.include;
+            return Promise.resolve(
+              structuredClone(this.cuelists.map((l) => this.listItem(l, withCues === 'cues'))),
+            );
+          }
+          const one = /^\/cuelists\/([^/]+)$/.exec(path);
+          if (one) {
+            const list = this.cuelists.find((l) => l.id === decodeURIComponent(one[1] ?? ''));
+            return list
+              ? Promise.resolve(structuredClone(list))
+              : Promise.reject(new Error('no such cuelist'));
+          }
+        }
+        return base.request(method, path, options);
+      },
+      command: (def: { name: string }, input: Record<string, unknown>) => {
+        this.calls.push({ name: def.name, input });
+        const handler = this.handlers.get(def.name);
+        try {
+          return Promise.resolve(handler ? handler(input) : {});
+        } catch (error) {
+          return Promise.reject(error instanceof Error ? error : new Error(String(error)));
+        }
+      },
+    };
+    return impl as unknown as BeaconClient;
+  };
+}
+
+function Gate({ children }: { children: ReactElement }) {
+  const auth = useAuth();
+  return auth.state.status === 'authenticated' ? children : null;
+}
+
+/** Render `ui` as a signed-in user of `role` against a FakeProgram (default: admin). */
+export function renderProgram(
+  ui: ReactElement,
+  options: { program: FakeProgram; role?: Role },
+): RenderResult & { queryClient: QueryClient; socket: FakeSocket } {
+  const role = options.role ?? 'admin';
+  const client = options.program.client();
+  const me = makeMe(role, role === 'admin' ? 'Admin' : `${role}-user`);
+  (client as unknown as { me: () => Promise<unknown> }).me = () => Promise.resolve(me);
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } },
+  });
+  const socket = new FakeSocket();
+  const result = render(
+    <QueryClientProvider client={queryClient}>
+      <ToastProvider>
+        <AuthProvider client={client} createSocket={() => socket.asSocket()}>
+          <Gate>{ui}</Gate>
+        </AuthProvider>
+      </ToastProvider>
+    </QueryClientProvider>,
+  );
+  return Object.assign(result, { queryClient, socket });
+}

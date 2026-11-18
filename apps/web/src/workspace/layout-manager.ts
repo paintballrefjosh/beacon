@@ -58,6 +58,7 @@ export function applyLayoutSpec(
             },
           }
         : {}),
+      ...(placement.inactive ? { inactive: true } : {}),
       ...(placement.size
         ? horizontal
           ? { initialWidth: placement.size }
