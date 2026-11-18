@@ -11,7 +11,7 @@ import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HistoryButtons, useProgramHistory } from '../api/history.js';
-import { useActiveCue } from '../api/playback.js';
+import { useActiveCue, useCuelistLive } from '../api/playback.js';
 import { useCuelists, useProgramRun } from '../api/program.js';
 import type { CuelistListItem } from '../api/program.js';
 import { useCan } from '../api/session.js';
@@ -56,8 +56,14 @@ function CuelistRow(props: RowProps) {
   const { t } = useTranslation();
   const { cuelist, focused, canEdit, canRun, busy } = props;
   const active = useActiveCue(cuelist.id);
+  const live = useCuelistLive(cuelist.id);
+  const next = live?.nextCueNumber ?? null;
   return (
-    <li className={`${styles.row} ${focused ? styles.focused : ''}`} data-number={cuelist.number}>
+    <li
+      className={`${styles.row} ${focused ? styles.focused : ''} ${active ? styles.running : ''}`}
+      data-number={cuelist.number}
+      data-running={active ? 'true' : undefined}
+    >
       <button
         type="button"
         className={styles.pick}
@@ -78,8 +84,31 @@ function CuelistRow(props: RowProps) {
             {cuelist.wrap ? ` · ${t('cuelists.wrapShort')}` : ''}
           </span>
         </span>
-        {active ? (
-          <span className={styles.live}>{t('cuelists.active', { number: active.cueNumber })}</span>
+        <span className={styles.status}>
+          {active ? (
+            <span className={styles.live} data-role="current">
+              {t('cuelists.active', { number: active.cueNumber })}
+              {active.cueName ? ` ${active.cueName}` : ''}
+              {active.releasing ? ` · ${t('playback.releasing')}` : ''}
+            </span>
+          ) : null}
+          {next !== null ? (
+            <span className={styles.next} data-role="next">
+              {t('cuelists.next', { number: next })}
+            </span>
+          ) : null}
+        </span>
+        {active && active.progress < 1 ? (
+          <span
+            className={styles.progress}
+            role="progressbar"
+            aria-label={t('playback.progress', { name: cuelist.name })}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(active.progress * 100)}
+          >
+            <span className={styles.progressFill} style={{ width: `${active.progress * 100}%` }} />
+          </span>
         ) : null}
       </button>
       <div

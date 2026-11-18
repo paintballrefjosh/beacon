@@ -46,7 +46,9 @@ describe('panel registry', () => {
         'cuelists',
         'fixtureInspector',
         'groups',
+        'playback',
         'presets',
+        'programmer',
         'library',
         'outputMonitor',
         'outputSettings',
@@ -69,6 +71,7 @@ describe('panel registry', () => {
       'fixtureInspector',
       'patch',
       'cuelists',
+      'playback',
       'library',
     ]);
     expect(ids('programmer')).toEqual([
@@ -83,6 +86,8 @@ describe('panel registry', () => {
       'cuelists',
       'cueSheet',
       'cueEditor',
+      'programmer',
+      'playback',
       'library',
       'profileEditor',
     ]);
@@ -100,6 +105,8 @@ describe('panel registry', () => {
       'cuelists',
       'cueSheet',
       'cueEditor',
+      'programmer',
+      'playback',
       'library',
       'profileEditor',
     ]);

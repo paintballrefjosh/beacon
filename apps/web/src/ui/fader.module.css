@@ -1,0 +1,118 @@
+.fader {
+  position: relative;
+  flex: none;
+  touch-action: none;
+  user-select: none;
+  cursor: pointer;
+  border-radius: var(--radius-md);
+}
+
+.horizontal {
+  width: 100%;
+  min-width: 120px;
+  height: var(--touch-min);
+}
+
+.vertical {
+  width: var(--touch-min);
+  height: 100%;
+  min-height: 140px;
+}
+
+.big.horizontal {
+  height: 56px;
+}
+
+.big.vertical {
+  width: 56px;
+}
+
+.rail {
+  position: absolute;
+  background: var(--bg-sunken);
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.horizontal .rail {
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 14px;
+  transform: translateY(-50%);
+}
+
+.vertical .rail {
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 14px;
+  transform: translateX(-50%);
+}
+
+.big.horizontal .rail {
+  height: 22px;
+}
+
+.big.vertical .rail {
+  width: 22px;
+}
+
+.fill {
+  position: absolute;
+  background: var(--accent);
+  opacity: 0.55;
+}
+
+.horizontal .fill {
+  left: 0;
+  top: 0;
+  bottom: 0;
+}
+
+.vertical .fill {
+  left: 0;
+  right: 0;
+  bottom: 0;
+}
+
+.active .fill {
+  opacity: 1;
+}
+
+.thumb {
+  position: absolute;
+  width: 28px;
+  height: 28px;
+  background: var(--bg-raised);
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+}
+
+.horizontal .thumb {
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.vertical .thumb {
+  left: 50%;
+  transform: translate(-50%, 50%);
+}
+
+.big .thumb {
+  width: 38px;
+  height: 38px;
+}
+
+.fader:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}

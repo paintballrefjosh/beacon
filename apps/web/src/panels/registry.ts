@@ -10,7 +10,9 @@ import { outputMonitorPanel } from './output-monitor.js';
 import { outputSettingsPanel } from './output-settings.js';
 import { patchPanel } from './patch.js';
 import { plan2dPanel } from './plan2d.js';
+import { playbackPanel } from './playback.js';
 import { presetsPanel } from './presets.js';
+import { programmerPanel } from './programmer.js';
 import { profileEditorPanel } from './profile-editor.js';
 import type { PanelDefinition } from './panel-definition.js';
 import { showsPanel } from './shows.js';
@@ -35,6 +37,8 @@ export const PANELS: readonly PanelDefinition[] = [
   cuelistsPanel,
   cueSheetPanel,
   cueEditorPanel,
+  programmerPanel,
+  playbackPanel,
   libraryPanel,
   profileEditorPanel,
 ];

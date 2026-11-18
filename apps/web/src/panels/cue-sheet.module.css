@@ -60,8 +60,21 @@
 
 /* The running cue (once playback reports it): a left bar and a tinted row. */
 .live {
-  background: var(--ok-bg);
+  background-color: var(--ok-bg);
   box-shadow: inset 3px 0 0 var(--ok);
+}
+
+/* The fade of the running cue as a thin bar along the bottom of its row. */
+.live[data-fading='true'] {
+  background-image: linear-gradient(var(--accent), var(--accent));
+  background-repeat: no-repeat;
+  background-position: left bottom;
+  background-size: calc(var(--progress, 0) * 100%) 3px;
+}
+
+/* The cue the next GO will run. */
+.next {
+  box-shadow: inset 3px 0 0 var(--accent);
 }
 
 @media (pointer: coarse) {

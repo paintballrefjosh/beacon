@@ -1,8 +1,7 @@
 import { BeaconError } from '@beacon/core';
-import { renderHook, screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { useActiveCue } from '../src/api/playback.js';
 import { cueSheetPanel } from '../src/panels/cue-sheet.js';
 import type { PanelProps } from '../src/panels/panel-definition.js';
 import { cueFocus } from '../src/state/cue-focus.js';
@@ -273,12 +272,5 @@ describe('Cue Sheet panel', () => {
     none.cuelists = [];
     renderProgram(<CueSheetPanel {...panelProps} />, { program: none });
     expect(await screen.findByText(/There are no cuelists yet/)).toBeInTheDocument();
-  });
-});
-
-describe('useActiveCue', () => {
-  it('has no playback to report yet', () => {
-    const { result } = renderHook(() => useActiveCue('any'));
-    expect(result.current).toBeNull();
   });
 });

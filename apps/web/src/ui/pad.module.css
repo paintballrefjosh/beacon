@@ -1,0 +1,101 @@
+.pad {
+  position: relative;
+  width: 100%;
+  max-width: 280px;
+  aspect-ratio: 1;
+  min-width: 160px;
+  background:
+    linear-gradient(var(--border) 1px, transparent 1px) 0 0 / 25% 25%,
+    linear-gradient(90deg, var(--border) 1px, transparent 1px) 0 0 / 25% 25%,
+    var(--bg-sunken);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  touch-action: none;
+  user-select: none;
+  cursor: crosshair;
+}
+
+.crossH,
+.crossV {
+  position: absolute;
+  background: var(--border-strong);
+  pointer-events: none;
+}
+
+.crossH {
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 1px;
+}
+
+.crossV {
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+}
+
+.dot {
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  background: var(--accent);
+  border: 2px solid var(--bg-surface);
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--accent);
+  transform: translate(-50%, 50%);
+  pointer-events: none;
+}
+
+.active {
+  border-color: var(--accent);
+}
+
+.pad:focus-visible,
+.wheel:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.wheel {
+  position: relative;
+  width: 100%;
+  max-width: 220px;
+  min-width: 140px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle closest-side, #ffffff, rgba(255, 255, 255, 0)),
+    conic-gradient(from 0deg, #ff0000, #ffff00, #00ff00, #00ffff, #0000ff, #ff00ff, #ff0000);
+  border: 1px solid var(--border-strong);
+  touch-action: none;
+  user-select: none;
+  cursor: crosshair;
+}
+
+.wheelDim {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: #000;
+  pointer-events: none;
+}
+
+.wheelDot {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 1.5px #000,
+    inset 0 0 0 1.5px #000;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}

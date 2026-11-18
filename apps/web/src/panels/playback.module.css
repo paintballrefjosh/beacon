@@ -1,0 +1,244 @@
+.board {
+  display: flex;
+  flex: 1;
+  align-items: stretch;
+  gap: var(--space-3);
+  min-height: 0;
+  overflow-x: auto;
+  padding-bottom: var(--space-2);
+}
+
+.master {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 104px;
+  padding: var(--space-2);
+  background: var(--bg-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+}
+
+.strips {
+  display: flex;
+  flex: 1 0 auto;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.strip {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 164px;
+  padding: var(--space-2);
+  background: var(--bg-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+}
+
+.focused {
+  border-color: var(--accent);
+  box-shadow: inset 0 3px 0 var(--accent);
+}
+
+.running {
+  background: linear-gradient(var(--ok-bg), var(--bg-raised) 60%);
+}
+
+.stripHead {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-height: var(--touch-min);
+  padding: 0 var(--space-1);
+  background: transparent;
+  border: 0;
+  color: var(--text);
+  text-align: left;
+}
+
+.stripNumber {
+  font-family: var(--font-mono);
+  font-size: var(--text-xl);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.stripName {
+  min-width: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cueInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 3.4em;
+  font-size: var(--text-sm);
+}
+
+.currentCue,
+.nextCue {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.cueLabel {
+  flex: none;
+  width: 3.4em;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.cueNumber {
+  flex: none;
+  font-family: var(--font-mono);
+  font-weight: 700;
+}
+
+.currentCue .cueNumber {
+  color: var(--ok);
+}
+
+.cueName {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+
+.idle {
+  color: var(--text-faint);
+}
+
+.progress {
+  height: 8px;
+  background: var(--bg-sunken);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.progressFill {
+  height: 100%;
+  background: var(--ok);
+  opacity: 0.55;
+}
+
+.progress[data-fading='true'] .progressFill {
+  background: var(--accent);
+  opacity: 1;
+}
+
+.status {
+  min-height: 1.3em;
+  font-size: var(--text-xs);
+}
+
+.pending {
+  color: var(--warn);
+  font-weight: 700;
+  font-family: var(--font-mono);
+}
+
+.faderBlock {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 220px;
+}
+
+.faderBlock > [role='slider'] {
+  flex: 1;
+}
+
+.level {
+  font-family: var(--font-mono);
+  font-size: var(--text-lg);
+  font-weight: 700;
+}
+
+.faderTitle {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.transport {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.transportRow {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.transportRow > * {
+  flex: 1;
+  padding: 0 var(--space-2);
+}
+
+.go {
+  min-height: 56px;
+  font-size: var(--text-lg);
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+
+.blackout {
+  min-width: 140px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+}
+
+.blackoutOn {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: var(--bg-app);
+  animation: pulse 1.4s ease-in-out infinite;
+}
+
+.blackoutOn:hover:not(:disabled) {
+  background: var(--danger);
+}
+
+.blackoutBanner {
+  padding: var(--space-2) var(--space-3);
+  background: var(--danger-bg);
+  border: 2px solid var(--danger);
+  border-radius: var(--radius-md);
+  color: var(--text);
+  font-weight: 700;
+  text-align: center;
+  letter-spacing: 0.08em;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.7;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .blackoutOn {
+    animation: none;
+  }
+}
