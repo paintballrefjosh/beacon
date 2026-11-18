@@ -71,13 +71,14 @@ describe('Plan2d panel', () => {
     expect(plan2dPanel.permission).toBe('show.view');
   });
 
-  it('renders the canvas, a disabled Preview toggle with its tooltip, and the unplaced drawer', async () => {
+  it('renders the canvas, the Live/Preview toggle and the unplaced drawer', async () => {
     setup();
     expect(await screen.findByLabelText('2D plan of the stage')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Live' })).toHaveAttribute('aria-pressed', 'true');
-    const preview = screen.getByRole('button', { name: 'Preview' });
-    expect(preview).toHaveAttribute('aria-disabled', 'true');
-    expect(preview.parentElement).toHaveAttribute('title', 'Available when cues arrive (M3)');
+    expect(screen.getByRole('button', { name: 'Preview' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
     // Only the fixture at exactly (0, 0, 0) is unplaced.
     expect(await screen.findByLabelText('Unplaced fixtures')).toHaveTextContent('Loose');
     expect(screen.getByLabelText('Unplaced fixtures')).not.toHaveTextContent('Front L');

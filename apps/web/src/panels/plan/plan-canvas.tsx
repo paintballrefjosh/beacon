@@ -8,10 +8,13 @@ import type { PlanPoint } from '../../lib/plan/edit.js';
 import { boundsOf, fitView, unionRects } from '../../lib/plan/geometry.js';
 import type { Rect, Vec2 } from '../../lib/plan/geometry.js';
 import { glyphFor, labelFor } from '../../lib/plan/glyph.js';
+import type { FixtureLookStore } from '../../lib/plan/look-store.js';
 import { MoveSender } from '../../lib/plan/move-sender.js';
 import type { MoveSend } from '../../lib/plan/move-sender.js';
 import { FALLBACK_THEME, drawPlan, readTheme } from '../../lib/plan/render.js';
 import type { PlanTheme, RenderFixture } from '../../lib/plan/render.js';
+import { beamOf, beamRanges } from '../../lib/plan/visual.js';
+import type { BeamRanges } from '../../lib/plan/visual.js';
 import styles from './plan-canvas.module.css';
 
 export interface PlanCanvasHandle {
@@ -45,7 +48,16 @@ export interface PlanCanvasProps {
   calibration: { points: readonly Vec2[]; onPick: (point: Vec2) => void } | null;
   /** Accessible name of the canvas. */
   label: string;
+  /**
+   * What the fixtures are doing (Live) or would do (Preview). The canvas redraws when the
+   * store changes, without React re-rendering. `null` draws plain static symbols.
+   */
+  looks?: FixtureLookStore | null;
+  /** `live` or `preview`; exposed as `data-mode` for styling and tests. */
+  mode?: 'live' | 'preview';
 }
+
+const DEFAULT_RANGES: BeamRanges = beamRanges(undefined);
 
 /** The rectangle `fit` frames: the stage, the background and every fixture. */
 export function contentBounds(plan: VenuePlan, points: readonly Vec2[]): Rect {
@@ -104,6 +116,16 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(
     );
     const itemsRef = useRef(items);
     itemsRef.current = items;
+    /** Pan and tilt travel per fixture, from the profile's physical data (else 540°/270°). */
+    const ranges = useMemo(() => {
+      const next = new Map<string, BeamRanges>();
+      for (const fixture of props.fixtures) {
+        next.set(fixture.id, beamRanges(props.profiles.get(fixture.profileId)));
+      }
+      return next;
+    }, [props.fixtures, props.profiles]);
+    const rangesRef = useRef(ranges);
+    rangesRef.current = ranges;
 
     const schedule = () => {
       if (rafRef.current) return;
@@ -198,6 +220,7 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(
       }
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
+      const looks = current.looks ?? null;
       const selected = new Set(selectionRef.current);
       const byId = new Map<string, Fixture>(current.fixtures.map((f) => [f.id, f]));
       const base: RenderFixture[] = [];
@@ -214,6 +237,13 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(
           label: labelFor(fixture, current.plan.labels),
           selected: selected.has(item.id),
         };
+        const look = looks?.get(item.id);
+        if (look) {
+          render.look = look;
+          if (item.glyph.kind === 'moving') {
+            render.beam = beamOf(look, item.yaw, rangesRef.current.get(item.id) ?? DEFAULT_RANGES);
+          }
+        }
         (render.selected ? top : base).push(render);
       }
       drawPlan(ctx, {
@@ -246,6 +276,14 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(
                 ? 'crosshair'
                 : 'grab';
     };
+
+    // Redraw when the live or previewed look of the fixtures changes (no React render involved).
+    useEffect(() => {
+      const looks = props.looks;
+      if (!looks) return;
+      scheduleRef.current();
+      return looks.subscribe(() => scheduleRef.current());
+    }, [props.looks]);
 
     // Redraw and reconcile whenever the data or the settings change.
     useEffect(() => {
@@ -383,6 +421,7 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(
         aria-label={props.label}
         onKeyDown={onKeyDown}
         data-testid="plan-canvas-wrap"
+        data-mode={props.mode ?? 'live'}
       >
         <canvas
           ref={canvasRef}
