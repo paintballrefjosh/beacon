@@ -8,6 +8,7 @@ import { useCan, useMe } from '../api/session.js';
 import { useCommand } from '../api/use-command.js';
 import { formatDateTime } from '../i18n/format.js';
 import { queryKeys } from '../lib/changes.js';
+import { copyText } from '../lib/clipboard.js';
 import { Button } from '../ui/button.js';
 import { ConfirmDialog, Modal } from '../ui/dialog.js';
 import { Field } from '../ui/field.js';
@@ -16,6 +17,7 @@ import { KeyIcon } from '../ui/icons.js';
 import panel from '../ui/panel.module.css';
 import { useToast } from '../ui/toast.js';
 import admin from './admin.module.css';
+import { ConnectAiDialog } from './connect-ai-dialog.js';
 import { definePanel } from './panel-definition.js';
 
 export type TokenState = 'active' | 'revoked' | 'expired';
@@ -36,16 +38,6 @@ export function endOfDayIso(date: string): string | null {
 }
 
 type Access = 'role' | 'custom';
-
-/** Copy text to the clipboard; resolves `false` when the browser refuses. */
-async function copyText(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 function CreateTokenDialog(props: {
   open: boolean;
@@ -270,6 +262,7 @@ function TokensPanel() {
   const can = useCan();
   const tokens = useTokens();
   const [creating, setCreating] = useState(false);
+  const [connecting, setConnecting] = useState(false);
   const [secret, setSecret] = useState<{ name: string; value: string } | null>(null);
   const [revoking, setRevoking] = useState<ApiToken | null>(null);
   const toast = useToast();
@@ -288,6 +281,9 @@ function TokensPanel() {
           <Button variant="primary" onClick={() => setCreating(true)}>
             {t('admin.tokens.new')}
           </Button>
+        ) : null}
+        {can('integrations.manage') ? (
+          <Button onClick={() => setConnecting(true)}>{t('connectAi.open')}</Button>
         ) : null}
         <span className={panel.spacer} />
       </div>
@@ -370,6 +366,7 @@ function TokensPanel() {
         }}
       />
       <SecretDialog secret={secret} onClose={() => setSecret(null)} />
+      <ConnectAiDialog open={connecting} onOpenChange={setConnecting} />
       <ConfirmDialog
         open={revoking !== null}
         onOpenChange={(next) => !next && setRevoking(null)}

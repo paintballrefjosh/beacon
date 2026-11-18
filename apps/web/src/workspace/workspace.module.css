@@ -53,6 +53,14 @@
   font-weight: 700;
 }
 
+/* "AI: 3 to review": accent, so a waiting AI change is noticed from across the booth. */
+.aiReview {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 700;
+}
+
 .locked {
   background: var(--warn-bg);
   border-color: var(--warn);

@@ -41,6 +41,7 @@ describe('panel registry', () => {
     expect(PANELS.map((panel) => panel.id).sort()).toEqual(
       [
         'service',
+        'aiReview',
         'channelTest',
         'cueEditor',
         'cueSheet',
@@ -94,6 +95,7 @@ describe('panel registry', () => {
       'cuelists',
       'cueSheet',
       'cueEditor',
+      'aiReview',
       'programmer',
       'playback',
       'library',
@@ -114,6 +116,7 @@ describe('panel registry', () => {
       'cuelists',
       'cueSheet',
       'cueEditor',
+      'aiReview',
       'programmer',
       'playback',
       'library',

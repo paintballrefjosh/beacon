@@ -31,6 +31,8 @@ export interface PanelDefinition {
   permission: Permission | null;
   /** At most one instance per workspace: "Add panel" focuses the existing one. */
   singleton?: boolean;
+  /** Rendered after the title in the panel's tab (a pending count); renders nothing for "none". */
+  tabBadge?: ComponentType;
 }
 
 export function definePanel(definition: PanelDefinition): PanelDefinition {

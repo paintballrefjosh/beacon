@@ -3,7 +3,6 @@ import {
   cuelistWithCuesSchema,
   groupSchema,
   presetSchema,
-  cueRecordSchema,
 } from '@beacon/core';
 import type { AnyCommandDefinition, CommandOutput, CommandRawInput } from '@beacon/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -13,6 +12,7 @@ import { z } from 'zod';
 import { cuelistKey, queryKeys } from '../lib/changes.js';
 import { errorMessage } from '../lib/errors.js';
 import { useToast } from '../ui/toast.js';
+import { reviewedCueRecordSchema } from './review-model.js';
 import { retry } from './rig-queries.js';
 import { useClient } from './session.js';
 
@@ -24,7 +24,14 @@ export const cuelistListItemSchema = cuelistRecordSchema.extend({
 });
 export type CuelistListItem = z.infer<typeof cuelistListItemSchema>;
 
-const cuelistWithCuesListSchema = cuelistListItemSchema.extend({ cues: z.array(cueRecordSchema) });
+const cuelistWithCuesListSchema = cuelistListItemSchema.extend({
+  cues: z.array(reviewedCueRecordSchema),
+});
+
+/** A cuelist with its cues, each with its AI review state when it has one. */
+const cuelistWithReviewedCuesSchema = cuelistWithCuesSchema.extend({
+  cues: z.array(reviewedCueRecordSchema),
+});
 export type CuelistListWithCues = z.infer<typeof cuelistWithCuesListSchema>;
 
 /** Groups of the open show's venue, ordered by number. */
@@ -79,7 +86,7 @@ export function useCuelist(cuelistId: string | null) {
     queryKey: cuelistKey(cuelistId ?? ''),
     queryFn: () =>
       client.request('GET', `/cuelists/${encodeURIComponent(cuelistId ?? '')}`, {
-        schema: cuelistWithCuesSchema,
+        schema: cuelistWithReviewedCuesSchema,
       }),
     enabled: cuelistId !== null,
     retry,
@@ -102,6 +109,8 @@ export function useProgramRun() {
       input: CommandRawInput<D>,
     ): Promise<CommandOutput<D>> => {
       const output = await client.command(def, input);
+      // The AI review list follows without holding the caller back.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.reviews });
       await Promise.all(
         PROGRAM_KEYS.map((key) => queryClient.invalidateQueries({ queryKey: key })),
       );

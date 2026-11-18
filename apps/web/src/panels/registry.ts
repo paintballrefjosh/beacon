@@ -1,4 +1,5 @@
 import type { Permission } from '@beacon/core';
+import { aiReviewPanel } from './ai-review.js';
 import { adminAuditPanel } from './admin-audit.js';
 import { adminRolesPanel } from './admin-roles.js';
 import { adminSettingsPanel } from './admin-settings.js';
@@ -44,6 +45,7 @@ export const PANELS: readonly PanelDefinition[] = [
   cuelistsPanel,
   cueSheetPanel,
   cueEditorPanel,
+  aiReviewPanel,
   programmerPanel,
   playbackPanel,
   libraryPanel,

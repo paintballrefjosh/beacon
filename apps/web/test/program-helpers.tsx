@@ -169,6 +169,42 @@ export class FakeProgram {
     };
   }
 
+  /** `GET /reviews`: the cues of the cuelists that carry a pending `review`. */
+  private reviewItems() {
+    return this.cuelists.flatMap((list) =>
+      list.cues.flatMap((cue) => {
+        const review = (cue as { review?: { status: string } }).review;
+        return review && review.status === 'pending'
+          ? [
+              {
+                cuelistId: list.id,
+                cuelistNumber: list.number,
+                cuelistName: list.name,
+                cueId: cue.id,
+                cueNumber: cue.number,
+                cueName: cue.name,
+                review,
+              },
+            ]
+          : [];
+      }),
+    );
+  }
+
+  /** What the server does for `cue.approve` / `cue.reject` unless a test scripts it. */
+  private review(verdict: 'approve' | 'reject', input: Record<string, unknown>) {
+    const list = this.cuelists.find((l) => l.id === input['cuelistId']);
+    const ids = new Set(input['cueIds'] as string[]);
+    if (!list) return {};
+    list.cues = list.cues.flatMap((cue) => {
+      if (!ids.has(cue.id)) return [cue];
+      const { review, ...rest } = cue as CueRecord & { review?: { previous: CueRecord | null } };
+      if (verdict === 'approve') return [rest];
+      return review?.previous ? [{ ...review.previous, cuelistId: list.id }] : [];
+    });
+    return {};
+  }
+
   private listItem(list: CuelistWithCues, withCues: boolean) {
     const { cues, ...rest } = list;
     return { ...rest, cueCount: cues.length, ...(withCues ? { cues } : {}) };
@@ -227,6 +263,7 @@ export class FakeProgram {
             this.playbackPolls++;
             return Promise.resolve(structuredClone(this.playback ?? this.idlePlayback()));
           }
+          if (path === '/reviews') return Promise.resolve({ items: this.reviewItems() });
           if (path === '/groups') return Promise.resolve(structuredClone(this.groups));
           if (path === '/presets') return Promise.resolve(structuredClone(this.presets));
           if (path === '/cuelists') {
@@ -249,6 +286,11 @@ export class FakeProgram {
         this.calls.push({ name: def.name, input });
         const handler = this.handlers.get(def.name);
         try {
+          if (!handler && (def.name === 'cue.approve' || def.name === 'cue.reject')) {
+            return Promise.resolve(
+              this.review(def.name === 'cue.approve' ? 'approve' : 'reject', input),
+            );
+          }
           return Promise.resolve(handler ? handler(input) : {});
         } catch (error) {
           return Promise.reject(error instanceof Error ? error : new Error(String(error)));

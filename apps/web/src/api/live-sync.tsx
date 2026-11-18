@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import type { QueryClient } from '@tanstack/react-query';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useContext, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEffect } from 'react';
 import type { EngineStatsEvent } from '@beacon/client';
@@ -8,6 +8,7 @@ import type { CuelistWithCues, Group, Preset } from '@beacon/core';
 import {
   PROGRAM_ENTITIES,
   cuelistKey,
+  describeAiCueChange,
   describeEngineEvent,
   describeForeignChange,
   queryKeys,
@@ -15,10 +16,13 @@ import {
 } from '../lib/changes.js';
 import type { ChangeLookup } from '../lib/changes.js';
 import { syncRigCache } from '../lib/rig-cache.js';
+import { PanelOpenerContext } from '../panels/open-panel.js';
 import { changeWatch } from '../state/change-watch.js';
 import { useToast } from '../ui/toast.js';
 import type { CuelistListItem, CuelistListWithCues } from './program.js';
-import { useAuth, useMe, useTopic } from './session.js';
+import { useAuth, useCan, useMe, useTopic } from './session.js';
+
+const AI_TOAST_WINDOW_MS = 4000;
 
 /** Names for change toasts, read from the cached queries (SPEC §9.6: "updated Cue 5 in Worship Set"). */
 function cacheLookup(queryClient: QueryClient): ChangeLookup {
@@ -74,6 +78,10 @@ export function LiveSync() {
   const selfId = me.actor.id;
   // Dragging fixtures sends ~20 updates a second: toast other people's fixture edits sparingly.
   const lastFixtureToast = useRef(new Map<string, number>());
+  // The same cue changed again and again by an AI (many edits in a row) toasts once per window.
+  const lastAiToast = useRef(new Map<string, number>());
+  const can = useCan();
+  const openPanel = useContext(PanelOpenerContext);
 
   const { socket, refreshMe } = useAuth();
   useTopic('show.changes', (event) => {
@@ -90,6 +98,25 @@ export function LiveSync() {
       const now = Date.now();
       if (now - (lastFixtureToast.current.get(event.actor.id) ?? 0) < 10_000) return;
       lastFixtureToast.current.set(event.actor.id, now);
+    }
+    // A cue an AI recorded or changed waits for review: say so, with a way to open the review.
+    if (can('program.edit')) {
+      const aiMessage = describeAiCueChange(event, selfId, t, cacheLookup(queryClient));
+      if (aiMessage) {
+        const key = `${event.parentId ?? ''}:${event.ids.join(',')}`;
+        const now = Date.now();
+        if (now - (lastAiToast.current.get(key) ?? 0) < AI_TOAST_WINDOW_MS) return;
+        lastAiToast.current.set(key, now);
+        toast.push({
+          kind: 'info',
+          message: aiMessage,
+          durationMs: 10_000,
+          ...(openPanel
+            ? { action: { label: t('aiReview.toastAction'), onClick: () => openPanel('aiReview') } }
+            : {}),
+        });
+        return;
+      }
     }
     // Groups, presets, cuelists and cues only toast while an open panel shows them (SPEC §9.6).
     if (PROGRAM_ENTITIES.has(event.entity) && !changeWatch.isWatched(event)) return;

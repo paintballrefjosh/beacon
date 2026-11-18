@@ -1,0 +1,70 @@
+/* The AI "pending review" pill: accent colour, so it reads as "needs a person" in every theme. */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  margin-right: var(--space-2);
+  padding: 0 var(--space-2);
+  background: var(--accent-soft);
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  color: var(--accent);
+  font-size: var(--text-xs);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.buttons {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.mono {
+  font-family: var(--font-mono);
+}
+
+.none {
+  color: var(--text-faint);
+}
+
+.colorValue {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.swatch {
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+}
+
+/* ---- diff ------------------------------------------------------------------------------- */
+
+.diff {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.diffIntro {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.after {
+  font-weight: 600;
+}
+
+.diff tr[data-kind='added'] td:last-child,
+.diff tr[data-kind='changed'] td:last-child {
+  color: var(--accent);
+}
+
+.diff tr[data-kind='removed'] td:last-child {
+  color: var(--danger);
+}

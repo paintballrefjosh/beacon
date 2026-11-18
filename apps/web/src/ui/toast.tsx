@@ -21,6 +21,8 @@ export interface ToastInput {
   message: string;
   /** Milliseconds before it disappears; 0 keeps it until dismissed. Default depends on the kind. */
   durationMs?: number;
+  /** A button on the toast ("Review"); pressing it also dismisses the toast. */
+  action?: { label: string; onClick: () => void };
 }
 
 interface ToastItem extends ToastInput {
@@ -74,6 +76,18 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             role={item.kind === 'error' || item.kind === 'warning' ? 'alert' : 'status'}
           >
             <span className={styles.message}>{item.message}</span>
+            {item.action ? (
+              <button
+                type="button"
+                className={styles.action}
+                onClick={() => {
+                  item.action?.onClick();
+                  dismiss(item.id);
+                }}
+              >
+                {item.action.label}
+              </button>
+            ) : null}
             <button
               type="button"
               className={styles.close}

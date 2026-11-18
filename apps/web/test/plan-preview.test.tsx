@@ -7,6 +7,7 @@ import { useAuth } from '../src/api/session.js';
 import { changeAffectsPreview, previewKey } from '../src/api/plan-preview.js';
 import { plan2dPanel } from '../src/panels/plan2d.js';
 import { cueFocus } from '../src/state/cue-focus.js';
+import { planPreviewRequest } from '../src/state/plan-preview-request.js';
 import { fixtureSelection } from '../src/state/selection.js';
 import { FakeSocket, fakeClient, makeMe, renderWithProviders } from './helpers.js';
 import { makeCue, makeCuelist } from './program-helpers.js';
@@ -149,6 +150,56 @@ describe('Plan2d Live mode', () => {
     await waitFor(() => expect(row(back.id)).toHaveAttribute('data-color', '#00ff00'));
     expect(row(back.id)).toHaveAttribute('data-intensity', '1');
     expect(row(front.id)).toHaveAttribute('data-intensity', '0.5');
+  });
+});
+
+describe('Plan2d "Preview this change" request', () => {
+  it('switches a plan that is already open to Preview on the focused cue', async () => {
+    const { stateCalls } = setup();
+    await screen.findByLabelText('2D plan of the stage');
+    expect(screen.getByRole('button', { name: 'Live' })).toHaveAttribute('aria-pressed', 'true');
+    act(() => {
+      cueFocus.focusCue(list.id, cue5?.id ?? '');
+      planPreviewRequest.request();
+    });
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Preview' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      ),
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId('plan-preview-label')).toHaveTextContent(
+        'Preview: Worship Set — Cue 5 Bridge',
+      ),
+    );
+    expect(stateCalls()).toHaveLength(1);
+  });
+
+  it('honours a request made before the plan panel was open', async () => {
+    cueFocus.focusCue(list.id, cue5?.id ?? '');
+    planPreviewRequest.request();
+    setup();
+    await screen.findByLabelText('2D plan of the stage');
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Preview' })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      ),
+    );
+    // It is used up: a second plan would not flip by itself.
+    expect(planPreviewRequest.take()).toBe(false);
+  });
+
+  it('lets a request expire so a plan opened much later stays Live', () => {
+    vi.useFakeTimers();
+    try {
+      planPreviewRequest.request();
+      vi.advanceTimersByTime(11_000);
+      expect(planPreviewRequest.take()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
