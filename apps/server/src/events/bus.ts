@@ -1,4 +1,4 @@
-import { showChangeEventSchema } from '@beacon/core';
+import { hasPermission, showChangeEventSchema } from '@beacon/core';
 import type { Actor, Permission, ShowChangeEvent } from '@beacon/core';
 
 /** Internal bus topic: credentials or roles changed, so open sockets must be re-checked. */
@@ -55,7 +55,6 @@ export class EventBus {
 
 /** Entities whose change events are only delivered to subscribers holding the permission. */
 const RESTRICTED: Partial<Record<ShowChangeEvent['entity'], Permission>> = {
-  user: 'users.manage',
   token: 'integrations.manage',
 };
 
@@ -87,11 +86,20 @@ export class ChangeEmitter {
       ...(change.showId ? { revision: this.#nextRevision(change.showId) } : {}),
     });
     const requires = RESTRICTED[event.entity];
+    // Account changes go to the holders of `users.manage` and to the user concerned, whose own
+    // screen follows an Admin changing their role or locking their layout.
+    const effectiveAudience =
+      audience ??
+      (event.entity === 'user'
+        ? (actor: Actor) =>
+            hasPermission(actor, 'users.manage') ||
+            (actor.kind === 'user' && event.ids.includes(actor.id))
+        : undefined);
     this.#bus.publish({
       topic: 'show.changes',
       data: event,
       ...(requires ? { requires } : {}),
-      ...(audience ? { audience } : {}),
+      ...(effectiveAudience ? { audience: effectiveAudience } : {}),
     });
     return event;
   }

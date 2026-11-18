@@ -33,24 +33,6 @@ export interface TimedMastersEvent {
   at: number;
 }
 
-/**
- * Recognise a `masters` event among the `playback` topic's payloads: `{ grandMaster, blackout }`
- * (optionally tagged or nested under `masters`), with no `cuelistId`. Tolerant on purpose, so a
- * server that adds fields does not break it.
- */
-export function parseMastersEvent(data: unknown): MastersEvent | null {
-  if (typeof data !== 'object' || data === null) return null;
-  const record = data as Record<string, unknown>;
-  const body =
-    typeof record['masters'] === 'object' && record['masters'] !== null
-      ? (record['masters'] as Record<string, unknown>)
-      : record;
-  if ('cuelistId' in body) return null;
-  const { grandMaster, blackout } = body;
-  if (typeof grandMaster !== 'number' || typeof blackout !== 'boolean') return null;
-  return { grandMaster: Math.min(1, Math.max(0, grandMaster)), blackout };
-}
-
 export interface TimedPlaybackEvent {
   event: PlaybackEvent;
   /** When it arrived (ms since the epoch), to tell it from an older `GET /playback`. */
@@ -58,6 +40,12 @@ export interface TimedPlaybackEvent {
 }
 
 export type PlaybackEvents = Readonly<Record<string, TimedPlaybackEvent>>;
+
+function joinOffs(...offs: (() => void)[]): () => void {
+  return () => {
+    for (const off of offs) off();
+  };
+}
 
 interface Feed {
   refs: number;
@@ -80,22 +68,22 @@ function acquire(
   if (!feed) {
     const off =
       topic === 'playback'
-        ? socket.subscribe('playback', (event: unknown) => {
-            const masters = parseMastersEvent(event);
-            if (masters) {
+        ? joinOffs(
+            // Cuelist events. The client delivers the Grand Master / blackout on the virtual
+            // `masters` topic (the server sends both on `playback`), so none arrive here.
+            socket.subscribe('playback', (cuelist: PlaybackEvent) => {
+              queryClient.setQueryData<PlaybackEvents>(liveKeys.playbackEvents, (current) => ({
+                ...current,
+                [cuelist.cuelistId]: { event: cuelist, at: Date.now() },
+              }));
+            }),
+            socket.subscribe('masters', ({ grandMaster, blackout }) => {
               queryClient.setQueryData<TimedMastersEvent>(liveKeys.masters, {
-                event: masters,
+                event: { grandMaster, blackout },
                 at: Date.now(),
               });
-              return;
-            }
-            const cuelist = event as PlaybackEvent;
-            if (typeof cuelist.cuelistId !== 'string') return;
-            queryClient.setQueryData<PlaybackEvents>(liveKeys.playbackEvents, (current) => ({
-              ...current,
-              [cuelist.cuelistId]: { event: cuelist, at: Date.now() },
-            }));
-          })
+            }),
+          )
         : socket.subscribe('programmer', (buffer) => {
             queryClient.setQueryData<ProgrammerBuffer>(liveKeys.programmer, buffer);
           });

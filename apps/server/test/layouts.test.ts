@@ -388,3 +388,40 @@ describe('layouts: change events', () => {
     expect(adminIds).toContain(adminLayout.id);
   });
 });
+
+describe('user change events', () => {
+  it('reach the Admin and the user concerned, nobody else', async () => {
+    const { server, url } = await listening();
+    const admin = await createUserAndLogin(server, 'admin', 'boss');
+    const alice = await createUserAndLogin(server, 'operator', 'alice');
+    const bob = await createUserAndLogin(server, 'operator', 'bob');
+    const sockets = {
+      admin: await TestSocket.connect(url, admin),
+      alice: await TestSocket.connect(url, alice),
+      bob: await TestSocket.connect(url, bob),
+    };
+    for (const [name, socket] of Object.entries(sockets)) {
+      await socket.request({ type: 'subscribe', id: `s-${name}`, topics: ['show.changes'] });
+    }
+    await api(server, 'POST', v1('/commands/user.update'), {
+      ...admin,
+      body: { userId: alice.userId, layoutLocked: true },
+    });
+    // A marker that everyone receives, so we know the earlier events had time to arrive.
+    await api(server, 'POST', v1('/commands/show.lock'), { ...admin, body: {} });
+    for (const socket of Object.values(sockets)) {
+      await socket.waitFor((m) => (m.data as ShowChangeEvent | undefined)?.ids?.[0] === 'showLock');
+    }
+    await sleep(50);
+
+    const userEvents = (name: keyof typeof sockets) =>
+      sockets[name].data<ShowChangeEvent>('show.changes').filter((e) => e.entity === 'user');
+    expect(userEvents('admin').map((e) => e.ids[0])).toEqual([alice.userId]);
+    expect(userEvents('alice').map((e) => e.ids[0])).toEqual([alice.userId]);
+    expect(userEvents('alice')[0]?.patch[0]).toMatchObject({
+      op: 'replace',
+      value: { layoutLocked: true },
+    });
+    expect(userEvents('bob')).toEqual([]);
+  });
+});

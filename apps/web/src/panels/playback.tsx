@@ -22,6 +22,7 @@ import { useOptimisticValue, useThrottledSender } from '../lib/use-live-value.js
 import { cueFocus, useCueFocus } from '../state/cue-focus.js';
 import { bindingParts, useShortcutBindings } from '../state/shortcut-registry.js';
 import { Button } from '../ui/button.js';
+import { usePlaybackSettings } from '../api/playback-settings.js';
 import { ConfirmDialog } from '../ui/dialog.js';
 import { Fader } from '../ui/fader.js';
 import { FaderIcon } from '../ui/icons.js';
@@ -34,9 +35,6 @@ import { definePanel } from './panel-definition.js';
 function shortcutLabel(binding: string | undefined): string {
   return binding ? bindingParts(binding).join('+') : '—';
 }
-
-/** Grand Master and blackout can change in another window: re-read them this often. */
-const MASTER_POLL_MS = 2000;
 
 function MasterFader(props: {
   label: string;
@@ -213,11 +211,12 @@ function PlaybackPanel() {
   const can = useCan();
   const canRun = can('playback.run');
   const run = useLiveCommand();
-  const live = usePlaybackLive({ pollMs: MASTER_POLL_MS });
+  const live = usePlaybackLive();
   const cuelists = useCuelists();
   const withCues = useCuelistsWithCues();
   const focus = useCueFocus();
   const bindings = useShortcutBindings(useMe().actor.id);
+  const settings = usePlaybackSettings();
   const [confirmAll, setConfirmAll] = useState(false);
   const [blackout, setBlackout] = useOptimisticValue<boolean>(live.blackout ?? false);
 
@@ -279,7 +278,7 @@ function PlaybackPanel() {
           size="touch"
           variant="danger"
           disabled={!canRun}
-          onClick={() => setConfirmAll(true)}
+          onClick={() => (settings.confirmReleaseAll ? setConfirmAll(true) : void releaseAll())}
         >
           <StopIcon size={16} />
           {t('playback.releaseAll')}

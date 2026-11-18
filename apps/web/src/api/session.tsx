@@ -33,6 +33,11 @@ export interface AuthApi {
   logout(): Promise<void>;
   /** Re-run the first-run / session check (after "retry" or finishing setup elsewhere). */
   refresh(): Promise<void>;
+  /**
+   * Re-read `/auth/me` without leaving the workspace: an Admin changed this user's role,
+   * permissions or layout lock, and the UI follows at once. A failure keeps the current state.
+   */
+  refreshMe: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthApi | null>(null);
@@ -82,6 +87,17 @@ export function AuthProvider({ client: provided, createSocket, children }: AuthP
     void refresh();
   }, [refresh]);
 
+  const refreshMe = useCallback(async () => {
+    try {
+      const me = await client.me();
+      setState((current) =>
+        current.status === 'authenticated' ? { status: 'authenticated', me } : current,
+      );
+    } catch {
+      // The socket reports a dead session (4401); anything else is retried by the next change.
+    }
+  }, [client]);
+
   const authenticated = state.status === 'authenticated';
   useEffect(() => {
     if (!authenticated) return;
@@ -125,8 +141,8 @@ export function AuthProvider({ client: provided, createSocket, children }: AuthP
   }, [client, queryClient]);
 
   const value = useMemo<AuthApi>(
-    () => ({ state, client, socket, login, setup, logout, refresh }),
-    [state, client, socket, login, setup, logout, refresh],
+    () => ({ state, client, socket, login, setup, logout, refresh, refreshMe }),
+    [state, client, socket, login, setup, logout, refresh, refreshMe],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

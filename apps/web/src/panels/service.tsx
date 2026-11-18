@@ -34,8 +34,6 @@ import { BackIcon, PlayIcon, StopIcon } from '../ui/program-icons.js';
 import { definePanel } from './panel-definition.js';
 import styles from './service.module.css';
 
-/** Grand Master and blackout can change in another window: re-read them this often. */
-const MASTER_POLL_MS = 2000;
 /** How long Restore House Look has to be held (SPEC §10.3: guarded against accidental taps). */
 export const HOUSE_HOLD_MS = 1000;
 const HINT_MS = 3500;
@@ -125,7 +123,7 @@ function ServicePanel() {
   const connection = useConnectionState();
   const connected = connection === 'open';
   const run = useLiveCommand();
-  const live = usePlaybackLive({ pollMs: MASTER_POLL_MS });
+  const live = usePlaybackLive();
   const cuelists = useCuelists();
   const withCues = useCuelistsWithCues();
   const settings = usePlaybackSettings();
@@ -468,6 +466,7 @@ function ServicePanel() {
             <Button
               size="touch"
               className={`${styles.big} ${lock.locked ? styles.lockOn : ''}`}
+              title={lock.lockedSummary ?? undefined}
               aria-pressed={lock.locked}
               disabled={lock.busy || lock.loading || !connected}
               onClick={lock.toggle}
@@ -481,6 +480,11 @@ function ServicePanel() {
               {lock.locked ? t('lock.locked') : t('lock.unlocked')}
             </p>
           )}
+          {lock.lockedSummary ? (
+            <p className={styles.hint} data-role="lock-info">
+              {lock.lockedSummary}
+            </p>
+          ) : null}
         </section>
       </div>
 

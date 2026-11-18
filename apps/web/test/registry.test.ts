@@ -58,6 +58,11 @@ describe('panel registry', () => {
         'profileEditor',
         'shows',
         'visualizer3d',
+        'adminUsers',
+        'adminRoles',
+        'adminTokens',
+        'adminSettings',
+        'adminAudit',
       ].sort(),
     );
   });
@@ -113,6 +118,11 @@ describe('panel registry', () => {
       'playback',
       'library',
       'profileEditor',
+      'adminUsers',
+      'adminRoles',
+      'adminTokens',
+      'adminSettings',
+      'adminAudit',
     ]);
   });
 

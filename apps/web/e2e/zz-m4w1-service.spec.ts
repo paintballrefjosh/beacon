@@ -1,20 +1,17 @@
 import { mkdirSync } from 'node:fs';
-import { BeaconClient } from '@beacon/client';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { z } from 'zod';
+import { HOUSE_LEVEL, SERVICE_LEVEL, dmx, playbackSchema, seedService } from './m4-seed.js';
 
 /**
  * M4-W1: an Operator signs in and lands on the Service panel, runs GO through three cues,
- * and uses Restore House Look. The Restore House Look step is skipped (not failed) when the
- * server does not know the `playback.restoreHouseLook` command yet.
+ * and uses Restore House Look (with Show Lock on, as it must work during a locked service).
  *
- * Self-contained: it creates its own venue, show and cuelist through the API. The file name
- * sorts after the other specs because it leaves its show open.
+ * Self-contained: it creates its own venue, show and cuelist through the API (see
+ * `m4-seed.ts`). The file name sorts after the other specs because it leaves its show open.
  */
 
 const SHOTS = process.env['E2E_SHOTS'];
-const BASE = `http://127.0.0.1:${process.env['E2E_PORT'] ?? 18080}`;
 
 async function shot(page: Page, name: string): Promise<void> {
   if (!SHOTS) return;
@@ -29,47 +26,9 @@ async function signIn(page: Page, name: string, pin: string): Promise<void> {
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
 }
 
-const playbackSchema = z.object({
-  cuelists: z.array(z.object({ name: z.string(), activeCueNumber: z.string().nullable() })),
-});
-
-async function seed(): Promise<{ client: BeaconClient; hasHouseCommand: boolean }> {
-  const client = new BeaconClient({ baseUrl: BASE });
-  await client.login({ name: 'Admin', pin: '1234' });
-
-  // An earlier spec may have left Show Lock on: start from a known state.
-  await client.rawCommand('show.unlock', {}).catch(() => undefined);
-  const venue = (await client.rawCommand('venue.create', { name: 'Service Hall' })) as {
-    id: string;
-  };
-  const show = (await client.rawCommand('show.create', {
-    name: 'Sunday Morning Show',
-    venueId: venue.id,
-  })) as { id: string };
-  await client.rawCommand('show.open', { showId: show.id });
-  const list = (await client.rawCommand('cuelist.create', { name: 'Sunday Morning' })) as {
-    id: string;
-  };
-  const cues: [string, string, string?][] = [
-    ['1', 'Welcome', 'Greeter on stage left'],
-    ['2', 'Worship', 'Band plays three songs'],
-    ['3', 'Message'],
-  ];
-  for (const [number, name, notes] of cues) {
-    await client.rawCommand('cue.create', {
-      cuelistId: list.id,
-      number,
-      name,
-      ...(notes ? { notes } : {}),
-    });
-  }
-  const commands = await client.listCommands();
-  return { client, hasHouseCommand: commands.some((c) => c.name === 'playback.restoreHouseLook') };
-}
-
 test('an Operator lands on Service and runs the service with GO', async ({ page }) => {
   test.setTimeout(120_000);
-  const { client, hasHouseCommand } = await seed();
+  const { client } = await seedService();
   await page.setViewportSize({ width: 1024, height: 768 });
 
   await signIn(page, 'Sarah', '2468');
@@ -118,42 +77,45 @@ test('an Operator lands on Service and runs the service with GO', async ({ page 
   await page.getByRole('button', { name: /BLACKOUT ON/ }).click();
   await expect(page.getByText(/BLACKOUT: all output/)).toHaveCount(0);
 
-  // Show Lock is one tap, with a clear state.
+  // Show Lock is one tap, with a clear state and who turned it on.
   await page.getByRole('button', { name: 'Show Lock off' }).first().click();
-  await expect(page.getByRole('button', { name: 'Show Locked' }).first()).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
-  await page.getByRole('button', { name: 'Show Locked' }).first().click();
-  await expect(page.getByRole('button', { name: 'Show Lock off' }).first()).toBeVisible();
+  const locked = page.getByRole('button', { name: 'Show Locked' }).first();
+  await expect(locked).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-role="lock-info"]')).toContainText('Locked by Sarah');
+  await expect(locked).toHaveAttribute('title', /Locked by Sarah/);
 
-  // Restore House Look: a tap does nothing, a 1 s hold does it.
+  // Restore House Look: a tap does nothing, a 1 s hold does it, also while Show Lock is on.
   const house = page.getByRole('button', { name: /Restore House Look/ });
   await house.click();
   await expect(page.getByText(/Press and hold for 1 second/)).toBeVisible();
   const still = await client.request('GET', '/playback', { schema: playbackSchema });
   expect(still.cuelists.find((l) => l.name === 'Sunday Morning')?.activeCueNumber).toBe('2');
+  await expect.poll(async () => (await dmx(client))[0]).toBe(SERVICE_LEVEL);
 
-  if (hasHouseCommand) {
-    const hb = await house.boundingBox();
-    if (!hb) throw new Error('no house button');
-    await page.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2);
-    await page.mouse.down();
-    await page.waitForTimeout(1300);
-    await page.mouse.up();
-    await expect(page.getByText('House look restored.')).toBeVisible();
-    await expect
-      .poll(async () => {
-        const state = await client.request('GET', '/playback', { schema: playbackSchema });
-        return state.cuelists.find((l) => l.name === 'Sunday Morning')?.activeCueNumber ?? null;
-      })
-      .toBeNull();
-  } else {
-    test.info().annotations.push({
-      type: 'skipped',
-      description: 'server has no playback.restoreHouseLook yet: hold step skipped',
-    });
-  }
+  const hb = await house.boundingBox();
+  if (!hb) throw new Error('no house button');
+  await page.mouse.move(hb.x + hb.width / 2, hb.y + hb.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(1300);
+  await page.mouse.up();
+  await expect(page.getByText('House look restored.')).toBeVisible();
+  await expect
+    .poll(async () => {
+      const state = await client.request('GET', '/playback', { schema: playbackSchema });
+      return state.cuelists.find((l) => l.name === 'Sunday Morning')?.activeCueNumber ?? null;
+    })
+    .toBeNull();
+  await expect
+    .poll(async () => {
+      const state = await client.request('GET', '/playback', { schema: playbackSchema });
+      return state.cuelists.find((l) => l.name === 'House')?.activeCueNumber ?? null;
+    })
+    .toBe('1');
+  await expect.poll(async () => (await dmx(client))[0], { timeout: 10_000 }).toBe(HOUSE_LEVEL);
+  await shot(page, 'service-house-restored');
+
+  await locked.click();
+  await expect(page.getByRole('button', { name: 'Show Lock off' }).first()).toBeVisible();
 
   // Release All asks first.
   await page.getByRole('button', { name: 'Release all' }).click();
@@ -165,7 +127,7 @@ test('an Operator lands on Service and runs the service with GO', async ({ page 
 });
 
 test('the Service panel fits a 10-inch tablet in portrait, in every theme', async ({ page }) => {
-  await seed();
+  await seedService();
   await page.setViewportSize({ width: 768, height: 1024 });
   await signIn(page, 'Sarah', '2468');
   await expect(page.getByRole('heading', { name: /Sunday Morning/ })).toBeVisible();
