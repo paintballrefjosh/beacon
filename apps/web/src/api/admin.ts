@@ -25,11 +25,12 @@ export function useRolePermissions() {
 }
 
 /** The full server settings (`system.settings`). */
-export function useAdminSettings() {
+export function useAdminSettings(enabled = true) {
   const client = useClient();
   return useQuery({
     queryKey: queryKeys.adminSettings,
     queryFn: () => client.getSettings(),
+    enabled,
   });
 }
 

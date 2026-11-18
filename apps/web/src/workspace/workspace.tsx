@@ -8,6 +8,7 @@ import { useAuth, useCan, useLayoutLocked, useMe } from '../api/session.js';
 import { errorMessage } from '../lib/errors.js';
 import { SelectionSyncHost } from '../state/selection-sync.js';
 import { GlobalShortcuts } from '../state/shortcuts.js';
+import { PanelOpenerContext } from '../panels/open-panel.js';
 import { getPanel, PANELS } from '../panels/registry.js';
 import type { PanelDefinition } from '../panels/panel-definition.js';
 import { ConfirmDialog, PromptDialog } from '../ui/dialog.js';
@@ -236,6 +237,16 @@ export function Workspace({ layoutStore: provided }: WorkspaceProps) {
     if (api) void Promise.resolve(action(api));
   };
 
+  /** Open (or focus) a panel by registry id: toast actions, the top bar and cue banners use it. */
+  const openPanelById = useCallback(
+    (panelId: string) => {
+      const definition = getPanel(panelId);
+      if (!api || !definition || !canRef.current(definition.permission)) return;
+      openPanel(api, definition, titleOf(definition));
+    },
+    [api, titleOf],
+  );
+
   const saveLayoutAs = (name: string) =>
     withApi(async (dockview) => {
       try {
@@ -358,83 +369,85 @@ export function Workspace({ layoutStore: provided }: WorkspaceProps) {
   };
 
   return (
-    <div className={styles.shell}>
-      <a className="skip-link" href="#workspace-main">
-        {t('workspace.skipToWorkspace')}
-      </a>
-      <LiveSync />
-      <SelectionSyncHost />
-      <GlobalShortcuts />
-      <TopBar
-        theme={theme}
-        onThemeChange={setTheme}
-        onAddPanel={(definition) =>
-          withApi((dockview) => openPanel(dockview, definition, titleOf(definition)))
-        }
-        layoutNames={layoutNames}
-        onSaveLayoutAs={() => setSavingAs(true)}
-        onSwitchLayout={switchLayout}
-        onRenameLayout={setRenaming}
-        onDeleteLayout={deleteLayout}
-        onResetLayout={resetLayout}
-        onPublishLayout={store.publish && can('layout.publish') ? openPublish : null}
-        onLogout={() => void logout()}
-        onEnablePlacement={placementOffer ? () => setScreenPrompt(true) : null}
-        onOpenShortcuts={() => setShortcutsOpen(true)}
-        layoutLocked={layoutLocked}
-        layoutReady={layoutReady}
-      />
-      <main id="workspace-main" className={styles.dockArea} tabIndex={-1}>
-        <LayoutLockContext.Provider value={layoutLocked}>
-          <ScreenAccessContext.Provider value={() => setScreenPrompt(true)}>
-            <DockviewReact
-              components={COMPONENTS}
-              defaultTabComponent={PanelTab}
-              rightHeaderActionsComponent={GroupActions}
-              watermarkComponent={Watermark}
-              theme={themeDark}
-              disableDnd={layoutLocked}
-              disableFloatingGroups={layoutLocked}
-              onReady={onReady}
-            />
-          </ScreenAccessContext.Provider>
-        </LayoutLockContext.Provider>
-      </main>
-      <StatusBar layoutSaveState={saveState} />
-      <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
-      <ConfirmDialog
-        open={screenPrompt}
-        onOpenChange={setScreenPrompt}
-        title={t('layout.allowScreensTitle')}
-        message={t('layout.allowScreensMessage')}
-        confirmLabel={t('layout.allowScreensConfirm')}
-        onConfirm={enablePlacement}
-      />
-      <PromptDialog
-        open={renaming !== null}
-        onOpenChange={(open) => !open && setRenaming(null)}
-        title={t('layout.renameTitle')}
-        label={t('layout.name')}
-        initialValue={renaming ?? ''}
-        confirmLabel={t('layout.rename')}
-        onSubmit={renameLayout}
-      />
-      <PublishLayoutDialog
-        open={publishing !== null}
-        onOpenChange={(open) => !open && setPublishing(null)}
-        mode={publishing ?? 'publish'}
-        defaults={defaults}
-        busy={publishBusy}
-        onConfirm={confirmPublish}
-      />
-      <PromptDialog
-        open={savingAs}
-        onOpenChange={setSavingAs}
-        title={t('layout.saveAsTitle')}
-        label={t('layout.name')}
-        confirmLabel={t('layout.save')}
-        onSubmit={saveLayoutAs}
-      />
-    </div>
+    <PanelOpenerContext.Provider value={openPanelById}>
+      <div className={styles.shell}>
+        <a className="skip-link" href="#workspace-main">
+          {t('workspace.skipToWorkspace')}
+        </a>
+        <LiveSync />
+        <SelectionSyncHost />
+        <GlobalShortcuts />
+        <TopBar
+          theme={theme}
+          onThemeChange={setTheme}
+          onAddPanel={(definition) =>
+            withApi((dockview) => openPanel(dockview, definition, titleOf(definition)))
+          }
+          layoutNames={layoutNames}
+          onSaveLayoutAs={() => setSavingAs(true)}
+          onSwitchLayout={switchLayout}
+          onRenameLayout={setRenaming}
+          onDeleteLayout={deleteLayout}
+          onResetLayout={resetLayout}
+          onPublishLayout={store.publish && can('layout.publish') ? openPublish : null}
+          onLogout={() => void logout()}
+          onEnablePlacement={placementOffer ? () => setScreenPrompt(true) : null}
+          onOpenShortcuts={() => setShortcutsOpen(true)}
+          layoutLocked={layoutLocked}
+          layoutReady={layoutReady}
+        />
+        <main id="workspace-main" className={styles.dockArea} tabIndex={-1}>
+          <LayoutLockContext.Provider value={layoutLocked}>
+            <ScreenAccessContext.Provider value={() => setScreenPrompt(true)}>
+              <DockviewReact
+                components={COMPONENTS}
+                defaultTabComponent={PanelTab}
+                rightHeaderActionsComponent={GroupActions}
+                watermarkComponent={Watermark}
+                theme={themeDark}
+                disableDnd={layoutLocked}
+                disableFloatingGroups={layoutLocked}
+                onReady={onReady}
+              />
+            </ScreenAccessContext.Provider>
+          </LayoutLockContext.Provider>
+        </main>
+        <StatusBar layoutSaveState={saveState} />
+        <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
+        <ConfirmDialog
+          open={screenPrompt}
+          onOpenChange={setScreenPrompt}
+          title={t('layout.allowScreensTitle')}
+          message={t('layout.allowScreensMessage')}
+          confirmLabel={t('layout.allowScreensConfirm')}
+          onConfirm={enablePlacement}
+        />
+        <PromptDialog
+          open={renaming !== null}
+          onOpenChange={(open) => !open && setRenaming(null)}
+          title={t('layout.renameTitle')}
+          label={t('layout.name')}
+          initialValue={renaming ?? ''}
+          confirmLabel={t('layout.rename')}
+          onSubmit={renameLayout}
+        />
+        <PublishLayoutDialog
+          open={publishing !== null}
+          onOpenChange={(open) => !open && setPublishing(null)}
+          mode={publishing ?? 'publish'}
+          defaults={defaults}
+          busy={publishBusy}
+          onConfirm={confirmPublish}
+        />
+        <PromptDialog
+          open={savingAs}
+          onOpenChange={setSavingAs}
+          title={t('layout.saveAsTitle')}
+          label={t('layout.name')}
+          confirmLabel={t('layout.save')}
+          onSubmit={saveLayoutAs}
+        />
+      </div>
+    </PanelOpenerContext.Provider>
   );
 }

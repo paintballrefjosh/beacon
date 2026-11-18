@@ -38,3 +38,10 @@ export const CueEditorIcon = makeIcon(
     <path d="M11 14h7M11 17h4" />
   </>,
 );
+
+export const SparkleIcon = makeIcon(
+  <>
+    <path d="M10 3l1.8 5.2L17 10l-5.2 1.8L10 17l-1.8-5.2L3 10l5.2-1.8L10 3z" />
+    <path d="M18 14l.8 2.2L21 17l-2.2.8L18 20l-.8-2.2L15 17l2.2-.8L18 14z" />
+  </>,
+);

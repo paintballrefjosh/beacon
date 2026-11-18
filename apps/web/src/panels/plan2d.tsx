@@ -27,6 +27,7 @@ import type { MoveEntry } from '../lib/plan/move-sender.js';
 import { FixtureLookStore } from '../lib/plan/look-store.js';
 import { applyMovesToFixtures, rigKeys } from '../lib/rig-cache.js';
 import { useCueFocus } from '../state/cue-focus.js';
+import { usePlanPreviewRequest } from '../state/plan-preview-request.js';
 import { fixtureSelection, useFixtureSelection } from '../state/selection.js';
 import { Button } from '../ui/button.js';
 import { PromptDialog } from '../ui/dialog.js';
@@ -79,6 +80,12 @@ function Plan2dPanel() {
   const [mergeLive, setMergeLive] = useState(false);
   const [showProgrammer, setShowProgrammer] = useState(false);
   const previewing = mode === 'preview';
+  // "Preview this change" from the AI Review panel and the cue panels switches the plan here.
+  const showPreview = useCallback(() => {
+    setShowProgrammer(false);
+    setMode('preview');
+  }, []);
+  usePlanPreviewRequest(showPreview);
   const looks = useMemo(() => new FixtureLookStore(), []);
   const focus = useCueFocus();
   const focusedList = useCuelist(previewing ? focus.cuelistId : null);

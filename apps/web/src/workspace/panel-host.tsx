@@ -123,11 +123,13 @@ export function PanelTab({ api }: IDockviewPanelHeaderProps) {
   const { t } = useTranslation();
   const definition = getPanel(api.component);
   const Icon = definition?.icon;
+  const Badge = definition?.tabBadge;
   const locked = useContext(LayoutLockContext);
   return (
     <div className={styles.tab}>
       {Icon ? <Icon size={16} /> : null}
       <span className={styles.tabTitle}>{definition ? t(definition.titleKey) : api.title}</span>
+      {Badge ? <Badge /> : null}
       {locked ? null : (
         <button
           type="button"

@@ -4,12 +4,15 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HistoryButtons, useProgramHistory } from '../api/history.js';
 import { useCuelist, usePresets, useProgramRun } from '../api/program.js';
+import { reviewOf } from '../api/review-model.js';
 import { useFixtures, useProfiles } from '../api/rig.js';
 import { useCan } from '../api/session.js';
+import { formatDateTime } from '../i18n/format.js';
 import { formatPercent, parseDmx, parsePercent, toDmx } from '../lib/cue-format.js';
 import { buildCueLook, capabilityName } from '../lib/cue-look.js';
 import type { FixtureLookRows, LookRow, ValueState } from '../lib/cue-look.js';
 import { errorMessage } from '../lib/errors.js';
+import { usePreviewCue } from '../lib/preview-cue.js';
 import { colorIntentHex } from '../lib/program-colors.js';
 import { useWatchChanges } from '../state/change-watch.js';
 import { cueFocus, useCueFocus } from '../state/cue-focus.js';
@@ -22,6 +25,7 @@ import { useCellEditor } from './cell-editor.js';
 import styles from './cue-editor.module.css';
 import grid from './grid.module.css';
 import { definePanel } from './panel-definition.js';
+import { AiBadge, ReviewButtons } from './review-ui.js';
 
 type Unit = 'percent' | 'dmx';
 
@@ -72,7 +76,7 @@ function ValueChip(props: { row: LookRow; presets: ReadonlyMap<string, Preset> }
 function CueEditorPanel() {
   const { t } = useTranslation();
   const can = useCan();
-  const canEdit = can('program.edit');
+  const mayEdit = can('program.edit');
   const run = useProgramRun();
   const history = useProgramHistory();
   const focus = useCueFocus();
@@ -87,6 +91,8 @@ function CueEditorPanel() {
   const [onlySelected, setOnlySelected] = useState(false);
   const [unit, setUnit] = useState<Unit>('percent');
   const [problem, setProblem] = useState<string | null>(null);
+  const [showPrevious, setShowPrevious] = useState(false);
+  const previewCue = usePreviewCue();
   const scroller = useRef<HTMLDivElement>(null);
   useWatchChanges({ entity: 'cue', cuelistId: focus.cuelistId });
   useWatchChanges({ entity: 'cuelist', id: focus.cuelistId });
@@ -98,6 +104,15 @@ function CueEditorPanel() {
   }, [cuelist.data]);
 
   const cue = cuelist.data?.cues.find((c) => c.id === focus.cueId) ?? null;
+  // A cue an AI changed waits for review; "Show previous" swaps in how it was before (read only).
+  const review = reviewOf(cue);
+  const pending = review?.status === 'pending' ? review : null;
+  const previous = pending?.previous ?? null;
+  const showingPrevious = showPrevious && previous !== null;
+  const canEdit = mayEdit && !showingPrevious;
+  useEffect(() => {
+    setShowPrevious(false);
+  }, [focus.cueId]);
   const presetById = useMemo(
     () => new Map<string, Preset>((presets.data ?? []).map((p) => [p.id, p])),
     [presets.data],
@@ -105,8 +120,20 @@ function CueEditorPanel() {
 
   const look = useMemo<FixtureLookRows[] | null>(() => {
     if (!cuelist.data || !focus.cueId || !fixtures.data || !profiles.data) return null;
-    return buildCueLook(cuelist.data, focus.cueId, fixtures.data, profiles.data);
-  }, [cuelist.data, focus.cueId, fixtures.data, profiles.data]);
+    const list = cuelist.data;
+    const shown =
+      showingPrevious && previous
+        ? {
+            ...list,
+            cues: list.cues.map((c) =>
+              c.id === focus.cueId
+                ? { ...c, ...previous, id: c.id, number: c.number, cuelistId: c.cuelistId }
+                : c,
+            ),
+          }
+        : list;
+    return buildCueLook(shown, focus.cueId, fixtures.data, profiles.data);
+  }, [cuelist.data, focus.cueId, fixtures.data, profiles.data, showingPrevious, previous]);
 
   const selected = useMemo(() => new Set(selection), [selection]);
   const allCategories = categories.size === ATTRIBUTE_CATEGORIES.length;
@@ -414,8 +441,39 @@ function CueEditorPanel() {
       <div className={panel.toolbar} role="toolbar" aria-label={t('cueEditor.toolbar')}>
         <h2 className={styles.heading}>{heading}</h2>
         <span className={panel.spacer} />
-        {canEdit && cue ? <HistoryButtons history={history} /> : null}
+        {mayEdit && cue ? <HistoryButtons history={history} /> : null}
       </div>
+      {cue && pending && focus.cuelistId ? (
+        <div className={styles.review} role="region" aria-label={t('aiReview.bannerLabel')}>
+          <AiBadge review={pending} />
+          <p className={styles.reviewText}>
+            {t(previous ? 'aiReview.bannerChanged' : 'aiReview.bannerNew', {
+              name: pending.by.displayName,
+              time: formatDateTime(pending.at),
+            })}
+            {showingPrevious ? ` ${t('aiReview.showingPrevious')}` : ''}
+          </p>
+          <div className={styles.reviewActions}>
+            <Button onClick={() => previewCue(focus.cuelistId ?? '', cue.id)}>
+              {t('aiReview.preview')}
+            </Button>
+            {previous ? (
+              <Button aria-pressed={showingPrevious} onClick={() => setShowPrevious((on) => !on)}>
+                {showingPrevious ? t('aiReview.showCurrent') : t('aiReview.showPrevious')}
+              </Button>
+            ) : null}
+            <ReviewButtons
+              cueNumber={cue.number}
+              target={{
+                cuelistId: focus.cuelistId,
+                cueId: cue.id,
+                cueNumber: cue.number,
+                isNew: previous === null,
+              }}
+            />
+          </div>
+        </div>
+      ) : null}
       {cue ? (
         <>
           <div className={styles.filters}>

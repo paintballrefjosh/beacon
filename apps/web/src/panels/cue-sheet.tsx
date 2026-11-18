@@ -9,11 +9,12 @@ import {
 } from '@beacon/core';
 import type { CueRecord, CueTrigger } from '@beacon/core';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { CSSProperties, FormEvent, KeyboardEvent, MouseEvent } from 'react';
+import type { CSSProperties, FormEvent, KeyboardEvent, MouseEvent, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HistoryButtons, useProgramHistory } from '../api/history.js';
 import { useActiveCue } from '../api/playback.js';
 import { useCuelist, useCuelists, useProgramRun } from '../api/program.js';
+import { reviewOf } from '../api/review-model.js';
 import { useCan } from '../api/session.js';
 import { errorMessage } from '../lib/errors.js';
 import { formatSeconds, parseCueNumber, parseSeconds, triggerWait } from '../lib/cue-format.js';
@@ -33,6 +34,7 @@ import { useCellEditor } from './cell-editor.js';
 import type { CellRef } from './cell-editor.js';
 import grid from './grid.module.css';
 import { definePanel } from './panel-definition.js';
+import { AiBadge, ReviewButtons } from './review-ui.js';
 import styles from './cue-sheet.module.css';
 
 type Col = 'number' | 'name' | 'fadeIn' | 'fadeOut' | 'delayIn' | 'delayOut' | 'wait' | 'notes';
@@ -108,6 +110,8 @@ function CueSheetPanel() {
   const cues = useMemo(() => cuelist.data?.cues ?? [], [cuelist.data]);
   const cueById = useMemo(() => new Map<string, CueRecord>(cues.map((c) => [c.id, c])), [cues]);
   const orderedIds = useMemo<string[]>(() => cues.map((c) => c.id), [cues]);
+  // The review column (Approve / Reject) only takes room while an AI change waits.
+  const hasPending = useMemo(() => cues.some((c) => reviewOf(c)?.status === 'pending'), [cues]);
 
   useEffect(() => {
     if (cuelist.data) {
@@ -375,10 +379,11 @@ function CueSheetPanel() {
         tabIndex={0}
         onKeyDown={onGridKeyDown}
       >
-        <div className={`${grid.grid} ${styles.grid}`}>
+        <div className={`${grid.grid} ${styles.grid} ${hasPending ? styles.gridReview : ''}`}>
           <div className={`${grid.row} ${grid.head}`} role="row" aria-rowindex={1}>
             <div role="columnheader">{t('cueSheet.column.number')}</div>
             <div role="columnheader">{t('cueSheet.column.name')}</div>
+            {hasPending ? <div role="columnheader">{t('cueSheet.column.review')}</div> : null}
             <div role="columnheader">{t('cueSheet.column.mode')}</div>
             <div role="columnheader" className={grid.right}>
               {t('cueSheet.column.fadeIn')}
@@ -414,7 +419,9 @@ function CueSheetPanel() {
             const fading = isLive && active.progress < 1;
             const wait = triggerWait(cue.trigger);
             const modeLabel = t(`cueSheet.mode.${cue.mode}`);
-            const cell = (col: Col, content: string, className = '') => (
+            const review = reviewOf(cue);
+            const pending = review?.status === 'pending' ? review : null;
+            const cell = (col: Col, content: ReactNode, className = '') => (
               <div
                 role="gridcell"
                 className={`${canEdit ? grid.editable : ''} ${className}`}
@@ -445,6 +452,7 @@ function CueSheetPanel() {
                 aria-current={isLive ? 'true' : undefined}
                 data-live={isLive ? 'true' : undefined}
                 data-next={isNext ? 'true' : undefined}
+                data-pending={pending ? 'true' : undefined}
                 data-fading={fading ? 'true' : undefined}
                 title={
                   isLive ? t('cueSheet.liveTitle') : isNext ? t('cueSheet.nextTitle') : undefined
@@ -455,13 +463,37 @@ function CueSheetPanel() {
                 onClick={(event) => onRowClick(event, cue.id)}
               >
                 {cell('number', cue.number, `${grid.mono} ${styles.number}`)}
-                {cell('name', cue.name)}
+                {cell(
+                  'name',
+                  <>
+                    {pending ? <AiBadge review={pending} /> : null}
+                    {cue.name}
+                  </>,
+                )}
+                {hasPending ? (
+                  <div role="gridcell" data-col="review">
+                    {pending && focus.cuelistId ? (
+                      <ReviewButtons
+                        cueNumber={cue.number}
+                        target={{
+                          cuelistId: focus.cuelistId,
+                          cueId: cue.id,
+                          cueNumber: cue.number,
+                          isNew: pending.previous === null,
+                        }}
+                      />
+                    ) : null}
+                  </div>
+                ) : null}
                 <div role="gridcell">
                   <button
                     type="button"
                     className={`${styles.modeButton} ${cue.mode === 'tracking' ? styles.tracking : ''}`}
                     disabled={!canEdit || busy}
-                    aria-label={t('cueSheet.modeToggle', { number: cue.number, mode: modeLabel })}
+                    aria-label={t('cueSheet.modeToggle', {
+                      number: cue.number,
+                      mode: modeLabel,
+                    })}
                     title={t('cueSheet.modeTitle')}
                     onClick={(event) => {
                       event.stopPropagation();

@@ -1,13 +1,18 @@
 import * as Menu from '@radix-ui/react-dropdown-menu';
+import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShows, useStatus } from '../api/queries.js';
+import { usePendingCount } from '../api/reviews.js';
 import { useShowLock } from '../api/show-lock.js';
 import { useAuth, useCan, useMe } from '../api/session.js';
 import { availableLanguages, languageName, useLanguage } from '../i18n/index.js';
+import { ConnectAiDialog } from '../panels/connect-ai-dialog.js';
+import { useOpenPanel } from '../panels/open-panel.js';
 import { availablePanels } from '../panels/registry.js';
 import type { PanelDefinition } from '../panels/panel-definition.js';
 import { Button } from '../ui/button.js';
+import { SparkleIcon } from '../ui/program-icons.js';
 import {
   KeyboardIcon,
   LayoutIcon,
@@ -107,6 +112,26 @@ function ShowLockToggle() {
   );
 }
 
+/** "AI: 3 to review": shown while AI changes wait for a person; opens the AI Review panel. */
+function AiReviewButton() {
+  const { t } = useTranslation();
+  const can = useCan();
+  const open = useOpenPanel();
+  const count = usePendingCount();
+  if (!can('program.edit') || count === 0) return null;
+  return (
+    <Button
+      size="touch"
+      className={styles.aiReview}
+      title={t('aiReview.topBarTitle')}
+      onClick={() => open('aiReview')}
+    >
+      <SparkleIcon />
+      <span>{t('aiReview.topBar', { count })}</span>
+    </Button>
+  );
+}
+
 export function TopBar(props: TopBarProps) {
   const { t } = useTranslation();
   const auth = useAuth();
@@ -120,6 +145,7 @@ export function TopBar(props: TopBarProps) {
   const [language, changeLanguage] = useLanguage();
   const languages = availableLanguages();
   const locked = props.layoutLocked === true || props.layoutReady === false;
+  const [connectOpen, setConnectOpen] = useState(false);
 
   return (
     <header className={styles.topBar}>
@@ -129,6 +155,7 @@ export function TopBar(props: TopBarProps) {
       </span>
       <span className={styles.spacer} />
 
+      <AiReviewButton />
       <ShowLockToggle />
 
       {locked ? null : (
@@ -266,6 +293,12 @@ export function TopBar(props: TopBarProps) {
           <KeyboardIcon />
           {t('shortcuts.open')}
         </Menu.Item>
+        {can('integrations.manage') ? (
+          <Menu.Item className={menu.item} onSelect={() => setConnectOpen(true)}>
+            <SparkleIcon />
+            {t('connectAi.open')}
+          </Menu.Item>
+        ) : null}
         {languages.length > 1 ? (
           <>
             <Menu.Separator className={menu.separator} />
@@ -291,6 +324,7 @@ export function TopBar(props: TopBarProps) {
           {t('topBar.logout')}
         </Menu.Item>
       </MenuButton>
+      <ConnectAiDialog open={connectOpen} onOpenChange={setConnectOpen} />
     </header>
   );
 }

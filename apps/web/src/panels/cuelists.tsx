@@ -13,6 +13,7 @@ import { useTranslation } from 'react-i18next';
 import { HistoryButtons, useProgramHistory } from '../api/history.js';
 import { useActiveCue, useCuelistLive } from '../api/playback.js';
 import { useCuelists, useProgramRun } from '../api/program.js';
+import { useReviews } from '../api/reviews.js';
 import type { CuelistListItem } from '../api/program.js';
 import { useCan } from '../api/session.js';
 import { useCommand } from '../api/use-command.js';
@@ -30,6 +31,7 @@ import panel from '../ui/panel.module.css';
 import { BackIcon, PlayIcon, StopIcon } from '../ui/program-icons.js';
 import { TrashIcon } from '../ui/rig-icons.js';
 import { useToast } from '../ui/toast.js';
+import { PendingCountBadge } from './review-ui.js';
 import styles from './cuelists.module.css';
 import { definePanel } from './panel-definition.js';
 
@@ -45,6 +47,8 @@ interface RowProps {
   canEdit: boolean;
   canRun: boolean;
   busy: boolean;
+  /** AI changes in this cuelist that wait for review. */
+  pending: number;
   onFocus: () => void;
   onTransport: (kind: 'go' | 'back' | 'release') => void;
   onEdit: () => void;
@@ -85,6 +89,7 @@ function CuelistRow(props: RowProps) {
           </span>
         </span>
         <span className={styles.status}>
+          {props.pending > 0 ? <PendingCountBadge count={props.pending} /> : null}
           {active ? (
             <span className={styles.live} data-role="current">
               {t('cuelists.active', { number: active.cueNumber })}
@@ -190,6 +195,7 @@ function CuelistsPanel() {
   const run = useProgramRun();
   const history = useProgramHistory();
   const cuelists = useCuelists();
+  const reviews = useReviews();
   const focus = useCueFocus();
   const [dialog, setDialog] = useState<DialogState>(null);
   const [busy, setBusy] = useState(false);
@@ -270,6 +276,7 @@ function CuelistsPanel() {
             canEdit={canEdit}
             canRun={canRun}
             busy={busy}
+            pending={(reviews.data ?? []).filter((r) => r.cuelistId === cuelist.id).length}
             onFocus={() => cueFocus.focusCuelist(cuelist.id)}
             onTransport={(kind) => transport(cuelist, kind)}
             onEdit={() => setDialog({ kind: 'edit', cuelist })}

@@ -29,6 +29,8 @@ export const queryKeys = {
   cuelists: ['cuelists'] as const,
   cuelistList: ['cuelists', 'list'] as const,
   cuelistsWithCues: ['cuelists', 'all-with-cues'] as const,
+  /** Pending AI changes (`GET /reviews`). */
+  reviews: ['reviews'] as const,
 };
 
 /** Query key of one cuelist with its cues. */
@@ -130,6 +132,45 @@ export function describeForeignChange(
   return t('changes.plain', { actor, verb, entity });
 }
 
+/** The cue number a cue event's patch carries (a created cue, or a renumber), when it does. */
+function cueNumberFromPatch(event: ShowChangeEvent): string | null {
+  for (const op of event.patch) {
+    if (op.op === 'add' && op.path === '') {
+      const number = asRecord(op.value)?.['number'];
+      if (typeof number === 'string') return number;
+    }
+    if ((op.op === 'replace' || op.op === 'add') && op.path === '/number') {
+      if (typeof op.value === 'string') return op.value;
+    }
+  }
+  return null;
+}
+
+/**
+ * The toast for a cue an AI assistant recorded or changed through MCP ("AI assistant recorded
+ * Cue 5 - review"), or `null` when the event is not that. These changes wait for a person's
+ * approval, so the toast names the actor and offers a "Review" action (SPEC §9.6, §11.4).
+ */
+export function describeAiCueChange(
+  event: ShowChangeEvent,
+  selfActorId: string,
+  t: T,
+  lookup?: ChangeLookup,
+): string | null {
+  if (event.entity !== 'cue' || event.actor.via !== 'mcp' || !isForeignChange(event, selfActorId)) {
+    return null;
+  }
+  if (event.op !== 'create' && event.op !== 'update') return null;
+  const actor = event.actor.displayName;
+  const verb = t(event.op === 'create' ? 'changes.aiRecorded' : 'changes.aiChanged');
+  if (event.ids.length > 1) return t('changes.aiMany', { actor, verb, count: event.ids.length });
+  const number =
+    lookup?.cueNumber(event.ids[0] ?? '', event.parentId) ?? cueNumberFromPatch(event) ?? null;
+  return number
+    ? t('changes.aiCue', { actor, verb, number })
+    : t('changes.aiCueUnnamed', { actor, verb });
+}
+
 /** The toast text for an engine event (always a warning). */
 export function describeEngineEvent(event: EngineEvent, t: T): string {
   if (event.type === 'error') {
@@ -167,6 +208,7 @@ export function staleQueryKeys(event: ShowChangeEvent): (readonly string[])[] {
             queryKeys.groups,
             queryKeys.presets,
             queryKeys.cuelists,
+            queryKeys.reviews,
           ]
         : [queryKeys.status, queryKeys.shows, queryKeys.settings];
     // Bulk edits send a "refetch" hint (`patch: []`, many ids); refetching whole lists is
@@ -180,7 +222,7 @@ export function staleQueryKeys(event: ShowChangeEvent): (readonly string[])[] {
     case 'preset':
       return [queryKeys.presets, queryKeys.history];
     case 'cuelist':
-      return [queryKeys.cuelists, queryKeys.history];
+      return [queryKeys.cuelists, queryKeys.history, queryKeys.reviews];
     case 'cue':
       // A cue change only touches its own cuelist (and the cue counts in the list).
       return event.parentId
@@ -189,8 +231,9 @@ export function staleQueryKeys(event: ShowChangeEvent): (readonly string[])[] {
             queryKeys.cuelistsWithCues,
             cuelistKey(event.parentId),
             queryKeys.history,
+            queryKeys.reviews,
           ]
-        : [queryKeys.cuelists, queryKeys.history];
+        : [queryKeys.cuelists, queryKeys.history, queryKeys.reviews];
     default:
       return [];
   }
