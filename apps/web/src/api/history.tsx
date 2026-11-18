@@ -3,12 +3,13 @@ import { useCallback, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { errorMessage } from '../lib/errors.js';
+import { actionForEvent, useShortcutBindings } from '../state/shortcut-registry.js';
 import { Button } from '../ui/button.js';
 import { RedoIcon, UndoIcon } from '../ui/rig-icons.js';
-import { useToast } from '../ui/toast.js';
+import { BRIEF_TOAST_MS, useToast } from '../ui/toast.js';
 import { useProgramRun } from './program.js';
 import { useHistory } from './rig.js';
-import { useCan } from './session.js';
+import { useCan, useMe } from './session.js';
 
 export interface ProgramHistory {
   undoSummary: string | null;
@@ -34,6 +35,7 @@ export function useProgramHistory(): ProgramHistory {
   const history = useHistory();
   const [busy, setBusy] = useState(false);
   const allowed = can('program.edit');
+  const bindings = useShortcutBindings(useMe().actor.id);
 
   const step = useCallback(
     async (kind: 'undo' | 'redo') => {
@@ -43,6 +45,7 @@ export function useProgramHistory(): ProgramHistory {
         const summary = out.entries[0]?.summary;
         toast.push({
           kind: 'info',
+          durationMs: BRIEF_TOAST_MS,
           message: summary
             ? t(kind === 'undo' ? 'history.undone' : 'history.redone', { summary })
             : t('history.nothingToDo'),
@@ -66,17 +69,13 @@ export function useProgramHistory(): ProgramHistory {
       ) {
         return;
       }
-      if (!allowed || !(event.ctrlKey || event.metaKey) || event.altKey) return;
-      const key = event.key.toLowerCase();
-      if (key === 'z') {
-        event.preventDefault();
-        void step(event.shiftKey ? 'redo' : 'undo');
-      } else if (key === 'y') {
-        event.preventDefault();
-        void step('redo');
-      }
+      if (!allowed || event.nativeEvent.repeat) return;
+      const action = actionForEvent(event.nativeEvent, bindings, 'panel');
+      if (!action) return;
+      event.preventDefault();
+      void step(action === 'redo' ? 'redo' : 'undo');
     },
-    [allowed, step],
+    [allowed, step, bindings],
   );
 
   return {

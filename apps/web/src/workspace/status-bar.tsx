@@ -1,5 +1,6 @@
 import type { ConnectionState } from '@beacon/client';
 import { useTranslation } from 'react-i18next';
+import { formatFixed } from '../i18n/format.js';
 import { useEngineStats } from '../api/live-sync.js';
 import { useConnectionState } from '../api/session.js';
 import { outputHealth, summarizeEngine } from '../lib/engine-stats.js';
@@ -32,7 +33,7 @@ export function StatusBar() {
           <>
             {engine.fps !== null ? t('status.fps', { fps: engine.fps }) : null}
             {engine.jitterMs !== null
-              ? ` · ${t('status.jitter', { ms: engine.jitterMs.toFixed(1) })}`
+              ? ` · ${t('status.jitter', { ms: formatFixed(engine.jitterMs, 1) })}`
               : null}
           </>
         ) : (

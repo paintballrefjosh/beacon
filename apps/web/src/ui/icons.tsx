@@ -124,3 +124,23 @@ export const RefreshIcon = makeIcon(
     <path d="M21 3v6h-6" />
   </>,
 );
+
+export const HomeIcon = makeIcon(
+  <>
+    <path d="M3 11l9-8 9 8" />
+    <path d="M5 10v10h14V10" />
+    <path d="M10 20v-6h4v6" />
+  </>,
+);
+export const ServiceIcon = makeIcon(
+  <>
+    <rect x="3" y="4" width="18" height="16" rx="3" />
+    <path d="M10 9l5 3-5 3V9z" />
+  </>,
+);
+export const KeyboardIcon = makeIcon(
+  <>
+    <rect x="2" y="6" width="20" height="12" rx="2" />
+    <path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10" />
+  </>,
+);

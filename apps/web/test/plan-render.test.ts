@@ -1,7 +1,7 @@
 import { venuePlanSchema } from '@beacon/core';
 import { describe, expect, it } from 'vitest';
 import { FixtureLookStore } from '../src/lib/plan/look-store.js';
-import { FALLBACK_THEME, drawPlan } from '../src/lib/plan/render.js';
+import { FALLBACK_THEME, contrastRatio, drawPlan, parseCssColor } from '../src/lib/plan/render.js';
 import type { RenderFixture, Scene } from '../src/lib/plan/render.js';
 import { beamOf, beamRanges } from '../src/lib/plan/visual.js';
 import type { VisualInput } from '../src/lib/plan/visual.js';
@@ -222,5 +222,63 @@ describe('500 fixtures at 30 Hz', () => {
     const perEvent = (performance.now() - started) / 100;
     console.info(`state:fixtures delta apply, 500 fixtures: ${perEvent.toFixed(3)} ms`);
     expect(perEvent).toBeLessThan(5);
+  });
+});
+
+describe('pale fixtures on the light theme', () => {
+  const light = {
+    ...FALLBACK_THEME,
+    bg: '#e3e8ec',
+    stage: '#ffffff',
+    fixtureFill: '#d9e0e6',
+    fixtureStroke: '#4a5865',
+    fixtureOutline: '#16202a',
+  };
+  const lightScene = (fixtures: RenderFixture[]): Scene => ({ ...scene(fixtures), theme: light });
+  const white = { r: 1, g: 1, b: 1 };
+
+  it('parses CSS colours and measures contrast', () => {
+    expect(parseCssColor('rgb(255, 0, 0)')).toEqual([255, 0, 0]);
+    expect(parseCssColor('#0f0')).toEqual([0, 255, 0]);
+    expect(parseCssColor('#16202a')).toEqual([22, 32, 42]);
+    expect(parseCssColor('nonsense')).toBeNull();
+    expect(contrastRatio('rgb(255, 255, 255)', '#ffffff')).toBeCloseTo(1, 5);
+    expect(contrastRatio('#000000', '#ffffff')).toBeCloseTo(21, 5);
+  });
+
+  it('outlines a white fixture, its halo and its beam with the strong outline colour', () => {
+    const store = new FixtureLookStore();
+    store.replaceAll([visual('a', 1, white), visual('m', 1, white, { pan: 0.75, tilt: 0.8 })]);
+    const ctx = new RecordingContext();
+    drawPlan(
+      ctx as never,
+      lightScene([
+        { ...fixtureAt('a', -2, 5), ...lookOf(store, 'a') },
+        { ...fixtureAt('m', 2, 5, 'moving'), ...lookOf(store, 'm', true) },
+      ]),
+    );
+    expect(ctx.strokeStyles).toContain(light.fixtureOutline);
+    // The muted outline alone (the old treatment) is not what the lit bodies use any more.
+    expect(
+      ctx.strokeStyles.filter((s) => s === light.fixtureOutline).length,
+    ).toBeGreaterThanOrEqual(4);
+  });
+
+  it('leaves a coloured fixture with the normal outline', () => {
+    const store = new FixtureLookStore();
+    store.replaceAll([visual('a', 1, { r: 0.8, g: 0, b: 0 })]);
+    const ctx = new RecordingContext();
+    drawPlan(ctx as never, lightScene([{ ...fixtureAt('a', 0, 5), ...lookOf(store, 'a') }]));
+    expect(ctx.strokeStyles).not.toContain(light.fixtureOutline);
+    expect(ctx.strokeStyles).toContain(light.fixtureStroke);
+  });
+
+  it('does not add the outline on the dark theme, where white reads fine', () => {
+    const store = new FixtureLookStore();
+    store.replaceAll([visual('a', 1, white)]);
+    const ctx = new RecordingContext();
+    const dark = { ...scene([{ ...fixtureAt('a', 0, 5), ...lookOf(store, 'a') }]) };
+    drawPlan(ctx as never, { ...dark, theme: { ...FALLBACK_THEME, fixtureOutline: '#123456' } });
+    expect(ctx.strokeStyles).not.toContain('#123456');
   });
 });

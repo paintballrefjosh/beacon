@@ -187,12 +187,15 @@
 }
 
 .transportRow {
-  display: flex;
+  /* Back and Release sit side by side when the strip is wide enough and stack when it is
+     narrow, so neither is ever clipped. */
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
   gap: var(--space-2);
 }
 
 .transportRow > * {
-  flex: 1;
+  min-width: 0;
   padding: 0 var(--space-2);
 }
 

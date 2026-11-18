@@ -17,7 +17,7 @@ import controls from '../../ui/controls.module.css';
 import { Modal } from '../../ui/dialog.js';
 import dialogStyles from '../../ui/dialog.module.css';
 import { Field } from '../../ui/field.js';
-import { useToast } from '../../ui/toast.js';
+import { BRIEF_TOAST_MS, useToast } from '../../ui/toast.js';
 
 type CueRecordMode = 'merge' | 'replace' | 'insert';
 
@@ -94,6 +94,7 @@ export function RecordCueDialog({ open, onClose }: RecordCueDialogProps) {
       cueFocus.focusCue(target.id, result.cue.id);
       toast.push({
         kind: 'success',
+        durationMs: BRIEF_TOAST_MS,
         message: t(result.created ? 'programmer.recordedCue' : 'programmer.updatedCue', {
           number: result.cue.number,
           cuelist: target.name,
@@ -286,6 +287,7 @@ export function RecordPresetDialog({ open, onClose, category, over }: RecordPres
       });
       toast.push({
         kind: 'success',
+        durationMs: BRIEF_TOAST_MS,
         message: t(result.created ? 'programmer.recordedPreset' : 'programmer.updatedPreset', {
           name: result.preset.name,
         }),

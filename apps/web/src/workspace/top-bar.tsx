@@ -1,15 +1,15 @@
 import * as Menu from '@radix-ui/react-dropdown-menu';
-import { showLock, showUnlock } from '@beacon/core';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useShows, useStatus } from '../api/queries.js';
+import { useShowLock } from '../api/show-lock.js';
 import { useAuth, useCan, useMe } from '../api/session.js';
-import { useCommand } from '../api/use-command.js';
-import { queryKeys } from '../lib/changes.js';
+import { availableLanguages, languageName, useLanguage } from '../i18n/index.js';
 import { availablePanels } from '../panels/registry.js';
 import type { PanelDefinition } from '../panels/panel-definition.js';
 import { Button } from '../ui/button.js';
 import {
+  KeyboardIcon,
   LayoutIcon,
   LockIcon,
   LogoutIcon,
@@ -34,6 +34,9 @@ export interface TopBarProps {
   onResetLayout: () => void;
   /** Offer to enable multi-monitor placement (Window Management API). */
   onEnablePlacement: (() => void) | null;
+  onOpenShortcuts: () => void;
+  /** An administrator locked the layout: no Add panel or layout menus. */
+  layoutLocked?: boolean;
 }
 
 function MenuButton({
@@ -64,16 +67,10 @@ function MenuButton({
 
 function ShowLockToggle() {
   const { t } = useTranslation();
-  const can = useCan();
-  const status = useStatus();
-  const refresh = [queryKeys.status];
-  const lock = useCommand(showLock, { invalidate: refresh });
-  const unlock = useCommand(showUnlock, { invalidate: refresh });
-  const locked = status.data?.showLocked ?? false;
-  const allowed = can('show.lock');
-  const busy = lock.isPending || unlock.isPending;
+  const lock = useShowLock();
+  const { locked } = lock;
 
-  if (!allowed) {
+  if (!lock.canToggle) {
     return locked ? (
       <span className={`${styles.lockState} ${styles.locked}`} role="status">
         <LockIcon /> {t('lock.locked')}
@@ -85,9 +82,9 @@ function ShowLockToggle() {
       size="touch"
       className={`${styles.lockToggle} ${locked ? styles.locked : ''}`}
       aria-pressed={locked}
-      disabled={busy || status.isPending}
+      disabled={lock.busy || lock.loading}
       title={locked ? t('lock.unlockHint') : t('lock.lockHint')}
-      onClick={() => (locked ? unlock.mutate({}) : lock.mutate({}))}
+      onClick={lock.toggle}
     >
       {locked ? <LockIcon /> : <UnlockIcon />}
       <span>{locked ? t('lock.locked') : t('lock.unlocked')}</span>
@@ -105,6 +102,9 @@ export function TopBar(props: TopBarProps) {
   const currentShow = shows.data?.find((show) => show.id === status.data?.currentShowId);
   const panels = availablePanels(can);
   const roleLabel = me.actor.role ? t(`roles.${me.actor.role}`) : t('roles.token');
+  const [language, changeLanguage] = useLanguage();
+  const languages = availableLanguages();
+  const locked = props.layoutLocked === true;
 
   return (
     <header className={styles.topBar}>
@@ -116,80 +116,84 @@ export function TopBar(props: TopBarProps) {
 
       <ShowLockToggle />
 
-      <MenuButton label={t('topBar.addPanel')} icon={<PlusIcon />}>
-        {panels.map((definition) => {
-          const Icon = definition.icon;
-          return (
-            <Menu.Item
-              key={definition.id}
-              className={menu.item}
-              onSelect={() => props.onAddPanel(definition)}
-            >
-              <Icon />
-              <span className={menu.itemText}>
-                {t(definition.titleKey)}
-                {definition.descriptionKey ? (
-                  <span className={menu.itemHint}>{t(definition.descriptionKey)}</span>
-                ) : null}
-              </span>
-            </Menu.Item>
-          );
-        })}
-      </MenuButton>
-
-      <MenuButton label={t('topBar.layout')} icon={<LayoutIcon />}>
-        {can('layout.edit') ? (
-          <Menu.Item className={menu.item} onSelect={props.onSaveLayoutAs}>
-            {t('layout.saveAs')}
-          </Menu.Item>
-        ) : null}
-        <Menu.Item className={menu.item} onSelect={props.onResetLayout}>
-          {t('layout.resetToRole')}
-        </Menu.Item>
-        {props.layoutNames.length > 0 ? (
-          <>
-            <Menu.Separator className={menu.separator} />
-            <Menu.Label className={menu.label}>{t('layout.saved')}</Menu.Label>
-            {props.layoutNames.map((name) => (
+      {locked ? null : (
+        <MenuButton label={t('topBar.addPanel')} icon={<PlusIcon />}>
+          {panels.map((definition) => {
+            const Icon = definition.icon;
+            return (
               <Menu.Item
-                key={name}
+                key={definition.id}
                 className={menu.item}
-                onSelect={() => props.onSwitchLayout(name)}
+                onSelect={() => props.onAddPanel(definition)}
               >
-                {name}
+                <Icon />
+                <span className={menu.itemText}>
+                  {t(definition.titleKey)}
+                  {definition.descriptionKey ? (
+                    <span className={menu.itemHint}>{t(definition.descriptionKey)}</span>
+                  ) : null}
+                </span>
               </Menu.Item>
-            ))}
-            <Menu.Separator className={menu.separator} />
-            <Menu.Sub>
-              <Menu.SubTrigger className={menu.item}>{t('layout.delete')} ›</Menu.SubTrigger>
-              <Menu.Portal>
-                <Menu.SubContent className={menu.content} sideOffset={4}>
-                  {props.layoutNames.map((name) => (
-                    <Menu.Item
-                      key={name}
-                      className={menu.item}
-                      onSelect={() => props.onDeleteLayout(name)}
-                    >
-                      {name}
-                    </Menu.Item>
-                  ))}
-                </Menu.SubContent>
-              </Menu.Portal>
-            </Menu.Sub>
-          </>
-        ) : null}
-        {props.onEnablePlacement ? (
-          <>
-            <Menu.Separator className={menu.separator} />
-            <Menu.Item className={menu.item} onSelect={props.onEnablePlacement}>
-              <span className={menu.itemText}>
-                {t('layout.enablePlacement')}
-                <span className={menu.itemHint}>{t('layout.enablePlacementHint')}</span>
-              </span>
+            );
+          })}
+        </MenuButton>
+      )}
+
+      {locked ? null : (
+        <MenuButton label={t('topBar.layout')} icon={<LayoutIcon />}>
+          {can('layout.edit') ? (
+            <Menu.Item className={menu.item} onSelect={props.onSaveLayoutAs}>
+              {t('layout.saveAs')}
             </Menu.Item>
-          </>
-        ) : null}
-      </MenuButton>
+          ) : null}
+          <Menu.Item className={menu.item} onSelect={props.onResetLayout}>
+            {t('layout.resetToRole')}
+          </Menu.Item>
+          {props.layoutNames.length > 0 ? (
+            <>
+              <Menu.Separator className={menu.separator} />
+              <Menu.Label className={menu.label}>{t('layout.saved')}</Menu.Label>
+              {props.layoutNames.map((name) => (
+                <Menu.Item
+                  key={name}
+                  className={menu.item}
+                  onSelect={() => props.onSwitchLayout(name)}
+                >
+                  {name}
+                </Menu.Item>
+              ))}
+              <Menu.Separator className={menu.separator} />
+              <Menu.Sub>
+                <Menu.SubTrigger className={menu.item}>{t('layout.delete')} ›</Menu.SubTrigger>
+                <Menu.Portal>
+                  <Menu.SubContent className={menu.content} sideOffset={4}>
+                    {props.layoutNames.map((name) => (
+                      <Menu.Item
+                        key={name}
+                        className={menu.item}
+                        onSelect={() => props.onDeleteLayout(name)}
+                      >
+                        {name}
+                      </Menu.Item>
+                    ))}
+                  </Menu.SubContent>
+                </Menu.Portal>
+              </Menu.Sub>
+            </>
+          ) : null}
+          {props.onEnablePlacement ? (
+            <>
+              <Menu.Separator className={menu.separator} />
+              <Menu.Item className={menu.item} onSelect={props.onEnablePlacement}>
+                <span className={menu.itemText}>
+                  {t('layout.enablePlacement')}
+                  <span className={menu.itemHint}>{t('layout.enablePlacementHint')}</span>
+                </span>
+              </Menu.Item>
+            </>
+          ) : null}
+        </MenuButton>
+      )}
 
       <MenuButton label={t('topBar.theme')} icon={<PaletteIcon />}>
         <Menu.RadioGroup
@@ -211,6 +215,27 @@ export function TopBar(props: TopBarProps) {
         <Menu.Label className={menu.label}>
           {me.actor.displayName} · {roleLabel}
         </Menu.Label>
+        <Menu.Item className={menu.item} onSelect={props.onOpenShortcuts}>
+          <KeyboardIcon />
+          {t('shortcuts.open')}
+        </Menu.Item>
+        {languages.length > 1 ? (
+          <>
+            <Menu.Separator className={menu.separator} />
+            <Menu.Label className={menu.label}>{t('language.menu')}</Menu.Label>
+            <Menu.RadioGroup value={language} onValueChange={(code) => void changeLanguage(code)}>
+              {languages.map((code) => (
+                <Menu.RadioItem key={code} value={code} className={menu.item}>
+                  <span className={menu.check}>
+                    <Menu.ItemIndicator>✓</Menu.ItemIndicator>
+                  </span>
+                  {languageName(code)}
+                </Menu.RadioItem>
+              ))}
+            </Menu.RadioGroup>
+          </>
+        ) : null}
+        <Menu.Separator className={menu.separator} />
         <Menu.Item className={menu.item} onSelect={() => void auth.logout()}>
           <LogoutIcon />
           {t('topBar.logout')}

@@ -10,6 +10,7 @@ import {
 import type { Show } from '@beacon/core';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { formatDateTime } from '../i18n/format.js';
 import { useShows, useSnapshots, useStatus, useVenues } from '../api/queries.js';
 import { useCan } from '../api/session.js';
 import { useCommand } from '../api/use-command.js';
@@ -33,7 +34,7 @@ type Dialog =
 const NEW_VENUE = '__new__';
 
 function formatTime(value: string): string {
-  return new Date(value).toLocaleString();
+  return formatDateTime(value);
 }
 
 function ShowsPanel() {

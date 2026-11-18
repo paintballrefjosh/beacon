@@ -1,5 +1,6 @@
 import type { EngineEvent, JsonValue, ShowChangeEvent } from '@beacon/core';
 import type { T } from '../i18n/index.js';
+import { formatFixed } from '../i18n/format.js';
 
 /** Query keys used across the app. */
 export const queryKeys = {
@@ -127,7 +128,10 @@ export function describeEngineEvent(event: EngineEvent, t: T): string {
       ? t('engine.fatal', { message: event.message })
       : t('engine.error', { message: event.message });
   }
-  return t('engine.restarted', { reason: event.reason, seconds: (event.downMs / 1000).toFixed(1) });
+  return t('engine.restarted', {
+    reason: event.reason,
+    seconds: formatFixed(event.downMs / 1000, 1),
+  });
 }
 
 /** Which cached queries a change makes stale. */

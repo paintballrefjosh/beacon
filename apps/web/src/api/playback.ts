@@ -1,9 +1,10 @@
 import { playbackStateSchema } from '@beacon/core';
 import type { CuelistPlaybackState, PlaybackState } from '@beacon/core';
 import { useQuery } from '@tanstack/react-query';
+import type { QueryClient } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import { liveKeys, useLiveFeeds } from './live-feed.js';
-import type { PlaybackEvents } from './live-feed.js';
+import type { PlaybackEvents, TimedMastersEvent } from './live-feed.js';
 import { retry } from './rig-queries.js';
 import { useClient } from './session.js';
 
@@ -34,8 +35,9 @@ export interface PlaybackLive {
 
 export interface PlaybackOptions {
   /**
-   * Re-read `GET /playback` this often. The `playback` topic carries cuelists only, so the
-   * Grand Master and blackout (which another window may change) need a slow poll.
+   * Fallback poll of `GET /playback` for the Grand Master and blackout (which another window
+   * may change). It stops as soon as the server pushes a `masters` event: the poll is only for
+   * servers that do not send them.
    */
   pollMs?: number;
 }
@@ -60,6 +62,7 @@ export function mergePlayback(
   snapshot: PlaybackState | undefined,
   snapshotAt: number,
   events: PlaybackEvents | undefined,
+  masters?: TimedMastersEvent | null,
 ): PlaybackLive {
   const cuelists = new Map<string, CuelistLive>();
   for (const state of snapshot?.cuelists ?? []) cuelists.set(state.cuelistId, fromState(state));
@@ -81,11 +84,13 @@ export function mergePlayback(
       releasing: event.releasing ?? false,
     });
   }
+  // A `masters` event newer than the snapshot wins over the snapshot's values.
+  const pushed = masters && (!snapshot || masters.at > snapshotAt) ? masters.event : null;
   return {
-    grandMaster: snapshot?.grandMaster ?? null,
-    blackout: snapshot?.blackout ?? null,
+    grandMaster: pushed?.grandMaster ?? snapshot?.grandMaster ?? null,
+    blackout: pushed?.blackout ?? snapshot?.blackout ?? null,
     cuelists,
-    ready: snapshot !== undefined || Object.keys(events ?? {}).length > 0,
+    ready: snapshot !== undefined || Object.keys(events ?? {}).length > 0 || pushed !== null,
   };
 }
 
@@ -93,11 +98,21 @@ export function mergePlayback(
 export function usePlaybackLive(options: PlaybackOptions = {}): PlaybackLive {
   const client = useClient();
   useLiveFeeds('playback');
+  const masters = useQuery<TimedMastersEvent | null>({
+    queryKey: liveKeys.masters,
+    // Filled by the WebSocket feed; null until the server has pushed a `masters` event.
+    queryFn: ({ client: queryClient }) =>
+      queryClient.getQueryData<TimedMastersEvent>(liveKeys.masters) ?? null,
+    staleTime: Infinity,
+    gcTime: Infinity,
+  });
+  const pushesMasters = masters.data != null;
   const snapshot = useQuery({
     queryKey: liveKeys.playbackSnapshot,
     queryFn: () => client.request('GET', '/playback', { schema: playbackStateSchema }),
     retry,
-    refetchInterval: options.pollMs ?? false,
+    // Polling is the fallback for servers without `masters` events.
+    refetchInterval: pushesMasters ? false : (options.pollMs ?? false),
   });
   const events = useQuery<PlaybackEvents>({
     queryKey: liveKeys.playbackEvents,
@@ -107,9 +122,10 @@ export function usePlaybackLive(options: PlaybackOptions = {}): PlaybackLive {
     gcTime: Infinity,
   });
   const { data, dataUpdatedAt } = snapshot;
+  const mastersData = masters.data ?? null;
   return useMemo(
-    () => mergePlayback(data, dataUpdatedAt, events.data),
-    [data, dataUpdatedAt, events.data],
+    () => mergePlayback(data, dataUpdatedAt, events.data, mastersData),
+    [data, dataUpdatedAt, events.data, mastersData],
   );
 }
 
@@ -151,4 +167,19 @@ export function useActiveCue(cuelistId: string | null): ActiveCue | null {
       releasing: live.releasing,
     };
   }, [live]);
+}
+
+/**
+ * The blackout state as the cache knows it right now (a pushed `masters` event newer than the
+ * `GET /playback` snapshot wins), or `null` before anything has arrived. For key handlers that
+ * must not subscribe to live updates.
+ */
+export function readBlackout(queryClient: QueryClient): boolean | null {
+  const snapshotState = queryClient.getQueryState(liveKeys.playbackSnapshot);
+  const snapshot = queryClient.getQueryData<PlaybackState>(liveKeys.playbackSnapshot);
+  const masters = queryClient.getQueryData<TimedMastersEvent>(liveKeys.masters);
+  if (masters && (!snapshot || masters.at > (snapshotState?.dataUpdatedAt ?? 0))) {
+    return masters.event.blackout;
+  }
+  return snapshot?.blackout ?? null;
 }

@@ -1,55 +1,103 @@
-import { cuelistBack, cuelistGo } from '@beacon/core';
+import {
+  cuelistBack,
+  cuelistGo,
+  cuelistRelease,
+  masterBlackoutToggle,
+  programmerHighlight,
+} from '@beacon/core';
+import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { useLiveCommand } from '../api/live-command.js';
-import { useCan } from '../api/session.js';
+import { readBlackout } from '../api/playback.js';
+import { liveKeys } from '../api/live-feed.js';
+import { useCan, useMe } from '../api/session.js';
 import { cueFocus } from './cue-focus.js';
 import { fixtureSelection } from './selection.js';
+import {
+  actionForEvent,
+  DEFAULT_BINDINGS,
+  parseBinding,
+  useShortcutBindings,
+} from './shortcut-registry.js';
+import type { ShortcutAction, ShortcutBindings, ShortcutDefinition } from './shortcut-registry.js';
 
 /**
- * Global keyboard shortcuts (documented in the Programmer and Playback panels as
- * `shortcuts.help`). They never fire while typing, while a button, slider or other widget has
- * focus (so Space keeps meaning "press" there), or while a dialog or menu is open.
+ * Global keyboard shortcuts. Which key does what comes from the shortcut registry
+ * (`shortcut-registry.ts`; defaults Space = GO, Shift+Space = Back, Esc = clear selection,
+ * rebindable per user in the Shortcuts dialog). The safety rules do not depend on the binding:
+ * a shortcut never fires while typing, while a button, slider or other widget has focus and
+ * the key is one that widget uses (Space, Enter, arrows), while a dialog or menu is open, or
+ * for a held-down (repeating) key.
  *
- *  - Space        GO on the focused cuelist (the one picked in Cuelists / Cue Sheet / Playback)
- *  - Shift+Space  Back on the focused cuelist
- *  - Escape       clear the fixture selection
- *
- * There is deliberately no key for Release All, blackout or Backspace: those are one wrong
- * key away from a dark stage. The mapping is fixed for now; SPEC §10.1 makes it configurable
- * later.
+ * Release, Highlight and Blackout have no default key: they are one wrong key away from a dark
+ * stage, so they exist only for users who bind them on purpose.
  */
-export type ShortcutAction = 'go' | 'back' | 'clearSelection';
+export type { ShortcutAction } from './shortcut-registry.js';
 
 const EDITABLE = 'input, textarea, select, [contenteditable=""], [contenteditable="true"]';
 const WIDGETS = 'button, a[href], [role="button"], [role="slider"], [role="application"], summary';
 const OVERLAYS = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]';
 
-/** Which action a key press means, or `null` when it is not ours or must be left alone. */
-export function shortcutFor(event: KeyboardEvent): ShortcutAction | null {
-  if (event.defaultPrevented || event.repeat) return null;
-  if (event.ctrlKey || event.metaKey || event.altKey) return null;
+/** Keys a focused widget uses itself: a shortcut on them must not steal the key from it. */
+const WIDGET_KEYS = new Set([
+  'Space',
+  'Enter',
+  'ArrowUp',
+  'ArrowDown',
+  'ArrowLeft',
+  'ArrowRight',
+  'Home',
+  'End',
+  'PageUp',
+  'PageDown',
+]);
+
+/**
+ * May a shortcut fire for this key press at all? False while typing, in an open dialog or
+ * menu, for repeating or already handled keys, and for widget keys on a focused widget.
+ */
+export function shortcutsAllowed(event: KeyboardEvent, bindingKeys: readonly string[]): boolean {
+  if (event.defaultPrevented || event.repeat) return false;
   const target = event.target instanceof Element ? event.target : null;
-  if (target?.closest(EDITABLE)) return null;
-  if ((target?.ownerDocument ?? document).querySelector(OVERLAYS)) return null;
-  if (event.key === 'Escape') return 'clearSelection';
-  if (event.code === 'Space' || event.key === ' ') {
-    if (target?.closest(WIDGETS)) return null;
-    return event.shiftKey ? 'back' : 'go';
-  }
-  return null;
+  if (target?.closest(EDITABLE)) return false;
+  if ((target?.ownerDocument ?? document).querySelector(OVERLAYS)) return false;
+  const usesWidgetKey = bindingKeys.some((key) => WIDGET_KEYS.has(key));
+  if (usesWidgetKey && target?.closest(WIDGETS)) return false;
+  return true;
+}
+
+/**
+ * Which action a key press means, or `null` when it is not ours or must be left alone.
+ * `bindings` defaults to the factory bindings.
+ */
+export function shortcutFor(
+  event: KeyboardEvent,
+  bindings: ShortcutBindings = DEFAULT_BINDINGS,
+  scope: ShortcutDefinition['scope'] = 'global',
+): ShortcutAction | null {
+  const action = actionForEvent(event, bindings, scope);
+  if (!action) return null;
+  const keys = bindings[action].map((binding) => parseBinding(binding)?.key ?? '');
+  return shortcutsAllowed(event, keys) ? action : null;
 }
 
 /** Mount once in the workspace; renders nothing. */
 export function GlobalShortcuts() {
+  const me = useMe();
+  const bindings = useShortcutBindings(me.actor.id);
+  const bindingsRef = useRef(bindings);
+  bindingsRef.current = bindings;
   const can = useCan();
   const canRun = can('playback.run');
+  const canProgram = can('programmer.live');
   const run = useLiveCommand();
   const runRef = useRef(run);
   runRef.current = run;
+  const queryClient = useQueryClient();
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      const action = shortcutFor(event);
+      const action = shortcutFor(event, bindingsRef.current, 'global');
       if (!action) return;
       if (action === 'clearSelection') {
         if (fixtureSelection.get().length > 0) {
@@ -58,14 +106,29 @@ export function GlobalShortcuts() {
         }
         return;
       }
+      if (action === 'highlight') {
+        if (!canProgram) return;
+        event.preventDefault();
+        const buffer = queryClient.getQueryData<{ highlight?: boolean }>(liveKeys.programmer);
+        void runRef.current(programmerHighlight, { on: !(buffer?.highlight ?? false) });
+        return;
+      }
+      if (!canRun) return;
+      if (action === 'blackout') {
+        event.preventDefault();
+        void runRef.current(masterBlackoutToggle, { on: !(readBlackout(queryClient) ?? false) });
+        return;
+      }
       const cuelistId = cueFocus.get().cuelistId;
-      if (!canRun || !cuelistId) return;
+      if (!cuelistId) return;
       event.preventDefault();
-      void runRef.current(action === 'go' ? cuelistGo : cuelistBack, { cuelistId });
+      const command =
+        action === 'go' ? cuelistGo : action === 'back' ? cuelistBack : cuelistRelease;
+      void runRef.current(command, { cuelistId });
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [canRun]);
+  }, [canRun, canProgram, queryClient]);
 
   return null;
 }

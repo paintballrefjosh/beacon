@@ -185,3 +185,23 @@ export function useTopic<T extends string>(
     return socket.subscribe(topic, (data) => handlerRef.current(data));
   }, [socket, topic]);
 }
+
+/**
+ * Has an administrator locked this user's layout? The session (`/auth/me`) may carry
+ * `layoutLocked: true` (on the response, the user or the actor); a missing flag means
+ * unlocked. When locked the workspace hides panel close, drag, Add panel and the layout menus.
+ */
+export function readLayoutLocked(me: unknown): boolean {
+  const flag = (value: unknown): boolean =>
+    typeof value === 'object' &&
+    value !== null &&
+    (value as { layoutLocked?: unknown }).layoutLocked === true;
+  if (typeof me !== 'object' || me === null) return false;
+  const record = me as { user?: unknown; actor?: unknown };
+  return flag(me) || flag(record.user) || flag(record.actor);
+}
+
+export function useLayoutLocked(): boolean {
+  const { state } = useAuth();
+  return state.status === 'authenticated' ? readLayoutLocked(state.me) : false;
+}

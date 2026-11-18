@@ -7,12 +7,15 @@ import type {
   FixtureProfile,
   FixtureProfileId,
 } from '@beacon/core';
+import { formatPercent } from '../i18n/format.js';
 
 /** `0.5` -> `50%`; whole percent, or one decimal when that matters (`0.004` -> `0.4%`). */
 export function percent(normalized: number): string {
   const value = normalized * 100;
   const rounded = Math.round(value);
-  return Math.abs(value - rounded) < 0.05 ? `${rounded}%` : `${value.toFixed(1)}%`;
+  return Math.abs(value - rounded) < 0.05
+    ? formatPercent(rounded / 100)
+    : formatPercent(value / 100, 1);
 }
 
 /** Native DMX value (0..2^bits-1) of a normalized 0..1 level. */

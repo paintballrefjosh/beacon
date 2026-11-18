@@ -12,9 +12,14 @@ export const OPTIMISTIC_SETTLE_MS = 900;
 export function useOptimisticValue<T>(
   server: T,
   settleMs: number = OPTIMISTIC_SETTLE_MS,
-): [value: T, set: (value: T) => void, optimistic: boolean] {
+): [value: T, set: (value: T) => void, optimistic: boolean, drop: () => void] {
   const [local, setLocal] = useState<{ value: T } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  /** Forget the optimistic value now (the server has spoken, e.g. the programmer was cleared). */
+  const drop = useCallback(() => {
+    clearTimeout(timer.current);
+    setLocal(null);
+  }, []);
   const set = useCallback(
     (value: T) => {
       setLocal({ value });
@@ -24,7 +29,7 @@ export function useOptimisticValue<T>(
     [settleMs],
   );
   useEffect(() => () => clearTimeout(timer.current), []);
-  return [local ? local.value : server, set, local !== null];
+  return [local ? local.value : server, set, local !== null, drop];
 }
 
 /**

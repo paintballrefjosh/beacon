@@ -1,4 +1,5 @@
-import { Component, useState } from 'react';
+import * as Menu from '@radix-ui/react-dropdown-menu';
+import { Component, createContext, useCallback, useContext, useState } from 'react';
 import type { ErrorInfo, FunctionComponent, ReactNode } from 'react';
 import type {
   IDockviewHeaderActionsProps,
@@ -11,8 +12,26 @@ import { getPanel } from '../panels/registry.js';
 import type { PanelDefinition } from '../panels/panel-definition.js';
 import { Button } from '../ui/button.js';
 import { PortalContainerContext } from '../ui/dialog.js';
+import {
+  boundsOnScreen,
+  getScreens,
+  screenName,
+  supportsWindowManagement,
+} from './popout-placement.js';
+import type { ScreenInfo } from './popout-placement.js';
+import menu from './menu.module.css';
 import { CloseIcon, FloatIcon, PopoutIcon } from '../ui/icons.js';
 import styles from './workspace.module.css';
+
+/**
+ * The layout is locked by an administrator (`layoutLocked` on the session): tabs cannot be
+ * closed and groups cannot be floated or popped out. dockview's tab and header components are
+ * rendered by dockview, so the flag reaches them through context.
+ */
+export const LayoutLockContext = createContext(false);
+
+/** Opens the "allow screen access" prompt (provided by the workspace). */
+export const ScreenAccessContext = createContext<(() => void) | null>(null);
 
 /** Where the popout HTML shell lives (`public/popout.html`). */
 export const POPOUT_URL = '/popout.html';
@@ -104,34 +123,110 @@ export function PanelTab({ api }: IDockviewPanelHeaderProps) {
   const { t } = useTranslation();
   const definition = getPanel(api.component);
   const Icon = definition?.icon;
+  const locked = useContext(LayoutLockContext);
   return (
     <div className={styles.tab}>
       {Icon ? <Icon size={16} /> : null}
       <span className={styles.tabTitle}>{definition ? t(definition.titleKey) : api.title}</span>
-      <button
-        type="button"
-        className={styles.tabClose}
-        aria-label={t('workspace.closePanel')}
-        onPointerDown={(event) => event.stopPropagation()}
-        onClick={(event) => {
-          event.stopPropagation();
-          api.close();
-        }}
-      >
-        <CloseIcon size={14} />
-      </button>
+      {locked ? null : (
+        <button
+          type="button"
+          className={styles.tabClose}
+          aria-label={t('workspace.closePanel')}
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={(event) => {
+            event.stopPropagation();
+            api.close();
+          }}
+        >
+          <CloseIcon size={14} />
+        </button>
+      )}
     </div>
+  );
+}
+
+/**
+ * The pop-out button with a menu: open the group in a window wherever the browser puts it, or
+ * (Chrome and Edge, with the Window Management permission) on a chosen screen.
+ */
+function PopoutMenu({
+  group,
+  containerApi,
+}: Pick<IDockviewHeaderActionsProps, 'group' | 'containerApi'>) {
+  const { t } = useTranslation();
+  const requestAccess = useContext(ScreenAccessContext);
+  const [screens, setScreens] = useState<ScreenInfo[] | null>(null);
+  const supported = supportsWindowManagement();
+  const popout = (position?: ScreenInfo) =>
+    void containerApi.addPopoutGroup(group, {
+      popoutUrl: POPOUT_URL,
+      ...(position ? { position: boundsOnScreen(position) } : {}),
+    });
+  const onOpenChange = useCallback(
+    (open: boolean) => {
+      if (open && supported) void getScreens(false).then(setScreens);
+    },
+    [supported],
+  );
+  return (
+    <Menu.Root onOpenChange={onOpenChange}>
+      <Menu.Trigger asChild>
+        <button
+          type="button"
+          className={styles.groupButton}
+          title={t('workspace.popout')}
+          aria-label={t('workspace.popout')}
+        >
+          <PopoutIcon size={16} />
+        </button>
+      </Menu.Trigger>
+      <Menu.Portal>
+        <Menu.Content className={menu.content} align="end" sideOffset={4}>
+          <Menu.Item className={menu.item} onSelect={() => popout()}>
+            {t('layout.popoutHere')}
+          </Menu.Item>
+          {supported ? (
+            <>
+              <Menu.Separator className={menu.separator} />
+              <Menu.Label className={menu.label}>{t('layout.popoutToScreen')}</Menu.Label>
+              {screens ? (
+                screens.map((screen, index) => (
+                  <Menu.Item
+                    key={`${screen.label}-${index}`}
+                    className={menu.item}
+                    onSelect={() => popout(screen)}
+                  >
+                    {t(screen.isPrimary ? 'layout.screenPrimary' : 'layout.screenLabel', {
+                      label: screenName(screen, index),
+                      width: screen.width,
+                      height: screen.height,
+                    })}
+                  </Menu.Item>
+                ))
+              ) : requestAccess ? (
+                <Menu.Item className={menu.item} onSelect={requestAccess}>
+                  {t('layout.allowScreens')}
+                </Menu.Item>
+              ) : null}
+            </>
+          ) : null}
+        </Menu.Content>
+      </Menu.Portal>
+    </Menu.Root>
   );
 }
 
 /** Group header buttons: pop out into a window, float, or dock back. */
 export function GroupActions({ api, containerApi, group }: IDockviewHeaderActionsProps) {
   const { t } = useTranslation();
+  const locked = useContext(LayoutLockContext);
   const location = api.location.type;
   const dock = () => {
     const target = containerApi.groups.find((candidate) => candidate.api.location.type === 'grid');
     if (target && target !== group) api.moveTo({ group: target, position: 'center' });
   };
+  if (locked) return null;
   return (
     <div className={styles.groupActions}>
       {location === 'grid' ? (
@@ -145,15 +240,7 @@ export function GroupActions({ api, containerApi, group }: IDockviewHeaderAction
           >
             <FloatIcon size={16} />
           </button>
-          <button
-            type="button"
-            className={styles.groupButton}
-            title={t('workspace.popout')}
-            aria-label={t('workspace.popout')}
-            onClick={() => void containerApi.addPopoutGroup(group, { popoutUrl: POPOUT_URL })}
-          >
-            <PopoutIcon size={16} />
-          </button>
+          <PopoutMenu group={group} containerApi={containerApi} />
         </>
       ) : (
         <button

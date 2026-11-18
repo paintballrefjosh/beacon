@@ -18,6 +18,8 @@ export interface PlanTheme {
   accentSoft: string;
   fixtureFill: string;
   fixtureStroke: string;
+  /** Strong outline for pale colours on a pale stage (the light theme's text colour). */
+  fixtureOutline: string;
   danger: string;
   font: string;
 }
@@ -34,6 +36,7 @@ export const FALLBACK_THEME: PlanTheme = {
   accentSoft: 'rgba(255, 184, 77, 0.16)',
   fixtureFill: '#2f3b47',
   fixtureStroke: '#9fadba',
+  fixtureOutline: '#e8edf2',
   danger: '#ff6b6b',
   font: 'system-ui, sans-serif',
 };
@@ -57,9 +60,56 @@ export function readTheme(element: Element): PlanTheme {
     accentSoft: get('--accent-soft', FALLBACK_THEME.accentSoft),
     fixtureFill: get('--bg-active', FALLBACK_THEME.fixtureFill),
     fixtureStroke: get('--text-muted', FALLBACK_THEME.fixtureStroke),
+    fixtureOutline: get('--text', FALLBACK_THEME.fixtureOutline),
     danger: get('--danger', FALLBACK_THEME.danger),
     font: get('--font-sans', FALLBACK_THEME.font),
   };
+}
+
+/** Parse `#rgb`, `#rrggbb` or `rgb(r, g, b)` / `rgba(...)` into 0..255 components. */
+export function parseCssColor(text: string): [number, number, number] | null {
+  const value = text.trim();
+  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(value);
+  if (hex?.[1]) {
+    const digits = hex[1].length === 3 ? [...hex[1]].map((c) => c + c).join('') : hex[1];
+    return [0, 2, 4].map((i) => Number.parseInt(digits.slice(i, i + 2), 16)) as [
+      number,
+      number,
+      number,
+    ];
+  }
+  const rgb = /^rgba?\(\s*(\d+(?:\.\d+)?)[\s,]+(\d+(?:\.\d+)?)[\s,]+(\d+(?:\.\d+)?)/i.exec(value);
+  if (rgb) return [Number(rgb[1]), Number(rgb[2]), Number(rgb[3])];
+  return null;
+}
+
+function luminance([r, g, b]: [number, number, number]): number {
+  const lin = (v: number) => {
+    const c = v / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+}
+
+/** WCAG contrast ratio of two CSS colours (1..21); 21 when either cannot be parsed. */
+export function contrastRatio(a: string, b: string): number {
+  const ca = parseCssColor(a);
+  const cb = parseCssColor(b);
+  if (!ca || !cb) return 21;
+  const [hi, lo] = [luminance(ca), luminance(cb)].sort((x, y) => y - x) as [number, number];
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+/** Below this contrast a lit colour needs an outline to read against the stage (WCAG non-text). */
+export const MIN_FIXTURE_CONTRAST = 3;
+
+/** A lit fixture whose colour is too close to the stage colour (white on the light theme). */
+function isPaleOnStage(scene: Scene, look: FixtureLook | undefined): boolean {
+  return (
+    look !== undefined &&
+    look.alpha > 0 &&
+    contrastRatio(look.css, scene.theme.stage) < MIN_FIXTURE_CONTRAST
+  );
 }
 
 /** A fixture ready to draw, at its effective (possibly mid-drag) position. */
@@ -277,6 +327,13 @@ function drawGlow(ctx: CanvasRenderingContext2D, scene: Scene, fixture: RenderFi
   ctx.globalAlpha = 0.55 * look.glow;
   traceBody(ctx, c, fixture, radius, view.scale, radius * 0.9 * look.glow + 2);
   ctx.fill();
+  if (isPaleOnStage(scene, look)) {
+    // A pale halo vanishes on a pale stage: ring it so the lit area still reads.
+    ctx.globalAlpha = 0.5;
+    ctx.strokeStyle = scene.theme.fixtureOutline;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
   ctx.restore();
 }
 
@@ -288,12 +345,22 @@ function drawBeam(
   beam: Beam,
   look: FixtureLook,
   stroke: string,
+  outline: string | null,
 ): void {
   const f = facing(beam.angleDeg);
   const length = radius * (1.15 + 2.6 * beam.reach);
   const tip = { x: c.x + f.x * length, y: c.y - f.y * length };
   ctx.save();
   ctx.lineCap = 'round';
+  if (look.alpha > 0 && outline) {
+    // Dark underlay: a pale beam on a pale stage still shows its edges.
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = Math.max(2.5, radius * 0.55) + 3;
+    ctx.beginPath();
+    ctx.moveTo(c.x, c.y);
+    ctx.lineTo(tip.x, tip.y);
+    ctx.stroke();
+  }
   if (look.alpha > 0) {
     ctx.strokeStyle = look.css;
     ctx.globalAlpha = Math.max(0.35, look.alpha);
@@ -312,6 +379,11 @@ function drawBeam(
   ctx.beginPath();
   ctx.arc(tip.x, tip.y, Math.max(2, radius * 0.2), 0, Math.PI * 2);
   ctx.fill();
+  if (look.alpha > 0 && outline) {
+    ctx.strokeStyle = outline;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
 }
 
 function drawGlyph(ctx: CanvasRenderingContext2D, scene: Scene, fixture: RenderFixture): number {
@@ -322,9 +394,10 @@ function drawGlyph(ctx: CanvasRenderingContext2D, scene: Scene, fixture: RenderF
   const selected = fixture.selected;
   const look = fixture.look;
   const lit = look !== undefined && look.alpha > 0;
+  const pale = isPaleOnStage(scene, look);
   ctx.fillStyle = theme.fixtureFill;
-  ctx.strokeStyle = selected ? theme.accent : theme.fixtureStroke;
-  ctx.lineWidth = selected ? 2.5 : 1.5;
+  ctx.strokeStyle = selected ? theme.accent : pale ? theme.fixtureOutline : theme.fixtureStroke;
+  ctx.lineWidth = selected ? 2.5 : pale ? 2 : 1.5;
 
   if (selected) {
     ctx.save();
@@ -379,7 +452,7 @@ function drawGlyph(ctx: CanvasRenderingContext2D, scene: Scene, fixture: RenderF
   const mark = selected ? theme.accent : theme.fixtureStroke;
   if (glyph.kind === 'moving') {
     if (look && fixture.beam) {
-      drawBeam(ctx, c, radius, fixture.beam, look, mark);
+      drawBeam(ctx, c, radius, fixture.beam, look, mark, pale ? theme.fixtureOutline : null);
       ctx.fillStyle = mark;
       ctx.beginPath();
       ctx.arc(c.x, c.y, Math.max(1.5, radius * 0.22), 0, Math.PI * 2);
