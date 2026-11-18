@@ -13,7 +13,32 @@ export const queryKeys = {
   fixtures: ['fixtures'] as const,
   patch: ['patch'] as const,
   history: ['history'] as const,
+  groups: ['groups'] as const,
+  presets: ['presets'] as const,
+  /** Prefix of every cuelist query (list, one cuelist with cues, all cuelists with cues). */
+  cuelists: ['cuelists'] as const,
+  cuelistList: ['cuelists', 'list'] as const,
+  cuelistsWithCues: ['cuelists', 'all-with-cues'] as const,
 };
+
+/** Query key of one cuelist with its cues. */
+export function cuelistKey(cuelistId: string): readonly string[] {
+  return ['cuelists', 'detail', cuelistId];
+}
+
+/** The entities of the programming data model (groups, presets, cuelists, cues). */
+export const PROGRAM_ENTITIES: ReadonlySet<string> = new Set(['group', 'preset', 'cuelist', 'cue']);
+
+/**
+ * What a change toast needs to name things the event itself does not carry: the cue number
+ * behind a cue id, the name behind a cuelist, group or preset id. Read from cached queries
+ * (before they are refetched), so a deleted cue can still be named.
+ */
+export interface ChangeLookup {
+  cueNumber(cueId: string, cuelistId: string | undefined): string | null;
+  /** The display name of a group, preset or cuelist. */
+  entityName(entity: 'group' | 'preset' | 'cuelist', id: string): string | null;
+}
 
 /** Was this change made by somebody other than the signed-in actor? */
 export function isForeignChange(event: ShowChangeEvent, selfActorId: string): boolean {
@@ -53,6 +78,7 @@ export function describeForeignChange(
   event: ShowChangeEvent,
   selfActorId: string,
   t: T,
+  lookup?: ChangeLookup,
 ): string | null {
   if (!isForeignChange(event, selfActorId)) return null;
   const actor = event.actor.displayName;
@@ -70,9 +96,25 @@ export function describeForeignChange(
   }
 
   const entity = t(`entities.${event.entity}`);
-  const name = nameFromPatch(event);
   const count = event.ids.length;
   const verb = t(`changes.verb.${event.op}`);
+
+  if (event.entity === 'cue') {
+    // "Sarah updated Cue 5 in Worship Set" (SPEC §9.6).
+    const cuelist = event.parentId ? lookup?.entityName('cuelist', event.parentId) : null;
+    const numbers = event.ids.map((id) => lookup?.cueNumber(id, event.parentId) ?? null);
+    const first = numbers[0];
+    if (count === 1 && first && cuelist) {
+      return t('changes.cueIn', { actor, verb, number: first, cuelist });
+    }
+    if (count === 1 && first) return t('changes.cue', { actor, verb, number: first });
+    if (count > 1 && cuelist) return t('changes.cuesIn', { actor, verb, count, cuelist });
+  }
+  const name =
+    nameFromPatch(event) ??
+    (lookup && (event.entity === 'group' || event.entity === 'preset' || event.entity === 'cuelist')
+      ? lookup.entityName(event.entity, event.ids[0] ?? '')
+      : null);
   if (name) return t('changes.named', { actor, verb, entity, name });
   if (count > 1) return t('changes.many', { actor, verb, entity, count });
   return t('changes.plain', { actor, verb, entity });
@@ -98,13 +140,39 @@ export function staleQueryKeys(event: ShowChangeEvent): (readonly string[])[] {
     case 'snapshot':
       return [queryKeys.snapshots];
     case 'settings':
-      return event.ids[0] === 'outputs' ? [queryKeys.outputs] : [queryKeys.status, queryKeys.shows];
+      if (event.ids[0] === 'outputs') return [queryKeys.outputs];
+      // Another show's groups, presets and cuelists are different data.
+      return event.ids[0] === 'currentShowId'
+        ? [
+            queryKeys.status,
+            queryKeys.shows,
+            queryKeys.groups,
+            queryKeys.presets,
+            queryKeys.cuelists,
+          ]
+        : [queryKeys.status, queryKeys.shows];
     // Bulk edits send a "refetch" hint (`patch: []`, many ids); refetching whole lists is
     // always correct, so no per-entity patching is attempted.
     case 'profile':
       return [queryKeys.profiles, queryKeys.fixtures, queryKeys.patch, queryKeys.history];
     case 'fixture':
       return [queryKeys.fixtures, queryKeys.patch, queryKeys.history];
+    case 'group':
+      return [queryKeys.groups, queryKeys.history];
+    case 'preset':
+      return [queryKeys.presets, queryKeys.history];
+    case 'cuelist':
+      return [queryKeys.cuelists, queryKeys.history];
+    case 'cue':
+      // A cue change only touches its own cuelist (and the cue counts in the list).
+      return event.parentId
+        ? [
+            queryKeys.cuelistList,
+            queryKeys.cuelistsWithCues,
+            cuelistKey(event.parentId),
+            queryKeys.history,
+          ]
+        : [queryKeys.cuelists, queryKeys.history];
     default:
       return [];
   }

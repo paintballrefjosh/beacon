@@ -41,7 +41,12 @@ describe('panel registry', () => {
     expect(PANELS.map((panel) => panel.id).sort()).toEqual(
       [
         'channelTest',
+        'cueEditor',
+        'cueSheet',
+        'cuelists',
         'fixtureInspector',
+        'groups',
+        'presets',
         'library',
         'outputMonitor',
         'outputSettings',
@@ -63,6 +68,7 @@ describe('panel registry', () => {
       'plan2d',
       'fixtureInspector',
       'patch',
+      'cuelists',
       'library',
     ]);
     expect(ids('programmer')).toEqual([
@@ -72,6 +78,11 @@ describe('panel registry', () => {
       'plan2d',
       'fixtureInspector',
       'patch',
+      'groups',
+      'presets',
+      'cuelists',
+      'cueSheet',
+      'cueEditor',
       'library',
       'profileEditor',
     ]);
@@ -84,6 +95,11 @@ describe('panel registry', () => {
       'plan2d',
       'fixtureInspector',
       'patch',
+      'groups',
+      'presets',
+      'cuelists',
+      'cueSheet',
+      'cueEditor',
       'library',
       'profileEditor',
     ]);

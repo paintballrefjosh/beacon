@@ -1,12 +1,66 @@
 import { useQueryClient } from '@tanstack/react-query';
+import type { QueryClient } from '@tanstack/react-query';
 import { useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEffect } from 'react';
 import type { EngineStatsEvent } from '@beacon/client';
-import { describeEngineEvent, describeForeignChange, staleQueryKeys } from '../lib/changes.js';
+import type { CuelistWithCues, Group, Preset } from '@beacon/core';
+import {
+  PROGRAM_ENTITIES,
+  cuelistKey,
+  describeEngineEvent,
+  describeForeignChange,
+  queryKeys,
+  staleQueryKeys,
+} from '../lib/changes.js';
+import type { ChangeLookup } from '../lib/changes.js';
 import { syncRigCache } from '../lib/rig-cache.js';
+import { changeWatch } from '../state/change-watch.js';
 import { useToast } from '../ui/toast.js';
+import type { CuelistListItem, CuelistListWithCues } from './program.js';
 import { useAuth, useMe, useTopic } from './session.js';
+
+/** Names for change toasts, read from the cached queries (SPEC §9.6: "updated Cue 5 in Worship Set"). */
+function cacheLookup(queryClient: QueryClient): ChangeLookup {
+  return {
+    cueNumber(cueId, cuelistId) {
+      const lists: (readonly { id: string; cues?: readonly { id: string; number: string }[] }[])[] =
+        [];
+      if (cuelistId) {
+        const one = queryClient.getQueryData<CuelistWithCues>(cuelistKey(cuelistId));
+        if (one) lists.push([one]);
+      }
+      lists.push(queryClient.getQueryData<CuelistListWithCues[]>(queryKeys.cuelistsWithCues) ?? []);
+      for (const list of lists) {
+        for (const l of list) {
+          const cue = l.cues?.find((c) => c.id === cueId);
+          if (cue) return cue.number;
+        }
+      }
+      return null;
+    },
+    entityName(entity, id) {
+      if (entity === 'group') {
+        return (
+          queryClient.getQueryData<Group[]>(queryKeys.groups)?.find((g) => g.id === id)?.name ??
+          null
+        );
+      }
+      if (entity === 'preset') {
+        return (
+          queryClient.getQueryData<Preset[]>(queryKeys.presets)?.find((p) => p.id === id)?.name ??
+          null
+        );
+      }
+      return (
+        queryClient.getQueryData<CuelistListItem[]>(queryKeys.cuelistList)?.find((l) => l.id === id)
+          ?.name ??
+        queryClient.getQueryData<CuelistWithCues>(cuelistKey(id))?.name ??
+        null
+      );
+    },
+  };
+}
 
 /**
  * Keeps cached queries in step with `show.changes`, toasts changes made by other actors
@@ -29,7 +83,9 @@ export function LiveSync() {
       if (now - (lastFixtureToast.current.get(event.actor.id) ?? 0) < 10_000) return;
       lastFixtureToast.current.set(event.actor.id, now);
     }
-    const message = describeForeignChange(event, selfId, t);
+    // Groups, presets, cuelists and cues only toast while an open panel shows them (SPEC §9.6).
+    if (PROGRAM_ENTITIES.has(event.entity) && !changeWatch.isWatched(event)) return;
+    const message = describeForeignChange(event, selfId, t, cacheLookup(queryClient));
     if (message) toast.push({ kind: 'info', message });
   });
 

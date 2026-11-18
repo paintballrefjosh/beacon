@@ -12,6 +12,8 @@ export interface PanelPlacement {
   direction?: Direction;
   /** Initial size in pixels along the split. */
   size?: number;
+  /** Add the panel as a tab without making it the active one of its group. */
+  inactive?: boolean;
 }
 
 /** A default layout as data: panels in the order they are added. */
@@ -28,11 +30,15 @@ export const ROLE_LAYOUTS: Readonly<Record<Role, LayoutSpec>> = {
     { panel: 'shows' },
     { panel: 'outputMonitor', reference: 'shows', direction: 'right' },
     { panel: 'visualizer3d', reference: 'outputMonitor', direction: 'within' },
+    { panel: 'cuelists', reference: 'shows', direction: 'below', size: 320 },
   ],
   programmer: [
     { panel: 'shows', size: 520 },
     { panel: 'outputMonitor', reference: 'shows', direction: 'right' },
     { panel: 'visualizer3d', reference: 'shows', direction: 'below', size: 260 },
+    { panel: 'cuelists', reference: 'shows', direction: 'within', inactive: true },
+    { panel: 'cueSheet', reference: 'outputMonitor', direction: 'within', inactive: true },
+    { panel: 'cueEditor', reference: 'outputMonitor', direction: 'within', inactive: true },
   ],
   admin: [
     { panel: 'shows', size: 460 },
@@ -40,6 +46,8 @@ export const ROLE_LAYOUTS: Readonly<Record<Role, LayoutSpec>> = {
     { panel: 'outputSettings', reference: 'outputMonitor', direction: 'within' },
     { panel: 'channelTest', reference: 'shows', direction: 'below', size: 300 },
     { panel: 'visualizer3d', reference: 'channelTest', direction: 'within' },
+    { panel: 'cuelists', reference: 'shows', direction: 'within', inactive: true },
+    { panel: 'cueSheet', reference: 'outputMonitor', direction: 'within', inactive: true },
   ],
 };
 
@@ -69,6 +77,7 @@ export function resolveLayoutSpec(
       kept.push({
         panel: placement.panel,
         ...(fallback ? { reference: fallback.panel, direction: 'within' as const } : {}),
+        ...(placement.inactive ? { inactive: true } : {}),
       });
     } else {
       kept.push(placement);

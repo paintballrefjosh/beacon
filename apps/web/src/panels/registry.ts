@@ -1,11 +1,16 @@
 import type { Permission } from '@beacon/core';
 import { channelTestPanel } from './channel-test.js';
+import { cueEditorPanel } from './cue-editor.js';
+import { cueSheetPanel } from './cue-sheet.js';
+import { cuelistsPanel } from './cuelists.js';
 import { fixtureInspectorPanel } from './fixture-inspector.js';
+import { groupsPanel } from './groups.js';
 import { libraryPanel } from './library.js';
 import { outputMonitorPanel } from './output-monitor.js';
 import { outputSettingsPanel } from './output-settings.js';
 import { patchPanel } from './patch.js';
 import { plan2dPanel } from './plan2d.js';
+import { presetsPanel } from './presets.js';
 import { profileEditorPanel } from './profile-editor.js';
 import type { PanelDefinition } from './panel-definition.js';
 import { showsPanel } from './shows.js';
@@ -25,6 +30,11 @@ export const PANELS: readonly PanelDefinition[] = [
   plan2dPanel,
   fixtureInspectorPanel,
   patchPanel,
+  groupsPanel,
+  presetsPanel,
+  cuelistsPanel,
+  cueSheetPanel,
+  cueEditorPanel,
   libraryPanel,
   profileEditorPanel,
 ];
