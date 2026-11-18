@@ -128,7 +128,9 @@ describe('packSequential', () => {
 describe('patch command definitions', () => {
   it('use the right permissions and are undoable show edits', () => {
     const profile = ALL_COMMAND_DEFINITIONS.filter((d) => d.name.startsWith('profile.'));
-    const fixture = ALL_COMMAND_DEFINITIONS.filter((d) => d.name.startsWith('fixture.'));
+    const fixture = ALL_COMMAND_DEFINITIONS.filter(
+      (d) => d.name.startsWith('fixture.') && !['fixture.park', 'fixture.unpark'].includes(d.name),
+    );
     expect(profile.map((d) => d.name)).toEqual(['profile.add', 'profile.update', 'profile.delete']);
     expect(fixture).toHaveLength(7);
     for (const d of profile) expect(d.permission, d.name).toBe('library.edit');

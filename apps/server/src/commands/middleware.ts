@@ -86,6 +86,18 @@ const settingChange = (key: string, value: unknown): Omit<ChangeInput, 'actor'> 
   patch: [{ op: 'replace', path: '/value', value: toJson(value) }],
 });
 
+/** Parked values live in the venue settings: `fixture.park` / `fixture.unpark` change them. */
+function parkedChange(output: unknown): Omit<ChangeInput, 'actor'> {
+  const { venueId, parked } = output as { venueId: VenueId; parked: unknown };
+  return {
+    entity: 'venue',
+    op: 'update',
+    ids: [venueId],
+    venueId,
+    patch: [{ op: 'replace', path: '/settings/parked', value: toJson(parked) }],
+  };
+}
+
 /** How each mutating command is described as a `show.changes` event. */
 const CHANGE_MAPPERS: Readonly<Record<string, Mapper>> = {
   'show.create': (output) => {
@@ -148,6 +160,8 @@ const CHANGE_MAPPERS: Readonly<Record<string, Mapper>> = {
       ],
     };
   },
+  'fixture.park': (output) => parkedChange(output),
+  'fixture.unpark': (output) => parkedChange(output),
   'venue.delete': (output) => {
     const { venueId } = output as { venueId: VenueId };
     return { entity: 'venue', op: 'delete', ids: [venueId], venueId, patch: [] };

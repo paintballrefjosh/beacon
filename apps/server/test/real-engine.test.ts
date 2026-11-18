@@ -1,5 +1,5 @@
 import { BeaconError, DEFAULT_OUTPUT_CONFIG, outputConfigSchema } from '@beacon/core';
-import type { OutputConfig } from '@beacon/core';
+import type { OutputConfig, PlaybackProgram, ProgramSlot } from '@beacon/core';
 import { SacnReceiver } from '@beacon/protocols';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { EngineFacadeEvent } from '../src/engine/facade.js';
@@ -210,5 +210,97 @@ describe('RealEngine', () => {
       restarts: 1,
     });
     expect(engine.stats()['restarts']).toBeGreaterThanOrEqual(1);
+  });
+
+  it('keeps the program, running cuelists, masters, programmer and parked values across a new host', async () => {
+    const slot = (n: number): ProgramSlot => ({
+      key: `f1/Slot${n}`,
+      fixtureId: 'f1',
+      attribute: n === 1 ? 'Dimmer' : `Other${n}`,
+      category: n === 1 ? 'Intensity' : 'Beam',
+      universe: 1,
+      address: n,
+      resolution: 8,
+      default: 0,
+      intensity: n === 1,
+      snap: false,
+      invert: false,
+      curve: 0,
+      scaledBy: -1,
+    });
+    const program: PlaybackProgram = {
+      version: 7,
+      slots: [slot(1), slot(2), slot(3)],
+      settings: { backTimeSec: null, snapAt: 0 },
+      cuelists: [
+        {
+          id: 'L1',
+          number: 1,
+          name: 'Main',
+          priority: 0,
+          intensityMerge: 'HTP',
+          unrecordedFixtures: 'release',
+          releaseTimeSec: 0,
+          wrap: false,
+          masterLevel: 1,
+          cues: [
+            {
+              id: 'C1',
+              number: '1',
+              name: 'One',
+              slots: Int32Array.from([0]),
+              values: Float32Array.from([1]),
+              timing: {
+                fadeInSec: 0,
+                delayInSec: 0,
+                fadeOutSec: 0,
+                delayOutSec: 0,
+                byCategory: {},
+                curve: 'linear',
+              },
+              trigger: { kind: 'go' },
+              link: null,
+              markEnabled: true,
+            },
+          ],
+        },
+      ],
+    };
+    const engine = newEngine();
+    const reported: (string | null)[] = [];
+    engine.onPlayback(({ states }) => {
+      for (const st of states) reported.push(st.activeCueId);
+    });
+    await engine.start(empty());
+    engine.loadProgram(program);
+    engine.go('L1');
+    engine.setCuelistMaster('L1', 0.5);
+    engine.setProgrammer({ slots: Int32Array.from([1]), values: Float32Array.from([1]) }, 0);
+    engine.setParked({ slots: Int32Array.from([2]), values: Float32Array.from([0.4]) });
+    await waitUntil(
+      () => engine.getUniverse(1)[0] === 128 && engine.getUniverse(1)[1] === 255,
+      'running state',
+    );
+    expect(engine.getUniverse(1)[2]).toBe(102);
+    await waitUntil(() => reported.includes('C1'), 'a playback report');
+    expect(engine.getSlotValues()?.programVersion).toBe(7);
+
+    // A different universe count forces a brand new EngineHost: everything must come back.
+    await engine.applyOutputConfig(
+      outputConfigSchema.parse({ frameRateHz: 30, universes: [{ universe: 20, outputs: [] }] }),
+    );
+    await waitUntil(
+      () =>
+        engine.getUniverse(1)[0] === 128 &&
+        engine.getUniverse(1)[1] === 255 &&
+        engine.getUniverse(1)[2] === 102,
+      'state restored on the new host',
+    );
+    await waitUntil(() => engine.getSlotValues()?.programVersion === 7, 'slot buffer');
+
+    // Loading a program without the programmed slot drops it from the mirror.
+    engine.loadProgram({ ...program, version: 8, slots: [slot(1), slot(3)] });
+    engine.clearProgrammer(0);
+    await waitUntil(() => engine.getUniverse(1)[1] === 0, 'programmer cleared');
   });
 });

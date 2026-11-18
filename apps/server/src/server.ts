@@ -17,6 +17,9 @@ import type { RateLimitOptions } from './commands/rate-limit.js';
 import type { EngineFacade } from './engine/facade.js';
 import { FakeEngine } from './engine/fake-engine.js';
 import { ChangeEmitter, EventBus } from './events/bus.js';
+import { PlaybackService } from './playback/playback-service.js';
+import { ProgramService } from './playback/program-service.js';
+import { ProgrammerService } from './playback/programmer-service.js';
 import { credentialsFromRequest, registerAuthHook } from './http/auth-hook.js';
 import type { RouteDeps } from './http/deps.js';
 import { registerErrorHandling } from './http/errors.js';
@@ -26,6 +29,7 @@ import { commandRoutes, docsHtml } from './http/routes-commands.js';
 import { libraryRoutes, registerLibraryBodyParsers } from './http/routes-library.js';
 import { outputRoutes } from './http/routes-outputs.js';
 import { planRoutes, registerImageBodies } from './http/routes-plan.js';
+import { playbackRoutes } from './http/routes-playback.js';
 import { programRoutes } from './http/routes-program.js';
 import { resourceRoutes } from './http/routes-resources.js';
 import { rigRoutes } from './http/routes-rig.js';
@@ -65,6 +69,8 @@ export interface ServerOptions {
   /** Per-token command rate limit; `false` disables. Default: burst 100, 50 per second. */
   rateLimit?: RateLimitOptions | false;
   ws?: WsHubOptions;
+  /** Debounce of the show -> engine program compile (see `ProgramService`). */
+  program?: { debounceMs?: number; maxWaitMs?: number };
   /**
    * Directory with the built web UI to serve (`index.html` plus assets). Default: the
    * monorepo's `apps/web/dist` or `BEACON_WEB_DIR`, if built; `false` serves no UI.
@@ -132,12 +138,23 @@ export function createServer(options: ServerOptions): BeaconServer {
   if (currentShow && !catalog.shows.exists(currentShow)) system.settings.set('currentShowId', null);
 
   const bus = new EventBus((error) => app.log.error({ err: error }, 'event listener failed'));
+  const engineFacade = options.engine ?? new FakeEngine();
+  const live = { grandMaster: 1, blackout: false };
+  const program = new ProgramService({
+    engine: engineFacade,
+    catalog,
+    settings: system.settings,
+    bus,
+    logger: app.log,
+    now,
+    ...options.program,
+  });
   const services: Services = {
     dataDir: options.dataDir,
     system,
     catalog,
     auth: new AuthService(system, { now, ...options.auth }),
-    engine: options.engine ?? new FakeEngine(),
+    engine: engineFacade,
     network: options.network ?? {
       listInterfaces: listIPv4Interfaces,
       discoverArtNetNodes,
@@ -149,7 +166,10 @@ export function createServer(options: ServerOptions): BeaconServer {
       resolveDb: (scope, id) =>
         scope === 'venue' ? catalog.venues.handle(id) : catalog.shows.handle(id),
     }),
-    live: { grandMaster: 1, blackout: false },
+    live,
+    program,
+    programmer: new ProgrammerService({ engine: engineFacade, program, bus }),
+    playback: new PlaybackService({ engine: engineFacade, program, bus, live }),
     logger: app.log,
     now,
   };
@@ -186,6 +206,7 @@ export function createServer(options: ServerOptions): BeaconServer {
     ...resourceRoutes(deps),
     ...rigRoutes(deps),
     ...programRoutes(deps),
+    ...playbackRoutes(deps),
     ...outputRoutes(deps),
     ...planRoutes(deps),
     ...libraryRoutes(deps, { libraryDir: options.libraryDir }),
@@ -254,10 +275,18 @@ export function createServer(options: ServerOptions): BeaconServer {
     } catch (error) {
       app.log.error({ err: error }, 'engine failed to start; DMX output is off');
     }
+    // Compile the open show into the engine (the engine mirrors it, so a failed start or a
+    // later restart still has the program).
+    services.playback.start();
+    services.programmer.start();
+    services.program.start();
   });
 
   app.addHook('onClose', async () => {
     hub.close();
+    services.program.stop();
+    services.programmer.stop();
+    services.playback.stop();
     unsubscribeEngine?.();
     try {
       await engine.stop?.();

@@ -4,12 +4,18 @@ import {
   apiTokenSchema,
   commandDescriptorSchema,
   errorShapeSchema,
+  fixtureValuesSchema,
   getCommandDefinition,
   outputConfigSchema,
+  playbackStateSchema,
+  programDiagnosticsSchema,
+  programmerBufferSchema,
   showIdSchema,
   showSchema,
   snapshotSchema,
+  statePreviewSchema,
   userSchema,
+  venueIdSchema,
   venueSchema,
 } from '@beacon/core';
 import type {
@@ -20,6 +26,8 @@ import type {
   OutputConfig,
   ShowId,
   VenueId,
+  cueIdSchema,
+  cuelistIdSchema,
 } from '@beacon/core';
 import { z } from 'zod';
 import { parseOutput } from './commands.js';
@@ -51,13 +59,25 @@ export const settingsSchema = z.looseObject({
   'network.port': z.number().int(),
   'startup.mode': z.enum(['onOpen', 'onBoot']),
   'venue.createHouseLook': z.boolean(),
+  'programmer.clearAfterRecord': z.boolean(),
+  'playback.backTimeSec': z.number().nullable(),
+  'playback.snapAt': z.union([z.literal(0), z.literal(0.5)]),
   showLock: z.boolean(),
   currentShowId: showIdSchema.nullable(),
   outputs: outputConfigSchema,
 });
 export type ServerSettings = z.infer<typeof settingsSchema>;
 export type SettingsPatch = Partial<
-  Pick<ServerSettings, 'network.host' | 'network.port' | 'startup.mode' | 'venue.createHouseLook'>
+  Pick<
+    ServerSettings,
+    | 'network.host'
+    | 'network.port'
+    | 'startup.mode'
+    | 'venue.createHouseLook'
+    | 'programmer.clearAfterRecord'
+    | 'playback.backTimeSec'
+    | 'playback.snapAt'
+  >
 >;
 
 export const serverStatusSchema = z.object({
@@ -347,6 +367,50 @@ export class BeaconClient implements RawCommandRunner {
 
   updateSettings(patch: SettingsPatch) {
     return this.request('PUT', '/settings', { body: patch, schema: settingsSchema });
+  }
+
+  // ---- programmer, playback and previews ------------------------------------------------------
+
+  /** The caller's own programmer: selection, values, mode, blind target, highlight. */
+  getProgrammer() {
+    return this.request('GET', '/programmer', { schema: programmerBufferSchema });
+  }
+
+  /** The caller's programmer applied over its blind target cue, without touching the output. */
+  previewProgrammer(merged: 'none' | 'live' = 'none') {
+    return this.request('GET', '/preview/programmer', {
+      query: { merged },
+      schema: statePreviewSchema,
+    });
+  }
+
+  /** Active/next cue, progress and master of every cuelist, plus Grand Master and blackout. */
+  getPlayback() {
+    return this.request('GET', '/playback', { schema: playbackStateSchema });
+  }
+
+  /** The latest show compile: version, timing, counts, error and compiler warnings. */
+  getProgramDiagnostics() {
+    return this.request('GET', '/program/diagnostics', { schema: programDiagnosticsSchema });
+  }
+
+  /** The resolved state of a cue without playing it (`merged: 'live'` lays it over the output). */
+  getCueState(
+    cuelistId: z.input<typeof cuelistIdSchema>,
+    cueId: z.input<typeof cueIdSchema>,
+    merged: 'none' | 'live' = 'none',
+  ) {
+    return this.request('GET', `/cuelists/${cuelistId}/cues/${cueId}/state`, {
+      query: { merged },
+      schema: statePreviewSchema,
+    });
+  }
+
+  /** The venue's parked values. */
+  getParked() {
+    return this.request('GET', '/parked', {
+      schema: z.object({ venueId: venueIdSchema, parked: fixtureValuesSchema }),
+    });
   }
 
   getOutputs() {

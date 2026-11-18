@@ -3,8 +3,6 @@ import {
   BeaconError,
   ALL_COMMAND_DEFINITIONS,
   CommandRegistry,
-  masterBlackoutToggle,
-  masterGrandSet,
   outputSetChannelTest,
   showCreate,
   showDelete,
@@ -26,6 +24,8 @@ import { seedShowHouseLook } from '../catalog/house-look.js';
 import type { ServerContext } from '../services.js';
 import { registerCueHandlers } from './handlers-cues.js';
 import { registerPlanHandlers } from './handlers-plan.js';
+import { registerPlaybackHandlers } from './handlers-playback.js';
+import { registerRecordHandlers } from './handlers-record.js';
 import { registerProgramHandlers } from './handlers-program.js';
 import { registerRigHandlers } from './handlers-rig.js';
 import { registerUndoHandlers } from './handlers-undo.js';
@@ -42,6 +42,8 @@ export function registerHandlers(registry: CommandRegistry<ServerContext>): void
   registerPlanHandlers(registry);
   registerProgramHandlers(registry);
   registerCueHandlers(registry);
+  registerPlaybackHandlers(registry);
+  registerRecordHandlers(registry);
   registerUndoHandlers(registry);
 
   // ---- venues ------------------------------------------------------------------------------
@@ -100,7 +102,7 @@ export function registerHandlers(registry: CommandRegistry<ServerContext>): void
         venueId: show.venueId,
       });
     }
-    // M1 only records which show is open; loading it into the engine arrives with the engine.
+    // The `settings` change this emits makes the program service compile the show for the engine.
     services.system.settings.set('currentShowId', show.id);
     return show;
   });
@@ -188,19 +190,6 @@ export function registerHandlers(registry: CommandRegistry<ServerContext>): void
   registry.register(outputSetChannelTest, (input, { services }) => {
     services.engine.setChannel(input.universe, input.channel, input.value);
     return { universe: input.universe, channel: input.channel, value: input.value };
-  });
-
-  registry.register(masterGrandSet, (input, { services }) => {
-    services.engine.setGrandMaster(input.level);
-    services.live.grandMaster = input.level;
-    return { level: input.level };
-  });
-
-  registry.register(masterBlackoutToggle, (input, { services }) => {
-    const on = input.on ?? !services.live.blackout;
-    services.engine.setBlackout(on);
-    services.live.blackout = on;
-    return { blackout: on };
   });
 }
 

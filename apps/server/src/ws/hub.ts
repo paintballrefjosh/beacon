@@ -12,12 +12,19 @@ import type { Credentials } from '../auth/auth-service.js';
 import { AUTH_CHANGED_TOPIC } from '../events/bus.js';
 import type { BusEvent } from '../events/bus.js';
 import type { RouteDeps } from '../http/deps.js';
+import { FixtureStateSource } from '../playback/state-stream.js';
 import { createContext } from '../services.js';
 
 /** About 1 Hz engine counters (polled from the engine facade). */
 export const ENGINE_STATS_TOPIC = 'engine.stats';
 /** Engine errors and watchdog restarts, pushed as they happen (`engineEventSchema`). */
 export const ENGINE_EVENTS_TOPIC = 'engine.events';
+/** Per-fixture visual state (`fixtureStateEventSchema`), streamed only while subscribed. */
+export const FIXTURE_STATE_TOPIC = 'state:fixtures';
+/** The subscriber's own programmer buffer. */
+export const PROGRAMMER_TOPIC = 'programmer';
+/** Cuelist playback events. */
+export const PLAYBACK_TOPIC = 'playback';
 
 export interface WsHubOptions {
   /** Output frame interval. 34 ms keeps streams under 30 Hz. */
@@ -32,6 +39,10 @@ export interface WsHubOptions {
   heartbeatMs?: number;
   /** Most universes one `output:N-M` subscription may cover. */
   maxOutputUniverses?: number;
+  /** `state:fixtures` interval. 34 ms keeps it under 30 Hz. */
+  fixtureStateIntervalMs?: number;
+  /** A full `state:fixtures` event is sent at least this often (default 5 s). */
+  fixtureFullRefreshMs?: number;
 }
 
 const OPEN = 1;
@@ -47,6 +58,10 @@ class WsSession {
   readonly outputs = new Map<string, OutputSubscription>();
   /** Last frame sent per `topic#universe`, so unchanged universes are not resent. */
   readonly lastSent = new Map<string, Uint8Array>();
+  /** `state:fixtures` bookkeeping: what this client last received. */
+  fixtureKeys: string[] | null = null;
+  fixtureVersion = -1;
+  fixtureFullAt = 0;
   alive = true;
 
   constructor(
@@ -73,6 +88,8 @@ export class WsHub {
   readonly #unsubscribeBus: () => void;
   #outputTimer: NodeJS.Timeout | undefined;
   #statsTimer: NodeJS.Timeout | undefined;
+  #fixtureTimer: NodeJS.Timeout | undefined;
+  readonly #fixtureSource: FixtureStateSource;
   #heartbeatTimer: NodeJS.Timeout | undefined;
 
   constructor(deps: RouteDeps, options: WsHubOptions = {}) {
@@ -84,8 +101,11 @@ export class WsHub {
       maxBacklogBytes: 4 * 1024 * 1024,
       heartbeatMs: 30_000,
       maxOutputUniverses: 64,
+      fixtureStateIntervalMs: 34,
+      fixtureFullRefreshMs: 5000,
       ...options,
     };
+    this.#fixtureSource = new FixtureStateSource(deps.services.engine, deps.services.program);
     this.#unsubscribeBus = deps.services.bus.subscribe((event) => this.#onBusEvent(event));
   }
 
@@ -112,10 +132,15 @@ export class WsHub {
 
   close(): void {
     this.#unsubscribeBus();
-    for (const timer of [this.#outputTimer, this.#statsTimer, this.#heartbeatTimer]) {
+    for (const timer of [
+      this.#outputTimer,
+      this.#statsTimer,
+      this.#fixtureTimer,
+      this.#heartbeatTimer,
+    ]) {
       if (timer) clearInterval(timer);
     }
-    this.#outputTimer = this.#statsTimer = this.#heartbeatTimer = undefined;
+    this.#outputTimer = this.#statsTimer = this.#fixtureTimer = this.#heartbeatTimer = undefined;
     for (const session of this.#sessions) session.socket.terminate();
     this.#sessions.clear();
   }
@@ -236,6 +261,29 @@ export class WsHub {
     // Send the current frame immediately instead of waiting for a change.
     this.#streamOutputs([session], true);
     if (topics.includes(ENGINE_STATS_TOPIC)) this.#sendStats(session);
+    this.#sendInitial(session, topics);
+  }
+
+  /** What a client needs right after subscribing, instead of waiting for the next change. */
+  #sendInitial(session: WsSession, topics: readonly string[]): void {
+    const { services } = this.#deps;
+    if (topics.includes(PROGRAMMER_TOPIC)) {
+      this.#send(session, {
+        type: 'event',
+        topic: PROGRAMMER_TOPIC,
+        data: services.programmer.view(session.actor),
+      });
+    }
+    if (topics.includes(PLAYBACK_TOPIC)) {
+      for (const data of services.playback.snapshotEvents()) {
+        this.#send(session, { type: 'event', topic: PLAYBACK_TOPIC, data });
+      }
+    }
+    if (topics.includes(FIXTURE_STATE_TOPIC)) {
+      // Forget what this client has so the next tick sends a full state.
+      session.fixtureKeys = null;
+      this.#streamFixtureState([session]);
+    }
   }
 
   #unsubscribe(session: WsSession, topics: string[], id: string | undefined): void {
@@ -299,6 +347,12 @@ export class WsHub {
     for (const session of this.#sessions) {
       if (!session.topics.has(event.topic)) continue;
       if (event.requires && !hasPermission(session.actor, event.requires)) continue;
+      if (
+        event.actor &&
+        (event.actor.kind !== session.actor.kind || event.actor.id !== session.actor.id)
+      ) {
+        continue;
+      }
       this.#send(session, { type: 'event', topic: event.topic, data: event.data });
     }
   }
@@ -308,6 +362,17 @@ export class WsHub {
   #updateTimers(): void {
     const wantsOutput = [...this.#sessions].some((s) => s.outputs.size > 0);
     const wantsStats = [...this.#sessions].some((s) => s.topics.has(ENGINE_STATS_TOPIC));
+    const wantsFixtures = [...this.#sessions].some((s) => s.topics.has(FIXTURE_STATE_TOPIC));
+    if (wantsFixtures && !this.#fixtureTimer) {
+      this.#fixtureTimer = setInterval(
+        () => this.#streamFixtureState(this.#sessions),
+        this.#options.fixtureStateIntervalMs,
+      );
+      this.#fixtureTimer.unref();
+    } else if (!wantsFixtures && this.#fixtureTimer) {
+      clearInterval(this.#fixtureTimer);
+      this.#fixtureTimer = undefined;
+    }
     if (wantsOutput && !this.#outputTimer) {
       this.#outputTimer = setInterval(
         () => this.#streamOutputs(this.#sessions, false),
@@ -388,11 +453,50 @@ export class WsHub {
     }
   }
 
+  /**
+   * `state:fixtures` (SPEC §9.4): one frame is computed per tick and shared by all subscribers.
+   * Each client gets a full event first (and when the program changed, and every
+   * `fixtureFullRefreshMs`), otherwise only the fixtures that changed since what it last got;
+   * nothing is sent when nothing changed.
+   */
+  #streamFixtureState(sessions: Iterable<WsSession>): void {
+    let frame: ReturnType<FixtureStateSource['frame']> | undefined;
+    const now = this.#deps.services.now();
+    for (const session of sessions) {
+      if (!session.topics.has(FIXTURE_STATE_TOPIC) || session.socket.readyState !== OPEN) continue;
+      if (session.socket.bufferedAmount > this.#options.maxOutputBacklogBytes) continue;
+      if (frame === undefined) frame = this.#fixtureSource.frame();
+      if (!frame) continue;
+      const full =
+        session.fixtureKeys === null ||
+        session.fixtureVersion !== frame.programVersion ||
+        session.fixtureKeys.length !== frame.keys.length ||
+        now - session.fixtureFullAt >= this.#options.fixtureFullRefreshMs;
+      let fixtures = frame.visuals;
+      if (!full) {
+        const previous = session.fixtureKeys as string[];
+        const { keys } = frame;
+        fixtures = frame.visuals.filter((_, i) => previous[i] !== keys[i]);
+        if (fixtures.length === 0) continue;
+      }
+      const sent = this.#send(session, {
+        type: 'event',
+        topic: FIXTURE_STATE_TOPIC,
+        data: { programVersion: frame.programVersion, full, fixtures },
+      });
+      if (!sent) continue;
+      session.fixtureKeys = frame.keys;
+      session.fixtureVersion = frame.programVersion;
+      if (full) session.fixtureFullAt = now;
+    }
+  }
+
   #drop(session: WsSession): void {
     this.#sessions.delete(session);
     session.topics.clear();
     session.outputs.clear();
     session.lastSent.clear();
+    session.fixtureKeys = null;
     this.#updateTimers();
     if (this.#sessions.size === 0 && this.#heartbeatTimer) {
       clearInterval(this.#heartbeatTimer);

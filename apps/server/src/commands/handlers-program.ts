@@ -111,6 +111,62 @@ function assertPresetValuesValid(
 const presetLabel = (p: Pick<Preset, 'category' | 'number' | 'name'>): string =>
   `${p.category} preset ${p.number} "${p.name}"`;
 
+export interface SavePresetInput {
+  category: PresetCategory;
+  scope?: 'venue' | 'show' | undefined;
+  number?: number | undefined;
+  name?: string | undefined;
+  merge: boolean;
+  byFixture: FixtureValues;
+  byProfile: ProfileValues;
+}
+
+/** Create or update the preset (`preset.record` and `preset.recordFromProgrammer`). */
+export function savePreset(
+  s: ProgramSession,
+  ctx: ServerContext,
+  input: SavePresetInput,
+): { preset: Preset; created: boolean } {
+  const scope = input.scope ?? (input.category === 'Position' ? 'venue' : 'show');
+  assertPresetValuesValid(s, input);
+  const incomingFixture = input.byFixture;
+  const incomingProfile = input.byProfile;
+  const existing =
+    input.number === undefined
+      ? undefined
+      : s.program.presetByNumber(scope, input.category, input.number);
+
+  let preset: Preset;
+  if (existing) {
+    preset = presetSchema.parse({
+      ...existing,
+      name: input.name ?? existing.name,
+      values: input.merge
+        ? {
+            byFixture: mergeKeyedValues(existing.values.byFixture, incomingFixture),
+            byProfile: mergeKeyedValues(existing.values.byProfile, incomingProfile),
+          }
+        : { byFixture: incomingFixture, byProfile: incomingProfile },
+    });
+  } else {
+    const number =
+      input.number ??
+      lowestFreeNumber(s.program.presets({ scope, category: input.category }).map((p) => p.number));
+    preset = presetSchema.parse({
+      id: newId<PresetId>(),
+      number,
+      name: input.name ?? `${input.category} ${number}`,
+      category: input.category,
+      scope,
+      values: { byFixture: incomingFixture, byProfile: incomingProfile },
+    });
+  }
+  const writer = writerFor(s, scope);
+  s.atomic(() => writer.put('presets', preset, existing ?? null));
+  ctx.recorder.summary = `Recorded ${presetLabel(preset)}`;
+  return { preset, created: !existing };
+}
+
 /** Bind the group and preset data commands. */
 export function registerProgramHandlers(registry: CommandRegistry<ServerContext>): void {
   // ---- groups ------------------------------------------------------------------------------
@@ -190,46 +246,15 @@ export function registerProgramHandlers(registry: CommandRegistry<ServerContext>
 
   registry.register(presetRecord, (input, ctx) => {
     const s = openProgramSession(ctx);
-    const scope = input.scope ?? (input.category === 'Position' ? 'venue' : 'show');
-    assertPresetValuesValid(s, input.values);
-    const incomingFixture = input.values.byFixture ?? {};
-    const incomingProfile = input.values.byProfile ?? {};
-    const existing =
-      input.number === undefined
-        ? undefined
-        : s.program.presetByNumber(scope, input.category, input.number);
-
-    let preset: Preset;
-    if (existing) {
-      preset = presetSchema.parse({
-        ...existing,
-        name: input.name ?? existing.name,
-        values: input.merge
-          ? {
-              byFixture: mergeKeyedValues(existing.values.byFixture, incomingFixture),
-              byProfile: mergeKeyedValues(existing.values.byProfile, incomingProfile),
-            }
-          : { byFixture: incomingFixture, byProfile: incomingProfile },
-      });
-    } else {
-      const number =
-        input.number ??
-        lowestFreeNumber(
-          s.program.presets({ scope, category: input.category }).map((p) => p.number),
-        );
-      preset = presetSchema.parse({
-        id: newId<PresetId>(),
-        number,
-        name: input.name ?? `${input.category} ${number}`,
-        category: input.category,
-        scope,
-        values: { byFixture: incomingFixture, byProfile: incomingProfile },
-      });
-    }
-    const writer = writerFor(s, scope);
-    s.atomic(() => writer.put('presets', preset, existing ?? null));
-    ctx.recorder.summary = `Recorded ${presetLabel(preset)}`;
-    return { preset, created: !existing };
+    return savePreset(s, ctx, {
+      category: input.category,
+      scope: input.scope,
+      number: input.number,
+      name: input.name,
+      merge: input.merge,
+      byFixture: input.values.byFixture ?? {},
+      byProfile: input.values.byProfile ?? {},
+    });
   });
 
   registry.register(presetUpdate, (input, ctx) => {

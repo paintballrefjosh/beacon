@@ -1,5 +1,19 @@
-import { engineEventSchema, playbackEventSchema, showChangeEventSchema } from '@beacon/core';
-import type { EngineEvent, PlaybackEvent, ShowChangeEvent } from '@beacon/core';
+import {
+  cueEventSchema,
+  engineEventSchema,
+  fixtureStateEventSchema,
+  playbackEventSchema,
+  programmerEventSchema,
+  showChangeEventSchema,
+} from '@beacon/core';
+import type {
+  CueEvent,
+  EngineEvent,
+  FixtureStateEvent,
+  PlaybackEvent,
+  ProgrammerBuffer,
+  ShowChangeEvent,
+} from '@beacon/core';
 import { z } from 'zod';
 
 /** Number of slots in a DMX universe. */
@@ -47,6 +61,11 @@ export interface TopicEventMap {
   'engine.events': EngineEvent;
   'engine.stats': EngineStatsEvent;
   playback: PlaybackEvent;
+  /** The subscriber's own programmer buffer. */
+  programmer: ProgrammerBuffer;
+  /** Per-fixture visual state: full on subscribe / program change / periodically, else deltas. */
+  'state:fixtures': FixtureStateEvent;
+  'cue.events': CueEvent;
 }
 
 export type KnownTopic = keyof TopicEventMap;
@@ -64,6 +83,9 @@ const TOPIC_SCHEMAS: Readonly<Record<string, z.ZodType>> = {
   'engine.events': engineEventSchema,
   'engine.stats': engineStatsEventSchema,
   playback: playbackEventSchema,
+  programmer: programmerEventSchema,
+  'state:fixtures': fixtureStateEventSchema,
+  'cue.events': cueEventSchema,
 };
 
 /** The schema that validates events of `topic`, if the topic has a fixed payload. */

@@ -5,6 +5,9 @@ import type { AuthService } from './auth/auth-service.js';
 import type { Catalog } from './catalog/catalog.js';
 import type { EngineFacade } from './engine/facade.js';
 import type { ChangeEmitter, EventBus } from './events/bus.js';
+import type { PlaybackService } from './playback/playback-service.js';
+import type { ProgramService } from './playback/program-service.js';
+import type { ProgrammerService } from './playback/programmer-service.js';
 import type { SystemDb } from './system/system-db.js';
 import { ChangeRecorder } from './undo/recorder.js';
 import type { UndoService } from './undo/undo-service.js';
@@ -37,6 +40,12 @@ export interface Services {
   /** Per-actor undo/redo history (SPEC §9.5). */
   undo: UndoService;
   live: LiveState;
+  /** Compiles the open show for the engine and keeps it in step (see `playback/`). */
+  program: ProgramService;
+  /** Per-actor programmer buffers and the live programmer layer. */
+  programmer: ProgrammerService;
+  /** Cuelist runtime state and the transport commands' helper. */
+  playback: PlaybackService;
   logger: FastifyBaseLogger;
   now: () => number;
 }

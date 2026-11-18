@@ -133,7 +133,7 @@ describe('OpenAPI document', () => {
       expect(output, def.name).toEqual(expectedOutput);
     }
     // Commands without a handler are not advertised.
-    expect(doc.paths['/commands/cuelist.go']).toBeUndefined();
+    expect(doc.paths['/commands/tempo.set']).toBeUndefined();
     expect(doc.paths['/commands']?.['get']).toBeDefined();
   });
 

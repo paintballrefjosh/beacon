@@ -28,10 +28,32 @@ interface DataRow {
  * A cue document carries its `cuelistId` (the `cuelist_id` column mirrors it).
  */
 export class ProgramReader {
+  /**
+   * @param cueCache optional memo of parsed cues keyed by cue id and valid for the exact
+   *   stored text: schema validation of big cues is the slowest part of a recompile, and most
+   *   cues do not change between compiles. Cached records are shared, so callers that use it
+   *   (the program compiler) must treat them as read-only.
+   */
   constructor(
     readonly venueDb: Db,
     readonly showDb: Db,
+    private readonly cueCache?: Map<string, { raw: string; cue: CueRecord }>,
   ) {}
+
+  #parseCue(raw: string): CueRecord {
+    if (!this.cueCache) return cueRecordSchema.parse(JSON.parse(raw));
+    // The row's id is inside the JSON; a cheap key avoids parsing before the lookup.
+    const key = raw.slice(0, 120);
+    this.usedCueKeys.add(key);
+    const hit = this.cueCache.get(key);
+    if (hit?.raw === raw) return hit.cue;
+    const cue = cueRecordSchema.parse(JSON.parse(raw));
+    this.cueCache.set(key, { raw, cue });
+    return cue;
+  }
+
+  /** Cache keys read through this reader; the owner prunes the cache to these. */
+  readonly usedCueKeys = new Set<string>();
 
   // ---- groups ----------------------------------------------------------------------------
 
@@ -119,7 +141,7 @@ export class ProgramReader {
     return (
       this.showDb.prepare('SELECT data FROM cues WHERE cuelist_id = ?').all(cuelistId) as DataRow[]
     )
-      .map((row) => cueRecordSchema.parse(JSON.parse(row.data)))
+      .map((row) => this.#parseCue(row.data))
       .sort((a, b) => compareCueNumbers(a.number, b.number));
   }
 

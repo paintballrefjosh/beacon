@@ -36,6 +36,7 @@ describe('default house look', () => {
     const venue = (await h.get<Venue>(`/venues/${h.venue.id}`)).body;
     expect(venue.settings).toEqual({
       createHouseLook: true,
+      parked: {},
       houseLook: { cuelistNumber: 1000, cueNumber: '1' },
     });
     const presets = (await h.get<Preset[]>('/presets?scope=venue')).body;
@@ -111,7 +112,7 @@ describe('default house look', () => {
         body: { name: 'Chapel', createHouseLook: false },
       })
     ).body;
-    expect(quiet.settings).toEqual({ createHouseLook: false, houseLook: null });
+    expect(quiet.settings).toEqual({ createHouseLook: false, houseLook: null, parked: {} });
     const show = await createShow(h.server, h.admin.cookie, quiet.id, 'Chapel service');
     await h.ok('show.open', { showId: show.id });
     expect(await cuelists(h)).toEqual([]);

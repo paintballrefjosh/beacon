@@ -1,0 +1,128 @@
+import {
+  BeaconError,
+  cueIdSchema,
+  cuelistIdSchema,
+  fixtureValuesSchema,
+  playbackStateSchema,
+  previewMergeSchema,
+  programDiagnosticsSchema,
+  programmerBufferSchema,
+  statePreviewSchema,
+  venueIdSchema,
+} from '@beacon/core';
+import type { Actor } from '@beacon/core';
+import { z } from 'zod';
+import { computeCueState, computeProgrammerPreview } from '../playback/cue-state.js';
+import type { RouteDeps } from './deps.js';
+import { defineRoute } from './route.js';
+import type { RouteDef } from './route.js';
+
+const cueStateParams = z.object({ id: cuelistIdSchema, cueId: cueIdSchema });
+const previewQuery = z.object({ merged: previewMergeSchema.default('none') });
+
+const MERGED_DOC =
+  '`merged=live` lays the look over what is live now (approximate: the look values over the ' +
+  'current slot values); the default shows unset slots at their defaults.';
+
+/**
+ * Live state of the programmer, playback and the compiled program (SPEC §9.3, §9.4). Changes
+ * go through commands (`programmer.*`, `selection.*`, `cue.record`, `cuelist.go`, ...); these
+ * are the reads and previews, none of which touch the output.
+ */
+export function playbackRoutes(deps: RouteDeps): RouteDef[] {
+  const { services } = deps;
+
+  return [
+    defineRoute({
+      method: 'GET',
+      path: '/programmer',
+      summary: "The caller's programmer",
+      description:
+        "The calling actor's own programmer: selection, programmed values (preset references " +
+        'included), mode (`live` or `blind`), blind target and highlight. Also pushed on the ' +
+        '`programmer` WebSocket topic.',
+      tags: ['Programmer'],
+      auth: 'authenticated',
+      response: programmerBufferSchema,
+      handler: ({ actor }) => services.programmer.view(actor as Actor),
+    }),
+    defineRoute({
+      method: 'GET',
+      path: '/preview/programmer',
+      summary: 'Preview the programmer',
+      description:
+        "The visual result of the caller's programmer without touching the output: applied over " +
+        `the look of the blind target cue when one is set. ${MERGED_DOC} The \`look\` marks the ` +
+        "programmer's values with source `programmer`.",
+      tags: ['Programmer'],
+      auth: 'authenticated',
+      query: previewQuery,
+      response: statePreviewSchema,
+      handler: ({ actor, query }) =>
+        computeProgrammerPreview(services, actor as Actor, query.merged),
+    }),
+    defineRoute({
+      method: 'GET',
+      path: '/playback',
+      summary: 'Playback state',
+      description:
+        'Every cuelist of the open show with its active and next cue (number, name), progress, ' +
+        'master and pending follow/wait trigger, plus the Grand Master and blackout. ' +
+        'Also pushed on the `playback` WebSocket topic.',
+      tags: ['Playback'],
+      auth: { permission: 'show.view' },
+      response: playbackStateSchema,
+      handler: () => services.playback.snapshot(),
+    }),
+    defineRoute({
+      method: 'GET',
+      path: '/program/diagnostics',
+      summary: 'Program diagnostics',
+      description:
+        'The result of the latest compile of the open show for the engine: its version, how ' +
+        'long it took, slot and cuelist counts, a compile error (the previous program keeps ' +
+        'running) and the warnings the compiler produced (unknown fixtures, missing presets, ...).',
+      tags: ['Playback'],
+      auth: { permission: 'show.view' },
+      response: programDiagnosticsSchema,
+      handler: () => {
+        services.program.ensureFresh();
+        return services.program.diagnostics();
+      },
+    }),
+    defineRoute({
+      method: 'GET',
+      path: '/cuelists/:id/cues/:cueId/state',
+      summary: 'Resolved state of a cue',
+      description:
+        'What the cue looks like when played, without playing it: the resolved look with the ' +
+        'source of every value (`recorded` here or `tracked` from an earlier cue), fixtures it ' +
+        'releases or holds, the slot values, and a per-fixture visual summary (intensity, ' +
+        `colour, pan/tilt). ${MERGED_DOC}`,
+      tags: ['Cuelists'],
+      auth: { permission: 'show.view' },
+      params: cueStateParams,
+      query: previewQuery,
+      response: statePreviewSchema,
+      handler: ({ params, query }) =>
+        computeCueState(services, params.id, params.cueId, query.merged),
+    }),
+    defineRoute({
+      method: 'GET',
+      path: '/parked',
+      summary: 'Parked values',
+      description:
+        "The open show's venue's parked values (`fixture.park` / `fixture.unpark`): pinned on " +
+        'the output above cuelists and the programmer.',
+      tags: ['Programmer'],
+      auth: { permission: 'show.view' },
+      response: z.object({ venueId: venueIdSchema, parked: fixtureValuesSchema }),
+      handler: () => {
+        const compiled = services.program.ensureFresh();
+        if (!compiled?.venueId) throw BeaconError.conflict('No show is open');
+        const venue = services.catalog.venues.require(compiled.venueId);
+        return { venueId: compiled.venueId, parked: venue.settings.parked };
+      },
+    }),
+  ];
+}

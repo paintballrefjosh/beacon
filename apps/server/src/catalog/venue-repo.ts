@@ -1,5 +1,5 @@
 import { BeaconError, newId, venueSchema, venueSettingsSchema } from '@beacon/core';
-import type { HouseLookTarget, Venue, VenueId } from '@beacon/core';
+import type { FixtureValues, HouseLookTarget, Venue, VenueId } from '@beacon/core';
 import type { Database as Db } from 'better-sqlite3';
 import { VENUE_MIGRATIONS } from '../db/migrations.js';
 import { HOUSE_LOOK_DEFAULT, createHouseLightsPreset } from './house-look.js';
@@ -94,6 +94,16 @@ export class VenueRepo extends FileRepo {
   setHouseLook(id: string, houseLook: HouseLookTarget | null): Venue {
     const venue = this.require(id);
     const settings = venueSettingsSchema.parse({ ...venue.settings, houseLook });
+    this.open(id)
+      .prepare('UPDATE venue SET settings = ?, updated_at = ? WHERE id = ?')
+      .run(JSON.stringify(settings), nowIso(this.options.now), id);
+    return this.require(id);
+  }
+
+  /** Replace the venue's parked values (`fixture.park`, SPEC §5.1). */
+  setParked(id: string, parked: FixtureValues): Venue {
+    const venue = this.require(id);
+    const settings = venueSettingsSchema.parse({ ...venue.settings, parked });
     this.open(id)
       .prepare('UPDATE venue SET settings = ?, updated_at = ? WHERE id = ?')
       .run(JSON.stringify(settings), nowIso(this.options.now), id);

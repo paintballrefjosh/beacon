@@ -1,10 +1,46 @@
-import type { OutputConfig } from '@beacon/core';
+import type {
+  CuelistRuntimeState,
+  OutputConfig,
+  PlaybackProgram,
+  ProgramCue,
+  ProgramCuelist,
+  SlotValues,
+} from '@beacon/core';
 import { DMX_CHANNELS } from './facade.js';
-import type { EngineFacade, EngineFacadeEvent, EngineStats } from './facade.js';
+import type {
+  EngineCueEvent,
+  EngineFacade,
+  EngineFacadeEvent,
+  EnginePlaybackEvent,
+  EngineStats,
+  SlotSnapshot,
+} from './facade.js';
+
+/** Runtime state of one cuelist in the fake engine. */
+interface FakeList {
+  def: ProgramCuelist;
+  /** Index of the active cue, -1 when idle/released. */
+  index: number;
+  /** Activation order, for LTP between cuelists. */
+  seq: number;
+  master: number;
+  /** Link loops taken per cue index. */
+  loops: Map<number, number>;
+}
+
+const MAX_CASCADE = 64;
 
 /**
  * In-memory stand-in for the real engine. It applies channel overrides, Grand Master and
  * blackout so the output monitor and tests see believable data, and records calls for assertions.
+ *
+ * Playback is simulated **instantly and without timing**: GO/back/jump put a cuelist on a cue
+ * at once (fades, delays and wait times are ignored), `follow`/`wait` cues and `link`s run as
+ * a chain at the same moment, cuelists merge by priority (HTP/LTP intensity), then masters,
+ * programmer, parked values and Grand Master/Blackout apply, and `getUniverse` encodes the
+ * result (virtual dimmer, invert, curves, 8/16/24 bit). `playback` and cue events are delivered
+ * asynchronously (a microtask later), like the real engine's "next frame". This is enough to
+ * test everything above the engine; the real engine has its own timing tests.
  */
 export class FakeEngine implements EngineFacade {
   readonly #overrides = new Map<number, Map<number, number>>();
@@ -22,6 +58,25 @@ export class FakeEngine implements EngineFacade {
   started = false;
   stopped = false;
   readonly #listeners = new Set<(event: EngineFacadeEvent) => void>();
+
+  // Playback simulation.
+  #program: PlaybackProgram | null = null;
+  #lists = new Map<string, FakeList>();
+  #seq = 0;
+  readonly #programmer = new Map<string, number>();
+  readonly #parked = new Map<string, number>();
+  #slotValues: Float32Array | null = null;
+  readonly #playbackListeners = new Set<(event: EnginePlaybackEvent) => void>();
+  readonly #cueListeners = new Set<(event: EngineCueEvent) => void>();
+  #notifyScheduled = false;
+  #pendingCueEvents: EngineCueEvent[] = [];
+
+  /** Programs passed to `loadProgram`, in order (for tests). */
+  readonly loadedPrograms: PlaybackProgram[] = [];
+  /** Every playback call, e.g. `go:<cuelistId>` (for tests). */
+  readonly playbackCalls: string[] = [];
+  /** Every `setProgrammer` / `clearProgrammer` call (for tests: blind edits must add none). */
+  readonly programmerCalls: { kind: 'set' | 'clear'; slots: number; fadeSec: number }[] = [];
 
   start(outputs: OutputConfig): Promise<void> {
     if (this.failNextStart) {
@@ -83,11 +138,13 @@ export class FakeEngine implements EngineFacade {
   setGrandMaster(level: number): void {
     this.#grandMaster = level;
     this.#changes++;
+    this.#recompute();
   }
 
   setBlackout(on: boolean): void {
     this.#blackout = on;
     this.#changes++;
+    this.#recompute();
   }
 
   stats(): EngineStats {
@@ -106,12 +163,300 @@ export class FakeEngine implements EngineFacade {
 
   getUniverse(universe: number): Uint8Array {
     const frame = new Uint8Array(DMX_CHANNELS);
-    if (this.#blackout) return frame;
+    this.#encode(universe, frame);
     const channels = this.#overrides.get(universe);
     if (!channels) return frame;
-    for (const [channel, value] of channels) {
-      frame[channel - 1] = Math.round(value * this.#grandMaster);
-    }
+    // Channel tests bypass the masters, like the real engine's test layer.
+    for (const [channel, value] of channels) frame[channel - 1] = value;
     return frame;
+  }
+
+  // ---- playback simulation -----------------------------------------------------------------
+
+  loadProgram(program: PlaybackProgram): void {
+    this.playbackCalls.push(`load:${program.version}`);
+    this.loadedPrograms.push(program);
+    const previous = this.#lists;
+    const keys = new Set(program.slots.map((slot) => slot.key));
+    this.#program = program;
+    this.#lists = new Map();
+    for (const def of program.cuelists) {
+      const before = previous.get(def.id);
+      let index = -1;
+      if (before && before.index >= 0) {
+        const activeId = before.def.cues[before.index]?.id;
+        index = def.cues.findIndex((c) => c.id === activeId);
+        if (index < 0) index = Math.min(before.index, def.cues.length - 1);
+      }
+      this.#lists.set(def.id, {
+        def,
+        index,
+        seq: before?.seq ?? 0,
+        master: before?.master ?? def.masterLevel,
+        loops: new Map(),
+      });
+    }
+    for (const map of [this.#programmer, this.#parked]) {
+      for (const key of [...map.keys()]) if (!keys.has(key)) map.delete(key);
+    }
+    this.#slotValues = new Float32Array(program.slots.length);
+    this.#finish();
+  }
+
+  go(cuelistId: string): void {
+    this.playbackCalls.push(`go:${cuelistId}`);
+    const list = this.#lists.get(cuelistId);
+    if (!list) return;
+    const next = list.index < 0 ? 0 : list.index + 1;
+    if (next >= list.def.cues.length) {
+      if (!list.def.wrap || list.def.cues.length === 0) return;
+      this.#enter(list, 0);
+    } else this.#enter(list, next);
+    this.#finish();
+  }
+
+  back(cuelistId: string): void {
+    this.playbackCalls.push(`back:${cuelistId}`);
+    const list = this.#lists.get(cuelistId);
+    if (!list || list.def.cues.length === 0) return;
+    let target = list.index - 1;
+    if (target < 0) {
+      if (!list.def.wrap) return;
+      target = list.def.cues.length - 1;
+    }
+    this.#enter(list, target);
+    this.#finish();
+  }
+
+  jump(cuelistId: string, cueIndex: number): void {
+    this.playbackCalls.push(`jump:${cuelistId}:${cueIndex}`);
+    const list = this.#lists.get(cuelistId);
+    if (!list || cueIndex < 0 || cueIndex >= list.def.cues.length) return;
+    this.#enter(list, cueIndex);
+    this.#finish();
+  }
+
+  release(cuelistId: string, _timeSec?: number): void {
+    this.playbackCalls.push(`release:${cuelistId}`);
+    const list = this.#lists.get(cuelistId);
+    if (list) this.#releaseList(list);
+    this.#finish();
+  }
+
+  releaseAll(_timeSec?: number): void {
+    this.playbackCalls.push('releaseAll');
+    for (const list of this.#lists.values()) this.#releaseList(list);
+    this.#finish();
+  }
+
+  setCuelistMaster(cuelistId: string, level: number): void {
+    this.playbackCalls.push(`master:${cuelistId}:${level}`);
+    const list = this.#lists.get(cuelistId);
+    if (list) list.master = level;
+    this.#finish();
+  }
+
+  setProgrammer(values: SlotValues, fadeSec = 0): void {
+    this.programmerCalls.push({ kind: 'set', slots: values.slots.length, fadeSec });
+    this.#store(this.#programmer, values);
+    this.#finish();
+  }
+
+  clearProgrammer(fadeSec = 0): void {
+    this.programmerCalls.push({ kind: 'clear', slots: 0, fadeSec });
+    this.#programmer.clear();
+    this.#finish();
+  }
+
+  setParked(values: SlotValues): void {
+    this.playbackCalls.push('parked');
+    this.#parked.clear();
+    this.#store(this.#parked, values);
+    this.#finish();
+  }
+
+  getSlotValues(): SlotSnapshot | null {
+    if (!this.#program || !this.#slotValues) return null;
+    return { values: this.#slotValues, programVersion: this.#program.version };
+  }
+
+  onPlayback(listener: (event: EnginePlaybackEvent) => void): () => void {
+    this.#playbackListeners.add(listener);
+    return () => {
+      this.#playbackListeners.delete(listener);
+    };
+  }
+
+  onCueEvent(listener: (event: EngineCueEvent) => void): () => void {
+    this.#cueListeners.add(listener);
+    return () => {
+      this.#cueListeners.delete(listener);
+    };
+  }
+
+  /** The runtime state of every cuelist, as the real engine would report it. */
+  playbackStates(): CuelistRuntimeState[] {
+    return [...this.#lists.values()].map((list) => this.#state(list));
+  }
+
+  // ---- internals ---------------------------------------------------------------------------
+
+  #store(map: Map<string, number>, values: SlotValues): void {
+    const slots = this.#program?.slots;
+    if (!slots) return;
+    for (let k = 0; k < values.slots.length; k++) {
+      const slot = slots[values.slots[k] as number];
+      if (slot) map.set(slot.key, values.values[k] as number);
+    }
+  }
+
+  #activeCueId(list: FakeList): string | null {
+    return list.index >= 0 ? (list.def.cues[list.index]?.id ?? null) : null;
+  }
+
+  #releaseList(list: FakeList): void {
+    if (list.index < 0) return;
+    const cue = list.def.cues[list.index];
+    list.index = -1;
+    if (cue) this.#pendingCueEvents.push(this.#cueEvent('released', list, cue));
+  }
+
+  #state(list: FakeList): CuelistRuntimeState {
+    const { cues } = list.def;
+    let next = list.index + 1;
+    if (next >= cues.length) next = list.def.wrap && cues.length > 0 ? 0 : -1;
+    return {
+      cuelistId: list.def.id,
+      activeCueIndex: list.index,
+      activeCueId: this.#activeCueId(list),
+      nextCueIndex: next,
+      progress: 1,
+      pendingTriggerSec: null,
+      master: list.master,
+      releasing: false,
+    };
+  }
+
+  #cueEvent(kind: EngineCueEvent['kind'], list: FakeList, cue: ProgramCue): EngineCueEvent {
+    return { kind, cuelistId: list.def.id, cueId: cue.id, at: Date.now() };
+  }
+
+  /** Put a list on a cue, then run follow/wait chains and links instantly. */
+  #enter(list: FakeList, start: number): void {
+    let index = start;
+    for (let step = 0; step < MAX_CASCADE; step++) {
+      list.index = index;
+      list.seq = ++this.#seq;
+      const cue = list.def.cues[index];
+      if (!cue) return;
+      this.#pendingCueEvents.push(this.#cueEvent('started', list, cue));
+      this.#pendingCueEvents.push(this.#cueEvent('completed', list, cue));
+      if (cue.link) {
+        const taken = list.loops.get(index) ?? 0;
+        if (cue.link.loopCount === null || taken < cue.link.loopCount) {
+          list.loops.set(index, taken + 1);
+          index = cue.link.cueIndex;
+          continue;
+        }
+        list.loops.delete(index);
+      }
+      const next = list.def.cues[index + 1];
+      if (next && next.trigger.kind !== 'go') {
+        index += 1;
+        continue;
+      }
+      return;
+    }
+  }
+
+  #finish(): void {
+    this.#recompute();
+    this.#notify();
+  }
+
+  #notify(): void {
+    if (this.#notifyScheduled) return;
+    this.#notifyScheduled = true;
+    queueMicrotask(() => {
+      this.#notifyScheduled = false;
+      const events = this.#pendingCueEvents;
+      this.#pendingCueEvents = [];
+      const program = this.#program;
+      if (program) {
+        const states = this.playbackStates();
+        for (const listener of [...this.#playbackListeners]) {
+          listener({ states, programVersion: program.version });
+        }
+      }
+      for (const event of events) for (const listener of [...this.#cueListeners]) listener(event);
+    });
+  }
+
+  /** Merge cuelists, programmer, parked and masters into the slot values. */
+  #recompute(): void {
+    const program = this.#program;
+    const out = this.#slotValues;
+    if (!program || !out) return;
+    const { slots } = program;
+    for (let i = 0; i < slots.length; i++) out[i] = (slots[i] as (typeof slots)[number]).default;
+    const claimed = new Uint8Array(slots.length);
+    const active = [...this.#lists.values()]
+      .filter((l) => l.index >= 0)
+      .sort((a, b) => a.def.priority - b.def.priority || a.seq - b.seq);
+    for (const list of active) {
+      const cue = list.def.cues[list.index];
+      if (!cue) continue;
+      for (let k = 0; k < cue.slots.length; k++) {
+        const s = cue.slots[k] as number;
+        const slot = slots[s];
+        if (!slot) continue;
+        let v = cue.values[k] as number;
+        if (slot.intensity) {
+          v *= list.master;
+          if (list.def.intensityMerge === 'HTP' && claimed[s] === 1) {
+            v = Math.max(out[s] as number, v);
+          }
+        }
+        out[s] = v;
+        claimed[s] = 1;
+      }
+    }
+    const index = new Map(slots.map((slot, i) => [slot.key, i]));
+    for (const map of [this.#programmer, this.#parked]) {
+      for (const [key, value] of map) {
+        const i = index.get(key);
+        if (i !== undefined) out[i] = value;
+      }
+    }
+    const gm = this.#blackout ? 0 : this.#grandMaster;
+    for (let i = 0; i < slots.length; i++) {
+      if ((slots[i] as (typeof slots)[number]).intensity) out[i] = (out[i] as number) * gm;
+    }
+  }
+
+  /** Encode the slot values of one universe into `frame` (virtual dimmer, invert, curve). */
+  #encode(universe: number, frame: Uint8Array): void {
+    const program = this.#program;
+    const values = this.#slotValues;
+    if (!program || !values) return;
+    const { slots } = program;
+    for (let i = 0; i < slots.length; i++) {
+      const slot = slots[i] as (typeof slots)[number];
+      if (slot.universe !== universe) continue;
+      let v = values[i] as number;
+      if (slot.scaledBy >= 0) v *= values[slot.scaledBy] as number;
+      if (slot.invert) v = 1 - v;
+      if (slot.intensity) {
+        if (slot.curve === 1) v = v * v;
+        else if (slot.curve === 2) v = v * v * (3 - 2 * v);
+      }
+      const max = 2 ** slot.resolution - 1;
+      let n = Math.round(Math.min(1, Math.max(0, v)) * max);
+      for (let b = slot.resolution / 8 - 1; b >= 0; b--) {
+        const address = slot.address + b;
+        if (address >= 1 && address <= DMX_CHANNELS) frame[address - 1] = n & 255;
+        n = Math.floor(n / 256);
+      }
+    }
   }
 }

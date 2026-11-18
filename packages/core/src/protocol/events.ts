@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { actorSummarySchema } from '../commands/actor.js';
-import { cuelistIdSchema, showIdSchema, venueIdSchema } from '../ids.js';
+import { cuelistIdSchema, cueIdSchema, showIdSchema, venueIdSchema } from '../ids.js';
 import { jsonValueSchema, normalizedSchema, timestampSchema } from '../schemas/common.js';
+import { fixtureStateEventSchema, programmerEventSchema } from './state.js';
 
 /** RFC 6902 JSON Patch operation. */
 const pointer = z.string().regex(/^(\/([^/~]|~[01])*)*$/, 'expected a JSON Pointer (RFC 6901)');
@@ -66,22 +67,35 @@ export const showChangeEventSchema = z.object({
 });
 export type ShowChangeEvent = z.infer<typeof showChangeEventSchema>;
 
-/** Payload of a `playback` event (throttled playback state). */
+/**
+ * Payload of a `playback` event: the state of ONE cuelist, sent when it changes (every
+ * transition, and at most ~10 Hz while a fade or a pending trigger moves). The extra fields
+ * (cue id/name, next cue, master, ...) are always present on events from this server.
+ */
 export const playbackEventSchema = z.object({
   cuelistId: cuelistIdSchema,
   /** Active cue number, or null when released. */
   activeCue: z.string().nullable(),
   progress: normalizedSchema,
+  activeCueId: cueIdSchema.nullable().optional(),
+  activeCueName: z.string().nullable().optional(),
+  nextCue: z.string().nullable().optional(),
+  master: normalizedSchema.optional(),
+  releasing: z.boolean().optional(),
+  pendingTriggerSec: z.number().min(0).nullable().optional(),
+  /** `PlaybackProgram.version` this state belongs to. */
+  programVersion: z.number().int().min(0).optional(),
 });
 export type PlaybackEvent = z.infer<typeof playbackEventSchema>;
 
 /**
- * Known topics: `playback`, `show.changes`, `state:fixtures`, `rdm`, `audit`, `engine.stats`
- * (about 1 Hz engine counters), `engine.events` (engine errors and restarts) and
- * `output:N[-M]` (raw DMX).
+ * Known topics: `playback`, `show.changes`, `state:fixtures`, `programmer` (the subscriber's
+ * own programmer buffer), `rdm`, `audit`, `engine.stats` (about 1 Hz engine counters),
+ * `engine.events` (engine errors and restarts), `cue.events` (cue started / completed /
+ * released notifications) and `output:N[-M]` (raw DMX).
  */
 export const TOPIC_PATTERN =
-  /^(?:playback|show\.changes|state:fixtures|rdm|audit|engine\.stats|engine\.events|output:[1-9]\d*(?:-[1-9]\d*)?)$/;
+  /^(?:playback|show\.changes|state:fixtures|programmer|rdm|audit|engine\.stats|engine\.events|cue\.events|output:[1-9]\d*(?:-[1-9]\d*)?)$/;
 
 export const topicSchema = z.string().regex(TOPIC_PATTERN, 'unknown topic');
 export type Topic = z.infer<typeof topicSchema>;
@@ -92,10 +106,12 @@ export type ParsedTopic =
         | 'playback'
         | 'show.changes'
         | 'state:fixtures'
+        | 'programmer'
         | 'rdm'
         | 'audit'
         | 'engine.stats'
-        | 'engine.events';
+        | 'engine.events'
+        | 'cue.events';
     }
   | { kind: 'output'; from: number; to: number };
 
@@ -126,9 +142,26 @@ export const engineEventSchema = z.discriminatedUnion('type', [
 ]);
 export type EngineEvent = z.infer<typeof engineEventSchema>;
 
+/**
+ * Payload of a `cue.events` event: a cue started, finished its transition, or was released
+ * (SPEC §9.4). Carries the cue's number and name; `at` is epoch milliseconds.
+ */
+export const cueEventSchema = z.object({
+  kind: z.enum(['started', 'completed', 'released']),
+  cuelistId: cuelistIdSchema,
+  cueId: cueIdSchema,
+  cueNumber: z.string().nullable(),
+  cueName: z.string().nullable(),
+  at: z.number(),
+});
+export type CueEvent = z.infer<typeof cueEventSchema>;
+
 /** Typed data schema for the topics with a fixed payload. */
 export const EVENT_DATA_SCHEMAS = {
   playback: playbackEventSchema,
   'show.changes': showChangeEventSchema,
   'engine.events': engineEventSchema,
+  'cue.events': cueEventSchema,
+  'state:fixtures': fixtureStateEventSchema,
+  programmer: programmerEventSchema,
 } as const;

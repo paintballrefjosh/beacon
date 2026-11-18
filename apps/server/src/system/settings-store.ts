@@ -20,6 +20,12 @@ const writableShape = {
   'startup.mode': z.enum(['onOpen', 'onBoot']),
   /** SPEC §4.1: create the default House Lights preset and cuelist for new venues. */
   'venue.createHouseLook': z.boolean(),
+  /** SPEC §5.2: clear the programmer after recording a cue or preset. */
+  'programmer.clearAfterRecord': z.boolean(),
+  /** SPEC §5.3: Back fades with this time (seconds) instead of the target cue's own timing. */
+  'playback.backTimeSec': z.number().min(0).max(3600).nullable(),
+  /** SPEC §5.3: discrete values snap at the end of the delay (0) or at 50 % of the fade (0.5). */
+  'playback.snapAt': z.union([z.literal(0), z.literal(0.5)]),
 } as const;
 
 /** Settings an Admin can change through `PUT /settings` (`system.settings`), with defaults. */
@@ -28,6 +34,9 @@ export const writableSettingsSchema = z.object({
   'network.port': writableShape['network.port'].default(DEFAULT_PORT),
   'startup.mode': writableShape['startup.mode'].default('onOpen'),
   'venue.createHouseLook': writableShape['venue.createHouseLook'].default(true),
+  'programmer.clearAfterRecord': writableShape['programmer.clearAfterRecord'].default(true),
+  'playback.backTimeSec': writableShape['playback.backTimeSec'].default(null),
+  'playback.snapAt': writableShape['playback.snapAt'].default(0),
 });
 
 /** Body of `PUT /settings`: any subset of the writable settings; unknown keys are rejected. */
@@ -37,6 +46,9 @@ export const settingsPatchSchema = z
     'network.port': writableShape['network.port'].optional(),
     'startup.mode': writableShape['startup.mode'].optional(),
     'venue.createHouseLook': writableShape['venue.createHouseLook'].optional(),
+    'programmer.clearAfterRecord': writableShape['programmer.clearAfterRecord'].optional(),
+    'playback.backTimeSec': writableShape['playback.backTimeSec'].optional(),
+    'playback.snapAt': writableShape['playback.snapAt'].optional(),
   })
   .strict();
 export type SettingsPatch = z.infer<typeof settingsPatchSchema>;

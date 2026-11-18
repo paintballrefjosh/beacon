@@ -1,0 +1,547 @@
+import { BeaconError, compileSlotValues, expandSelection, hasPermission } from '@beacon/core';
+import type {
+  Actor,
+  AttributeValue,
+  AttributeValues,
+  BlindTarget,
+  FixtureValues,
+  Preset,
+  ProgrammerBuffer,
+  ProgrammerMode,
+  SlotValues,
+} from '@beacon/core';
+import type { EngineFacade } from '../engine/facade.js';
+import type { EventBus } from '../events/bus.js';
+import type { CompiledShow, ProgramService } from './program-service.js';
+import { mergeOver, presetRefKey } from './values.js';
+
+/** Programmer value for a relative change (`programmer.setAttribute`). */
+export interface RelativeChange {
+  kind: 'relative';
+  delta: number;
+}
+
+/** One actor's programmer. See {@link ProgrammerService}. */
+interface Buffer {
+  selection: string[];
+  /** The selection being stepped through (`selection.next/prev`), and the current index. */
+  stepSet: string[] | null;
+  stepIndex: number;
+  values: Record<string, AttributeValues>;
+  /** Write order per `${fixtureId}\0${key}`, for "last write wins" between actors. */
+  stamps: Map<string, number>;
+  mode: ProgrammerMode;
+  target: BlindTarget | null;
+  highlight: boolean;
+}
+
+export const programmerTopic = 'programmer';
+
+/** The id an actor's buffer is stored under. */
+export const actorKey = (actor: Pick<Actor, 'kind' | 'id'>): string => `${actor.kind}:${actor.id}`;
+
+const stampKey = (fixtureId: string, key: string): string => `${fixtureId}\u0000${key}`;
+
+const OPEN_WHITE = new Set([
+  'ColorAdd_R',
+  'ColorAdd_G',
+  'ColorAdd_B',
+  'ColorAdd_W',
+  'ColorAdd_WW',
+  'ColorAdd_CW',
+]);
+
+/** How long output pushes wait for the next program load after a record (see `deferSync`). */
+const DEFER_MAX_MS = 2000;
+
+/**
+ * Programmers (SPEC §5.1, §5.4, §9.3).
+ *
+ * **Design.** Every actor (user session, API token, surface) has its OWN buffer:
+ * `{ selection, values, mode: 'live' | 'blind', target, highlight }`. There is one engine
+ * programmer layer: the merge of the values of every buffer in `live` mode, where the most
+ * recent write wins per fixture and attribute. Buffers in `blind` mode never touch the output:
+ * their values are only staged (previewed with `GET /preview/programmer`, recorded with the
+ * record commands, written into a blind target with `programmer.commitBlind`). Switching a
+ * buffer to `live` publishes its staged values; switching to `blind` takes them off the output.
+ * MCP actors and actors without the `programmer.live` permission start in blind mode.
+ *
+ * **Output.** After each change the merged live values are compiled against the current
+ * program (`compileSlotValues`, so presets, colour intents and capabilities resolve like cue
+ * values) and diffed against what was last sent; only changed slots are pushed to the engine
+ * (`setProgrammer`), and a shrinking set is replaced (`clearProgrammer` + `setProgrammer`).
+ * Highlight is overlaid on the compiled slots (intensity to the channel's `highlight` value,
+ * default full, plus open white on emitters). After every program load the programmer and
+ * parked values are re-sent compiled against the new slot layout.
+ *
+ * **Events.** The `programmer` WebSocket topic carries the subscriber's own buffer on every
+ * change (the bus event is tagged with the actor; the hub only delivers it to that actor's
+ * sessions).
+ */
+export class ProgrammerService {
+  readonly #buffers = new Map<string, Buffer>();
+  readonly #engine: EngineFacade;
+  readonly #program: ProgramService;
+  readonly #bus: EventBus;
+  /** What the engine's programmer layer holds, by slot key. */
+  #sent = new Map<string, number>();
+  #stamp = 0;
+  #showId: string | null | undefined;
+  #hold = false;
+  #holdTimer: NodeJS.Timeout | null = null;
+  #unsubscribe: (() => void) | null = null;
+
+  constructor(options: { engine: EngineFacade; program: ProgramService; bus: EventBus }) {
+    this.#engine = options.engine;
+    this.#program = options.program;
+    this.#bus = options.bus;
+  }
+
+  start(): void {
+    this.#unsubscribe ??= this.#program.onLoaded((compiled) => this.#onLoaded(compiled));
+    const current = this.#program.current();
+    if (current) this.#onLoaded(current);
+  }
+
+  stop(): void {
+    this.#unsubscribe?.();
+    this.#unsubscribe = null;
+    if (this.#holdTimer) clearTimeout(this.#holdTimer);
+    this.#holdTimer = null;
+  }
+
+  // ---- buffers -----------------------------------------------------------------------------
+
+  #buffer(actor: Actor): Buffer {
+    const key = actorKey(actor);
+    let buffer = this.#buffers.get(key);
+    if (!buffer) {
+      buffer = {
+        selection: [],
+        stepSet: null,
+        stepIndex: 0,
+        values: {},
+        stamps: new Map(),
+        // SPEC §11.4: MCP edits are blind by default.
+        mode: actor.via === 'mcp' || !hasPermission(actor, 'programmer.live') ? 'blind' : 'live',
+        target: null,
+        highlight: false,
+      };
+      this.#buffers.set(key, buffer);
+    }
+    return buffer;
+  }
+
+  /** The actor's buffer as sent over the API. */
+  view(actor: Actor): ProgrammerBuffer {
+    return this.#viewOf(this.#buffer(actor));
+  }
+
+  /** The values the actor has programmed (not a copy: read only). */
+  values(actor: Actor): Readonly<FixtureValues> {
+    return this.#buffer(actor).values;
+  }
+
+  mode(actor: Actor): ProgrammerMode {
+    return this.#buffer(actor).mode;
+  }
+
+  target(actor: Actor): BlindTarget | null {
+    return this.#buffer(actor).target;
+  }
+
+  selection(actor: Actor): readonly string[] {
+    return this.#buffer(actor).selection;
+  }
+
+  /** Throw FORBIDDEN unless the actor may use the programmer in `mode`. */
+  assertMayUse(actor: Actor, mode: ProgrammerMode): void {
+    const permission = mode === 'live' ? 'programmer.live' : 'programmer.blind';
+    if (!hasPermission(actor, permission)) {
+      throw BeaconError.forbidden(`Missing permission "${permission}" for the ${mode} programmer`);
+    }
+  }
+
+  // ---- selection ---------------------------------------------------------------------------
+
+  /** Expand fixture ids and group ids to ordered fixture ids; unknown ids are NOT_FOUND. */
+  expand(
+    ids: { fixtureIds?: readonly string[] | undefined; groupIds?: readonly string[] | undefined },
+    compiled: CompiledShow,
+  ): string[] {
+    const fixtureIds = ids.fixtureIds ?? [];
+    const groupIds = ids.groupIds ?? [];
+    const unknownFixtures = fixtureIds.filter((id) => !compiled.ctx.fixtures.has(id));
+    if (unknownFixtures.length > 0) {
+      throw BeaconError.notFound(`Unknown fixture${unknownFixtures.length === 1 ? '' : 's'}`, {
+        ids: unknownFixtures.slice(0, 20),
+      });
+    }
+    const unknownGroups = groupIds.filter((id) => !compiled.ctx.groups.has(id));
+    if (unknownGroups.length > 0) {
+      throw BeaconError.notFound(`Unknown group${unknownGroups.length === 1 ? '' : 's'}`, {
+        ids: unknownGroups,
+      });
+    }
+    return expandSelection(
+      [...fixtureIds, ...groupIds],
+      compiled.ctx.groups,
+      new Set(compiled.ctx.fixtures.keys()),
+    );
+  }
+
+  setSelection(actor: Actor, fixtureIds: readonly string[]): void {
+    const b = this.#buffer(actor);
+    b.selection = [...fixtureIds];
+    b.stepSet = null;
+    b.stepIndex = 0;
+    this.#changed(actor, b, b.highlight);
+  }
+
+  addSelection(actor: Actor, fixtureIds: readonly string[]): void {
+    const b = this.#buffer(actor);
+    const seen = new Set(b.selection);
+    for (const id of fixtureIds) {
+      if (!seen.has(id)) {
+        seen.add(id);
+        b.selection.push(id);
+      }
+    }
+    b.stepSet = null;
+    b.stepIndex = 0;
+    this.#changed(actor, b, b.highlight);
+  }
+
+  /**
+   * Step through the selection like a console: the first call remembers the selection and
+   * narrows it to one fixture; later calls move through the remembered set, wrapping around.
+   */
+  step(actor: Actor, direction: 1 | -1): void {
+    const b = this.#buffer(actor);
+    if (!b.stepSet) {
+      if (b.selection.length === 0) return;
+      b.stepSet = [...b.selection];
+      b.stepIndex = direction === 1 ? 0 : b.stepSet.length - 1;
+    } else {
+      const n = b.stepSet.length;
+      b.stepIndex = (b.stepIndex + direction + n) % n;
+    }
+    b.selection = [b.stepSet[b.stepIndex] as string];
+    this.#changed(actor, b, b.highlight);
+  }
+
+  // ---- values ------------------------------------------------------------------------------
+
+  /** Whether a fixture has what `value` needs: the attribute, or any colour control. */
+  hasAttribute(
+    compiled: CompiledShow,
+    fixtureId: string,
+    key: string,
+    value: AttributeValue,
+  ): boolean {
+    const { index } = compiled.ctx;
+    if (value.kind === 'preset') return true;
+    if (value.kind === 'color') return index.colorModel(fixtureId).cells.length > 0;
+    return index.slotsForKey(fixtureId, key).length > 0;
+  }
+
+  /**
+   * The current raw value of an attribute, for relative changes: the programmer's own value,
+   * else the live slot value, else the slot default. `undefined` when the fixture has no such
+   * attribute.
+   */
+  baseValue(
+    actor: Actor,
+    compiled: CompiledShow,
+    fixtureId: string,
+    key: string,
+  ): number | undefined {
+    const own = this.#buffer(actor).values[fixtureId]?.[key];
+    if (own?.kind === 'raw') return own.value;
+    const slot = compiled.ctx.index.slotsForKey(fixtureId, key)[0];
+    if (slot === undefined) return undefined;
+    const live = this.#engine.getSlotValues();
+    if (live && live.programVersion === compiled.version) return live.values[slot];
+    return compiled.program.slots[slot]?.default;
+  }
+
+  /**
+   * Set `value` for attribute `key` on `fixtureIds`. Returns the fixtures it was applied to and
+   * those skipped (no such attribute).
+   */
+  setValue(
+    actor: Actor,
+    compiled: CompiledShow,
+    fixtureIds: readonly string[],
+    key: string,
+    value: AttributeValue | RelativeChange,
+    lookup: (presetId: string) => Preset | undefined,
+  ): { applied: string[]; skipped: string[] } {
+    const b = this.#buffer(actor);
+    const applied: string[] = [];
+    const skipped: string[] = [];
+    for (const fixtureId of fixtureIds) {
+      let next: AttributeValue;
+      if (value.kind === 'relative') {
+        const base = this.baseValue(actor, compiled, fixtureId, key);
+        if (base === undefined) {
+          skipped.push(fixtureId);
+          continue;
+        }
+        next = { kind: 'raw', value: Math.min(1, Math.max(0, base + value.delta)) };
+      } else {
+        if (!this.hasAttribute(compiled, fixtureId, key, value)) {
+          skipped.push(fixtureId);
+          continue;
+        }
+        next = value;
+      }
+      const profileId = compiled.ctx.fixtures.get(fixtureId)?.profileId;
+      b.values[fixtureId] = mergeOver(
+        b.values[fixtureId] ?? {},
+        { [key]: next },
+        fixtureId,
+        profileId,
+        lookup,
+      );
+      b.stamps.set(stampKey(fixtureId, key), ++this.#stamp);
+      applied.push(fixtureId);
+    }
+    this.#changed(actor, b, false);
+    return { applied, skipped };
+  }
+
+  /** Apply a preset by reference to the fixtures that have values in it. */
+  applyPreset(
+    actor: Actor,
+    compiled: CompiledShow,
+    preset: Preset,
+    fixtureIds: readonly string[],
+    lookup: (presetId: string) => Preset | undefined,
+  ): { applied: string[]; skipped: string[] } {
+    const b = this.#buffer(actor);
+    const applied: string[] = [];
+    const skipped: string[] = [];
+    const key = presetRefKey(preset.category);
+    const byFixture = preset.values.byFixture as Record<string, unknown>;
+    const byProfile = preset.values.byProfile as Record<string, unknown>;
+    for (const fixtureId of fixtureIds) {
+      const profileId = compiled.ctx.fixtures.get(fixtureId)?.profileId;
+      const has = fixtureId in byFixture || (profileId !== undefined && profileId in byProfile);
+      if (!has) {
+        skipped.push(fixtureId);
+        continue;
+      }
+      b.values[fixtureId] = mergeOver(
+        b.values[fixtureId] ?? {},
+        { [key]: { kind: 'preset', presetId: preset.id } },
+        fixtureId,
+        profileId,
+        lookup,
+      );
+      b.stamps.set(stampKey(fixtureId, key), ++this.#stamp);
+      applied.push(fixtureId);
+    }
+    this.#changed(actor, b, false);
+    return { applied, skipped };
+  }
+
+  setHighlight(actor: Actor, on: boolean): void {
+    const b = this.#buffer(actor);
+    b.highlight = on;
+    this.#changed(actor, b, true);
+  }
+
+  /** Clear values and highlight. Returns how many fixtures held values. */
+  clear(actor: Actor, fadeSec = 0): number {
+    const b = this.#buffer(actor);
+    const cleared = Object.keys(b.values).length;
+    b.values = {};
+    b.stamps.clear();
+    b.highlight = false;
+    this.#changed(actor, b, true, fadeSec);
+    return cleared;
+  }
+
+  /**
+   * Clear the buffer after a recording. The buffer is emptied at once, but the output waits for
+   * the program to be recompiled with the new cue (so the look does not flash back to the old
+   * cue for a moment); a safety timer releases it if no recompile arrives.
+   */
+  clearAfterRecord(actor: Actor): void {
+    const b = this.#buffer(actor);
+    b.values = {};
+    b.stamps.clear();
+    b.highlight = false;
+    if (this.#program.pending) this.#deferSync();
+    this.#changed(actor, b, true);
+  }
+
+  setMode(actor: Actor, mode: ProgrammerMode): void {
+    const b = this.#buffer(actor);
+    b.mode = mode;
+    this.#changed(actor, b, true);
+  }
+
+  setTarget(actor: Actor, target: BlindTarget | null): void {
+    const b = this.#buffer(actor);
+    b.target = target;
+    this.#changed(actor, b, false);
+  }
+
+  // ---- output ------------------------------------------------------------------------------
+
+  #deferSync(): void {
+    this.#hold = true;
+    if (this.#holdTimer) clearTimeout(this.#holdTimer);
+    this.#holdTimer = setTimeout(() => {
+      this.#holdTimer = null;
+      this.#hold = false;
+      this.sync();
+    }, DEFER_MAX_MS);
+    this.#holdTimer.unref();
+  }
+
+  #changed(actor: Actor, b: Buffer, affectsOutput: boolean, fadeSec = 0): void {
+    this.#bus.publish({
+      topic: programmerTopic,
+      data: this.view(actor),
+      actor: { kind: actor.kind, id: actor.id },
+    });
+    // Any buffer in live mode contributes, so only live edits (or mode switches, clears and
+    // highlight, which pass `affectsOutput`) need a push; sync diffs, so a blind edit that
+    // changes nothing on stage sends nothing.
+    if (b.mode === 'live' || affectsOutput) this.sync(fadeSec);
+  }
+
+  /** The merged values of all live buffers: last write wins per fixture and attribute. */
+  merged(): FixtureValues {
+    const live = [...this.#buffers.values()].filter((b) => b.mode === 'live');
+    if (live.length === 1) return (live[0] as Buffer).values;
+    const out: Record<string, AttributeValues> = {};
+    const winner = new Map<string, number>();
+    for (const b of live) {
+      for (const fixtureId in b.values) {
+        for (const key in b.values[fixtureId]) {
+          const stamp = b.stamps.get(stampKey(fixtureId, key)) ?? 0;
+          const id = stampKey(fixtureId, key);
+          if ((winner.get(id) ?? -1) > stamp) continue;
+          winner.set(id, stamp);
+          (out[fixtureId] ??= {})[key] = b.values[fixtureId][key] as AttributeValue;
+        }
+      }
+    }
+    return out;
+  }
+
+  /** Slot values of the highlighted fixtures (intensity and open white). */
+  #highlightSlots(compiled: CompiledShow): Map<number, number> {
+    const out = new Map<number, number>();
+    const { index } = compiled.ctx;
+    for (const b of this.#buffers.values()) {
+      if (b.mode !== 'live' || !b.highlight) continue;
+      for (const fixtureId of b.selection) {
+        for (const slot of index.fixtureSlots(fixtureId)) {
+          const def = compiled.program.slots[slot];
+          if (!def) continue;
+          const channel = index.channelOf(slot);
+          if (channel?.highlight !== undefined) out.set(slot, channel.highlight);
+          else if (def.intensity) out.set(slot, 1);
+          else if (OPEN_WHITE.has(def.attribute.split('.')[0] as string)) out.set(slot, 1);
+        }
+      }
+    }
+    return out;
+  }
+
+  /** What the programmer layer should hold, by slot key. */
+  #desired(compiled: CompiledShow): Map<string, number> {
+    const { slots, values } = compileSlotValues(this.merged(), compiled.ctx);
+    const byIndex = new Map<number, number>();
+    for (let k = 0; k < slots.length; k++) byIndex.set(slots[k] as number, values[k] as number);
+    for (const [slot, value] of this.#highlightSlots(compiled)) byIndex.set(slot, value);
+    const out = new Map<string, number>();
+    for (const [slot, value] of byIndex) {
+      const def = compiled.program.slots[slot];
+      if (def) out.set(def.key, value);
+    }
+    return out;
+  }
+
+  /** Push the merged live programmer to the engine (only what changed). */
+  sync(fadeSec = 0, force = false): void {
+    if (this.#hold && !force) return;
+    const compiled = this.#program.current();
+    if (!compiled) return;
+    const desired = this.#desired(compiled);
+    const removed = [...this.#sent.keys()].some((key) => !desired.has(key));
+    if (removed) this.#engine.clearProgrammer(fadeSec);
+    const index = new Map(compiled.program.slots.map((slot, i) => [slot.key, i]));
+    const slots: number[] = [];
+    const values: number[] = [];
+    for (const [key, value] of desired) {
+      if (!force && !removed && this.#sent.get(key) === value) continue;
+      const i = index.get(key);
+      if (i === undefined) continue;
+      slots.push(i);
+      values.push(value);
+    }
+    if (slots.length > 0) {
+      this.#engine.setProgrammer(
+        { slots: Int32Array.from(slots), values: Float32Array.from(values) },
+        0,
+      );
+    }
+    this.#sent = desired;
+  }
+
+  /** Push the venue's parked values to the engine. */
+  syncParked(compiled: CompiledShow): void {
+    const parked: SlotValues = compileSlotValues(compiled.parked, compiled.ctx);
+    this.#engine.setParked(parked);
+  }
+
+  #onLoaded(compiled: CompiledShow): void {
+    if (this.#showId !== undefined && compiled.showId !== this.#showId) {
+      // Another show: selections and values refer to fixtures of the old one.
+      for (const [key, b] of this.#buffers) {
+        const had = b.selection.length > 0 || Object.keys(b.values).length > 0;
+        b.selection = [];
+        b.stepSet = null;
+        b.values = {};
+        b.stamps.clear();
+        b.highlight = false;
+        b.target = null;
+        if (had)
+          this.#bus.publish({
+            topic: programmerTopic,
+            data: this.#viewOf(b),
+            actor: splitKey(key),
+          });
+      }
+    }
+    this.#showId = compiled.showId;
+    this.#hold = false;
+    if (this.#holdTimer) clearTimeout(this.#holdTimer);
+    this.#holdTimer = null;
+    // The engine remapped what it held by slot key, but indexes and values may differ now.
+    this.sync(0, true);
+    this.syncParked(compiled);
+  }
+
+  #viewOf(b: Buffer): ProgrammerBuffer {
+    return {
+      selection: [...b.selection],
+      stepping: b.stepSet ? { index: b.stepIndex, total: b.stepSet.length } : null,
+      values: structuredClone(b.values),
+      mode: b.mode,
+      target: b.target,
+      highlight: b.highlight,
+    } as ProgrammerBuffer;
+  }
+}
+
+function splitKey(key: string): { kind: string; id: string } {
+  const i = key.indexOf(':');
+  return { kind: key.slice(0, i), id: key.slice(i + 1) };
+}
