@@ -7,7 +7,7 @@ import { isInitializeRequest } from '@modelcontextprotocol/sdk/types.js';
 import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js';
 
 export interface BridgeOptions {
-  /** Beacon's MCP endpoint, e.g. `http://beacon.local:3000/mcp`. */
+  /** Beacon's MCP endpoint, e.g. `http://beacon.local:8080/mcp`. */
   url: URL;
   /** The API token (`bcn_...`). Sent as a bearer token; never logged. */
   token: string;

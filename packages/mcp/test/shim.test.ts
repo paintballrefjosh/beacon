@@ -19,7 +19,7 @@ interface ToolResult {
 
 describe('command line', () => {
   it('builds the MCP endpoint from a plain address', () => {
-    expect(mcpEndpoint('beacon.local:3000').href).toBe('http://beacon.local:3000/mcp');
+    expect(mcpEndpoint('beacon.local:8080').href).toBe('http://beacon.local:8080/mcp');
     expect(mcpEndpoint('http://10.0.0.5:3000').href).toBe('http://10.0.0.5:3000/mcp');
     expect(mcpEndpoint('https://beacon.example/mcp').href).toBe('https://beacon.example/mcp');
     expect(() => mcpEndpoint('ftp://x')).toThrow(/http/);
@@ -40,7 +40,7 @@ describe('command line', () => {
     });
     // Flags win over the environment, and the default URL is the local Beacon.
     expect(parseArgs(['--token', 'bcn_flag'], { BEACON_TOKEN: 'bcn_env' })).toMatchObject({
-      config: { token: 'bcn_flag', url: { href: 'http://localhost:3000/mcp' } },
+      config: { token: 'bcn_flag', url: { href: 'http://localhost:8080/mcp' } },
     });
   });
 

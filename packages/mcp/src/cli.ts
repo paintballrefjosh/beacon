@@ -7,8 +7,8 @@ Usage:
   beacon-mcp --url <beacon url> --token <bcn_token>
 
 Options:
-  --url <url>      Where Beacon runs, e.g. http://beacon.local:3000 (the /mcp path is added when
-                   missing). Default: $BEACON_URL, else http://localhost:3000.
+  --url <url>      Where Beacon runs, e.g. http://beacon.local:8080 (the /mcp path is added when
+                   missing). Default: $BEACON_URL, else http://localhost:8080.
   --token <token>  An API token created in Beacon (Admin > API tokens). Default: $BEACON_TOKEN.
                    Prefer the environment variable: command-line arguments are visible to other
                    users of the computer.
@@ -27,7 +27,7 @@ export type ParsedArgs =
   | { kind: 'run'; config: CliConfig }
   | { kind: 'error'; message: string };
 
-/** Turn "host:3000", "http://host:3000" or "http://host:3000/mcp" into the MCP endpoint URL. */
+/** Turn "host:8080", "http://host:8080" or "http://host:8080/mcp" into the MCP endpoint URL. */
 export function mcpEndpoint(raw: string): URL {
   const text = /^[a-z][a-z0-9+.-]*:\/\//i.test(raw) ? raw : `http://${raw}`;
   const url = new URL(text);
@@ -75,7 +75,7 @@ export function parseArgs(
   try {
     return {
       kind: 'run',
-      config: { url: mcpEndpoint(url?.trim() || 'http://localhost:3000'), token: token.trim() },
+      config: { url: mcpEndpoint(url?.trim() || 'http://localhost:8080'), token: token.trim() },
     };
   } catch (error) {
     return {

@@ -24,7 +24,7 @@ export function reviewedCue(
   return {
     ...makeCue(cuelistId, number, fields),
     review: pendingReview(previous, name),
-  } as CueRecord;
+  };
 }
 
 export const raw = (value: number) => ({ kind: 'raw' as const, value });

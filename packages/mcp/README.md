@@ -6,7 +6,7 @@ directly can connect without this package.
 
 ## What you need
 
-1. A running Beacon (for example `http://beacon.local:3000`).
+1. A running Beacon (for example `http://beacon.local:8080`).
 2. An API token. In Beacon open **Admin > API tokens**, create one and choose a role. The
    Programmer role is a good fit for an AI that builds looks: it can program and record cues,
    but not change users, tokens or the patch. The token is shown once; copy it.
@@ -16,14 +16,14 @@ Beacon must have the MCP server enabled (it is on by default; setting `mcp.enabl
 ## Usage
 
 ```sh
-BEACON_URL=http://beacon.local:3000 BEACON_TOKEN=bcn_... beacon-mcp
+BEACON_URL=http://beacon.local:8080 BEACON_TOKEN=bcn_... beacon-mcp
 # or
-beacon-mcp --url http://beacon.local:3000 --token bcn_...
+beacon-mcp --url http://beacon.local:8080 --token bcn_...
 ```
 
 | Option            | Environment    | Default                 |
 | ----------------- | -------------- | ----------------------- |
-| `--url <url>`     | `BEACON_URL`   | `http://localhost:3000` |
+| `--url <url>`     | `BEACON_URL`   | `http://localhost:8080` |
 | `--token <token>` | `BEACON_TOKEN` | none (required)         |
 
 The `/mcp` path is added to the URL when missing. Prefer the environment variable for the
@@ -40,7 +40,7 @@ Most MCP clients take a JSON block like this (the exact file depends on the clie
     "beacon": {
       "command": "beacon-mcp",
       "env": {
-        "BEACON_URL": "http://beacon.local:3000",
+        "BEACON_URL": "http://beacon.local:8080",
         "BEACON_TOKEN": "bcn_replace_with_your_token"
       }
     }
@@ -57,7 +57,7 @@ If `beacon-mcp` is not installed on the PATH, run it from a checkout of Beacon:
       "command": "node",
       "args": ["/path/to/beacon/packages/mcp/dist/main.js"],
       "env": {
-        "BEACON_URL": "http://beacon.local:3000",
+        "BEACON_URL": "http://beacon.local:8080",
         "BEACON_TOKEN": "bcn_replace_with_your_token"
       }
     }
@@ -66,7 +66,7 @@ If `beacon-mcp` is not installed on the PATH, run it from a checkout of Beacon:
 ```
 
 A client that speaks Streamable HTTP can skip the shim and connect straight to
-`http://beacon.local:3000/mcp` with the header `Authorization: Bearer bcn_...`.
+`http://beacon.local:8080/mcp` with the header `Authorization: Bearer bcn_...`.
 
 ## What the AI can do
 
