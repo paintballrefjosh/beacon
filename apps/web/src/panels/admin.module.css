@@ -1,0 +1,245 @@
+/* Shared by the Admin panels (users, roles, tokens, settings, audit log). */
+
+.note {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  max-width: 70ch;
+}
+
+.warning {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  background: var(--warn-bg);
+  border: 1px solid var(--warn);
+  border-radius: var(--radius-md);
+  color: var(--text);
+  font-size: var(--text-sm);
+}
+
+.formGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--space-3);
+  align-items: end;
+}
+
+.group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  background: var(--bg-raised);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.groupTitle {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 700;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.compactSelect {
+  min-height: 32px;
+  padding: 0 var(--space-2);
+  background: var(--bg-sunken);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  color: var(--text);
+}
+
+.compactSelect:disabled {
+  opacity: 0.6;
+}
+
+.statusOk {
+  color: var(--ok);
+}
+
+.statusBad {
+  color: var(--danger);
+}
+
+.mutedCell {
+  color: var(--text-muted);
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+/* ---- role permission matrix --------------------------------------------------------------- */
+
+.matrix th[scope='col'] {
+  text-align: center;
+}
+
+.matrix td.cell {
+  text-align: center;
+}
+
+.matrix td.cell input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--accent);
+}
+
+.matrix td.changed {
+  background: var(--accent-soft);
+}
+
+.permKey {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-faint);
+}
+
+.permName {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* ---- secret shown once ------------------------------------------------------------------- */
+
+.secret {
+  display: block;
+  padding: var(--space-3);
+  background: var(--bg-sunken);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-md);
+  font-family: var(--font-mono);
+  font-size: var(--text-sm);
+  word-break: break-all;
+  user-select: all;
+}
+
+.permissionList {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: var(--space-1) var(--space-3);
+  max-height: 240px;
+  overflow: auto;
+}
+
+/* ---- audit log ---------------------------------------------------------------------------- */
+
+.filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: var(--space-2) var(--space-3);
+  align-items: end;
+}
+
+.auditLayout {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  gap: var(--space-3);
+}
+
+.auditList {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+}
+
+.auditRow {
+  cursor: pointer;
+}
+
+.auditRow[aria-selected='true'] td {
+  background: var(--accent-soft);
+}
+
+.auditRow:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.drawer {
+  /* Over the right edge of the list, so a narrow panel keeps its full-width table. */
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(380px, 100%);
+  box-shadow: var(--shadow);
+  overflow: auto;
+  padding: var(--space-3) var(--space-4);
+  background: var(--bg-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.drawerHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.drawerTitle {
+  margin: 0;
+  font-size: var(--text-md);
+  font-family: var(--font-mono);
+  word-break: break-all;
+}
+
+.details {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+.details dt {
+  color: var(--text-muted);
+}
+
+.details dd {
+  margin: 0;
+  word-break: break-all;
+}
+
+.json {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  background: var(--bg-sunken);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.sentinel {
+  padding: var(--space-3);
+  text-align: center;
+  color: var(--text-muted);
+}

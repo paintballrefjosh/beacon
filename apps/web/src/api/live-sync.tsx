@@ -75,7 +75,15 @@ export function LiveSync() {
   // Dragging fixtures sends ~20 updates a second: toast other people's fixture edits sparingly.
   const lastFixtureToast = useRef(new Map<string, number>());
 
+  const { socket, refreshMe } = useAuth();
   useTopic('show.changes', (event) => {
+    // An Admin changed this account (role, layout lock) or the role permissions: follow at once.
+    if (
+      (event.entity === 'user' && event.op === 'update' && event.ids.includes(selfId)) ||
+      (event.entity === 'settings' && event.ids[0] === 'rolePermissions')
+    ) {
+      void refreshMe();
+    }
     syncRigCache(queryClient, event);
     for (const key of staleQueryKeys(event)) void queryClient.invalidateQueries({ queryKey: key });
     if (event.entity === 'fixture' && event.op === 'update') {
@@ -94,7 +102,6 @@ export function LiveSync() {
   });
 
   // After a reconnect the server may have missed our events: refetch everything once.
-  const { socket } = useAuth();
   useEffect(() => {
     if (!socket) return;
     let wasOpen = socket.state === 'open';

@@ -33,15 +33,6 @@ export interface PlaybackLive {
   ready: boolean;
 }
 
-export interface PlaybackOptions {
-  /**
-   * Fallback poll of `GET /playback` for the Grand Master and blackout (which another window
-   * may change). It stops as soon as the server pushes a `masters` event: the poll is only for
-   * servers that do not send them.
-   */
-  pollMs?: number;
-}
-
 function fromState(state: CuelistPlaybackState): CuelistLive {
   return {
     cuelistId: state.cuelistId,
@@ -95,7 +86,7 @@ export function mergePlayback(
 }
 
 /** Live playback state: every cuelist, the Grand Master and blackout. */
-export function usePlaybackLive(options: PlaybackOptions = {}): PlaybackLive {
+export function usePlaybackLive(): PlaybackLive {
   const client = useClient();
   useLiveFeeds('playback');
   const masters = useQuery<TimedMastersEvent | null>({
@@ -106,13 +97,12 @@ export function usePlaybackLive(options: PlaybackOptions = {}): PlaybackLive {
     staleTime: Infinity,
     gcTime: Infinity,
   });
-  const pushesMasters = masters.data != null;
   const snapshot = useQuery({
     queryKey: liveKeys.playbackSnapshot,
     queryFn: () => client.request('GET', '/playback', { schema: playbackStateSchema }),
     retry,
-    // Polling is the fallback for servers without `masters` events.
-    refetchInterval: pushesMasters ? false : (options.pollMs ?? false),
+    // Kept current by the `masters` and cuelist events; a reconnect refetches it once
+    // (LiveSync invalidates everything when the socket reopens).
   });
   const events = useQuery<PlaybackEvents>({
     queryKey: liveKeys.playbackEvents,

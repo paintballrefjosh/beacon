@@ -68,6 +68,8 @@ function ShowsPanel() {
   const currentId = status.data?.currentShowId ?? null;
   const venueName = (id: string) => venues.data?.find((venue) => venue.id === id)?.name ?? '—';
   const canManage = can('show.manage');
+  // The open show is closed first (every cuelist released), then deleted: that is `force`.
+  const deletingOpen = dialog?.kind === 'delete' && dialog.show.id === currentId;
   const currentShow = shows.data?.find((show) => show.id === currentId);
   const currentSnapshots = (snapshots.data ?? []).filter((snap) => snap.showId === currentId);
 
@@ -146,8 +148,6 @@ function ShowsPanel() {
                             </Button>
                             <Button
                               variant="danger"
-                              disabled={isCurrent}
-                              title={isCurrent ? t('shows.cannotDeleteOpen') : undefined}
                               onClick={() => setDialog({ kind: 'delete', show })}
                             >
                               {t('shows.delete')}
@@ -242,14 +242,17 @@ function ShowsPanel() {
       <ConfirmDialog
         open={dialog?.kind === 'delete'}
         onOpenChange={(next) => !next && close()}
-        title={t('shows.deleteTitle')}
-        message={t('shows.deleteMessage', {
+        title={deletingOpen ? t('shows.deleteOpenTitle') : t('shows.deleteTitle')}
+        message={t(deletingOpen ? 'shows.deleteOpenMessage' : 'shows.deleteMessage', {
           name: dialog?.kind === 'delete' ? dialog.show.name : '',
         })}
-        confirmLabel={t('shows.delete')}
+        confirmLabel={deletingOpen ? t('shows.deleteOpenConfirm') : t('shows.delete')}
         danger
         busy={remove.isPending}
-        onConfirm={() => dialog?.kind === 'delete' && remove.mutate({ showId: dialog.show.id })}
+        onConfirm={() =>
+          dialog?.kind === 'delete' &&
+          remove.mutate({ showId: dialog.show.id, ...(deletingOpen ? { force: true } : {}) })
+        }
       />
     </div>
   );

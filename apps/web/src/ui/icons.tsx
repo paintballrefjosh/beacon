@@ -144,3 +144,29 @@ export const KeyboardIcon = makeIcon(
     <path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10" />
   </>,
 );
+
+export const KeyIcon = makeIcon(
+  <>
+    <circle cx="8" cy="15" r="4" />
+    <path d="M11 12l9-9M16 7l3 3M14 9l2 2" />
+  </>,
+);
+export const ShieldIcon = makeIcon(
+  <>
+    <path d="M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6l8-3z" />
+    <path d="M9 12l2 2 4-4" />
+  </>,
+);
+export const SettingsIcon = makeIcon(
+  <>
+    <path d="M4 7h10M18 7h2M4 17h2M10 17h10" />
+    <circle cx="16" cy="7" r="2" />
+    <circle cx="8" cy="17" r="2" />
+  </>,
+);
+export const ListIcon = makeIcon(
+  <>
+    <path d="M9 6h11M9 12h11M9 18h11" />
+    <path d="M4 6h.01M4 12h.01M4 18h.01" />
+  </>,
+);

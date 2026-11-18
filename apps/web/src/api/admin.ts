@@ -1,0 +1,58 @@
+import type { AuditQuery } from '@beacon/client';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { queryKeys } from '../lib/changes.js';
+import { useClient } from './session.js';
+
+/** Every user (`users.manage`). */
+export function useUsers() {
+  const client = useClient();
+  return useQuery({ queryKey: queryKeys.users, queryFn: () => client.listUsers() });
+}
+
+/** API token metadata (`integrations.manage`). */
+export function useTokens() {
+  const client = useClient();
+  return useQuery({ queryKey: queryKeys.tokens, queryFn: () => client.listTokens() });
+}
+
+/** Role permission overrides, defaults and effective permissions (`users.manage`). */
+export function useRolePermissions() {
+  const client = useClient();
+  return useQuery({
+    queryKey: queryKeys.rolePermissions,
+    queryFn: () => client.getRolePermissions(),
+  });
+}
+
+/** The full server settings (`system.settings`). */
+export function useAdminSettings() {
+  const client = useClient();
+  return useQuery({
+    queryKey: queryKeys.adminSettings,
+    queryFn: () => client.getSettings(),
+  });
+}
+
+/** Rows per audit page. */
+export const AUDIT_PAGE_SIZE = 100;
+
+export type AuditFilters = Omit<AuditQuery, 'before' | 'limit'>;
+
+/**
+ * The audit log, newest first, one page at a time: the next page continues after the
+ * `X-Next-Cursor` the server sent with the previous one.
+ */
+export function useAuditLog(filters: AuditFilters) {
+  const client = useClient();
+  return useInfiniteQuery({
+    queryKey: [...queryKeys.audit, filters] as const,
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) =>
+      client.listAudit({
+        ...filters,
+        limit: AUDIT_PAGE_SIZE,
+        ...(pageParam ? { before: pageParam } : {}),
+      }),
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+  });
+}

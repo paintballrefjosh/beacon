@@ -30,13 +30,20 @@ export interface TopBarProps {
   layoutNames: readonly string[];
   onSaveLayoutAs: () => void;
   onSwitchLayout: (name: string) => void;
+  onRenameLayout?: (name: string) => void;
   onDeleteLayout: (name: string) => void;
   onResetLayout: () => void;
+  /** Admins: publish the layout on screen as a role default / withdraw one. `null`: not offered. */
+  onPublishLayout?: ((mode: 'publish' | 'unpublish') => void) | null;
+  /** Sign out (the workspace saves a pending layout first). Default: sign out at once. */
+  onLogout?: () => void;
   /** Offer to enable multi-monitor placement (Window Management API). */
   onEnablePlacement: (() => void) | null;
   onOpenShortcuts: () => void;
   /** An administrator locked the layout: no Add panel or layout menus. */
   layoutLocked?: boolean;
+  /** False while the saved layout is still being loaded: nothing to add panels to yet. */
+  layoutReady?: boolean;
 }
 
 function MenuButton({
@@ -72,7 +79,11 @@ function ShowLockToggle() {
 
   if (!lock.canToggle) {
     return locked ? (
-      <span className={`${styles.lockState} ${styles.locked}`} role="status">
+      <span
+        className={`${styles.lockState} ${styles.locked}`}
+        role="status"
+        title={lock.lockedSummary ?? undefined}
+      >
         <LockIcon /> {t('lock.locked')}
       </span>
     ) : null;
@@ -83,7 +94,11 @@ function ShowLockToggle() {
       className={`${styles.lockToggle} ${locked ? styles.locked : ''}`}
       aria-pressed={locked}
       disabled={lock.busy || lock.loading}
-      title={locked ? t('lock.unlockHint') : t('lock.lockHint')}
+      title={
+        locked
+          ? [lock.lockedSummary, t('lock.unlockHint')].filter(Boolean).join(' · ')
+          : t('lock.lockHint')
+      }
       onClick={lock.toggle}
     >
       {locked ? <LockIcon /> : <UnlockIcon />}
@@ -104,7 +119,7 @@ export function TopBar(props: TopBarProps) {
   const roleLabel = me.actor.role ? t(`roles.${me.actor.role}`) : t('roles.token');
   const [language, changeLanguage] = useLanguage();
   const languages = availableLanguages();
-  const locked = props.layoutLocked === true;
+  const locked = props.layoutLocked === true || props.layoutReady === false;
 
   return (
     <header className={styles.topBar}>
@@ -163,6 +178,24 @@ export function TopBar(props: TopBarProps) {
                 </Menu.Item>
               ))}
               <Menu.Separator className={menu.separator} />
+              {props.onRenameLayout ? (
+                <Menu.Sub>
+                  <Menu.SubTrigger className={menu.item}>{t('layout.rename')} ›</Menu.SubTrigger>
+                  <Menu.Portal>
+                    <Menu.SubContent className={menu.content} sideOffset={4}>
+                      {props.layoutNames.map((name) => (
+                        <Menu.Item
+                          key={name}
+                          className={menu.item}
+                          onSelect={() => props.onRenameLayout?.(name)}
+                        >
+                          {name}
+                        </Menu.Item>
+                      ))}
+                    </Menu.SubContent>
+                  </Menu.Portal>
+                </Menu.Sub>
+              ) : null}
               <Menu.Sub>
                 <Menu.SubTrigger className={menu.item}>{t('layout.delete')} ›</Menu.SubTrigger>
                 <Menu.Portal>
@@ -179,6 +212,20 @@ export function TopBar(props: TopBarProps) {
                   </Menu.SubContent>
                 </Menu.Portal>
               </Menu.Sub>
+            </>
+          ) : null}
+          {props.onPublishLayout ? (
+            <>
+              <Menu.Separator className={menu.separator} />
+              <Menu.Item className={menu.item} onSelect={() => props.onPublishLayout?.('publish')}>
+                {t('layout.publish')}
+              </Menu.Item>
+              <Menu.Item
+                className={menu.item}
+                onSelect={() => props.onPublishLayout?.('unpublish')}
+              >
+                {t('layout.unpublish')}
+              </Menu.Item>
             </>
           ) : null}
           {props.onEnablePlacement ? (
@@ -236,7 +283,10 @@ export function TopBar(props: TopBarProps) {
           </>
         ) : null}
         <Menu.Separator className={menu.separator} />
-        <Menu.Item className={menu.item} onSelect={() => void auth.logout()}>
+        <Menu.Item
+          className={menu.item}
+          onSelect={() => (props.onLogout ? props.onLogout() : void auth.logout())}
+        >
           <LogoutIcon />
           {t('topBar.logout')}
         </Menu.Item>

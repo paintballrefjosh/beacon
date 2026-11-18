@@ -1,27 +1,9 @@
-import { defineCommand } from '@beacon/core';
+import { playbackRestoreHouseLook } from '@beacon/core';
 import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { z } from 'zod';
 import { errorMessage } from '../lib/errors.js';
 import { BRIEF_TOAST_MS, useToast } from '../ui/toast.js';
 import { useClient } from './session.js';
-
-/**
- * `playback.restoreHouseLook`: release every cuelist and fire the venue's house cue (SPEC
- * §10.3 "Restore House Look"). It is a playback command, so it is allowed under Show Lock.
- * Defined here until `@beacon/core` exports it; the name, input and output are the server's.
- */
-export const playbackRestoreHouseLook = defineCommand({
-  name: 'playback.restoreHouseLook',
-  title: 'Restore House Look',
-  description: 'Release all cuelists and fire the venue house look.',
-  category: 'playback',
-  permission: 'playback.run',
-  undoable: false,
-  liveOutput: true,
-  input: z.object({}),
-  output: z.object({ cuelistId: z.string(), cueId: z.string() }),
-});
 
 export interface HouseLookControl {
   restore: () => Promise<boolean>;

@@ -2,6 +2,7 @@ import {
   BeaconError,
   actorSchema,
   apiTokenSchema,
+  auditEntrySchema,
   commandDescriptorSchema,
   errorShapeSchema,
   fixtureValuesSchema,
@@ -10,7 +11,9 @@ import {
   playbackStateSchema,
   programDiagnosticsSchema,
   programmerBufferSchema,
+  layoutIdSchema,
   layoutSchema,
+  rolePermissionsSchema,
   showIdSchema,
   showLockInfoSchema,
   showLockStateSchema,
@@ -23,7 +26,10 @@ import {
   venueSchema,
 } from '@beacon/core';
 import type {
+  ActorSummary,
   AnyCommandDefinition,
+  AuditEntry,
+  Layout,
   CommandName,
   CommandOutput,
   CommandRawInput,
@@ -139,6 +145,28 @@ export const meSchema = z.object({
 });
 export type Me = z.infer<typeof meSchema>;
 
+/** Filters of `GET /audit` (Admins). Times are ISO timestamps. */
+export interface AuditQuery {
+  since?: string;
+  until?: string;
+  /** Older than this audit id: the `nextCursor` of the previous page. */
+  before?: string;
+  /** Actor id or display name. */
+  actor?: string;
+  command?: string;
+  /** A command category (`playback`, `admin`, ...) or a non-command source (`auth`). */
+  category?: string;
+  via?: ActorSummary['via'];
+  ok?: boolean;
+  limit?: number;
+}
+
+/** One page of the audit log, newest first. `nextCursor` is set when more (older) rows may exist. */
+export interface AuditPage {
+  entries: AuditEntry[];
+  nextCursor: string | null;
+}
+
 export type LoginInput = { name: string } & ({ pin: string } | { password: string });
 export type SetupInput = LoginInput;
 
@@ -152,6 +180,8 @@ interface RequestOptions<S extends z.ZodType | undefined> {
   schema?: S;
   timeoutMs?: number;
   signal?: AbortSignal;
+  /** Called with the response headers of a successful request (e.g. `X-Next-Cursor`). */
+  onHeaders?: (headers: Headers) => void;
 }
 
 type Parsed<S> = S extends z.ZodType ? z.output<S> : undefined;
@@ -285,6 +315,7 @@ export class BeaconClient implements RawCommandRunner {
       }
     }
     if (!response.ok) throw errorFromResponse(response, body);
+    options.onHeaders?.(response.headers);
     if (!options.schema) return undefined as Parsed<S>;
     const parsed = options.schema.safeParse(body);
     if (!parsed.success) {
@@ -403,6 +434,46 @@ export class BeaconClient implements RawCommandRunner {
     });
   }
 
+  // ---- administration -----------------------------------------------------------------------
+
+  /** Every user (`users.manage`). */
+  listUsers() {
+    return this.request('GET', '/users', { schema: z.array(userSchema) });
+  }
+
+  /** API token metadata, never the secrets (`integrations.manage`). */
+  listTokens() {
+    return this.request('GET', '/tokens', { schema: z.array(apiTokenSchema) });
+  }
+
+  /** Per-role permission overrides with each role's defaults and effective permissions. */
+  getRolePermissions() {
+    return this.request('GET', '/roles/permissions', { schema: rolePermissionsSchema });
+  }
+
+  /** One page of the audit log (`users.manage`); pass `nextCursor` as `before` for the next. */
+  async listAudit(query: AuditQuery = {}): Promise<AuditPage> {
+    let nextCursor: string | null = null;
+    const entries = await this.request('GET', '/audit', {
+      query: {
+        since: query.since,
+        until: query.until,
+        before: query.before,
+        actor: query.actor,
+        command: query.command,
+        category: query.category,
+        via: query.via,
+        ok: query.ok,
+        limit: query.limit,
+      },
+      schema: z.array(auditEntrySchema),
+      onHeaders: (headers) => {
+        nextCursor = headers.get('x-next-cursor');
+      },
+    });
+    return { entries, nextCursor };
+  }
+
   // ---- layouts ------------------------------------------------------------------------------
 
   /** My layouts (working layout first) and my role's default; `all` lists everything (Admin). */
@@ -418,6 +489,53 @@ export class BeaconClient implements RawCommandRunner {
     return this.request('GET', '/layouts/default', {
       ...(role ? { query: { role } } : {}),
       schema: layoutSchema,
+    });
+  }
+
+  /** Save (create or replace) the caller's working layout. */
+  saveCurrentLayout(payload: Layout['payload']) {
+    return this.request('POST', '/layouts', {
+      body: { current: true, payload },
+      schema: layoutSchema,
+    });
+  }
+
+  /** Create a named layout (CONFLICT when the name is taken). */
+  createLayout(name: string, payload: Layout['payload']) {
+    return this.request('POST', '/layouts', { body: { name, payload }, schema: layoutSchema });
+  }
+
+  /** Rename a layout and/or replace its payload. */
+  updateLayout(
+    id: z.input<typeof layoutIdSchema>,
+    change: { name?: string; payload?: Layout['payload'] },
+  ) {
+    return this.request('PATCH', `/layouts/${id}`, { body: change, schema: layoutSchema });
+  }
+
+  deleteLayout(id: z.input<typeof layoutIdSchema>) {
+    return this.request('DELETE', `/layouts/${id}`, {
+      schema: z.object({ layoutId: layoutIdSchema, deleted: z.literal(true) }),
+    });
+  }
+
+  /** Publish a copy of a layout as the default of a role (`layout.publish`). */
+  publishLayout(
+    id: z.input<typeof layoutIdSchema>,
+    role: z.input<typeof roleSchema>,
+    name?: string,
+  ) {
+    return this.request('POST', `/layouts/${id}/publish`, {
+      body: { role, ...(name ? { name } : {}) },
+      schema: layoutSchema,
+    });
+  }
+
+  /** Remove a role's published default (`layout.publish`). */
+  unpublishLayout(role: z.input<typeof roleSchema>) {
+    return this.request('DELETE', '/layouts/default', {
+      query: { role },
+      schema: z.object({ role: z.string(), removed: z.boolean() }),
     });
   }
 

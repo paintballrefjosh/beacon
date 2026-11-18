@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { queryKeys } from '../lib/changes.js';
 import { useClient } from './session.js';
 
 /** Operator-facing playback settings (SPEC §10.3: confirmations are configurable). */
@@ -37,15 +38,15 @@ export function playbackSettingsFrom(settings: unknown): PlaybackSettings {
 }
 
 /**
- * The playback settings. `GET /settings` needs `system.settings`, which Operators lack, so a
- * refusal (or an older server without the keys) quietly means "use the defaults": the safe
- * ones, with Release All confirmed.
+ * The playback settings every role may read (`GET /settings/ui`). While they load, or if the
+ * server cannot answer, the safe defaults apply (Release All is confirmed). An Admin changing a
+ * setting refreshes them live (`settings` change events).
  */
 export function usePlaybackSettings(): PlaybackSettings {
   const client = useClient();
   const query = useQuery({
-    queryKey: ['settings', 'playback'] as const,
-    queryFn: () => client.getSettings(),
+    queryKey: queryKeys.uiSettings,
+    queryFn: () => client.getUiSettings(),
     retry: false,
     staleTime: 60_000,
   });

@@ -1,4 +1,9 @@
 import type { Permission } from '@beacon/core';
+import { adminAuditPanel } from './admin-audit.js';
+import { adminRolesPanel } from './admin-roles.js';
+import { adminSettingsPanel } from './admin-settings.js';
+import { adminTokensPanel } from './admin-tokens.js';
+import { adminUsersPanel } from './admin-users.js';
 import { channelTestPanel } from './channel-test.js';
 import { cueEditorPanel } from './cue-editor.js';
 import { cueSheetPanel } from './cue-sheet.js';
@@ -43,6 +48,11 @@ export const PANELS: readonly PanelDefinition[] = [
   playbackPanel,
   libraryPanel,
   profileEditorPanel,
+  adminUsersPanel,
+  adminRolesPanel,
+  adminTokensPanel,
+  adminSettingsPanel,
+  adminAuditPanel,
 ];
 
 const BY_ID: ReadonlyMap<string, PanelDefinition> = new Map(

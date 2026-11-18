@@ -1,28 +1,8 @@
 import { act, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { parseMastersEvent } from '../src/api/live-feed.js';
+import { LiveSync } from '../src/api/live-sync.js';
 import { mergePlayback, readBlackout, usePlaybackLive } from '../src/api/playback.js';
 import { FakeProgram, makeCue, makeCuelist, renderProgram } from './program-helpers.js';
-
-describe('parseMastersEvent', () => {
-  it('recognises a masters payload and ignores cuelist events', () => {
-    expect(parseMastersEvent({ grandMaster: 0.5, blackout: true })).toEqual({
-      grandMaster: 0.5,
-      blackout: true,
-    });
-    expect(parseMastersEvent({ type: 'masters', grandMaster: 2, blackout: false })).toEqual({
-      grandMaster: 1,
-      blackout: false,
-    });
-    expect(parseMastersEvent({ masters: { grandMaster: 0.25, blackout: false } })).toEqual({
-      grandMaster: 0.25,
-      blackout: false,
-    });
-    expect(parseMastersEvent({ cuelistId: 'c', activeCue: '1', progress: 1 })).toBeNull();
-    expect(parseMastersEvent({ grandMaster: 'x', blackout: true })).toBeNull();
-    expect(parseMastersEvent(null)).toBeNull();
-  });
-});
 
 describe('mergePlayback with masters', () => {
   const snapshot = { programVersion: 1, grandMaster: 1, blackout: false, cuelists: [] };
@@ -47,7 +27,7 @@ describe('mergePlayback with masters', () => {
 });
 
 function Probe() {
-  const live = usePlaybackLive({ pollMs: 40 });
+  const live = usePlaybackLive();
   return (
     <output aria-label="masters">
       {live.grandMaster === null ? '?' : Math.round(live.grandMaster * 100)}|{String(live.blackout)}
@@ -55,35 +35,58 @@ function Probe() {
   );
 }
 
-function countedProgram() {
-  const program = new FakeProgram();
-  program.cuelists = [makeCuelist(1, 'A', (id) => [makeCue(id, '1')])];
-  return { program, polls: () => program.playbackPolls };
-}
-
 const sleep = (ms: number) => act(() => new Promise((resolve) => setTimeout(resolve, ms)));
 
 describe('Grand Master and blackout from the masters event', () => {
-  it('polls GET /playback as a fallback while no masters event has arrived', async () => {
-    const { program, polls } = countedProgram();
-    renderProgram(<Probe />, { program });
-    await waitFor(() => expect(polls()).toBeGreaterThanOrEqual(3), { timeout: 2000 });
+  it('reads the snapshot first and never polls GET /playback', async () => {
+    const program = new FakeProgram();
+    program.cuelists = [makeCuelist(1, 'A', (id) => [makeCue(id, '1')])];
+    const view = renderProgram(<Probe />, { program });
+    await waitFor(() => expect(screen.getByLabelText('masters')).toHaveTextContent('100|false'));
+    const fetched = program.playbackPolls;
+    await sleep(300);
+    expect(program.playbackPolls).toBe(fetched);
+    expect(view.socket.handlers.has('masters')).toBe(true);
   });
 
-  it('uses the pushed values and stops polling once a masters event arrives', async () => {
-    const { program, polls } = countedProgram();
+  it('subscribes to the virtual masters topic and follows pushed events', async () => {
+    const program = new FakeProgram();
+    program.cuelists = [makeCuelist(1, 'A', (id) => [makeCue(id, '1')])];
     const view = renderProgram(<Probe />, { program });
-    await waitFor(() => expect(polls()).toBeGreaterThanOrEqual(1));
+    await waitFor(() => expect(view.socket.handlers.get('masters')?.size).toBe(1));
     await sleep(60);
-    act(() => view.socket.emit('playback', { grandMaster: 0.3, blackout: true }));
+    act(() => view.socket.emit('masters', { type: 'masters', grandMaster: 0.3, blackout: true }));
     await waitFor(() => expect(screen.getByLabelText('masters')).toHaveTextContent('30|true'));
     expect(readBlackout(view.queryClient)).toBe(true);
-    await sleep(60); // let an in-flight poll finish
-    const after = polls();
-    await sleep(250);
-    expect(polls()).toBe(after);
     // A later push still updates the screen.
-    act(() => view.socket.emit('playback', { grandMaster: 1, blackout: false }));
+    act(() => view.socket.emit('masters', { type: 'masters', grandMaster: 1, blackout: false }));
     await waitFor(() => expect(screen.getByLabelText('masters')).toHaveTextContent('100|false'));
+  });
+
+  it('does not treat masters as a cuelist event', async () => {
+    const program = new FakeProgram();
+    program.cuelists = [makeCuelist(1, 'A', (id) => [makeCue(id, '1')])];
+    const view = renderProgram(<Probe />, { program });
+    await waitFor(() => expect(view.socket.handlers.get('playback')?.size).toBe(1));
+    expect(view.socket.handlers.get('playback')?.size).toBe(1);
+    act(() => view.socket.emit('masters', { type: 'masters', grandMaster: 0.5, blackout: false }));
+    await waitFor(() => expect(screen.getByLabelText('masters')).toHaveTextContent('50|false'));
+  });
+
+  it('refetches the snapshot after the socket reconnects (resync)', async () => {
+    const program = new FakeProgram();
+    program.cuelists = [makeCuelist(1, 'A', (id) => [makeCue(id, '1')])];
+    const view = renderProgram(
+      <>
+        <LiveSync />
+        <Probe />
+      </>,
+      { program },
+    );
+    await waitFor(() => expect(program.playbackPolls).toBeGreaterThanOrEqual(1));
+    const before = program.playbackPolls;
+    act(() => view.socket.setState('reconnecting'));
+    act(() => view.socket.setState('open'));
+    await waitFor(() => expect(program.playbackPolls).toBeGreaterThan(before));
   });
 });

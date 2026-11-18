@@ -9,6 +9,15 @@ export const queryKeys = {
   venues: ['venues'] as const,
   snapshots: ['snapshots'] as const,
   outputs: ['outputs'] as const,
+  /** Prefix of every settings query (`GET /settings`, `GET /settings/ui`). */
+  settings: ['settings'] as const,
+  uiSettings: ['settings', 'ui'] as const,
+  adminSettings: ['settings', 'admin'] as const,
+  users: ['admin', 'users'] as const,
+  tokens: ['admin', 'tokens'] as const,
+  rolePermissions: ['admin', 'roles'] as const,
+  audit: ['admin', 'audit'] as const,
+  layouts: ['layouts'] as const,
   interfaces: ['outputs', 'interfaces'] as const,
   profiles: ['profiles'] as const,
   fixtures: ['fixtures'] as const,
@@ -143,8 +152,13 @@ export function staleQueryKeys(event: ShowChangeEvent): (readonly string[])[] {
       return [queryKeys.venues, queryKeys.shows];
     case 'snapshot':
       return [queryKeys.snapshots];
+    case 'user':
+      return [queryKeys.users];
+    case 'token':
+      return [queryKeys.tokens];
     case 'settings':
       if (event.ids[0] === 'outputs') return [queryKeys.outputs];
+      if (event.ids[0] === 'rolePermissions') return [queryKeys.rolePermissions];
       // Another show's groups, presets and cuelists are different data.
       return event.ids[0] === 'currentShowId'
         ? [
@@ -154,7 +168,7 @@ export function staleQueryKeys(event: ShowChangeEvent): (readonly string[])[] {
             queryKeys.presets,
             queryKeys.cuelists,
           ]
-        : [queryKeys.status, queryKeys.shows];
+        : [queryKeys.status, queryKeys.shows, queryKeys.settings];
     // Bulk edits send a "refetch" hint (`patch: []`, many ids); refetching whole lists is
     // always correct, so no per-entity patching is attempted.
     case 'profile':

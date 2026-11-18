@@ -1,5 +1,6 @@
 import type { ConnectionState } from '@beacon/client';
 import { useTranslation } from 'react-i18next';
+import type { LayoutSaveState } from './layout-store.js';
 import { formatFixed } from '../i18n/format.js';
 import { useEngineStats } from '../api/live-sync.js';
 import { useConnectionState } from '../api/session.js';
@@ -14,7 +15,7 @@ const CONNECTION_CLASS: Record<ConnectionState, string> = {
 };
 
 /** Connection state, engine frame rate/jitter and output health. */
-export function StatusBar() {
+export function StatusBar({ layoutSaveState = 'idle' }: { layoutSaveState?: LayoutSaveState }) {
   const { t } = useTranslation();
   const connection = useConnectionState();
   const stats = useEngineStats();
@@ -50,6 +51,15 @@ export function StatusBar() {
           ? ` · ${t('status.sendErrors', { count: engine.sendErrors })}`
           : null}
       </span>
+      {layoutSaveState === 'offline' ? (
+        <span
+          className={`${styles.statusItem} ${styles.warn}`}
+          role="status"
+          data-testid="layout-offline"
+        >
+          {t('layout.saveOffline')}
+        </span>
+      ) : null}
       {engine?.startError ? (
         <span className={`${styles.statusItem} ${styles.bad}`} title={engine.startError}>
           {t('status.startError')}

@@ -120,10 +120,24 @@ export class FakeProgram {
   };
   /** `GET /playback`; `null` derives an idle state from the cuelists. */
   playback: PlaybackState | null = null;
-  /** `GET /settings`; `null` answers like an Operator would get: forbidden. */
+  /** `GET /settings/ui` (readable by every role); `null` answers with a failure. */
   settings: Record<string, unknown> | null = null;
+  /** Who turned Show Lock on, when `showLocked` is set. */
+  lockedBy: { displayName: string; at: string } | null = null;
   /** `GET /status`. */
   showLocked = false;
+  /** The Shows panel: `GET /shows` and `/venues`, and the open show in `GET /status`. */
+  shows: unknown[] = [];
+  venues: unknown[] = [];
+  currentShowId: string | null = null;
+  /** The Admin screens' data: `GET /users`, `/tokens`, `/roles/permissions`, `/settings`. */
+  users: unknown[] = [];
+  tokens: unknown[] = [];
+  rolePermissions: unknown = { overrides: {}, defaults: {}, effective: {} };
+  adminSettings: Record<string, unknown> = {};
+  /** `GET /audit`: pages by cursor; every call is recorded in `auditQueries`. */
+  auditPages: { entries: unknown[]; nextCursor: string | null }[] = [];
+  readonly auditQueries: Record<string, unknown>[] = [];
 
   on(name: string, handler: CommandHandler): void {
     this.handlers.set(name, handler);
@@ -171,11 +185,41 @@ export class FakeProgram {
     const rigClient = this.rig.client() as unknown as Record<string, unknown>;
     const impl = {
       ...rigClient,
-      getSettings: () =>
+      getUiSettings: () =>
         this.settings
           ? Promise.resolve(structuredClone(this.settings))
-          : Promise.reject(new Error('forbidden')),
-      status: () => Promise.resolve({ showLocked: this.showLocked, currentShowId: null }),
+          : Promise.reject(new Error('unavailable')),
+      listShows: () => Promise.resolve(structuredClone(this.shows)),
+      listVenues: () => Promise.resolve(structuredClone(this.venues)),
+      listSnapshots: () => Promise.resolve([]),
+      listUsers: () => Promise.resolve(structuredClone(this.users)),
+      listTokens: () => Promise.resolve(structuredClone(this.tokens)),
+      getRolePermissions: () => Promise.resolve(structuredClone(this.rolePermissions)),
+      getSettings: () => Promise.resolve(structuredClone(this.adminSettings)),
+      listAudit: (query: Record<string, unknown> = {}) => {
+        this.auditQueries.push(query);
+        const index = query['before']
+          ? this.auditPages.findIndex(
+              (_, i) => this.auditPages[i - 1]?.nextCursor === query['before'],
+            )
+          : 0;
+        return Promise.resolve(
+          structuredClone(this.auditPages[Math.max(index, 0)] ?? { entries: [], nextCursor: null }),
+        );
+      },
+      status: () =>
+        Promise.resolve({
+          showLocked: this.showLocked,
+          showLock: {
+            locked: this.showLocked,
+            by:
+              this.showLocked && this.lockedBy
+                ? { kind: 'user', id: 'u1', displayName: this.lockedBy.displayName, via: 'ui' }
+                : null,
+            at: this.showLocked && this.lockedBy ? this.lockedBy.at : null,
+          },
+          currentShowId: this.currentShowId,
+        }),
       request: (method: string, path: string, options?: Record<string, unknown>) => {
         if (method === 'GET') {
           if (path === '/programmer') return Promise.resolve(structuredClone(this.programmer));

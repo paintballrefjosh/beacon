@@ -2,8 +2,10 @@ import { DockviewReact, themeDark } from 'dockview-react';
 import type { DockviewApi, DockviewReadyEvent } from 'dockview-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import type { Role } from '@beacon/core';
 import { LiveSync } from '../api/live-sync.js';
-import { useCan, useLayoutLocked, useMe } from '../api/session.js';
+import { useAuth, useCan, useLayoutLocked, useMe } from '../api/session.js';
+import { errorMessage } from '../lib/errors.js';
 import { SelectionSyncHost } from '../state/selection-sync.js';
 import { GlobalShortcuts } from '../state/shortcuts.js';
 import { getPanel, PANELS } from '../panels/registry.js';
@@ -20,7 +22,14 @@ import {
   restoreSnapshot,
 } from './layout-manager.js';
 import { LocalStorageLayoutStore } from './layout-store.js';
-import type { LayoutStore } from './layout-store.js';
+import type {
+  LayoutSaveState,
+  LayoutStore,
+  PublishedDefaults,
+  StoredLayouts,
+} from './layout-store.js';
+import { PublishLayoutDialog } from './publish-layout-dialog.js';
+import { ServerLayoutStore, pickStartupLayout } from './server-layout-store.js';
 import {
   GroupActions,
   LayoutLockContext,
@@ -39,7 +48,17 @@ import { TopBar } from './top-bar.js';
 import styles from './workspace.module.css';
 
 const COMPONENTS = buildPanelComponents(PANELS);
-const AUTOSAVE_DELAY_MS = 500;
+/** How long the layout must be still before it is captured and handed to the store. */
+const CAPTURE_DELAY_MS = 500;
+
+/** `window.localStorage`, or `null` when the browser blocks it. */
+function browserStorage(): Storage | null {
+  try {
+    return globalThis.localStorage;
+  } catch {
+    return null;
+  }
+}
 
 function Watermark() {
   const { t } = useTranslation();
@@ -47,7 +66,7 @@ function Watermark() {
 }
 
 export interface WorkspaceProps {
-  /** Where layouts are saved; defaults to the browser's localStorage. */
+  /** Where layouts are saved; defaults to the server (the browser's localStorage without an account). */
   layoutStore?: LayoutStore;
 }
 
@@ -57,7 +76,22 @@ export function Workspace({ layoutStore: provided }: WorkspaceProps) {
   const toast = useToast();
   const me = useMe();
   const can = useCan();
-  const store = useMemo(() => provided ?? new LocalStorageLayoutStore(), [provided]);
+  const auth = useAuth();
+  const { client } = auth;
+  const hasAccount = me.user !== null;
+  const store = useMemo<LayoutStore>(
+    () =>
+      provided ??
+      (hasAccount
+        ? new ServerLayoutStore({
+            client,
+            legacy: new LocalStorageLayoutStore(),
+            migrationMarks: browserStorage(),
+          })
+        : new LocalStorageLayoutStore()),
+    [provided, client, hasAccount],
+  );
+  useEffect(() => () => store.dispose?.(), [store]);
   const userKey = me.user?.id ?? me.actor.id;
 
   const [api, setApi] = useState<DockviewApi | null>(null);
@@ -66,9 +100,19 @@ export function Workspace({ layoutStore: provided }: WorkspaceProps) {
   const [placementOffer, setPlacementOffer] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [screenPrompt, setScreenPrompt] = useState(false);
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [publishing, setPublishing] = useState<'publish' | 'unpublish' | null>(null);
+  const [defaults, setDefaults] = useState<PublishedDefaults>({});
+  const [publishBusy, setPublishBusy] = useState(false);
+  const [saveState, setSaveState] = useState<LayoutSaveState>('idle');
+  const [layoutReady, setLayoutReady] = useState(false);
   const layoutLocked = useLayoutLocked();
   const lockedRef = useRef(layoutLocked);
   lockedRef.current = layoutLocked;
+  useEffect(() => {
+    store.setLocked?.(layoutLocked);
+  }, [store, layoutLocked]);
+  useEffect(() => store.onSaveState?.(setSaveState), [store]);
 
   const popoutDocuments = useCallback(
     () => (api ? api.getPopouts().map((popout) => popout.window.document) : []),
@@ -81,6 +125,10 @@ export function Workspace({ layoutStore: provided }: WorkspaceProps) {
   canRef.current = can;
   const tRef = useRef(t);
   tRef.current = t;
+  const reportError = useCallback(
+    (error: unknown) => toast.push({ kind: 'error', message: errorMessage(tRef.current, error) }),
+    [toast],
+  );
 
   const titleOf = useCallback(
     (definition: PanelDefinition) => tRef.current(definition.titleKey),
@@ -98,36 +146,53 @@ export function Workspace({ layoutStore: provided }: WorkspaceProps) {
     setLayoutNames(Object.keys(stored.named).sort((a, b) => a.localeCompare(b)));
   }, [store, userKey]);
 
-  // Restore the user's layout (or the role default) once dockview is ready, then autosave.
+  // Open the user's layout (their working layout, else the role's published default, else the
+  // built-in one) once dockview is ready, then keep saving changes.
   useEffect(() => {
     if (!api) return;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    // Restoring a layout fires layout events: they are not changes the user made.
+    let restoring = true;
 
     const save = () => {
       // A locked layout is the administrator's: never overwrite it with local changes.
       if (lockedRef.current) return;
       void captureSnapshot(api).then((snapshot) => {
-        if (!cancelled) return store.saveCurrent(userKey, snapshot);
+        if (!cancelled && !restoring) return store.saveCurrent(userKey, snapshot);
       });
     };
     const schedule = () => {
+      if (restoring) return;
       clearTimeout(timer);
-      timer = setTimeout(save, AUTOSAVE_DELAY_MS);
+      timer = setTimeout(save, CAPTURE_DELAY_MS);
     };
 
     void (async () => {
-      const stored = await store.load(userKey);
-      if (cancelled) return;
-      setLayoutNames(Object.keys(stored.named).sort((a, b) => a.localeCompare(b)));
+      let stored: StoredLayouts | null = null;
       try {
-        if (!stored.current) throw new Error('no saved layout');
-        await restoreSnapshot(api, stored.current);
+        stored = await store.load(userKey);
+      } catch (error) {
+        if (!cancelled) reportError(error);
+      }
+      if (cancelled) return;
+      if (stored) {
+        setLayoutNames(Object.keys(stored.named).sort((a, b) => a.localeCompare(b)));
+      }
+      try {
+        const choice = stored ? pickStartupLayout(stored, lockedRef.current) : null;
+        if (!choice) throw new Error('no saved layout');
+        await restoreSnapshot(api, choice.snapshot);
         closeForbiddenPanels(api, (permission) => canRef.current(permission));
         if (api.panels.length === 0) throw new Error('empty layout');
       } catch {
         applyLayoutSpec(api, roleDefault(), titleOf);
       }
+      if (cancelled) return;
+      // What is on screen now is what is saved (or the built-in default): save later changes.
+      store.adopt?.(await captureSnapshot(api));
+      restoring = false;
+      setLayoutReady(true);
     })();
 
     const subscriptions = [
@@ -139,12 +204,20 @@ export function Workspace({ layoutStore: provided }: WorkspaceProps) {
         toast.push({ kind: 'warning', message: tRef.current('workspace.popoutBlocked') }),
       ),
     ];
+    // Leaving the page (or going to another tab) writes a pending change now.
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') void store.flush?.();
+    };
+    document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('pagehide', onHide);
     return () => {
       cancelled = true;
       clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onHide);
+      window.removeEventListener('pagehide', onHide);
       for (const subscription of subscriptions) subscription.dispose();
     };
-  }, [api, store, userKey, roleDefault, titleOf, toast]);
+  }, [api, store, userKey, roleDefault, titleOf, toast, reportError]);
 
   // Offer multi-monitor placement where the browser supports it and has not been allowed yet.
   useEffect(() => {
@@ -165,18 +238,22 @@ export function Workspace({ layoutStore: provided }: WorkspaceProps) {
 
   const saveLayoutAs = (name: string) =>
     withApi(async (dockview) => {
-      await store.saveNamed(userKey, name, await captureSnapshot(dockview));
-      await refreshNames();
-      setSavingAs(false);
-      toast.push({ kind: 'success', message: t('layout.savedAs', { name }) });
+      try {
+        await store.saveNamed(userKey, name, await captureSnapshot(dockview));
+        await refreshNames();
+        setSavingAs(false);
+        toast.push({ kind: 'success', message: t('layout.savedAs', { name }) });
+      } catch (error) {
+        reportError(error);
+      }
     });
 
   const switchLayout = (name: string) =>
     withApi(async (dockview) => {
-      const stored = await store.load(userKey);
-      const snapshot = stored.named[name];
-      if (!snapshot) return;
       try {
+        const stored = await store.load(userKey);
+        const snapshot = stored.named[name];
+        if (!snapshot) return;
         await restoreSnapshot(dockview, snapshot);
         closeForbiddenPanels(dockview, (permission) => can(permission));
       } catch {
@@ -184,18 +261,90 @@ export function Workspace({ layoutStore: provided }: WorkspaceProps) {
       }
     });
 
+  const renameLayout = (to: string) =>
+    withApi(async () => {
+      const from = renaming;
+      setRenaming(null);
+      if (!from || from === to) return;
+      try {
+        await store.renameNamed(userKey, from, to);
+        await refreshNames();
+      } catch (error) {
+        reportError(error);
+      }
+    });
+
   const deleteLayout = (name: string) =>
     withApi(async () => {
-      await store.deleteNamed(userKey, name);
-      await refreshNames();
+      try {
+        await store.deleteNamed(userKey, name);
+        await refreshNames();
+      } catch (error) {
+        reportError(error);
+      }
     });
 
   const resetLayout = () =>
     withApi(async (dockview) => {
-      await store.clearCurrent(userKey);
-      applyLayoutSpec(dockview, roleDefault(), titleOf);
-      toast.push({ kind: 'info', message: t('layout.resetDone') });
+      try {
+        await store.clearCurrent(userKey);
+        const stored = await store.load(userKey);
+        if (stored.roleDefault) {
+          try {
+            await restoreSnapshot(dockview, stored.roleDefault);
+            closeForbiddenPanels(dockview, (permission) => can(permission));
+          } catch {
+            applyLayoutSpec(dockview, roleDefault(), titleOf);
+          }
+        } else {
+          applyLayoutSpec(dockview, roleDefault(), titleOf);
+        }
+        toast.push({ kind: 'info', message: t('layout.resetDone') });
+      } catch (error) {
+        reportError(error);
+      }
     });
+
+  const openPublish = (mode: 'publish' | 'unpublish') => {
+    setPublishing(mode);
+    void store.publishedDefaults?.().then(setDefaults, reportError);
+  };
+
+  const confirmPublish = (role: Role) =>
+    withApi(async (dockview) => {
+      const mode = publishing;
+      if (!mode) return;
+      setPublishBusy(true);
+      try {
+        if (mode === 'publish') {
+          await store.publish?.(
+            role,
+            await captureSnapshot(dockview),
+            t('layout.defaultName', { role: t(`roles.${role}`) }),
+          );
+          toast.push({
+            kind: 'success',
+            message: t('layout.published', { role: t(`roles.${role}`) }),
+          });
+        } else {
+          await store.unpublish?.(role);
+          toast.push({
+            kind: 'success',
+            message: t('layout.unpublished', { role: t(`roles.${role}`) }),
+          });
+        }
+        setPublishing(null);
+      } catch (error) {
+        reportError(error);
+      } finally {
+        setPublishBusy(false);
+      }
+    });
+
+  const logout = async () => {
+    await Promise.resolve(store.flush?.()).catch(() => undefined);
+    await auth.logout();
+  };
 
   const enablePlacement = () => {
     setScreenPrompt(false);
@@ -225,11 +374,15 @@ export function Workspace({ layoutStore: provided }: WorkspaceProps) {
         layoutNames={layoutNames}
         onSaveLayoutAs={() => setSavingAs(true)}
         onSwitchLayout={switchLayout}
+        onRenameLayout={setRenaming}
         onDeleteLayout={deleteLayout}
         onResetLayout={resetLayout}
+        onPublishLayout={store.publish && can('layout.publish') ? openPublish : null}
+        onLogout={() => void logout()}
         onEnablePlacement={placementOffer ? () => setScreenPrompt(true) : null}
         onOpenShortcuts={() => setShortcutsOpen(true)}
         layoutLocked={layoutLocked}
+        layoutReady={layoutReady}
       />
       <main id="workspace-main" className={styles.dockArea} tabIndex={-1}>
         <LayoutLockContext.Provider value={layoutLocked}>
@@ -247,7 +400,7 @@ export function Workspace({ layoutStore: provided }: WorkspaceProps) {
           </ScreenAccessContext.Provider>
         </LayoutLockContext.Provider>
       </main>
-      <StatusBar />
+      <StatusBar layoutSaveState={saveState} />
       <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
       <ConfirmDialog
         open={screenPrompt}
@@ -256,6 +409,23 @@ export function Workspace({ layoutStore: provided }: WorkspaceProps) {
         message={t('layout.allowScreensMessage')}
         confirmLabel={t('layout.allowScreensConfirm')}
         onConfirm={enablePlacement}
+      />
+      <PromptDialog
+        open={renaming !== null}
+        onOpenChange={(open) => !open && setRenaming(null)}
+        title={t('layout.renameTitle')}
+        label={t('layout.name')}
+        initialValue={renaming ?? ''}
+        confirmLabel={t('layout.rename')}
+        onSubmit={renameLayout}
+      />
+      <PublishLayoutDialog
+        open={publishing !== null}
+        onOpenChange={(open) => !open && setPublishing(null)}
+        mode={publishing ?? 'publish'}
+        defaults={defaults}
+        busy={publishBusy}
+        onConfirm={confirmPublish}
       />
       <PromptDialog
         open={savingAs}
