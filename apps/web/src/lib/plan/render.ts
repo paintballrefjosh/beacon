@@ -3,6 +3,7 @@ import { facing, niceScaleLength, visibleWorld, worldToScreen } from './geometry
 import type { Rect, Vec2, View } from './geometry.js';
 import type { Glyph } from './glyph.js';
 import { LabelCuller } from './hit-test.js';
+import type { Beam, FixtureLook } from './visual.js';
 
 /** Colours the canvas needs, read from the CSS design tokens so themes apply. */
 export interface PlanTheme {
@@ -72,6 +73,10 @@ export interface RenderFixture {
   glyph: Glyph;
   label: string;
   selected: boolean;
+  /** What the fixture is doing (Live) or would do (Preview); absent = a plain static symbol. */
+  look?: FixtureLook;
+  /** Where a moving head points; computed by the caller from `look` and the fixture rotation. */
+  beam?: Beam | null;
 }
 
 export interface Scene {
@@ -230,12 +235,93 @@ function drawScaleBar(ctx: CanvasRenderingContext2D, scene: Scene): void {
   ctx.fillText(scene.captions.meters(meters >= 1 ? String(meters) : meters.toFixed(2)), x, y - 7);
 }
 
+/** Trace the outline of a glyph, grown by `pad` px (a halo is a bigger body). */
+function traceBody(
+  ctx: CanvasRenderingContext2D,
+  c: Vec2,
+  fixture: RenderFixture,
+  radius: number,
+  scale: number,
+  pad: number,
+): void {
+  const { glyph } = fixture;
+  ctx.beginPath();
+  if (glyph.kind === 'bar') {
+    const thickness = Math.max(8, glyph.widthM * scale);
+    const len = radius * 2;
+    ctx.save();
+    ctx.translate(c.x, c.y);
+    ctx.rotate((-fixture.yaw * Math.PI) / 180);
+    ctx.roundRect(
+      -len / 2 - pad,
+      -thickness / 2 - pad,
+      len + pad * 2,
+      thickness + pad * 2,
+      Math.min(4, thickness / 2) + pad,
+    );
+    ctx.restore();
+  } else {
+    ctx.arc(c.x, c.y, radius + pad, 0, Math.PI * 2);
+  }
+}
+
+/** Halo of a lit fixture, drawn under every body so it never covers a neighbour's symbol. */
+function drawGlow(ctx: CanvasRenderingContext2D, scene: Scene, fixture: RenderFixture): void {
+  const look = fixture.look;
+  if (!look || look.glow <= 0) return;
+  const { view } = scene;
+  const c = worldToScreen(view, fixture);
+  const radius = glyphRadiusPx(fixture.glyph, view.scale);
+  ctx.save();
+  ctx.fillStyle = look.css;
+  ctx.globalAlpha = 0.55 * look.glow;
+  traceBody(ctx, c, fixture, radius, view.scale, radius * 0.9 * look.glow + 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+/** The beam of a lit moving head: a rounded stroke from the lens outwards, in the colour. */
+function drawBeam(
+  ctx: CanvasRenderingContext2D,
+  c: Vec2,
+  radius: number,
+  beam: Beam,
+  look: FixtureLook,
+  stroke: string,
+): void {
+  const f = facing(beam.angleDeg);
+  const length = radius * (1.15 + 2.6 * beam.reach);
+  const tip = { x: c.x + f.x * length, y: c.y - f.y * length };
+  ctx.save();
+  ctx.lineCap = 'round';
+  if (look.alpha > 0) {
+    ctx.strokeStyle = look.css;
+    ctx.globalAlpha = Math.max(0.35, look.alpha);
+    ctx.lineWidth = Math.max(2.5, radius * 0.55);
+  } else {
+    // Dark: a thin neutral tick, so the head still shows where it is pointing.
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = 1.5;
+  }
+  ctx.beginPath();
+  ctx.moveTo(c.x, c.y);
+  ctx.lineTo(tip.x, tip.y);
+  ctx.stroke();
+  ctx.restore();
+  ctx.fillStyle = look.alpha > 0 ? look.css : stroke;
+  ctx.beginPath();
+  ctx.arc(tip.x, tip.y, Math.max(2, radius * 0.2), 0, Math.PI * 2);
+  ctx.fill();
+}
+
 function drawGlyph(ctx: CanvasRenderingContext2D, scene: Scene, fixture: RenderFixture): number {
   const { view, theme } = scene;
   const c = worldToScreen(view, fixture);
   const { glyph } = fixture;
   const radius = glyphRadiusPx(glyph, view.scale);
   const selected = fixture.selected;
+  const look = fixture.look;
+  const lit = look !== undefined && look.alpha > 0;
   ctx.fillStyle = theme.fixtureFill;
   ctx.strokeStyle = selected ? theme.accent : theme.fixtureStroke;
   ctx.lineWidth = selected ? 2.5 : 1.5;
@@ -249,6 +335,16 @@ function drawGlyph(ctx: CanvasRenderingContext2D, scene: Scene, fixture: RenderF
     ctx.restore();
   }
 
+  /** The colour over the neutral body; a dark fixture keeps the neutral body and its outline. */
+  const tint = () => {
+    if (!look || !lit) return;
+    ctx.save();
+    ctx.fillStyle = look.css;
+    ctx.globalAlpha = look.alpha;
+    ctx.fill();
+    ctx.restore();
+  };
+
   if (glyph.kind === 'bar') {
     const thickness = Math.max(8, glyph.widthM * view.scale);
     ctx.save();
@@ -259,6 +355,7 @@ function drawGlyph(ctx: CanvasRenderingContext2D, scene: Scene, fixture: RenderF
     ctx.beginPath();
     ctx.roundRect(-len / 2, -thickness / 2, len, thickness, Math.min(4, thickness / 2));
     ctx.fill();
+    tint();
     ctx.stroke();
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -276,9 +373,19 @@ function drawGlyph(ctx: CanvasRenderingContext2D, scene: Scene, fixture: RenderF
   ctx.beginPath();
   ctx.arc(c.x, c.y, radius, 0, Math.PI * 2);
   ctx.fill();
+  tint();
   ctx.stroke();
 
+  const mark = selected ? theme.accent : theme.fixtureStroke;
   if (glyph.kind === 'moving') {
+    if (look && fixture.beam) {
+      drawBeam(ctx, c, radius, fixture.beam, look, mark);
+      ctx.fillStyle = mark;
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, Math.max(1.5, radius * 0.22), 0, Math.PI * 2);
+      ctx.fill();
+      return radius * (1.15 + 2.6 * fixture.beam.reach) + 2;
+    }
     // Beam-direction tick and a lens dot.
     const f = facing(fixture.yaw);
     const tip = { x: c.x + f.x * radius * 1.7, y: c.y - f.y * radius * 1.7 };
@@ -288,14 +395,14 @@ function drawGlyph(ctx: CanvasRenderingContext2D, scene: Scene, fixture: RenderF
     ctx.stroke();
     ctx.beginPath();
     ctx.arc(tip.x, tip.y, Math.max(2, radius * 0.18), 0, Math.PI * 2);
-    ctx.fillStyle = selected ? theme.accent : theme.fixtureStroke;
+    ctx.fillStyle = mark;
     ctx.fill();
-    ctx.fillStyle = selected ? theme.accent : theme.fixtureStroke;
+    ctx.fillStyle = mark;
     ctx.beginPath();
     ctx.arc(c.x, c.y, Math.max(1.5, radius * 0.22), 0, Math.PI * 2);
     ctx.fill();
   } else {
-    ctx.fillStyle = selected ? theme.accent : theme.fixtureStroke;
+    ctx.fillStyle = mark;
     ctx.beginPath();
     ctx.arc(c.x, c.y, Math.max(1.5, radius * 0.3), 0, Math.PI * 2);
     ctx.fill();
@@ -318,11 +425,14 @@ export function drawPlan(ctx: CanvasRenderingContext2D, scene: Scene): void {
 
   const margin = 60;
   const extents = new Map<string, number>();
+  const visible: RenderFixture[] = [];
   for (const fixture of scene.fixtures) {
     const c = worldToScreen(view, fixture);
     if (c.x < -margin || c.y < -margin || c.x > width + margin || c.y > height + margin) continue;
-    extents.set(fixture.id, drawGlyph(ctx, scene, fixture));
+    visible.push(fixture);
   }
+  for (const fixture of visible) drawGlow(ctx, scene, fixture);
+  for (const fixture of visible) extents.set(fixture.id, drawGlyph(ctx, scene, fixture));
 
   if (scene.labels && view.scale >= LABEL_MIN_SCALE) {
     const culler = new LabelCuller();

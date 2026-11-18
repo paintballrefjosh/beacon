@@ -602,7 +602,18 @@
       "label": "Plan view",
       "live": "Live",
       "preview": "Preview",
-      "previewDisabled": "Available when cues arrive (M3)"
+      "previewHint": "Show a cue or the blind programmer without changing the output"
+    },
+    "preview": {
+      "badge": "PREVIEW",
+      "cue": "Preview: {{cuelist}} — Cue {{number}}",
+      "cueNamed": "Preview: {{cuelist}} — Cue {{number}} {{name}}",
+      "noCue": "Preview: {{cuelist}} — select a cue in the Cue Sheet",
+      "none": "Preview: select a cue in the Cue Sheet",
+      "programmer": "Preview: Programmer (blind)",
+      "error": "Preview unavailable",
+      "mergeLive": "Merge with live",
+      "showProgrammer": "Show programmer"
     },
     "tool": {
       "label": "Pointer tool",
