@@ -1,0 +1,170 @@
+import type { CueRecord, CuelistRecord, FixtureStateEvent, PlaybackEvent } from '@beacon/core';
+import { afterEach, describe, expect, it } from 'vitest';
+import WebSocket from 'ws';
+import { disposeAll } from './helpers.js';
+import { addFixtures, harness, rgbwPar } from './rig-helpers.js';
+import type { Harness } from './rig-helpers.js';
+
+afterEach(disposeAll);
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const raw = (value: number) => ({ kind: 'raw' as const, value });
+
+interface Msg {
+  type: string;
+  topic?: string;
+  id?: string;
+  data?: unknown;
+}
+
+const sockets: WebSocket[] = [];
+afterEach(() => {
+  while (sockets.length > 0) sockets.pop()?.terminate();
+});
+
+class Client {
+  readonly messages: Msg[] = [];
+  private constructor(readonly ws: WebSocket) {
+    ws.on('message', (data) => this.messages.push(JSON.parse((data as Buffer).toString()) as Msg));
+  }
+
+  static connect(url: string, cookie: string): Promise<Client> {
+    return new Promise((resolve, reject) => {
+      const ws = new WebSocket(`${url.replace('http', 'ws')}/api/v1/ws`, { headers: { cookie } });
+      sockets.push(ws);
+      const client = new Client(ws);
+      ws.once('open', () => resolve(client));
+      ws.once('error', reject);
+    });
+  }
+
+  async subscribe(...topics: string[]): Promise<void> {
+    this.ws.send(JSON.stringify({ type: 'subscribe', id: `s${this.messages.length}`, topics }));
+    await this.until((m) => m.type === 'result');
+  }
+
+  events<T>(topic: string): T[] {
+    return this.messages
+      .filter((m) => m.type === 'event' && m.topic === topic)
+      .map((m) => m.data as T);
+  }
+
+  async until(test: (m: Msg) => boolean, timeoutMs = 3000): Promise<Msg> {
+    const start = Date.now();
+    for (;;) {
+      const found = this.messages.find(test);
+      if (found) return found;
+      if (Date.now() - start > timeoutMs)
+        throw new Error(`timed out: ${JSON.stringify(this.messages)}`);
+      await sleep(10);
+    }
+  }
+}
+
+async function rig() {
+  const h: Harness = await harness({ server: { port: 0 } });
+  const fixtures = await addFixtures(h, rgbwPar(), { count: 3, universe: 1, startAddress: 1 }, 1);
+  h.server.services.program.ensureFresh();
+  const url = await h.server.listen();
+  return { h, url, ids: fixtures.map((f): string => f.id) };
+}
+
+describe('programmer WebSocket topic', () => {
+  it('delivers each actor only their own buffer, with an initial snapshot', async () => {
+    const { h, url, ids } = await rig();
+    const a = await Client.connect(url, h.admin.cookie);
+    const b = await Client.connect(url, h.admin2.cookie);
+    await a.subscribe('programmer');
+    await b.subscribe('programmer');
+    expect(a.events('programmer')).toHaveLength(1);
+
+    await h.ok('selection.set', { fixtureIds: [ids[0]] });
+    await h.ok('programmer.setIntensity', { level: 0.5 });
+    await a.until((m) => m.topic === 'programmer' && JSON.stringify(m.data).includes('0.5'));
+    await sleep(50);
+    expect(b.events('programmer')).toHaveLength(1);
+    const last = a.events<{ selection: string[]; mode: string }>('programmer').at(-1);
+    expect(last).toMatchObject({ selection: [ids[0]], mode: 'live' });
+  });
+});
+
+describe('playback WebSocket topics', () => {
+  it('streams cuelist state with cue numbers and names, and cue events', async () => {
+    const { h, url, ids } = await rig();
+    const list = await h.ok<CuelistRecord>('cuelist.create', { name: 'Main' });
+    await h.ok<CueRecord>('cue.create', {
+      cuelistId: list.id,
+      name: 'Opening',
+      values: { [ids[0] as string]: { Dimmer: raw(1) } },
+    });
+    h.server.services.program.ensureFresh();
+    const c = await Client.connect(url, h.admin.cookie);
+    await c.subscribe('playback', 'cue.events');
+    const initial = c.events<PlaybackEvent>('playback');
+    expect(initial.find((e) => e.cuelistId === list.id)).toMatchObject({ activeCue: null });
+
+    await h.ok('cuelist.go', { cuelistId: list.id });
+    await c.until((m) => m.topic === 'playback' && (m.data as PlaybackEvent).activeCue === '1');
+    const event = c.events<PlaybackEvent>('playback').find((e) => e.activeCue === '1');
+    expect(event).toMatchObject({ cuelistId: list.id, activeCueName: 'Opening', nextCue: null });
+    await c.until((m) => m.topic === 'cue.events');
+    expect(c.events('cue.events')[0]).toMatchObject({
+      kind: 'started',
+      cueNumber: '1',
+      cueName: 'Opening',
+    });
+  });
+});
+
+describe('state:fixtures', () => {
+  it('sends a full state first, then only changed fixtures, and nothing when idle', async () => {
+    const { h, url, ids } = await rig();
+    const c = await Client.connect(url, h.admin.cookie);
+    await c.subscribe('state:fixtures');
+    await c.until((m) => m.topic === 'state:fixtures');
+    const first = c.events<FixtureStateEvent>('state:fixtures')[0] as FixtureStateEvent;
+    expect(first.full).toBe(true);
+    expect(first.fixtures).toHaveLength(3);
+    expect(first.programVersion).toBeGreaterThan(0);
+
+    await sleep(150);
+    expect(c.events('state:fixtures')).toHaveLength(1);
+
+    await h.ok('selection.set', { fixtureIds: [ids[1]] });
+    await h.ok('programmer.setIntensity', { level: 1 });
+    await c.until((m) => m.topic === 'state:fixtures' && !(m.data as FixtureStateEvent).full);
+    const delta = c.events<FixtureStateEvent>('state:fixtures').find((e) => !e.full);
+    expect(delta?.fixtures).toHaveLength(1);
+    expect(delta?.fixtures[0]).toMatchObject({ fixtureId: ids[1], intensity: 1 });
+  });
+
+  it('sends a full state again when the program changes', async () => {
+    const { h, url } = await rig();
+    const c = await Client.connect(url, h.admin.cookie);
+    await c.subscribe('state:fixtures');
+    await c.until((m) => m.topic === 'state:fixtures');
+    const version = (c.events<FixtureStateEvent>('state:fixtures')[0] as FixtureStateEvent)
+      .programVersion;
+    await h.ok('cuelist.create', { name: 'Another' });
+    const next = await c.until((m) => {
+      const e = m.data as FixtureStateEvent | undefined;
+      return m.topic === 'state:fixtures' && e !== undefined && e.programVersion > version;
+    });
+    expect((next.data as FixtureStateEvent).full).toBe(true);
+  });
+
+  it('computes nothing while nobody is subscribed', async () => {
+    const { h, url } = await rig();
+    const engine = h.server.services.engine;
+    let reads = 0;
+    const original = engine.getSlotValues.bind(engine);
+    engine.getSlotValues = () => {
+      reads++;
+      return original();
+    };
+    const c = await Client.connect(url, h.admin.cookie);
+    await c.subscribe('show.changes');
+    await sleep(150);
+    expect(reads).toBe(0);
+  });
+});

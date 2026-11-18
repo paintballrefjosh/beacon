@@ -79,6 +79,32 @@ const REGISTERED = [
   'cue.setMode',
   'cue.setTiming',
   'cue.renumber',
+  'selection.set',
+  'selection.add',
+  'selection.clear',
+  'selection.next',
+  'selection.prev',
+  'programmer.setAttribute',
+  'programmer.setIntensity',
+  'programmer.setColor',
+  'programmer.applyPreset',
+  'programmer.highlight',
+  'programmer.clear',
+  'programmer.setMode',
+  'programmer.setTarget',
+  'programmer.commitBlind',
+  'fixture.park',
+  'fixture.unpark',
+  'cue.record',
+  'cue.insert',
+  'cue.updateFromProgrammer',
+  'preset.recordFromProgrammer',
+  'cuelist.go',
+  'cuelist.back',
+  'cuelist.jump',
+  'cuelist.release',
+  'cuelist.releaseAll',
+  'cuelist.setMaster',
 ];
 
 describe('command registry', () => {
@@ -91,9 +117,7 @@ describe('command registry', () => {
         .sort(),
     ).toEqual([...REGISTERED].sort());
     const missing = server.registry.missing(ALL_COMMAND_DEFINITIONS).map((d) => d.name);
-    expect(missing).toEqual(
-      expect.arrayContaining(['cuelist.go', 'tempo.set', 'cuelist.setMaster']),
-    );
+    expect(missing).toEqual(expect.arrayContaining(['tempo.set', 'tempo.tap']));
     expect(missing).not.toContain('show.open');
   });
 
@@ -118,14 +142,14 @@ describe('command registry', () => {
 
     const one = await api<{ name: string }>(server, 'GET', v1('/commands/master.grand.set'));
     expect(one.body.name).toBe('master.grand.set');
-    expect((await api(server, 'GET', v1('/commands/cuelist.go'))).status).toBe(404);
+    expect((await api(server, 'GET', v1('/commands/tempo.set'))).status).toBe(404);
   });
 
   it('requires authentication and reports unknown commands as 404', async () => {
     const server = await makeServer();
     expect((await api(server, 'POST', v1('/commands/system.ping'), { body: {} })).status).toBe(401);
     const admin = await createUserAndLogin(server, 'admin');
-    const unknown = await api<ErrorBody>(server, 'POST', v1('/commands/cuelist.go'), {
+    const unknown = await api<ErrorBody>(server, 'POST', v1('/commands/tempo.set'), {
       cookie: admin.cookie,
       body: {},
     });
@@ -359,11 +383,13 @@ describe('command handlers', () => {
   it('master.grand.set and master.blackout.toggle drive the engine', async () => {
     expect((await run('master.grand.set', { level: 0.5 })).body).toEqual({ level: 0.5 });
     expect(engine.stats()['grandMaster']).toBe(0.5);
+    // A channel test is not scaled by the masters and wins over blackout (see the engine README).
     await run('output.setChannelTest', { universe: 1, channel: 1, value: 200 });
-    expect(engine.getUniverse(1)[0]).toBe(100);
+    expect(engine.getUniverse(1)[0]).toBe(200);
 
     expect((await run('master.blackout.toggle')).body).toEqual({ blackout: true });
-    expect(engine.getUniverse(1)[0]).toBe(0);
+    expect(engine.stats()['blackout']).toBe(true);
+    expect(engine.getUniverse(1)[0]).toBe(200);
     expect((await run('master.blackout.toggle')).body).toEqual({ blackout: false });
     expect((await run('master.blackout.toggle', { on: true })).body).toEqual({ blackout: true });
     expect((await run('master.blackout.toggle', { on: true })).body).toEqual({ blackout: true });
@@ -565,6 +591,9 @@ describe('REST convenience routes and resource reads', () => {
       'network.port': 8080,
       'startup.mode': 'onOpen',
       'venue.createHouseLook': true,
+      'programmer.clearAfterRecord': true,
+      'playback.backTimeSec': null,
+      'playback.snapAt': 0,
       showLock: false,
       currentShowId: null,
       outputs: DEFAULT_OUTPUT_CONFIG,

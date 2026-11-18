@@ -1,4 +1,10 @@
-import type { EngineEvent, OutputConfig } from '@beacon/core';
+import type {
+  CuelistRuntimeState,
+  EngineEvent,
+  OutputConfig,
+  PlaybackProgram,
+  SlotValues,
+} from '@beacon/core';
 
 /** Number of DMX slots in a universe. */
 export const DMX_CHANNELS = 512;
@@ -11,6 +17,29 @@ export type EngineStats = Readonly<Record<string, number | string | boolean | nu
 
 /** Events the server forwards to its log and to `engine.events` WebSocket subscribers. */
 export type EngineFacadeEvent = EngineEvent;
+
+/** Cuelist runtime states: on every transition and at most 10 Hz while something moves. */
+export interface EnginePlaybackEvent {
+  states: CuelistRuntimeState[];
+  /** `PlaybackProgram.version` the states belong to. */
+  programVersion: number;
+}
+
+/** A cue started, completed its transition, or was released. */
+export interface EngineCueEvent {
+  kind: 'started' | 'completed' | 'released';
+  cuelistId: string;
+  cueId: string;
+  /** Epoch milliseconds. */
+  at: number;
+}
+
+/** The live merged per-slot values (see `EngineHost.getSlotValues`) of one program version. */
+export interface SlotSnapshot {
+  /** Normalized 0..1, indexed like `PlaybackProgram.slots`; live (the engine keeps writing). */
+  values: Float32Array;
+  programVersion: number;
+}
 
 /**
  * The slice of the DMX engine the server needs. `RealEngine` adapts `@beacon/engine`'s
@@ -27,6 +56,35 @@ export interface EngineFacade {
   stats(): EngineStats;
   /** The current output of a universe: 512 bytes (a copy; callers may keep it). */
   getUniverse(universe: number): Uint8Array;
+
+  // ---- playback (SPEC §5) ------------------------------------------------------------------
+  //
+  // Commands are applied by the engine at the start of its next frame. The server keeps the
+  // program and the programmer/parked values; after `loadProgram` it re-sends them compiled
+  // against the new program (slot indexes change). Implementations mirror their control state
+  // (program, masters, programmer, parked) so it survives a worker restart or a reconfiguration.
+
+  /** Load a compiled program. Active cuelists stay on the same cue id (snapping). */
+  loadProgram(program: PlaybackProgram): void;
+  go(cuelistId: string): void;
+  back(cuelistId: string): void;
+  /** Go to cue `cueIndex` (0-based index into the cuelist's cues). */
+  jump(cuelistId: string, cueIndex: number): void;
+  release(cuelistId: string, timeSec?: number): void;
+  releaseAll(timeSec?: number): void;
+  setCuelistMaster(cuelistId: string, level: number): void;
+  /** Merge sparse programmer values (slot indexes of the loaded program); fades in. */
+  setProgrammer(values: SlotValues, fadeSec?: number): void;
+  /** Fade the whole programmer out. */
+  clearProgrammer(fadeSec?: number): void;
+  /** Replace the parked set (empty = unpark all). */
+  setParked(values: SlotValues): void;
+  /** The live slot values, or null before a program is loaded. */
+  getSlotValues(): SlotSnapshot | null;
+  /** Subscribe to cuelist runtime states. Returns an unsubscribe function. */
+  onPlayback(listener: (event: EnginePlaybackEvent) => void): () => void;
+  /** Subscribe to cue started/completed/released events. */
+  onCueEvent(listener: (event: EngineCueEvent) => void): () => void;
 
   // ---- lifecycle (optional: the server calls these when present) ----------------------------
 

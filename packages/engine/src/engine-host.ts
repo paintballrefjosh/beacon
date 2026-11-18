@@ -277,6 +277,16 @@ export class EngineHost extends TypedEmitter<EngineEvents> {
     this.send({ type: 'loadProgram', program });
   }
 
+  /**
+   * Seed the cuelist states a (re)started worker resumes from (see `EngineState.cuelists`):
+   * lists that are active in `states` are put on their active cue without fading when the
+   * worker starts. Call it before `start()` with the last `playback` states of a previous host
+   * to hand playback over to a new one (output reconfiguration).
+   */
+  seedCuelistStates(states: readonly CuelistRuntimeState[]): void {
+    this.cuelistStates = [...states];
+  }
+
   /** Fire the next cue (the first when the list is idle or released). */
   go(cuelistId: string): void {
     this.send({ type: 'go', cuelistId });

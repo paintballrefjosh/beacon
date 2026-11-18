@@ -11,6 +11,8 @@ export interface BusEvent {
   data: unknown;
   /** If set, only subscribers holding this permission receive it. */
   requires?: Permission;
+  /** If set, only sessions of this actor (user or token) receive it (the `programmer` topic). */
+  actor?: { kind: string; id: string };
 }
 
 export type BusListener = (event: BusEvent) => void;

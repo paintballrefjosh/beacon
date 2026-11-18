@@ -251,18 +251,19 @@ describe('ChangeEmitter', () => {
 });
 
 describe('FakeEngine', () => {
-  it('applies overrides, grand master and blackout, and returns copies', () => {
+  it('applies overrides unscaled, tracks the masters, and returns copies', () => {
     const engine = new FakeEngine();
     engine.setChannel(1, 1, 255);
     engine.setChannel(1, 512, 100);
     engine.setGrandMaster(0.5);
     const frame = engine.getUniverse(1);
     expect(frame).toHaveLength(512);
-    expect([frame[0], frame[511]]).toEqual([128, 50]);
+    // A channel test is a raw override: masters and blackout do not touch it (as in the engine).
+    expect([frame[0], frame[511]]).toEqual([255, 100]);
     frame[0] = 0;
-    expect(engine.getUniverse(1)[0]).toBe(128);
+    expect(engine.getUniverse(1)[0]).toBe(255);
     engine.setBlackout(true);
-    expect(engine.getUniverse(1).every((b) => b === 0)).toBe(true);
+    expect(engine.getUniverse(1)[0]).toBe(255);
     engine.setBlackout(false);
     engine.setChannel(1, 1, null);
     engine.setChannel(1, 512, null);

@@ -1,9 +1,16 @@
 import { BeaconError } from '@beacon/core';
-import type { OutputConfig } from '@beacon/core';
+import type { CuelistRuntimeState, OutputConfig, PlaybackProgram, SlotValues } from '@beacon/core';
 import { EngineHost } from '@beacon/engine';
 import type { EngineConfig } from '@beacon/engine';
 import { DMX_CHANNELS } from './facade.js';
-import type { EngineFacade, EngineFacadeEvent, EngineStats } from './facade.js';
+import type {
+  EngineCueEvent,
+  EngineFacade,
+  EngineFacadeEvent,
+  EnginePlaybackEvent,
+  EngineStats,
+  SlotSnapshot,
+} from './facade.js';
 import { outputUniverseCount } from './output-plan.js';
 import type { OutputStatsMessage } from './sinks.js';
 
@@ -32,6 +39,8 @@ interface Running {
   universeCount: number;
   /** Latest `output-stats` per transport index, reported by this host's sinks. */
   outputs: Map<number, OutputStatsMessage>;
+  /** Program version of this host's current slot buffer (from its `slotBuffer` event). */
+  slotVersion: number;
   detach(): void;
 }
 
@@ -61,11 +70,20 @@ export class RealEngine implements EngineFacade {
   readonly #sinkModule: string | URL;
   readonly #hostOptions: NonNullable<RealEngineOptions['hostOptions']>;
   readonly #listeners = new Set<(event: EngineFacadeEvent) => void>();
+  readonly #playbackListeners = new Set<(event: EnginePlaybackEvent) => void>();
+  readonly #cueListeners = new Set<(event: EngineCueEvent) => void>();
 
   // Mirrored control state.
   readonly #channels = new Map<number, number>();
   #grandMaster = 1;
   #blackout = false;
+  #program: PlaybackProgram | null = null;
+  readonly #masters = new Map<string, number>();
+  /** Programmer and parked values by slot KEY, so they survive program reloads unchanged. */
+  readonly #programmer = new Map<string, number>();
+  #parked = new Map<string, number>();
+  /** Last cuelist states the current host reported (handed to a replacement host). */
+  #states: CuelistRuntimeState[] = [];
 
   #running: Running | null = null;
   #config: OutputConfig | null = null;
@@ -152,6 +170,105 @@ export class RealEngine implements EngineFacade {
   setBlackout(on: boolean): void {
     this.#blackout = on;
     this.#running?.host.setBlackout(on);
+  }
+
+  // ---- playback ----------------------------------------------------------------------------
+
+  loadProgram(program: PlaybackProgram): void {
+    this.#program = program;
+    const keys = new Set(program.slots.map((slot) => slot.key));
+    for (const map of [this.#programmer, this.#parked]) {
+      for (const key of [...map.keys()]) if (!keys.has(key)) map.delete(key);
+    }
+    this.#running?.host.loadProgram(program);
+  }
+
+  go(cuelistId: string): void {
+    this.#running?.host.go(cuelistId);
+  }
+
+  back(cuelistId: string): void {
+    this.#running?.host.back(cuelistId);
+  }
+
+  jump(cuelistId: string, cueIndex: number): void {
+    this.#running?.host.jump(cuelistId, cueIndex);
+  }
+
+  release(cuelistId: string, timeSec?: number): void {
+    this.#running?.host.release(cuelistId, timeSec);
+  }
+
+  releaseAll(timeSec?: number): void {
+    this.#running?.host.releaseAll(timeSec);
+  }
+
+  setCuelistMaster(cuelistId: string, level: number): void {
+    this.#masters.set(cuelistId, level);
+    this.#running?.host.setCuelistMaster(cuelistId, level);
+  }
+
+  setProgrammer(values: SlotValues, fadeSec = 0): void {
+    this.#store(this.#programmer, values);
+    this.#running?.host.setProgrammer(values, fadeSec);
+  }
+
+  clearProgrammer(fadeSec = 0): void {
+    this.#programmer.clear();
+    this.#running?.host.clearProgrammer(fadeSec);
+  }
+
+  setParked(values: SlotValues): void {
+    this.#parked = new Map();
+    this.#store(this.#parked, values);
+    this.#running?.host.setParked(values);
+  }
+
+  getSlotValues(): SlotSnapshot | null {
+    const running = this.#running;
+    const values = running?.host.getSlotValues();
+    return running && values ? { values, programVersion: running.slotVersion } : null;
+  }
+
+  onPlayback(listener: (event: EnginePlaybackEvent) => void): () => void {
+    this.#playbackListeners.add(listener);
+    return () => {
+      this.#playbackListeners.delete(listener);
+    };
+  }
+
+  onCueEvent(listener: (event: EngineCueEvent) => void): () => void {
+    this.#cueListeners.add(listener);
+    return () => {
+      this.#cueListeners.delete(listener);
+    };
+  }
+
+  #store(map: Map<string, number>, values: SlotValues): void {
+    const slots = this.#program?.slots;
+    if (!slots) return;
+    for (let k = 0; k < values.slots.length; k++) {
+      const slot = slots[values.slots[k] as number];
+      if (slot) map.set(slot.key, values.values[k] as number);
+    }
+  }
+
+  /** The mirrored programmer/parked values as slot indexes of the current program. */
+  #slotValuesOf(map: ReadonlyMap<string, number>): SlotValues | null {
+    const program = this.#program;
+    if (!program || map.size === 0) return null;
+    const index = new Map(program.slots.map((slot, i) => [slot.key, i]));
+    const slots: number[] = [];
+    const values: number[] = [];
+    for (const [key, value] of map) {
+      const i = index.get(key);
+      if (i === undefined) continue;
+      slots.push(i);
+      values.push(value);
+    }
+    return slots.length === 0
+      ? null
+      : { slots: Int32Array.from(slots), values: Float32Array.from(values) };
   }
 
   getUniverse(universe: number): Uint8Array {
@@ -270,9 +387,51 @@ export class RealEngine implements EngineFacade {
     }
     if (this.#grandMaster !== 1) host.setGrandMaster(this.#grandMaster);
     if (this.#blackout) host.setBlackout(true);
+    // ... and the playback state: program, masters, programmer, parked and the cuelists that
+    // were running (the new worker puts them on their active cue without fading).
+    if (this.#program) {
+      host.loadProgram(this.#program);
+      for (const [cuelistId, level] of this.#masters) host.setCuelistMaster(cuelistId, level);
+      const programmer = this.#slotValuesOf(this.#programmer);
+      if (programmer) host.setProgrammer(programmer, 0);
+      const parked = this.#slotValuesOf(this.#parked);
+      if (parked) host.setParked(parked);
+      host.seedCuelistStates(this.#states);
+    }
 
     const outputs = new Map<number, OutputStatsMessage>();
-    const offs = [
+    const running: Running = {
+      host,
+      universeCount,
+      outputs,
+      slotVersion: 0,
+      detach() {
+        for (const off of offs) off();
+      },
+    };
+    const offs: (() => void)[] = [
+      host.on('playback', ({ states, programVersion }) => {
+        this.#states = states;
+        for (const listener of [...this.#playbackListeners]) {
+          try {
+            listener({ states, programVersion });
+          } catch {
+            // A faulty listener must not disturb the engine.
+          }
+        }
+      }),
+      host.on('cueEvent', (event) => {
+        for (const listener of [...this.#cueListeners]) {
+          try {
+            listener(event);
+          } catch {
+            // A faulty listener must not disturb the engine.
+          }
+        }
+      }),
+      host.on('slotBuffer', ({ programVersion }) => {
+        running.slotVersion = programVersion;
+      }),
       host.on('error', ({ message, fatal }) => {
         this.#emit({ type: 'error', message, fatal });
       }),
@@ -283,14 +442,7 @@ export class RealEngine implements EngineFacade {
         if (isOutputStats(payload)) outputs.set(payload.index, payload);
       }),
     ];
-    return {
-      host,
-      universeCount,
-      outputs,
-      detach() {
-        for (const off of offs) off();
-      },
-    };
+    return running;
   }
 }
 

@@ -1,0 +1,336 @@
+import {
+  BeaconError,
+  COLOR_ATTRIBUTE,
+  cuelistBack,
+  cuelistGo,
+  cuelistJump,
+  cuelistRelease,
+  cuelistReleaseAll,
+  cuelistSetMaster,
+  fixturePark,
+  fixtureUnpark,
+  masterBlackoutToggle,
+  masterGrandSet,
+  programmerApplyPreset,
+  programmerClear,
+  programmerHighlight,
+  programmerSetAttribute,
+  programmerSetColor,
+  programmerSetIntensity,
+  programmerSetMode,
+  programmerSetTarget,
+  selectionAdd,
+  selectionClear,
+  selectionNext,
+  selectionPrev,
+  selectionSet,
+} from '@beacon/core';
+import type {
+  AttributeValue,
+  CommandRegistry,
+  Id,
+  Preset,
+  ProgrammerBuffer,
+  ProgrammerMode,
+  VenueId,
+} from '@beacon/core';
+import type { CompiledShow } from '../playback/program-service.js';
+import type { RelativeChange } from '../playback/programmer-service.js';
+import { PlaybackService } from '../playback/playback-service.js';
+import type { ServerContext } from '../services.js';
+import { openProgramReader } from './program-support.js';
+import { listSome } from './rig-support.js';
+
+/** The compiled open show, compiling pending changes first. */
+function compiledShow(ctx: ServerContext): CompiledShow {
+  const compiled = ctx.services.program.ensureFresh();
+  if (!compiled?.showId) throw BeaconError.conflict('No show is open. Open a show first.');
+  return compiled;
+}
+
+function presetLookup(ctx: ServerContext): (id: string) => Preset | undefined {
+  const { program } = openProgramReader(ctx.services);
+  const cache = new Map<string, Preset | undefined>();
+  return (id) => {
+    if (!cache.has(id)) cache.set(id, program.preset(id));
+    return cache.get(id);
+  };
+}
+
+/** Fixtures a programmer command edits: those given, else the caller's selection. */
+function targets(
+  ctx: ServerContext,
+  compiled: CompiledShow,
+  fixtureIds: readonly string[] | undefined,
+): string[] {
+  const { programmer } = ctx.services;
+  if (fixtureIds === undefined) {
+    const selection = programmer.selection(ctx.actor);
+    if (selection.length === 0) {
+      throw BeaconError.conflict(
+        'No fixtures selected. Select fixtures (selection.set) or pass fixtureIds.',
+      );
+    }
+    return [...selection];
+  }
+  return programmer.expand({ fixtureIds }, compiled);
+}
+
+interface EditResult {
+  applied: number;
+  skipped: Id<'Fixture'>[];
+  mode: ProgrammerMode;
+}
+
+function editResult(
+  ctx: ServerContext,
+  result: { applied: string[]; skipped: string[] },
+): EditResult {
+  return {
+    applied: result.applied.length,
+    skipped: result.skipped as Id<'Fixture'>[],
+    mode: ctx.services.programmer.mode(ctx.actor),
+  };
+}
+
+function selectionResult(ctx: ServerContext): Pick<ProgrammerBuffer, 'selection' | 'stepping'> {
+  const view = ctx.services.programmer.view(ctx.actor);
+  return { selection: [...view.selection], stepping: view.stepping };
+}
+
+function setValue(
+  ctx: ServerContext,
+  fixtureIds: readonly string[] | undefined,
+  key: string,
+  value: AttributeValue | RelativeChange,
+): EditResult {
+  const { programmer } = ctx.services;
+  programmer.assertMayUse(ctx.actor, programmer.mode(ctx.actor));
+  const compiled = compiledShow(ctx);
+  const ids = targets(ctx, compiled, fixtureIds);
+  const lookup = presetLookup(ctx);
+  if (value.kind === 'preset' && !lookup(value.presetId)) {
+    throw BeaconError.notFound('Preset not found', { presetId: value.presetId });
+  }
+  return editResult(ctx, programmer.setValue(ctx.actor, compiled, ids, key, value, lookup));
+}
+
+/** Bind the programmer, selection, parking and playback transport commands. */
+export function registerPlaybackHandlers(registry: CommandRegistry<ServerContext>): void {
+  // ---- selection ---------------------------------------------------------------------------
+
+  registry.register(selectionSet, (input, ctx) => {
+    const compiled = compiledShow(ctx);
+    ctx.services.programmer.setSelection(
+      ctx.actor,
+      ctx.services.programmer.expand(input, compiled),
+    );
+    return selectionResult(ctx);
+  });
+
+  registry.register(selectionAdd, (input, ctx) => {
+    const compiled = compiledShow(ctx);
+    ctx.services.programmer.addSelection(
+      ctx.actor,
+      ctx.services.programmer.expand(input, compiled),
+    );
+    return selectionResult(ctx);
+  });
+
+  registry.register(selectionClear, (_input, ctx) => {
+    ctx.services.programmer.setSelection(ctx.actor, []);
+    return selectionResult(ctx);
+  });
+
+  registry.register(selectionNext, (_input, ctx) => {
+    ctx.services.programmer.step(ctx.actor, 1);
+    return selectionResult(ctx);
+  });
+
+  registry.register(selectionPrev, (_input, ctx) => {
+    ctx.services.programmer.step(ctx.actor, -1);
+    return selectionResult(ctx);
+  });
+
+  // ---- programmer --------------------------------------------------------------------------
+
+  registry.register(programmerSetAttribute, (input, ctx) =>
+    setValue(ctx, input.fixtureIds, input.attribute, input.value),
+  );
+
+  registry.register(programmerSetIntensity, (input, ctx) =>
+    setValue(ctx, input.fixtureIds, 'Dimmer', { kind: 'raw', value: input.level }),
+  );
+
+  registry.register(programmerSetColor, (input, ctx) =>
+    setValue(ctx, input.fixtureIds, COLOR_ATTRIBUTE, { kind: 'color', color: input.color }),
+  );
+
+  registry.register(programmerApplyPreset, (input, ctx) => {
+    const { programmer } = ctx.services;
+    programmer.assertMayUse(ctx.actor, programmer.mode(ctx.actor));
+    const compiled = compiledShow(ctx);
+    const lookup = presetLookup(ctx);
+    const preset = lookup(input.presetId);
+    if (!preset) throw BeaconError.notFound('Preset not found', { presetId: input.presetId });
+    const ids = targets(ctx, compiled, input.fixtureIds);
+    return editResult(ctx, programmer.applyPreset(ctx.actor, compiled, preset, ids, lookup));
+  });
+
+  registry.register(programmerHighlight, (input, ctx) => {
+    ctx.services.programmer.assertMayUse(ctx.actor, 'live');
+    ctx.services.programmer.setHighlight(ctx.actor, input.on);
+    return { highlight: input.on };
+  });
+
+  registry.register(programmerClear, (input, ctx) => {
+    const { programmer } = ctx.services;
+    programmer.assertMayUse(ctx.actor, programmer.mode(ctx.actor));
+    return { cleared: programmer.clear(ctx.actor, input.fadeSec ?? 0) };
+  });
+
+  registry.register(programmerSetMode, (input, ctx) => {
+    ctx.services.programmer.assertMayUse(ctx.actor, input.mode);
+    ctx.services.programmer.setMode(ctx.actor, input.mode);
+    return { mode: input.mode };
+  });
+
+  registry.register(programmerSetTarget, (input, ctx) => {
+    // Settle a pending show change first: a show switch resets the buffers.
+    compiledShow(ctx);
+    const { program } = openProgramReader(ctx.services);
+    const target = input.target;
+    if (target?.kind === 'cue') {
+      const cue = program.cue(target.cueId);
+      if (!cue || cue.cuelistId !== target.cuelistId) {
+        throw BeaconError.notFound('Cue not found in that cuelist', {
+          cuelistId: target.cuelistId,
+          cueId: target.cueId,
+        });
+      }
+    } else if (target?.kind === 'preset' && !program.preset(target.presetId)) {
+      throw BeaconError.notFound('Preset not found', { presetId: target.presetId });
+    }
+    ctx.services.programmer.setTarget(ctx.actor, target);
+    return { target };
+  });
+
+  // ---- parked values -----------------------------------------------------------------------
+
+  registry.register(fixturePark, (input, ctx) => {
+    const { services } = ctx;
+    const compiled = compiledShow(ctx);
+    const venueId = compiled.venueId as VenueId;
+    const missing = [...new Set(input.fixtureIds)].filter((id) => !compiled.ctx.fixtures.has(id));
+    if (missing.length > 0) {
+      throw BeaconError.notFound(`Unknown fixtures: ${listSome(missing)}`, { ids: missing });
+    }
+    const offending = Object.entries(input.values).filter(([, v]) => v.kind === 'preset');
+    if (offending.length > 0) {
+      throw BeaconError.validation('Parked values must be raw, capability or colour values', [
+        { path: ['values'], message: 'preset references cannot be parked' },
+      ]);
+    }
+    const venue = services.catalog.venues.require(venueId);
+    const parked: Record<string, Record<string, AttributeValue>> = {
+      ...(venue.settings.parked as Record<string, Record<string, AttributeValue>>),
+    };
+    for (const id of input.fixtureIds) parked[id] = { ...parked[id], ...input.values };
+    const saved = services.catalog.venues.setParked(venueId, parked);
+    return { venueId, parked: saved.settings.parked };
+  });
+
+  registry.register(fixtureUnpark, (input, ctx) => {
+    const { services } = ctx;
+    const compiled = compiledShow(ctx);
+    const venueId = compiled.venueId as VenueId;
+    const venue = services.catalog.venues.require(venueId);
+    const current = venue.settings.parked as Record<string, Record<string, AttributeValue>>;
+    const next: Record<string, Record<string, AttributeValue>> = {};
+    const ids = input.fixtureIds ? new Set<string>(input.fixtureIds) : null;
+    const attributes = input.attributes ? new Set<string>(input.attributes) : null;
+    for (const [fixtureId, values] of Object.entries(current)) {
+      if (ids && !ids.has(fixtureId)) {
+        next[fixtureId] = values;
+        continue;
+      }
+      if (!attributes) continue; // all of this fixture's parked values go
+      const kept = Object.fromEntries(
+        Object.entries(values).filter(([key]) => !attributes.has(key)),
+      );
+      if (Object.keys(kept).length > 0) next[fixtureId] = kept;
+    }
+    const saved = services.catalog.venues.setParked(venueId, next);
+    return { venueId, parked: saved.settings.parked };
+  });
+
+  // ---- playback ----------------------------------------------------------------------------
+
+  registry.register(cuelistGo, async (input, { services }) => {
+    const { def } = services.playback.require(input.cuelistId);
+    if (def.cues.length === 0) throw BeaconError.conflict('The cuelist has no cues');
+    return services.playback.transport(
+      def,
+      () => services.engine.go(def.id),
+      services.playback.predictGo(def),
+    );
+  });
+
+  registry.register(cuelistBack, async (input, { services }) => {
+    const { def } = services.playback.require(input.cuelistId);
+    return services.playback.transport(
+      def,
+      () => services.engine.back(def.id),
+      services.playback.predictBack(def),
+    );
+  });
+
+  registry.register(cuelistJump, async (input, { services }) => {
+    const { def } = services.playback.require(input.cuelistId);
+    const index = PlaybackService.cueIndexOf(def, input);
+    const cue = def.cues[index];
+    if (!cue) {
+      throw BeaconError.notFound('Cue not found in this cuelist', {
+        cuelistId: def.id,
+        ...(input.cueId !== undefined ? { cueId: input.cueId } : { cueNumber: input.cueNumber }),
+      });
+    }
+    return services.playback.transport(def, () => services.engine.jump(def.id, index), {
+      cueId: cue.id,
+    });
+  });
+
+  registry.register(cuelistRelease, async (input, { services }) => {
+    const { def } = services.playback.require(input.cuelistId);
+    return services.playback.transport(
+      def,
+      () => services.engine.release(def.id, input.releaseTimeSec),
+      { cueId: null },
+    );
+  });
+
+  registry.register(cuelistReleaseAll, (_input, { services }) => {
+    const released = services.playback.activeCount();
+    services.engine.releaseAll();
+    return { released };
+  });
+
+  registry.register(cuelistSetMaster, (input, { services }) => {
+    const { def } = services.playback.require(input.cuelistId);
+    services.engine.setCuelistMaster(def.id, input.level);
+    return { cuelistId: input.cuelistId, level: input.level };
+  });
+
+  registry.register(masterGrandSet, (input, { services }) => {
+    services.engine.setGrandMaster(input.level);
+    services.live.grandMaster = input.level;
+    return { level: input.level };
+  });
+
+  registry.register(masterBlackoutToggle, (input, { services }) => {
+    const on = input.on ?? !services.live.blackout;
+    services.engine.setBlackout(on);
+    services.live.blackout = on;
+    return { blackout: on };
+  });
+}

@@ -7,7 +7,16 @@ export { FakeEngine } from './engine/fake-engine.js';
 export { RealEngine, SINK_MODULE_URL } from './engine/real-engine.js';
 export type { RealEngineOptions } from './engine/real-engine.js';
 export { planOutputs, outputUniverseCount, validateOutputConfig } from './engine/output-plan.js';
-export type { EngineFacadeEvent } from './engine/facade.js';
+export type {
+  EngineCueEvent,
+  EngineFacadeEvent,
+  EnginePlaybackEvent,
+  SlotSnapshot,
+} from './engine/facade.js';
+export { ProgramService } from './playback/program-service.js';
+export type { CompiledShow } from './playback/program-service.js';
+export { ProgrammerService } from './playback/programmer-service.js';
+export { PlaybackService } from './playback/playback-service.js';
 export type { NetworkServices, ServerContext, Services } from './services.js';
 export { redactInput } from './system/audit-store.js';
 export { TOKEN_PREFIX } from './auth/auth-service.js';

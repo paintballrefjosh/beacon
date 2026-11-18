@@ -58,9 +58,10 @@ describe('programming command definitions', () => {
     expect(def?.liveOutput).toBe(false);
   });
 
-  it('leaves cue.record and cue.insert free for the programmer wave', () => {
-    expect(byName.has('cue.record')).toBe(false);
-    expect(byName.has('cue.insert')).toBe(false);
+  it('registers the recording commands as program.edit commands', () => {
+    for (const name of ['cue.record', 'cue.insert', 'cue.updateFromProgrammer']) {
+      expect(byName.get(name)?.permission, name).toBe('program.edit');
+    }
   });
 
   it('Programmers and Admins can use them, Operators cannot', () => {

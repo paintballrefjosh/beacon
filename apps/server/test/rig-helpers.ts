@@ -99,9 +99,11 @@ export interface Harness {
   fixtures(): Promise<Fixture[]>;
 }
 
-export async function harness(options: { openShow?: boolean } = {}): Promise<Harness> {
+export async function harness(
+  options: { openShow?: boolean; server?: Parameters<typeof makeServer>[0] } = {},
+): Promise<Harness> {
   const clock = { now: 1_800_000_000_000 };
-  const server = await makeServer({ now: () => clock.now });
+  const server = await makeServer({ now: () => clock.now, ...options.server });
   const admin = await createUserAndLogin(server, 'admin', 'admin-a');
   const admin2 = await createUserAndLogin(server, 'admin', 'admin-b');
   const programmer = await createUserAndLogin(server, 'programmer', 'prog');

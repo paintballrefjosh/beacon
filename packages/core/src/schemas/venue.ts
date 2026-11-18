@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { showIdSchema, snapshotIdSchema, venueIdSchema } from '../ids.js';
 import { nameSchema, timestampSchema } from './common.js';
+import { fixtureValuesSchema } from './attribute-value.js';
 import { cueNumberSchema } from './cuelist.js';
 
 /**
@@ -21,6 +22,12 @@ export const venueSettingsSchema = z.object({
   createHouseLook: z.boolean().default(true),
   /** The cuelist/cue the Operator's "Restore House Look" action fires. */
   houseLook: houseLookTargetSchema.nullable().default(null),
+  /**
+   * Parked values (SPEC §5.1): fixture id -> attribute values an Admin pinned (e.g. a fixture
+   * held at 0 while it is under repair). They live in the venue because fixtures do, so they
+   * survive restarts and apply to every show of the venue. Plain values only (no preset refs).
+   */
+  parked: fixtureValuesSchema.default({}),
 });
 export type VenueSettings = z.infer<typeof venueSettingsSchema>;
 
@@ -83,7 +90,7 @@ export const venueSchema = z.object({
   id: venueIdSchema,
   name: nameSchema,
   notes: z.string().max(5000).optional(),
-  settings: venueSettingsSchema.default({ createHouseLook: true, houseLook: null }),
+  settings: venueSettingsSchema.default({ createHouseLook: true, houseLook: null, parked: {} }),
   plan: venuePlanSchema.optional(),
   createdAt: timestampSchema,
   updatedAt: timestampSchema,

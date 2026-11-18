@@ -379,7 +379,7 @@ describe('venue / show', () => {
       createdAt: NOW,
       updatedAt: NOW,
     });
-    expect(v.settings).toEqual({ createHouseLook: true, houseLook: null });
+    expect(v.settings).toEqual({ createHouseLook: true, houseLook: null, parked: {} });
   });
 
   it('venue accepts a house look target', () => {

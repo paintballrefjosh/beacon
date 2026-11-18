@@ -9,6 +9,8 @@ import { groupCommands } from './definitions/group.js';
 import { presetCommands } from './definitions/preset.js';
 import { cuelistDataCommands } from './definitions/cuelist.js';
 import { cueDataCommands } from './definitions/cue.js';
+import { programmerCommands } from './definitions/programmer.js';
+import { recordingCommands } from './definitions/recording.js';
 import type { AnyCommandDefinition } from './define.js';
 
 export * from './actor.js';
@@ -27,6 +29,8 @@ export * from './definitions/group.js';
 export * from './definitions/preset.js';
 export * from './definitions/cuelist.js';
 export * from './definitions/cue.js';
+export * from './definitions/programmer.js';
+export * from './definitions/recording.js';
 export * from './cue-numbering.js';
 export * from './values-patch.js';
 
@@ -43,6 +47,8 @@ export const ALL_COMMAND_DEFINITIONS = [
   ...presetCommands,
   ...cuelistDataCommands,
   ...cueDataCommands,
+  ...programmerCommands,
+  ...recordingCommands,
 ] as const;
 
 export type CommandName = (typeof ALL_COMMAND_DEFINITIONS)[number]['name'];
