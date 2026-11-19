@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { attributeCategorySchema } from '../attributes.js';
-import { cuelistIdSchema, cueIdSchema } from '../ids.js';
+import { cuelistIdSchema, cueIdSchema, effectIdSchema } from '../ids.js';
 import { fixtureValuesSchema } from './attribute-value.js';
 import { ACTOR_KINDS } from '../commands/actor.js';
 import { nameSchema, normalizedSchema, timestampSchema } from './common.js';
@@ -110,6 +110,12 @@ export const cueBaseSchema = z.object({
   mode: cueModeSchema.default('blocked'),
   values: fixtureValuesSchema.default({}),
   effects: z.array(effectInstanceSchema).default([]),
+  /**
+   * Effect ids (of earlier cues' effects) that this cue stops. Only a **tracking** cue uses it: it
+   * inherits the previous cue's effects except these; a blocked cue ignores it (it only runs its
+   * own effects anyway).
+   */
+  stopEffects: z.array(effectIdSchema).max(200).optional(),
   timing: cueTimingSchema.default({
     fadeInSec: 2,
     fadeOutSec: 2,

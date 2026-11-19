@@ -124,8 +124,8 @@ function compileTiming(timing: Cue['timing']): ProgramTiming {
  *   compiler only records the flag.
  * - **Effects** (SPEC §6): `ProgramCue.effects` are the effects running while the cue is active.
  *   They follow the value rules: a blocked cue has exactly its own effects, a tracking cue
- *   inherits the previous cue's effects and adds/overrides by effect id (there is no per-effect
- *   stop in a tracking cue; use a blocked cue). Effects of FX presets referenced by the cue's
+ *   inherits the previous cue's effects (minus its `stopEffects`) and adds/overrides by effect
+ *   id. Effects of FX presets referenced by the cue's
  *   (resolved) values come first, with id `presetId:effectId`, then the cue's own. See
  *   `compileEffect` for how an effect becomes slots and phases. Effects that track unchanged
  *   compile once and share the same `ProgramEffect` object across cues.

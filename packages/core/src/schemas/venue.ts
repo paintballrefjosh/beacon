@@ -99,7 +99,7 @@ export type Venue = z.infer<typeof venueSchema>;
 
 export const showSettingsSchema = z.object({
   /** Global tempo in BPM. */
-  tempoBpm: z.number().min(20).max(300).default(120),
+  tempoBpm: z.number().min(1).max(999).default(120),
 });
 export type ShowSettings = z.infer<typeof showSettingsSchema>;
 

@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { actorSummarySchema } from '../commands/actor.js';
 import { cuelistIdSchema, cueIdSchema, showIdSchema, venueIdSchema } from '../ids.js';
 import { jsonValueSchema, normalizedSchema, timestampSchema } from '../schemas/common.js';
-import { fixtureStateEventSchema, programmerEventSchema } from './state.js';
+import { fixtureStateEventSchema, programmerEventSchema, tempoStateSchema } from './state.js';
 
 /** RFC 6902 JSON Patch operation. */
 const pointer = z.string().regex(/^(\/([^/~]|~[01])*)*$/, 'expected a JSON Pointer (RFC 6901)');
@@ -100,8 +100,23 @@ export const mastersEventSchema = z.object({
 });
 export type MastersEvent = z.infer<typeof mastersEventSchema>;
 
+/**
+ * A `playback` topic event carrying the global tempo: sent when the tempo changes and at most
+ * 10 Hz while the engine reports (every cuelist report carries the beat position), and once
+ * right after subscribing. Tell it apart by `type: 'tempo'`.
+ */
+export const tempoEventSchema = z.object({
+  type: z.literal('tempo'),
+  tempo: tempoStateSchema,
+});
+export type TempoEvent = z.infer<typeof tempoEventSchema>;
+
 /** Everything the `playback` topic can carry. */
-export const playbackTopicEventSchema = z.union([mastersEventSchema, playbackEventSchema]);
+export const playbackTopicEventSchema = z.union([
+  tempoEventSchema,
+  mastersEventSchema,
+  playbackEventSchema,
+]);
 export type PlaybackTopicEvent = z.infer<typeof playbackTopicEventSchema>;
 
 /**

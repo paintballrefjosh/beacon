@@ -1,7 +1,13 @@
 import { z } from 'zod';
 import { defineCommand } from '../define.js';
 import { attributeKeySchema } from '../../attributes.js';
-import { fixtureIdSchema, groupIdSchema, presetIdSchema, venueIdSchema } from '../../ids.js';
+import {
+  effectIdSchema,
+  fixtureIdSchema,
+  groupIdSchema,
+  presetIdSchema,
+  venueIdSchema,
+} from '../../ids.js';
 import {
   attributeValueSchema,
   attributeValuesSchema,
@@ -9,6 +15,7 @@ import {
 } from '../../schemas/attribute-value.js';
 import { colorIntentSchema } from '../../schemas/color.js';
 import { normalizedSchema } from '../../schemas/common.js';
+import { effectInstanceSchema, effectTemplateSchema } from '../../schemas/effect.js';
 import {
   blindTargetSchema,
   programmerModeSchema,
@@ -218,9 +225,50 @@ export const programmerClear = defineCommand({
   idempotent: true,
   title: 'Clear programmer',
   description:
-    "Clear the caller's programmer values and highlight (the selection, mode and blind target " +
-    'stay). In live mode the programmer fades out over `fadeSec` (default 0).',
+    "Clear the caller's programmer values, effects and highlight (the selection, mode and blind " +
+    'target stay). In live mode the programmer fades out over `fadeSec` (default 0).',
   input: z.object({ fadeSec: z.number().min(0).max(60).optional() }),
+  output: z.object({ cleared: z.number().int().min(0) }),
+});
+
+export const programmerSetEffect = defineCommand({
+  ...programmerCommand,
+  name: 'programmer.setEffect',
+  idempotent: true,
+  title: 'Set programmer effect',
+  description:
+    "Add an effect to the caller's programmer, or replace the one with the same `effect.id` " +
+    '(SPEC §6): a waveform, position shape, colour chase or spatial effect over `targets` ' +
+    '(a group and/or fixtures). When `targets` is empty or missing the effect applies to the ' +
+    "caller's current selection (CONFLICT when nothing is selected). In live mode it runs on " +
+    'the output at once (tempo-mode rates follow the global tempo, see `tempo.set`); in blind ' +
+    'mode it is only staged and previewed. Recording (`cue.record`, `preset.recordFromProgrammer`) ' +
+    "stores the programmer's effects. The output is the effect as stored, with its targets " +
+    'filled in.',
+  input: z.object({ effect: effectTemplateSchema }),
+  output: z.object({ effect: effectInstanceSchema, mode: programmerModeSchema }),
+});
+
+export const programmerRemoveEffect = defineCommand({
+  ...programmerCommand,
+  name: 'programmer.removeEffect',
+  idempotent: true,
+  title: 'Remove programmer effect',
+  description:
+    "Remove one effect from the caller's programmer by its id (it fades out on the output over " +
+    'its `fadeOutSec`). `removed` is false when the programmer had no such effect.',
+  input: z.object({ effectId: effectIdSchema }),
+  output: z.object({ removed: z.boolean() }),
+});
+
+export const programmerClearEffects = defineCommand({
+  ...programmerCommand,
+  name: 'programmer.clearEffects',
+  idempotent: true,
+  title: 'Clear programmer effects',
+  description:
+    "Remove every effect from the caller's programmer, keeping its values, selection and mode.",
+  input: z.object({}),
   output: z.object({ cleared: z.number().int().min(0) }),
 });
 
@@ -308,6 +356,9 @@ export const programmerCommands = [
   programmerApplyPreset,
   programmerHighlight,
   programmerClear,
+  programmerSetEffect,
+  programmerRemoveEffect,
+  programmerClearEffects,
   programmerSetMode,
   programmerSetTarget,
   fixturePark,

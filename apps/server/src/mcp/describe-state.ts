@@ -1,4 +1,4 @@
-import type { AttributeValue, StatePreview } from '@beacon/core';
+import type { AttributeValue, EffectInstance, StatePreview } from '@beacon/core';
 import { z } from 'zod';
 import { nameColor } from './colors.js';
 import { rangeText } from './rig.js';
@@ -177,4 +177,63 @@ function labelClusters(
     });
   }
   return out;
+}
+
+/**
+ * Describe an effect in words: what it does, to which fixtures and how fast, e.g.
+ * `"Chase" (Front wash (101-108)): colour chase through 3 colours, locked to the tempo x1
+ * (120 steps a minute at 120 BPM), phase spread 360 degrees`.
+ */
+export function describeEffect(rig: RigModel, effect: EffectInstance, bpm: number): string {
+  const byId = new Map(rig.fixtures.map((e) => [e.fixture.id as string, e.fixture.number]));
+  const groupId = effect.targets.groupId as string | undefined;
+  const group = groupId === undefined ? undefined : rig.groups.find((g) => g.id === groupId);
+  const numbers = (effect.targets.fixtureIds ?? [])
+    .map((id) => byId.get(id as string))
+    .filter((n): n is number => n !== undefined);
+  const where = [
+    group ? group.name : null,
+    numbers.length > 0 ? `fixtures ${rangeText(numbers)}` : null,
+  ]
+    .filter(Boolean)
+    .join(' + ');
+  const attributes = Array.isArray(effect.attributes)
+    ? effect.attributes.join(', ')
+    : effect.attributes;
+  let what: string;
+  switch (effect.kind) {
+    case 'color-chase':
+      what = `colour chase through ${effect.colors?.length ?? 0} colours`;
+      break;
+    case 'position-shape':
+      what = `${effect.shape ?? 'circle'} movement (pan/tilt)`;
+      break;
+    case 'spatial':
+      what = `${effect.waveform ?? 'sine'} wave travelling along ${effect.spatial?.axis ?? 'x'} on ${attributes}`;
+      break;
+    default:
+      what = `${effect.waveform ?? 'sine'} wave on ${attributes}`;
+  }
+  const rate =
+    effect.rate.mode === 'tempo'
+      ? `locked to the tempo x${effect.rate.multiplier} (${Math.round(bpm * effect.rate.multiplier * 100) / 100} cycles a minute at ${bpm} BPM)`
+      : `${effect.rate.hz} Hz`;
+  const spread =
+    effect.phase.spreadDeg > 0 ? `, phase spread ${effect.phase.spreadDeg} degrees` : '';
+  return `"${effect.name}"${where ? ` (${where})` : ''}: ${what}, ${rate}${spread}`;
+}
+
+/** The effects of a look as text lines (one per effect, with a heading); empty when none. */
+export function effectLines(
+  rig: RigModel,
+  effects: Pick<StatePreview, 'effects'>['effects'],
+  bpm: number,
+): string[] {
+  const lines = effects.map(
+    (e) =>
+      `${describeEffect(rig, e.effect, bpm)}${
+        e.source.kind === 'tracked' ? ` (tracked from cue ${e.source.cueNumber})` : ''
+      }`,
+  );
+  return lines.length === 0 ? [] : ['Effects:', ...lines.map((l) => `- ${l}`)];
 }

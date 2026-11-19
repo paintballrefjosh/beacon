@@ -1,11 +1,21 @@
-import { BeaconError, compileSlotValues, expandSelection, hasPermission } from '@beacon/core';
+import {
+  BeaconError,
+  compileEffects,
+  compilePresetEffects,
+  compileSlotValues,
+  expandSelection,
+  hasPermission,
+  presetRefsOf,
+} from '@beacon/core';
 import type {
   Actor,
   AttributeValue,
   AttributeValues,
   BlindTarget,
+  EffectInstance,
   FixtureValues,
   Preset,
+  ProgramEffect,
   ProgrammerBuffer,
   ProgrammerMode,
   SlotValues,
@@ -30,6 +40,10 @@ interface Buffer {
   values: Record<string, AttributeValues>;
   /** Write order per `${fixtureId}\0${key}`, for "last write wins" between actors. */
   stamps: Map<string, number>;
+  /** The actor's effects by effect id (insertion order = order of first programming). */
+  effects: Map<string, EffectInstance>;
+  /** Write order per effect id, for "last write wins" between actors. */
+  effectStamps: Map<string, number>;
   mode: ProgrammerMode;
   target: BlindTarget | null;
   highlight: boolean;
@@ -74,6 +88,13 @@ const DEFER_MAX_MS = 2000;
  * default full, plus open white on emitters). After every program load the programmer and
  * parked values are re-sent compiled against the new slot layout.
  *
+ * **Effects** (SPEC §6). A buffer also holds effects (`programmer.setEffect`). Like values, the
+ * effects of all live buffers are merged (last write wins per effect id, oldest first) and
+ * compiled against the current program (`compileEffects`, plus the effects of FX presets the
+ * merged values reference, `compilePresetEffects`) and handed to the engine with
+ * `setProgrammerEffects` whenever that set changes and after every program load. Blind buffers
+ * never reach the engine.
+ *
  * **Events.** The `programmer` WebSocket topic carries the subscriber's own buffer on every
  * change (the bus event is tagged with the actor; the hub only delivers it to that actor's
  * sessions).
@@ -85,6 +106,8 @@ export class ProgrammerService {
   readonly #bus: EventBus;
   /** What the engine's programmer layer holds, by slot key. */
   #sent = new Map<string, number>();
+  /** Key of the effect set last sent to the engine (see `#syncEffects`), and what it compiled to. */
+  #sentEffects: { key: string; effects: ProgramEffect[] } | null = null;
   #stamp = 0;
   #showId: string | null | undefined;
   #hold = false;
@@ -122,6 +145,8 @@ export class ProgrammerService {
         stepIndex: 0,
         values: {},
         stamps: new Map(),
+        effects: new Map(),
+        effectStamps: new Map(),
         // SPEC §11.4: MCP edits are blind by default.
         mode: actor.via === 'mcp' || !hasPermission(actor, 'programmer.live') ? 'blind' : 'live',
         target: null,
@@ -140,6 +165,11 @@ export class ProgrammerService {
   /** The values the actor has programmed (not a copy: read only). */
   values(actor: Actor): Readonly<FixtureValues> {
     return this.#buffer(actor).values;
+  }
+
+  /** The effects the actor has programmed, in order (not a copy: read only). */
+  effects(actor: Actor): readonly EffectInstance[] {
+    return [...this.#buffer(actor).effects.values()];
   }
 
   mode(actor: Actor): ProgrammerMode {
@@ -346,18 +376,46 @@ export class ProgrammerService {
     return { applied, skipped };
   }
 
+  /** Add an effect, or replace the one with the same id (keeping its position). */
+  setEffect(actor: Actor, effect: EffectInstance): void {
+    const b = this.#buffer(actor);
+    b.effects.set(effect.id, structuredClone(effect));
+    b.effectStamps.set(effect.id, ++this.#stamp);
+    this.#changed(actor, b, false);
+  }
+
+  removeEffect(actor: Actor, effectId: string): boolean {
+    const b = this.#buffer(actor);
+    const removed = b.effects.delete(effectId);
+    b.effectStamps.delete(effectId);
+    if (removed) this.#changed(actor, b, false);
+    return removed;
+  }
+
+  /** Remove all effects of the actor; returns how many there were. */
+  clearEffects(actor: Actor): number {
+    const b = this.#buffer(actor);
+    const n = b.effects.size;
+    b.effects.clear();
+    b.effectStamps.clear();
+    if (n > 0) this.#changed(actor, b, false);
+    return n;
+  }
+
   setHighlight(actor: Actor, on: boolean): void {
     const b = this.#buffer(actor);
     b.highlight = on;
     this.#changed(actor, b, true);
   }
 
-  /** Clear values and highlight. Returns how many fixtures held values. */
+  /** Clear values, effects and highlight. Returns how many fixtures held values. */
   clear(actor: Actor, fadeSec = 0): number {
     const b = this.#buffer(actor);
     const cleared = Object.keys(b.values).length;
     b.values = {};
     b.stamps.clear();
+    b.effects.clear();
+    b.effectStamps.clear();
     b.highlight = false;
     this.#changed(actor, b, true, fadeSec);
     return cleared;
@@ -372,6 +430,8 @@ export class ProgrammerService {
     const b = this.#buffer(actor);
     b.values = {};
     b.stamps.clear();
+    b.effects.clear();
+    b.effectStamps.clear();
     b.highlight = false;
     if (this.#program.pending) this.#deferSync();
     this.#changed(actor, b, true);
@@ -434,6 +494,51 @@ export class ProgrammerService {
     return out;
   }
 
+  /** The effects of all live buffers: last write wins per id, ordered by write time. */
+  mergedEffects(): EffectInstance[] {
+    const winner = new Map<string, { stamp: number; effect: EffectInstance }>();
+    for (const b of this.#buffers.values()) {
+      if (b.mode !== 'live') continue;
+      for (const [id, effect] of b.effects) {
+        const stamp = b.effectStamps.get(id) ?? 0;
+        if ((winner.get(id)?.stamp ?? -1) <= stamp) winner.set(id, { stamp, effect });
+      }
+    }
+    return [...winner.values()].sort((a, b) => a.stamp - b.stamp).map((w) => w.effect);
+  }
+
+  /**
+   * The effects the programmer layer runs, compiled against `compiled`: the merged live effects
+   * plus those of FX presets the merged values reference. Cached until something changes.
+   */
+  liveProgramEffects(compiled: CompiledShow): ProgramEffect[] {
+    const effects = this.mergedEffects();
+    const values = this.merged();
+    const key = `${compiled.version}|${JSON.stringify(effects)}|${[...presetRefsOf(values).keys()].join(',')}`;
+    if (this.#sentEffects?.key === key) return this.#sentEffects.effects;
+    return [
+      ...compilePresetEffects(values, compiled.ctx),
+      ...compileEffects(effects, compiled.ctx),
+    ];
+  }
+
+  /** Push the programmer's compiled effects to the engine when they changed. */
+  #syncEffects(compiled: CompiledShow, force: boolean): void {
+    const effects = this.mergedEffects();
+    const values = this.merged();
+    const key = `${compiled.version}|${JSON.stringify(effects)}|${[...presetRefsOf(values).keys()].join(',')}`;
+    if (!force && this.#sentEffects?.key === key) return;
+    const programEffects = [
+      ...compilePresetEffects(values, compiled.ctx),
+      ...compileEffects(effects, compiled.ctx),
+    ];
+    // Nothing running before and nothing now: no need to wake the engine.
+    const idle = programEffects.length === 0 && (this.#sentEffects?.effects.length ?? 0) === 0;
+    this.#sentEffects = { key, effects: programEffects };
+    if (idle) return;
+    this.#engine.setProgrammerEffects(programEffects);
+  }
+
   /** Slot values of the highlighted fixtures (intensity and open white). */
   #highlightSlots(compiled: CompiledShow): Map<number, number> {
     const out = new Map<number, number>();
@@ -493,6 +598,7 @@ export class ProgrammerService {
       );
     }
     this.#sent = desired;
+    this.#syncEffects(compiled, force);
   }
 
   /** Push the venue's parked values to the engine. */
@@ -505,11 +611,14 @@ export class ProgrammerService {
     if (this.#showId !== undefined && compiled.showId !== this.#showId) {
       // Another show: selections and values refer to fixtures of the old one.
       for (const [key, b] of this.#buffers) {
-        const had = b.selection.length > 0 || Object.keys(b.values).length > 0;
+        const had =
+          b.selection.length > 0 || Object.keys(b.values).length > 0 || b.effects.size > 0;
         b.selection = [];
         b.stepSet = null;
         b.values = {};
         b.stamps.clear();
+        b.effects.clear();
+        b.effectStamps.clear();
         b.highlight = false;
         b.target = null;
         if (had)
@@ -534,6 +643,7 @@ export class ProgrammerService {
       selection: [...b.selection],
       stepping: b.stepSet ? { index: b.stepIndex, total: b.stepSet.length } : null,
       values: structuredClone(b.values),
+      effects: structuredClone([...b.effects.values()]),
       mode: b.mode,
       target: b.target,
       highlight: b.highlight,

@@ -10,6 +10,10 @@ import {
   cuelistRecordSchema,
   cuelistUpdate,
   cuelistWithCuesSchema,
+  effectCreate,
+  effectIdSchema,
+  effectPatchSchema,
+  effectTemplateSchema,
   groupCreate,
   groupIdSchema,
   groupSchema,
@@ -30,6 +34,7 @@ import type { RouteDeps } from './deps.js';
 import { defineRoute } from './route.js';
 import type { RouteDef } from './route.js';
 
+const effectIdParam = z.object({ id: effectIdSchema });
 const groupIdParam = z.object({ id: groupIdSchema });
 const presetIdParam = z.object({ id: presetIdSchema });
 const cuelistIdParam = z.object({ id: cuelistIdSchema });
@@ -194,6 +199,71 @@ export function programRoutes(deps: RouteDeps): RouteDef[] {
       response: presetDelete.output,
       handler: ({ actor, params, query, request }) =>
         run(actor, 'preset.delete', { presetId: params.id, ...query }, request.id),
+    }),
+
+    // ---- effects --------------------------------------------------------------------------
+    defineRoute({
+      method: 'GET',
+      path: '/effects',
+      summary: 'List effect templates',
+      description:
+        'The effect library of the open show (SPEC §9.2): effect templates ordered by name. A ' +
+        "template's `targets` may be empty; applying it (`programmer.setEffect`) fills them from " +
+        'the selection.',
+      tags: ['Effects'],
+      auth: { permission: 'show.view' },
+      response: z.array(effectTemplateSchema),
+      handler: () => openProgramReader(services).program.effects(),
+    }),
+    defineRoute({
+      method: 'GET',
+      path: '/effects/:id',
+      summary: 'Get an effect template',
+      tags: ['Effects'],
+      auth: { permission: 'show.view' },
+      params: effectIdParam,
+      response: effectTemplateSchema,
+      handler: ({ params }) => {
+        const effect = openProgramReader(services).program.effect(params.id);
+        if (!effect) throw BeaconError.notFound('Effect not found', { effectId: params.id });
+        return effect;
+      },
+    }),
+    defineRoute({
+      method: 'POST',
+      path: '/effects',
+      summary: 'Create an effect template',
+      description: 'Runs the `effect.create` command.',
+      tags: ['Effects'],
+      auth: 'authenticated',
+      body: effectCreate.input,
+      response: effectTemplateSchema,
+      status: 201,
+      handler: ({ actor, body, request }) => run(actor, 'effect.create', body, request.id),
+    }),
+    defineRoute({
+      method: 'PATCH',
+      path: '/effects/:id',
+      summary: 'Update an effect template',
+      description: 'Runs the `effect.update` command; the body is the patch.',
+      tags: ['Effects'],
+      auth: 'authenticated',
+      params: effectIdParam,
+      body: effectPatchSchema,
+      response: effectTemplateSchema,
+      handler: ({ actor, params, body, request }) =>
+        run(actor, 'effect.update', { effectId: params.id, patch: body }, request.id),
+    }),
+    defineRoute({
+      method: 'DELETE',
+      path: '/effects/:id',
+      summary: 'Delete an effect template',
+      description: 'Runs the `effect.delete` command.',
+      tags: ['Effects'],
+      auth: 'authenticated',
+      params: effectIdParam,
+      handler: ({ actor, params, request }) =>
+        run(actor, 'effect.delete', { effectId: params.id }, request.id),
     }),
 
     // ---- cuelists -------------------------------------------------------------------------

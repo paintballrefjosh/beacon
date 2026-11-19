@@ -254,7 +254,7 @@ describe('WebSocket protocol', () => {
     const unknown = await socket.request({
       type: 'command',
       id: 'c4',
-      name: 'tempo.set',
+      name: 'tempo.nothing',
       input: { bpm: 120 },
     });
     expect(unknown).toMatchObject({ ok: false, error: { code: 'NOT_FOUND' } });

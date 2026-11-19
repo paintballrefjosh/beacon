@@ -21,6 +21,7 @@ import type {
   CommandRegistry,
   CueId,
   CueRecord,
+  EffectInstance,
   FixtureValues,
   Preset,
   PresetCategory,
@@ -29,6 +30,7 @@ import {
   expandPresetRefs,
   inCategory,
   isEmptyValues,
+  mergeEffectsById,
   mergeFixtureValues,
 } from '../playback/values.js';
 import type { ServerContext } from '../services.js';
@@ -46,6 +48,8 @@ type RecordAs = 'reference' | 'values';
 /** The pieces recording needs: the caller's programmer values plus lookups. */
 interface Source {
   values: FixtureValues;
+  /** The programmer's effects (copies). */
+  effects: EffectInstance[];
   profileOf: (fixtureId: string) => string | undefined;
   lookup: (presetId: string) => Preset | undefined;
 }
@@ -56,11 +60,13 @@ function sourceOf(
   extraFixtures: Iterable<string> = [],
 ): Source {
   const values = structuredClone(ctx.services.programmer.values(ctx.actor)) as FixtureValues;
+  const effects = structuredClone([...ctx.services.programmer.effects(ctx.actor)]);
   const ids = new Set([...Object.keys(values), ...extraFixtures]);
   const fixtures = s.rig.fixturesByIds([...ids]);
   const cache = new Map<string, Preset | undefined>();
   return {
     values,
+    effects,
     profileOf: (id) => fixtures.get(id)?.profileId,
     lookup: (id) => {
       if (!cache.has(id)) cache.set(id, s.program.preset(id));
@@ -103,8 +109,8 @@ function requireCue(s: ProgramSession, id: string): CueRecord {
   return cue;
 }
 
-function requireNonEmpty(values: FixtureValues, what: string): void {
-  if (isEmptyValues(values)) {
+function requireNonEmpty(source: Source, values: FixtureValues, what: string): void {
+  if (isEmptyValues(values) && source.effects.length === 0) {
     throw BeaconError.conflict(`The programmer is empty: there is nothing to record ${what}`);
   }
 }
@@ -125,6 +131,22 @@ function activeLook(ctx: ServerContext, s: ProgramSession, cuelistId: string): F
     if (Object.keys(values).length > 0) out[fixtureId] = values;
   }
   return out;
+}
+
+/**
+ * The effects the cuelist's active cue runs (its own and tracked ones, not those of FX presets,
+ * which come back through the preset references in its values): a new blocked cue is a full
+ * snapshot, so it keeps them like it keeps the values.
+ */
+function activeEffects(ctx: ServerContext, s: ProgramSession, cuelistId: string): EffectInstance[] {
+  const { services } = ctx;
+  const activeId = services.playback.activeCueOf(cuelistId);
+  if (!activeId) return [];
+  const compiled = services.program.ensureFresh();
+  const list = s.program.cuelistWithCues(cuelistId);
+  if (!compiled || !list || !list.cues.some((c) => c.id === activeId)) return [];
+  const state = resolveCueState(list, activeId, compiled.ctx);
+  return state ? state.effects.filter((e) => e.presetId === undefined).map((e) => e.effect) : [];
 }
 
 interface RecordCueInput {
@@ -181,15 +203,25 @@ function recordCue(
   const cueMode = merging
     ? (existing as CueRecord).mode
     : (input.recordMode ?? existing?.mode ?? 'blocked');
-  const base: FixtureValues = !merging && cueMode === 'blocked' ? activeLook(ctx, s, list.id) : {};
+  const snapshot = !merging && cueMode === 'blocked';
+  const base: FixtureValues = snapshot ? activeLook(ctx, s, list.id) : {};
+  const baseEffects: EffectInstance[] = snapshot ? activeEffects(ctx, s, list.id) : [];
   const source = sourceOf(ctx, s, [...Object.keys(base), ...Object.keys(existing?.values ?? {})]);
   const programmed = input.recordAs === 'values' ? expandAll(source.values, source) : source.values;
-  if (isEmptyValues(programmed) && (merging || isEmptyValues(base))) {
+  if (
+    isEmptyValues(programmed) &&
+    source.effects.length === 0 &&
+    (merging || (isEmptyValues(base) && baseEffects.length === 0))
+  ) {
     throw BeaconError.conflict('The programmer is empty: there is nothing to record');
   }
 
   const start: FixtureValues = merging ? (existing as CueRecord).values : base;
   const values = mergeFixtureValues(start, programmed, source.profileOf, source.lookup);
+  const effects = mergeEffectsById(
+    merging ? (existing as CueRecord).effects : baseEffects,
+    source.effects,
+  );
   assertValuesValid(s, values, existing?.values);
 
   let cue: CueRecord;
@@ -198,6 +230,7 @@ function recordCue(
       ...existing,
       mode: cueMode,
       values,
+      effects,
       ...(input.name !== undefined ? { name: input.name } : {}),
     });
   } else {
@@ -208,6 +241,7 @@ function recordCue(
       name: input.name ?? '',
       mode: cueMode,
       values,
+      effects,
     });
   }
   const stored = s.atomic(() => s.putCue(cue, existing ?? null));
@@ -266,10 +300,13 @@ export function registerRecordHandlers(registry: CommandRegistry<ServerContext>)
     const source = sourceOf(ctx, s, Object.keys(current.values));
     const programmed =
       input.recordAs === 'values' ? expandAll(source.values, source) : source.values;
-    requireNonEmpty(programmed, 'into the cue');
+    requireNonEmpty(source, programmed, 'into the cue');
     const values = mergeFixtureValues(current.values, programmed, source.profileOf, source.lookup);
     assertValuesValid(s, values, current.values);
-    const next = s.atomic(() => s.putCue(cueRecordSchema.parse({ ...current, values }), current));
+    const effects = mergeEffectsById(current.effects, source.effects);
+    const next = s.atomic(() =>
+      s.putCue(cueRecordSchema.parse({ ...current, values, effects }), current),
+    );
     ctx.recorder.summary = `Updated ${cueLabel(next)} from the programmer`;
     afterRecord(ctx, input.clearProgrammer);
     return { cue: next };
@@ -282,7 +319,8 @@ export function registerRecordHandlers(registry: CommandRegistry<ServerContext>)
       source,
       input.category,
     );
-    if (Object.keys(byFixture).length === 0) {
+    const withEffects = input.includeEffects ?? input.category === 'All';
+    if (Object.keys(byFixture).length === 0 && !(withEffects && source.effects.length > 0)) {
       throw BeaconError.conflict(
         `The programmer has no ${input.category === 'All' ? '' : `${input.category} `}values to record`,
       );
@@ -304,6 +342,7 @@ export function registerRecordHandlers(registry: CommandRegistry<ServerContext>)
       merge: input.merge,
       byFixture: byFixture,
       byProfile: byProfile,
+      ...(withEffects ? { effects: source.effects } : {}),
     });
     afterRecord(ctx, input.clearProgrammer);
     return result;
@@ -320,7 +359,7 @@ export function registerRecordHandlers(registry: CommandRegistry<ServerContext>)
     if (target.kind === 'cue') {
       const current = requireCue(s, target.cueId);
       const source = sourceOf(ctx, s, Object.keys(current.values));
-      requireNonEmpty(source.values, 'into the cue');
+      requireNonEmpty(source, source.values, 'into the cue');
       const values = mergeFixtureValues(
         current.values,
         source.values,
@@ -328,7 +367,10 @@ export function registerRecordHandlers(registry: CommandRegistry<ServerContext>)
         source.lookup,
       );
       assertValuesValid(s, values, current.values);
-      const next = s.atomic(() => s.putCue(cueRecordSchema.parse({ ...current, values }), current));
+      const effects = mergeEffectsById(current.effects, source.effects);
+      const next = s.atomic(() =>
+        s.putCue(cueRecordSchema.parse({ ...current, values, effects }), current),
+      );
       ctx.recorder.summary = `Committed blind edits to ${cueLabel(next)}`;
       afterRecord(ctx, input.clearProgrammer);
       return { target: { kind: 'cue' as const, cue: next } };
@@ -338,7 +380,8 @@ export function registerRecordHandlers(registry: CommandRegistry<ServerContext>)
     if (!current) throw BeaconError.notFound('Preset not found', { presetId: target.presetId });
     const source = sourceOf(ctx, s);
     const incoming = presetValuesFromProgrammer(source, current.category);
-    if (Object.keys(incoming).length === 0) {
+    const withEffects = current.category === 'All' && source.effects.length > 0;
+    if (Object.keys(incoming).length === 0 && !withEffects) {
       throw BeaconError.conflict(`The programmer has no ${current.category} values to commit`);
     }
     assertFixturesExist(s, Object.keys(incoming));
@@ -348,6 +391,7 @@ export function registerRecordHandlers(registry: CommandRegistry<ServerContext>)
         byFixture: mergeKeyedValues(current.values.byFixture, incoming),
         byProfile: current.values.byProfile,
       },
+      ...(withEffects ? { effects: mergeEffectsById(current.effects ?? [], source.effects) } : {}),
     });
     s.atomic(() => writerFor(s, current.scope).put('presets', next, current));
     ctx.recorder.summary = `Committed blind edits to ${current.category} preset ${current.number} "${current.name}"`;

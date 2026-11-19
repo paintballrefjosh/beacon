@@ -6,6 +6,7 @@ import {
   playbackEventSchema,
   programmerEventSchema,
   showChangeEventSchema,
+  tempoEventSchema,
 } from '@beacon/core';
 import type {
   CueEvent,
@@ -15,6 +16,7 @@ import type {
   PlaybackEvent,
   ProgrammerBuffer,
   ShowChangeEvent,
+  TempoEvent,
 } from '@beacon/core';
 import { z } from 'zod';
 
@@ -71,6 +73,11 @@ export interface TopicEventMap {
    * right after subscribing.
    */
   masters: MastersEvent;
+  /**
+   * The global tempo (`{ type: 'tempo', tempo: { bpm, beatPhase } }`), a view of the `playback`
+   * topic like `masters`: at most about 10 per second while effects run, plus on every change.
+   */
+  tempo: TempoEvent;
   /** The subscriber's own programmer buffer. */
   programmer: ProgrammerBuffer;
   /** Per-fixture visual state: full on subscribe / program change / periodically, else deltas. */
@@ -94,6 +101,7 @@ const TOPIC_SCHEMAS: Readonly<Record<string, z.ZodType>> = {
   'engine.stats': engineStatsEventSchema,
   playback: playbackEventSchema,
   masters: mastersEventSchema,
+  tempo: tempoEventSchema,
   programmer: programmerEventSchema,
   'state:fixtures': fixtureStateEventSchema,
   'cue.events': cueEventSchema,

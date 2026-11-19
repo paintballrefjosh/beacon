@@ -7,7 +7,10 @@ import type {
   PlaybackEvent,
   PlaybackState,
   ProgramCuelist,
+  TempoEvent,
+  TempoState,
 } from '@beacon/core';
+import type { Catalog } from '../catalog/catalog.js';
 import type { EngineFacade } from '../engine/facade.js';
 import type { EventBus } from '../events/bus.js';
 import type { LiveState } from '../services.js';
@@ -21,6 +24,11 @@ export interface TransportResult {
   activeCueId: Id<'Cue'> | null;
   activeCueNumber: string | null;
 }
+
+/** How long `tap` waits for the engine to report the tempo the tap produced. */
+export const TAP_WAIT_MS = 100;
+/** Tempo events are sent at most this often (unless the BPM changed). */
+const TEMPO_EVENT_MS = 90;
 
 /** What a transport command is expected to do (used to recognise the engine's answer). */
 type Prediction = { cueId: string | null };
@@ -39,12 +47,25 @@ type Prediction = { cueId: string | null };
  * It also publishes `playback` events to the WebSocket bus (one per cuelist whose state
  * changed, so at most the engine's 10 Hz plus every transition) and cue events as
  * `cue.events`.
+ *
+ * **Tempo** (SPEC §6). The global tempo lives in the engine. `setTempo` / `tap` drive it and save
+ * the BPM in the open show's settings (`tempoBpm`); when a show is opened its BPM is sent to the
+ * engine. The `playback` topic carries `{ type: 'tempo', tempo: { bpm, beatPhase } }` events:
+ * on every change and with each engine report (at most 10 Hz).
  */
 export class PlaybackService {
   readonly #engine: EngineFacade;
   readonly #program: ProgramService;
   readonly #bus: EventBus;
   readonly #live: LiveState;
+  readonly #catalog: Catalog | undefined;
+  readonly #now: () => number;
+  /** The tempo as last reported by the engine. */
+  #tempo: TempoState = { bpm: 120, beatPhase: 0 };
+  #tempoSentAt = 0;
+  #tempoSentJson = '';
+  /** The show whose tempo the engine runs (see `#restoreTempo`). */
+  #tempoShowId: string | null = null;
   readonly #states = new Map<string, CuelistRuntimeState>();
   /** Last published JSON per cuelist, to send only changes. */
   readonly #published = new Map<string, string>();
@@ -57,19 +78,26 @@ export class PlaybackService {
     program: ProgramService;
     bus: EventBus;
     live: LiveState;
+    /** Where the tempo is saved; without it the tempo is not persisted (unit tests). */
+    catalog?: Catalog;
+    now?: () => number;
   }) {
     this.#engine = options.engine;
     this.#program = options.program;
     this.#bus = options.bus;
     this.#live = options.live;
+    this.#catalog = options.catalog;
+    this.#now = options.now ?? Date.now;
   }
 
   start(): void {
     this.#unsubscribers.push(
-      this.#engine.onPlayback(({ states, programVersion }) => {
+      this.#engine.onPlayback(({ states, programVersion, tempo }) => {
         this.#programVersion = programVersion;
+        this.#tempo = tempo;
         for (const state of states) this.#states.set(state.cuelistId, state);
         this.#publish();
+        this.#publishTempo(false);
         for (const wake of [...this.#waiters]) wake();
       }),
       this.#engine.onCueEvent((event) => {
@@ -87,7 +115,8 @@ export class PlaybackService {
           },
         });
       }),
-      this.#program.onLoaded(() => {
+      this.#program.onLoaded((compiled) => {
+        this.#restoreTempo(compiled);
         // Lists that no longer exist drop out; the new program's names/numbers go out.
         const ids = new Set(this.#program.current()?.program.cuelists.map((l) => l.id));
         for (const id of [...this.#states.keys()]) if (!ids.has(id)) this.#states.delete(id);
@@ -140,6 +169,7 @@ export class PlaybackService {
       programVersion: compiled?.version ?? 0,
       grandMaster: this.#live.grandMaster,
       blackout: this.#live.blackout,
+      tempo: this.tempo(),
       cuelists: compiled
         ? compiled.program.cuelists.map((def) => this.cuelistState(def, compiled))
         : [],
@@ -160,6 +190,82 @@ export class PlaybackService {
       pendingTriggerSec: state.pendingTriggerSec,
       programVersion,
     };
+  }
+
+  // ---- tempo -------------------------------------------------------------------------------
+
+  /** The global tempo now (BPM and the position in the beat). */
+  tempo(): TempoState {
+    const { bpm, beatPhase } = this.#engine.getTempo();
+    return { bpm, beatPhase };
+  }
+
+  /** The `playback` event describing the tempo. */
+  tempoEvent(): TempoEvent {
+    return { type: 'tempo', tempo: this.tempo() };
+  }
+
+  /** Set the BPM, save it with the open show and publish it. Returns the BPM. */
+  setTempo(bpm: number): number {
+    // Load a pending program first: opening a show restores its saved tempo, which must not
+    // overwrite the one being set.
+    this.#program.ensureFresh();
+    this.#engine.setTempo(bpm);
+    this.#tempo = { ...this.#tempo, bpm };
+    this.#persistTempo(bpm);
+    this.#publishTempo(true);
+    return bpm;
+  }
+
+  /** Register a tap; resolves to the BPM after it (the engine's average of the last taps). */
+  async tap(): Promise<number> {
+    this.#program.ensureFresh();
+    const reported = new Promise<void>((resolve) => {
+      const done = (): void => {
+        clearTimeout(timer);
+        this.#waiters.delete(done);
+        resolve();
+      };
+      const timer = setTimeout(done, TAP_WAIT_MS);
+      this.#waiters.add(done);
+    });
+    this.#engine.tap(this.#now());
+    await reported;
+    const { bpm } = this.#engine.getTempo();
+    this.#tempo = { ...this.#tempo, bpm };
+    this.#persistTempo(bpm);
+    this.#publishTempo(true);
+    return bpm;
+  }
+
+  #publishTempo(force: boolean): void {
+    const at = Date.now();
+    if (!force && at - this.#tempoSentAt < TEMPO_EVENT_MS) return;
+    const event = this.tempoEvent();
+    const json = JSON.stringify(event);
+    if (json === this.#tempoSentJson) return;
+    this.#tempoSentAt = at;
+    this.#tempoSentJson = json;
+    this.#bus.publish({ topic: 'playback', data: event });
+  }
+
+  /** Save the BPM in the open show (a no-op when no show is open). */
+  #persistTempo(bpm: number): void {
+    const showId = this.#program.ensureFresh()?.showId;
+    if (!showId || !this.#catalog?.shows.exists(showId)) return;
+    this.#catalog.shows.setTempo(showId, bpm);
+  }
+
+  /** When a different show becomes current, run the engine at that show's saved tempo. */
+  #restoreTempo(compiled: CompiledShow): void {
+    const showId = compiled.showId;
+    if (!showId || showId === this.#tempoShowId || !this.#catalog) return;
+    this.#tempoShowId = showId;
+    const show = this.#catalog.shows.get(showId);
+    if (!show) return;
+    this.#engine.setTempo(show.settings.tempoBpm);
+    this.#tempo = { ...this.#tempo, bpm: show.settings.tempoBpm };
+    this.#publishTempo(true);
   }
 
   // ---- masters -----------------------------------------------------------------------------

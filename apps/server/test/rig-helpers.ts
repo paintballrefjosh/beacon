@@ -100,10 +100,15 @@ export interface Harness {
 }
 
 export async function harness(
-  options: { openShow?: boolean; server?: Parameters<typeof makeServer>[0] } = {},
+  options: {
+    openShow?: boolean;
+    server?: Parameters<typeof makeServer>[0];
+    /** Runs before the server is ready (see `makeServer`). */
+    prepare?: Parameters<typeof makeServer>[1];
+  } = {},
 ): Promise<Harness> {
   const clock = { now: 1_800_000_000_000 };
-  const server = await makeServer({ now: () => clock.now, ...options.server });
+  const server = await makeServer({ now: () => clock.now, ...options.server }, options.prepare);
   const admin = await createUserAndLogin(server, 'admin', 'admin-a');
   const admin2 = await createUserAndLogin(server, 'admin', 'admin-b');
   const programmer = await createUserAndLogin(server, 'programmer', 'prog');

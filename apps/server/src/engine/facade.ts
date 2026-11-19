@@ -3,6 +3,7 @@ import type {
   EngineEvent,
   OutputConfig,
   PlaybackProgram,
+  ProgramEffect,
   SlotValues,
 } from '@beacon/core';
 
@@ -23,6 +24,14 @@ export interface EnginePlaybackEvent {
   states: CuelistRuntimeState[];
   /** `PlaybackProgram.version` the states belong to. */
   programVersion: number;
+  /** The global tempo as of this report (SPEC §6). */
+  tempo: EngineTempo;
+}
+
+/** The global tempo: `beatPhase` is the position in the current beat, 0..1 (0 on the beat). */
+export interface EngineTempo {
+  bpm: number;
+  beatPhase: number;
 }
 
 /** A cue started, completed its transition, or was released. */
@@ -79,6 +88,21 @@ export interface EngineFacade {
   clearProgrammer(fadeSec?: number): void;
   /** Replace the parked set (empty = unpark all). */
   setParked(values: SlotValues): void;
+  /**
+   * Replace the programmer layer's effects (compiled against the loaded program; effects with
+   * the same id keep running). `[]` removes them all. Like programmer values, the server
+   * re-sends them after every `loadProgram`.
+   */
+  setProgrammerEffects(effects: readonly ProgramEffect[]): void;
+  /** Global tempo in BPM (1..999). Tempo-mode effects follow it without a phase jump. */
+  setTempo(bpm: number): void;
+  /**
+   * Tap tempo: `at` is the epoch milliseconds of the tap (default now). The engine averages the
+   * last taps and makes the tap a downbeat.
+   */
+  tap(at?: number): void;
+  /** The tempo as the engine last reported it (or as set). */
+  getTempo(): EngineTempo;
   /** The live slot values, or null before a program is loaded. */
   getSlotValues(): SlotSnapshot | null;
   /** Subscribe to cuelist runtime states. Returns an unsubscribe function. */
