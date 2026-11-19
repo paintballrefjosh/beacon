@@ -19,6 +19,7 @@ export const SHORTCUT_ACTIONS = [
   'redo',
   'highlight',
   'blackout',
+  'tapTempo',
 ] as const;
 export type ShortcutAction = (typeof SHORTCUT_ACTIONS)[number];
 
@@ -94,6 +95,15 @@ export const SHORTCUT_DEFINITIONS: readonly ShortcutDefinition[] = [
     labelKey: 'shortcuts.actions.blackout',
     hintKey: 'shortcuts.hints.blackout',
     defaults: [],
+    scope: 'global',
+  },
+  // Tap tempo is safe to leave on a letter key: one tap never changes the tempo (the server
+  // needs two taps for an interval), and a shortcut never fires while typing.
+  {
+    action: 'tapTempo',
+    labelKey: 'shortcuts.actions.tapTempo',
+    hintKey: 'shortcuts.hints.tapTempo',
+    defaults: ['T'],
     scope: 'global',
   },
 ];

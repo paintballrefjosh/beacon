@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HistoryButtons, useProgramHistory } from '../api/history.js';
 import { useCuelist, usePresets, useProgramRun } from '../api/program.js';
+import { cueUpdateEffects } from '../api/effects-contract.js';
 import { reviewOf } from '../api/review-model.js';
 import { useFixtures, useProfiles } from '../api/rig.js';
 import { useCan } from '../api/session.js';
@@ -21,6 +22,7 @@ import { Button } from '../ui/button.js';
 import panel from '../ui/panel.module.css';
 import { CueEditorIcon } from '../ui/program-icons.js';
 import { CloseIcon } from '../ui/icons.js';
+import { CueEffects } from './cue-effects.js';
 import { useCellEditor } from './cell-editor.js';
 import styles from './cue-editor.module.css';
 import grid from './grid.module.css';
@@ -118,22 +120,25 @@ function CueEditorPanel() {
     [presets.data],
   );
 
-  const look = useMemo<FixtureLookRows[] | null>(() => {
-    if (!cuelist.data || !focus.cueId || !fixtures.data || !profiles.data) return null;
+  // The cuelist as shown: with the AI-changed cue swapped for how it was, while "Show previous".
+  const shownCuelist = useMemo(() => {
     const list = cuelist.data;
-    const shown =
-      showingPrevious && previous
-        ? {
-            ...list,
-            cues: list.cues.map((c) =>
-              c.id === focus.cueId
-                ? { ...c, ...previous, id: c.id, number: c.number, cuelistId: c.cuelistId }
-                : c,
-            ),
-          }
-        : list;
-    return buildCueLook(shown, focus.cueId, fixtures.data, profiles.data);
-  }, [cuelist.data, focus.cueId, fixtures.data, profiles.data, showingPrevious, previous]);
+    if (!list || !showingPrevious || !previous) return list;
+    return {
+      ...list,
+      cues: list.cues.map((c) =>
+        c.id === focus.cueId
+          ? { ...c, ...previous, id: c.id, number: c.number, cuelistId: c.cuelistId }
+          : c,
+      ),
+    };
+  }, [cuelist.data, focus.cueId, showingPrevious, previous]);
+
+  const look = useMemo<FixtureLookRows[] | null>(() => {
+    if (!shownCuelist || !focus.cueId || !fixtures.data || !profiles.data) return null;
+    return buildCueLook(shownCuelist, focus.cueId, fixtures.data, profiles.data);
+  }, [shownCuelist, focus.cueId, fixtures.data, profiles.data]);
+  const shownCue = shownCuelist?.cues.find((c) => c.id === focus.cueId) ?? null;
 
   const selected = useMemo(() => new Set(selection), [selection]);
   const allCategories = categories.size === ATTRIBUTE_CATEGORIES.length;
@@ -526,6 +531,16 @@ function CueEditorPanel() {
             <div className={styles.problem} role="alert">
               {problem}
             </div>
+          ) : null}
+          {shownCue && shownCuelist ? (
+            <CueEffects
+              cue={shownCue}
+              cues={shownCuelist.cues}
+              canEdit={canEdit}
+              onChange={(input) => {
+                void patch(() => run(cueUpdateEffects, { cueId: shownCue.id, ...input }));
+              }}
+            />
           ) : null}
         </>
       ) : null}

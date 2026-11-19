@@ -1,7 +1,8 @@
-import { statePreviewSchema } from '@beacon/core';
-import type { ShowChangeEvent, StatePreview } from '@beacon/core';
+import type { ShowChangeEvent } from '@beacon/core';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef } from 'react';
+import { statePreviewWithEffectsSchema } from './effects-contract.js';
+import type { StatePreviewWithEffects } from './effects-contract.js';
 import { retry } from './rig-queries.js';
 import { useClient, useTopic } from './session.js';
 
@@ -81,14 +82,17 @@ export function usePlanPreview(options: PlanPreviewOptions) {
 
   const query = useQuery({
     queryKey: source ? previewKey(source, mergeLive) : [...PREVIEW_KEY, 'none'],
-    queryFn: async (): Promise<StatePreview> => {
+    queryFn: async (): Promise<StatePreviewWithEffects> => {
       if (!source) throw new Error('nothing to preview');
       const merged = mergeLive ? 'live' : 'none';
       const path =
         source.kind === 'cue'
           ? `/cuelists/${encodeURIComponent(source.cuelistId)}/cues/${encodeURIComponent(source.cueId)}/state`
           : '/preview/programmer';
-      return client.request('GET', path, { query: { merged }, schema: statePreviewSchema });
+      return client.request('GET', path, {
+        query: { merged },
+        schema: statePreviewWithEffectsSchema,
+      });
     },
     enabled: active,
     placeholderData: keepPreviousData,

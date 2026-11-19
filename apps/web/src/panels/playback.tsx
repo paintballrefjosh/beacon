@@ -30,6 +30,7 @@ import panel from '../ui/panel.module.css';
 import { BackIcon, PlayIcon, StopIcon } from '../ui/program-icons.js';
 import styles from './playback.module.css';
 import { definePanel } from './panel-definition.js';
+import { TempoControls } from './tempo-controls.js';
 
 /** A binding as short text for a hint ("Shift+Space"), or a dash when unbound. */
 function shortcutLabel(binding: string | undefined): string {
@@ -283,6 +284,7 @@ function PlaybackPanel() {
           <StopIcon size={16} />
           {t('playback.releaseAll')}
         </Button>
+        <TempoControls variant="bar" />
         <span className={panel.spacer} />
         <span className={panel.muted} title={t('shortcuts.help')}>
           {t('playback.shortcutsShort', {

@@ -1,14 +1,9 @@
-import {
-  PRESET_CATEGORIES,
-  cueNumberSchema,
-  cueNumberToHundredths,
-  cueRecord,
-  presetRecordFromProgrammer,
-} from '@beacon/core';
+import { PRESET_CATEGORIES, cueNumberSchema, cueNumberToHundredths, cueRecord } from '@beacon/core';
 import type { Preset, PresetCategory } from '@beacon/core';
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { presetRecordWithEffects } from '../../api/effects-contract.js';
 import { useCuelist, useCuelists, usePresets, useProgramRun } from '../../api/program.js';
 import { errorMessage } from '../../lib/errors.js';
 import { cueFocus } from '../../state/cue-focus.js';
@@ -227,10 +222,18 @@ export interface RecordPresetDialogProps {
   category?: PresetCategory | undefined;
   /** An existing preset to overwrite: its number, scope and name are used. */
   over?: Preset | undefined;
+  /** Effects the programmer is running: offered as part of the preset. */
+  effectCount?: number | undefined;
 }
 
 /** Record the programmer into a preset (`preset.recordFromProgrammer`). */
-export function RecordPresetDialog({ open, onClose, category, over }: RecordPresetDialogProps) {
+export function RecordPresetDialog({
+  open,
+  onClose,
+  category,
+  over,
+  effectCount = 0,
+}: RecordPresetDialogProps) {
   const { t } = useTranslation();
   const run = useProgramRun();
   const toast = useToast();
@@ -241,12 +244,14 @@ export function RecordPresetDialog({ open, onClose, category, over }: RecordPres
   const [scope, setScope] = useState<'' | 'show' | 'venue'>('');
   const [global, setGlobal] = useState(false);
   const [merge, setMerge] = useState(false);
+  const [includeEffects, setIncludeEffects] = useState(true);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
+    setIncludeEffects(true);
     setCat(over?.category ?? category ?? 'All');
     setNumber(over ? String(over.number) : '');
     setName(over?.name ?? '');
@@ -277,8 +282,9 @@ export function RecordPresetDialog({ open, onClose, category, over }: RecordPres
     setBusy(true);
     setError(null);
     try {
-      const result = await run(presetRecordFromProgrammer, {
+      const result = await run(presetRecordWithEffects, {
         category: cat,
+        ...(effectCount > 0 && cat !== 'All' ? { includeEffects } : {}),
         ...(parsed !== null ? { number: parsed } : {}),
         ...(name.trim() !== '' ? { name: name.trim() } : {}),
         ...(scope !== '' ? { scope } : {}),
@@ -378,6 +384,22 @@ export function RecordPresetDialog({ open, onClose, category, over }: RecordPres
               />
               {t('programmer.presetMerge')}
             </label>
+            {effectCount > 0 ? (
+              cat === 'All' ? (
+                <p className={controls.hint}>
+                  {t('programmer.presetEffectsAll', { count: effectCount })}
+                </p>
+              ) : (
+                <label className={controls.checkbox}>
+                  <input
+                    type="checkbox"
+                    checked={includeEffects}
+                    onChange={(event) => setIncludeEffects(event.target.checked)}
+                  />
+                  {t('programmer.presetIncludeEffects', { count: effectCount })}
+                </label>
+              )
+            ) : null}
           </>
         )}
         {error ? (

@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useFixtureStateStream } from '../api/fixture-state.js';
 import { usePlanPreview } from '../api/plan-preview.js';
+import { useTempoClock } from '../api/tempo.js';
 import type { PreviewSource } from '../api/plan-preview.js';
 import { useCuelist } from '../api/program.js';
 import {
@@ -24,6 +25,8 @@ import type { PlanTool } from '../lib/plan/controller.js';
 import type { Vec2 } from '../lib/plan/geometry.js';
 import { isUnplaced } from '../lib/plan/glyph.js';
 import type { MoveEntry } from '../lib/plan/move-sender.js';
+import { browserFrameClock } from '../lib/frame-clock.js';
+import { animatedEffects, FxPreviewAnimator } from '../lib/plan/fx-preview.js';
 import { FixtureLookStore } from '../lib/plan/look-store.js';
 import { applyMovesToFixtures, rigKeys } from '../lib/rig-cache.js';
 import { useCueFocus } from '../state/cue-focus.js';
@@ -103,11 +106,30 @@ function Plan2dPanel() {
     if (!previewing) return;
     return () => looks.clear();
   }, [looks, previewing]);
+  // A preview that has effects is animated here, on the tempo of the output (no React state).
+  const tempo = useTempoClock();
+  const animator = useMemo(
+    () => new FxPreviewAnimator(looks, tempo.clock, browserFrameClock),
+    [looks, tempo.clock],
+  );
+  useEffect(() => () => animator.stop(), [animator]);
   useEffect(() => {
-    if (!previewing) return;
-    if (!source) looks.clear();
-    else if (previewData) looks.replaceAll(previewData.fixtures, previewData.programVersion);
-  }, [looks, previewing, source, previewData]);
+    if (!previewing) {
+      animator.stop();
+      return;
+    }
+    if (!source) {
+      animator.stop();
+      looks.clear();
+    } else if (previewData) {
+      looks.replaceAll(previewData.fixtures, previewData.programVersion);
+      animator.load(
+        previewData.fixtures,
+        previewData.slotValues,
+        animatedEffects(previewData.programEffects ?? []),
+      );
+    }
+  }, [looks, animator, previewing, source, previewData]);
 
   const profilesById = useMemo(() => profileMap(profiles.data), [profiles.data]);
   const all = fixtures.data;

@@ -1106,7 +1106,8 @@
       "link": "Link",
       "mark": "M",
       "notes": "Notes",
-      "review": "AI review"
+      "review": "AI review",
+      "fx": "FX"
     },
     "markTitle": "Mark: set non-intensity changes in the dark, before the cue goes",
     "mode": {
@@ -1138,7 +1139,16 @@
     "renumberStep": "Step",
     "liveTitle": "Running now",
     "nextTitle": "Next GO runs this cue",
-    "markShort": "M"
+    "markShort": "M",
+    "fx": {
+      "badge": "FX {{count}}",
+      "stops": "stops {{count}}",
+      "title_one": "{{count}} effect recorded in this cue",
+      "title_other": "{{count}} effects recorded in this cue",
+      "stopsTitle_one": "Stops {{count}} tracked effect",
+      "stopsTitle_other": "Stops {{count}} tracked effects"
+    },
+    "fxTitle": "Effects the cue records and tracked effects it stops"
   },
   "cueEditor": {
     "panelTitle": "Cue Editor",
@@ -1201,7 +1211,23 @@
     "presetMissing": "P ? (deleted)",
     "percentInvalid": "Enter a percentage from 0 to 100.",
     "dmxInvalid": "Enter a DMX value from 0 to {{max}}.",
-    "presetChip": "P {{number}} {{name}}"
+    "presetChip": "P {{number}} {{name}}",
+    "effects": {
+      "title": "Effects",
+      "list": "Effects of this cue",
+      "state": {
+        "recorded": "Recorded here",
+        "tracked": "Tracked from {{number}}",
+        "stopped": "Stopped here"
+      },
+      "remove": "Remove effect {{name}} from this cue",
+      "stop": "Stop effect {{name}} in this cue",
+      "stopHint": "Stops this tracked effect from this cue on",
+      "resume": "Resume effect {{name}} in this cue",
+      "resumeShort": "Resume",
+      "removeShort": "Remove",
+      "stopShort": "Stop"
+    }
   },
   "programmer": {
     "panelTitle": "Programmer",
@@ -1363,7 +1389,13 @@
     "confirmPreset": "Preset {{number}} {{name}} already exists in this category. Overwrite it?",
     "overwritePreset": "Overwrite",
     "recordedPreset": "Recorded preset {{name}}",
-    "updatedPreset": "Updated preset {{name}}"
+    "updatedPreset": "Updated preset {{name}}",
+    "effectCount_one": "{{count}} effect",
+    "effectCount_other": "{{count}} effects",
+    "presetIncludeEffects_one": "Include the running effect ({{count}})",
+    "presetIncludeEffects_other": "Include the running effects ({{count}})",
+    "presetEffectsAll_one": "The running effect is recorded in the preset too ({{count}}).",
+    "presetEffectsAll_other": "The running effects are recorded in the preset too ({{count}})."
   },
   "playback": {
     "panelTitle": "Playback",
@@ -1420,7 +1452,8 @@
       "undo": "Undo",
       "redo": "Redo",
       "highlight": "Highlight",
-      "blackout": "Toggle blackout"
+      "blackout": "Toggle blackout",
+      "tapTempo": "Tap tempo"
     },
     "hints": {
       "go": "GO on the focused cuelist",
@@ -1430,7 +1463,8 @@
       "undo": "Undo your last change (in programming panels)",
       "redo": "Redo what you undid (in programming panels)",
       "highlight": "Turn Highlight on or off for the selection. No key by default.",
-      "blackout": "Turn blackout on or off. No key by default, on purpose."
+      "blackout": "Turn blackout on or off. No key by default, on purpose.",
+      "tapTempo": "Tap the beat to set the tempo. Press at least twice, in time. Default: T."
     },
     "keys": {
       "Space": "Space",
@@ -1850,5 +1884,234 @@
     "safetyReview": "Cues it records are marked \"AI\" and wait for your approval in the AI Review panel. Preview them in the 2D plan, then approve or reject.",
     "safetyLock": "Show Lock stops AI changes during a service. Turn it on before the doors open.",
     "safetyRevoke": "You can switch an assistant off at any time by revoking its token in the API tokens panel."
+  },
+  "fx": {
+    "panelTitle": "Effects",
+    "panelDescription": "Build waveform, position, colour-chase and spatial effects with a live preview",
+    "toolbar": "Effect editor tools",
+    "name": "Effect name",
+    "new": "New effect",
+    "newHint": "Start again with a new effect",
+    "beat": "beat",
+    "bpm": "{{bpm}} BPM",
+    "bpmUnknown": "Tempo not set",
+    "kindLabel": "Kind of effect",
+    "defaultName": {
+      "waveform": "Waveform effect",
+      "position-shape": "Position effect",
+      "color-chase": "Colour chase",
+      "spatial": "Spatial effect"
+    },
+    "kind": {
+      "waveform": "Waveform",
+      "position-shape": "Position shape",
+      "color-chase": "Colour chase",
+      "spatial": "Spatial"
+    },
+    "quick": {
+      "intensityPulse": "Intensity pulse",
+      "rainbowChase": "Rainbow chase",
+      "circle": "Circle"
+    },
+    "preview": {
+      "title": "Live preview",
+      "label": "Preview of a {{kind}} effect on {{count}} fixtures",
+      "pause": "Pause",
+      "play": "Play",
+      "pauseHint": "Freeze the preview",
+      "hint": {
+        "waveform": "Each dot is a fixture at its own phase on the curve; the level is the height. Relative effects are drawn around the middle.",
+        "position-shape": "Each dot is a fixture at its own phase along the pan/tilt path.",
+        "color-chase": "The strip is one cycle of the chase; the triangles are the fixtures' phases and the circles show the colour each fixture has right now.",
+        "spatial": "Each dot is a fixture; its phase comes from where it stands on the plan."
+      }
+    },
+    "target": {
+      "selection_one": "Applies to the {{count}} selected fixture",
+      "selection_other": "Applies to the {{count}} selected fixtures",
+      "effect_one": "Targets {{count}} fixture (from the effect)",
+      "effect_other": "Targets {{count}} fixtures (from the effect)",
+      "demo": "Select fixtures to see their phases. Showing 8 sample fixtures.",
+      "useSelection": "Use the selection"
+    },
+    "drives": {
+      "title": "Drives",
+      "mode": "What the effect drives",
+      "category": "Category",
+      "attributes": "Attributes",
+      "categoryLabel": "Attribute category",
+      "attributeList": "Attributes to drive",
+      "noAttributes": "Select fixtures to choose from their attributes.",
+      "panTilt": "Position shapes drive Pan and Tilt.",
+      "colour": "Colour chases drive the colour of each fixture."
+    },
+    "waveform": {
+      "title": "Waveform",
+      "sine": "Sine",
+      "triangle": "Triangle",
+      "square": "Square",
+      "sawUp": "Saw up",
+      "sawDown": "Saw down",
+      "ramp": "Ramp",
+      "random": "Random",
+      "step": "Step"
+    },
+    "shape": {
+      "title": "Shape",
+      "circle": "Circle",
+      "figure8": "Figure 8",
+      "panWave": "Pan wave",
+      "tiltWave": "Tilt wave",
+      "square": "Square"
+    },
+    "colors": {
+      "title": "Colours",
+      "list": "Chase colours in order",
+      "colorN": "Colour {{n}}",
+      "earlier": "Move colour {{n}} earlier",
+      "later": "Move colour {{n}} later",
+      "up": "Up",
+      "down": "Down",
+      "remove": "Remove colour {{n}}",
+      "add": "Add a colour",
+      "addSwatch": "Add {{name}}"
+    },
+    "rate": {
+      "title": "Rate",
+      "mode": "Rate mode",
+      "tempo": "Locked to BPM",
+      "hz": "Free (Hz)",
+      "multiplier": "Cycles per beat",
+      "multiplierOption": "Rate {{value}} of the beat",
+      "custom": "Cycles per beat (custom)",
+      "cyclesPerBeat": "cycles per beat",
+      "hzValue": "Cycles per second",
+      "hzUnit": "Hz",
+      "tempoHint": "Stays on the beat of the global tempo, set with TAP or the BPM field in Playback."
+    },
+    "level": {
+      "title": "Level",
+      "size": "Size",
+      "offset": "Offset",
+      "duty": "Duty",
+      "hold": "Step hold",
+      "holdHint": "At 100% every colour is held solid; less leaves each fixture dark for the rest of its step.",
+      "mode": "How the effect is applied",
+      "relative": "Relative",
+      "absolute": "Absolute",
+      "modeHint": {
+        "relative": "Adds to the value underneath (the programmed or cue value)",
+        "absolute": "Replaces the value underneath"
+      }
+    },
+    "phase": {
+      "title": "Phase and grouping",
+      "start": "Phase start",
+      "spread": "Spread",
+      "spreadHint": "Degrees of the cycle spread across the fixtures; 360 spreads them evenly over one cycle.",
+      "blocks": "Blocks",
+      "wings": "Wings",
+      "direction": "Direction",
+      "directions": {
+        "forward": "Forward",
+        "reverse": "Reverse",
+        "bounce": "Bounce",
+        "center-out": "Centre out"
+      }
+    },
+    "spatial": {
+      "axis": "Axis",
+      "axes": {
+        "x": "Left to right (x)",
+        "y": "Front to back (y)",
+        "radial": "Outward from the origin"
+      },
+      "width": "Width of one cycle",
+      "widthHint": "The distance on the plan over which the effect goes through one cycle.",
+      "reverse": "Reverse direction"
+    },
+    "fade": {
+      "title": "Fades",
+      "in": "Fade in (s)",
+      "out": "Fade out (s)"
+    },
+    "errors": {
+      "summary": "Fix the highlighted settings before applying.",
+      "invalid": "This setting is not valid.",
+      "name": "The effect needs a name.",
+      "attributes": "Pick at least one attribute.",
+      "colors": "A chase needs at least one colour.",
+      "rate": "The rate must be greater than zero.",
+      "size": "Size cannot be negative.",
+      "offset": "This offset is not valid.",
+      "phase": "Phase must be between 0 and 360 degrees.",
+      "grouping": "Blocks and wings must be whole numbers of at least 1.",
+      "duty": "Duty must be between 0 and 100%.",
+      "fadeInSec": "Fade in cannot be negative.",
+      "fadeOutSec": "Fade out cannot be negative.",
+      "spatial": "The width must be greater than zero.",
+      "waveform": "Pick a waveform.",
+      "shape": "Pick a shape."
+    },
+    "actions": "Effect actions",
+    "apply": "Apply to selection",
+    "update": "Update effect",
+    "applyHint": "Start this effect on the selected fixtures in the programmer",
+    "applyNeedsSelection": "Select fixtures first",
+    "saveNeedsSelection": "Select fixtures first, or load a running effect",
+    "remove": "Remove effect",
+    "applied": "Started effect {{name}}",
+    "updated": "Updated effect {{name}}",
+    "running": {
+      "title": "Running in the programmer",
+      "empty": "No effects are running in your programmer.",
+      "clear": "Stop all",
+      "edit": "Edit effect {{name}}",
+      "editShort": "Edit",
+      "stop": "Stop effect {{name}}",
+      "stopShort": "Stop"
+    },
+    "library": {
+      "title": "Effect library",
+      "empty": "No saved effects yet. Save the effect you are building as a template.",
+      "unavailable": "The effect library is not available.",
+      "save": "Save as template",
+      "saveTitle": "Save effect to the library",
+      "saveHint": "Keep this effect in the library to use it again on any selection",
+      "saved": "Saved {{name}} to the library",
+      "invalid": "The library effect {{name}} cannot be applied.",
+      "apply": "Apply {{name}} to the selection",
+      "applyShort": "Apply",
+      "edit": "Edit a copy of {{name}}",
+      "editShort": "Edit",
+      "rename": "Rename {{name}}",
+      "renameShort": "Rename",
+      "renameTitle": "Rename effect",
+      "delete": "Delete {{name}}",
+      "deleteShort": "Delete",
+      "deleteTitle": "Delete {{name}}?",
+      "deleteMessage": "The effect is removed from the library. Effects already running or recorded in cues are not affected."
+    },
+    "programmer": {
+      "title": "Effects",
+      "quickAdd": "Add an effect",
+      "addQuick": "Add {{name}} effect",
+      "openEditor": "Effect editor",
+      "empty": "No effects running. Add one to start from a ready-made effect.",
+      "list": "Effects in the programmer",
+      "remove": "Remove effect {{name}}",
+      "releaseAll": "Remove all effects from the programmer"
+    }
+  },
+  "tempo": {
+    "label": "Tempo",
+    "current": "Tempo {{bpm}} BPM",
+    "unit": "BPM",
+    "tap": "TAP",
+    "tapHint": "Tap the beat to set the tempo (keyboard shortcut: see Keyboard shortcuts)",
+    "entry": "Tempo in BPM",
+    "entryPlaceholder": "BPM",
+    "set": "Set",
+    "invalid": "Enter a tempo from 20 to 300 BPM."
   }
 }

@@ -67,6 +67,16 @@ export class FixtureLookStore {
     this.#changed();
   }
 
+  /**
+   * Replace the looks of the given fixtures and keep every other one (an animated preview
+   * updates only the fixtures its effects drive). Notifies once.
+   */
+  merge(visuals: readonly VisualInput[]): void {
+    if (visuals.length === 0) return;
+    for (const visual of visuals) this.#looks.set(visual.fixtureId, lookOf(visual));
+    this.#changed();
+  }
+
   /** Forget everything: every fixture draws as dark/static. */
   clear(): void {
     if (this.#looks.size === 0 && this.#version === null) return;
