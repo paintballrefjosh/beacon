@@ -7,6 +7,11 @@ export interface ImportResult {
   warnings: string[];
   /** Source categories (for example OFL `Moving Head`), used to build library indexes. */
   categories?: string[];
+  /**
+   * RDM personality index of each mode (parallel to `profile.modes`; `undefined` where the source
+   * does not say), from OFL `rdmPersonalityIndex`. Used by RDM auto-match.
+   */
+  rdmPersonalities?: (number | undefined)[];
 }
 
 export interface ImportOptions {

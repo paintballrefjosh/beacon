@@ -9,7 +9,14 @@ export const libraryEntrySchema = z.object({
   model: z.string().min(1),
   shortName: z.string().optional(),
   categories: z.array(z.string()),
-  modes: z.array(z.object({ name: z.string(), footprint: z.number().int().min(1) })),
+  modes: z.array(
+    z.object({
+      name: z.string(),
+      footprint: z.number().int().min(1),
+      /** RDM personality number that selects this mode, when the source data says (OFL). */
+      rdmPersonality: z.number().int().min(0).optional(),
+    }),
+  ),
   rdm: z
     .object({
       manufacturerId: z.number().int().min(0),
