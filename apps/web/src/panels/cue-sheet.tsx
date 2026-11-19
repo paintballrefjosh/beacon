@@ -14,6 +14,7 @@ import { useTranslation } from 'react-i18next';
 import { HistoryButtons, useProgramHistory } from '../api/history.js';
 import { useActiveCue } from '../api/playback.js';
 import { useCuelist, useCuelists, useProgramRun } from '../api/program.js';
+import { stopEffectsOf } from '../api/effects-contract.js';
 import { reviewOf } from '../api/review-model.js';
 import { useCan } from '../api/session.js';
 import { errorMessage } from '../lib/errors.js';
@@ -385,6 +386,9 @@ function CueSheetPanel() {
             <div role="columnheader">{t('cueSheet.column.name')}</div>
             {hasPending ? <div role="columnheader">{t('cueSheet.column.review')}</div> : null}
             <div role="columnheader">{t('cueSheet.column.mode')}</div>
+            <div role="columnheader" title={t('cueSheet.fxTitle')}>
+              {t('cueSheet.column.fx')}
+            </div>
             <div role="columnheader" className={grid.right}>
               {t('cueSheet.column.fadeIn')}
             </div>
@@ -502,6 +506,28 @@ function CueSheetPanel() {
                   >
                     {modeLabel}
                   </button>
+                </div>
+                <div role="gridcell" data-col="fx" data-fx={cue.effects.length}>
+                  {cue.effects.length > 0 || stopEffectsOf(cue).length > 0 ? (
+                    <span className={styles.fx}>
+                      {cue.effects.length > 0 ? (
+                        <span
+                          className={styles.fxBadge}
+                          title={t('cueSheet.fx.title', { count: cue.effects.length })}
+                        >
+                          {t('cueSheet.fx.badge', { count: cue.effects.length })}
+                        </span>
+                      ) : null}
+                      {stopEffectsOf(cue).length > 0 ? (
+                        <span
+                          className={`${styles.fxBadge} ${styles.fxStops}`}
+                          title={t('cueSheet.fx.stopsTitle', { count: stopEffectsOf(cue).length })}
+                        >
+                          {t('cueSheet.fx.stops', { count: stopEffectsOf(cue).length })}
+                        </span>
+                      ) : null}
+                    </span>
+                  ) : null}
                 </div>
                 {cell('fadeIn', formatSeconds(cue.timing.fadeInSec), `${grid.mono} ${grid.right}`)}
                 {cell(

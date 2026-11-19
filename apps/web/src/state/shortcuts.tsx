@@ -4,6 +4,7 @@ import {
   cuelistRelease,
   masterBlackoutToggle,
   programmerHighlight,
+  tempoTap,
 } from '@beacon/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
@@ -114,6 +115,14 @@ export function GlobalShortcuts() {
         return;
       }
       if (!canRun) return;
+      if (action === 'tapTempo') {
+        event.preventDefault();
+        void runRef.current(tempoTap, {}).then((result) => {
+          // The beat phase moved with the tap: re-read it.
+          if (result) void queryClient.invalidateQueries({ queryKey: liveKeys.playbackSnapshot });
+        });
+        return;
+      }
       if (action === 'blackout') {
         event.preventDefault();
         void runRef.current(masterBlackoutToggle, { on: !(readBlackout(queryClient) ?? false) });

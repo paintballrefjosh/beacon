@@ -25,6 +25,8 @@ export const queryKeys = {
   history: ['history'] as const,
   groups: ['groups'] as const,
   presets: ['presets'] as const,
+  /** The effect library (`GET /effects`). */
+  effects: ['effects'] as const,
   /** Prefix of every cuelist query (list, one cuelist with cues, all cuelists with cues). */
   cuelists: ['cuelists'] as const,
   cuelistList: ['cuelists', 'list'] as const,
@@ -221,6 +223,8 @@ export function staleQueryKeys(event: ShowChangeEvent): (readonly string[])[] {
       return [queryKeys.groups, queryKeys.history];
     case 'preset':
       return [queryKeys.presets, queryKeys.history];
+    case 'effect':
+      return [queryKeys.effects, queryKeys.history];
     case 'cuelist':
       return [queryKeys.cuelists, queryKeys.history, queryKeys.reviews];
     case 'cue':

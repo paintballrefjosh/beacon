@@ -9,6 +9,7 @@ import { channelTestPanel } from './channel-test.js';
 import { cueEditorPanel } from './cue-editor.js';
 import { cueSheetPanel } from './cue-sheet.js';
 import { cuelistsPanel } from './cuelists.js';
+import { effectsPanel } from './effects.js';
 import { fixtureInspectorPanel } from './fixture-inspector.js';
 import { groupsPanel } from './groups.js';
 import { libraryPanel } from './library.js';
@@ -47,6 +48,7 @@ export const PANELS: readonly PanelDefinition[] = [
   cueEditorPanel,
   aiReviewPanel,
   programmerPanel,
+  effectsPanel,
   playbackPanel,
   libraryPanel,
   profileEditorPanel,

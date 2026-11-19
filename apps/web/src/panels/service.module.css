@@ -114,6 +114,7 @@
     'now'
     'transport'
     'next'
+    'tempo'
     'strip'
     'masters'
     'actions';
@@ -129,6 +130,9 @@
 }
 .next {
   grid-area: next;
+}
+.tempo {
+  grid-area: tempo;
 }
 .strip {
   grid-area: strip;
@@ -147,6 +151,7 @@
       'now       masters'
       'transport masters'
       'next      actions'
+      'tempo     actions'
       'strip     actions';
   }
 }

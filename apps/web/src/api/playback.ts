@@ -1,12 +1,14 @@
-import { playbackStateSchema } from '@beacon/core';
 import type { CuelistPlaybackState, PlaybackState } from '@beacon/core';
 import { useQuery } from '@tanstack/react-query';
 import type { QueryClient } from '@tanstack/react-query';
 import { useMemo } from 'react';
+import { playbackWithTempoSchema } from './effects-contract.js';
+import type { TempoState } from './effects-contract.js';
 import { liveKeys, useLiveFeeds } from './live-feed.js';
 import type { PlaybackEvents, TimedMastersEvent } from './live-feed.js';
 import { retry } from './rig-queries.js';
 import { useClient } from './session.js';
+import type { TempoSample } from './tempo.js';
 
 /** What one cuelist is doing, from `GET /playback` overlaid with `playback` WS events. */
 export interface CuelistLive {
@@ -29,9 +31,14 @@ export interface PlaybackLive {
   grandMaster: number | null;
   blackout: boolean | null;
   cuelists: ReadonlyMap<string, CuelistLive>;
+  /** The global tempo with the time it was read, `null` until the server has reported one. */
+  tempo: TempoSample | null;
   /** True once the first snapshot has arrived. */
   ready: boolean;
 }
+
+/** `GET /playback` as the web reads it: core's state plus the tempo. */
+type PlaybackSnapshot = PlaybackState & { tempo?: TempoState | undefined };
 
 function fromState(state: CuelistPlaybackState): CuelistLive {
   return {
@@ -50,10 +57,11 @@ function fromState(state: CuelistPlaybackState): CuelistLive {
 
 /** Merge the snapshot with the WS events that arrived after it. Exported for tests. */
 export function mergePlayback(
-  snapshot: PlaybackState | undefined,
+  snapshot: PlaybackSnapshot | undefined,
   snapshotAt: number,
   events: PlaybackEvents | undefined,
   masters?: TimedMastersEvent | null,
+  pushedTempo?: TempoSample | null,
 ): PlaybackLive {
   const cuelists = new Map<string, CuelistLive>();
   for (const state of snapshot?.cuelists ?? []) cuelists.set(state.cuelistId, fromState(state));
@@ -77,10 +85,17 @@ export function mergePlayback(
   }
   // A `masters` event newer than the snapshot wins over the snapshot's values.
   const pushed = masters && (!snapshot || masters.at > snapshotAt) ? masters.event : null;
+  // The newer of the snapshot's tempo and the last one pushed on the `playback` topic.
+  const fromSnapshot: TempoSample | null = snapshot?.tempo
+    ? { bpm: snapshot.tempo.bpm, beatPhase: snapshot.tempo.beatPhase, at: snapshotAt }
+    : null;
+  const tempo =
+    pushedTempo && (!fromSnapshot || pushedTempo.at > fromSnapshot.at) ? pushedTempo : fromSnapshot;
   return {
     grandMaster: pushed?.grandMaster ?? snapshot?.grandMaster ?? null,
     blackout: pushed?.blackout ?? snapshot?.blackout ?? null,
     cuelists,
+    tempo,
     ready: snapshot !== undefined || Object.keys(events ?? {}).length > 0 || pushed !== null,
   };
 }
@@ -99,7 +114,7 @@ export function usePlaybackLive(): PlaybackLive {
   });
   const snapshot = useQuery({
     queryKey: liveKeys.playbackSnapshot,
-    queryFn: () => client.request('GET', '/playback', { schema: playbackStateSchema }),
+    queryFn: () => client.request('GET', '/playback', { schema: playbackWithTempoSchema }),
     retry,
     // Kept current by the `masters` and cuelist events; a reconnect refetches it once
     // (LiveSync invalidates everything when the socket reopens).
@@ -111,11 +126,20 @@ export function usePlaybackLive(): PlaybackLive {
     staleTime: Infinity,
     gcTime: Infinity,
   });
+  const pushedTempo = useQuery<TempoSample | null>({
+    queryKey: liveKeys.tempo,
+    // Filled by the WebSocket feed when playback events carry the tempo.
+    queryFn: ({ client: queryClient }) =>
+      queryClient.getQueryData<TempoSample>(liveKeys.tempo) ?? null,
+    staleTime: Infinity,
+    gcTime: Infinity,
+  });
   const { data, dataUpdatedAt } = snapshot;
   const mastersData = masters.data ?? null;
+  const tempoData = pushedTempo.data ?? null;
   return useMemo(
-    () => mergePlayback(data, dataUpdatedAt, events.data, mastersData),
-    [data, dataUpdatedAt, events.data, mastersData],
+    () => mergePlayback(data, dataUpdatedAt, events.data, mastersData, tempoData),
+    [data, dataUpdatedAt, events.data, mastersData, tempoData],
   );
 }
 
@@ -166,7 +190,7 @@ export function useActiveCue(cuelistId: string | null): ActiveCue | null {
  */
 export function readBlackout(queryClient: QueryClient): boolean | null {
   const snapshotState = queryClient.getQueryState(liveKeys.playbackSnapshot);
-  const snapshot = queryClient.getQueryData<PlaybackState>(liveKeys.playbackSnapshot);
+  const snapshot = queryClient.getQueryData<PlaybackSnapshot>(liveKeys.playbackSnapshot);
   const masters = queryClient.getQueryData<TimedMastersEvent>(liveKeys.masters);
   if (masters && (!snapshot || masters.at > (snapshotState?.dataUpdatedAt ?? 0))) {
     return masters.event.blackout;

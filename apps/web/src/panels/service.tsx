@@ -33,6 +33,7 @@ import { HomeIcon, LockIcon, ServiceIcon, UnlockIcon } from '../ui/icons.js';
 import { BackIcon, PlayIcon, StopIcon } from '../ui/program-icons.js';
 import { definePanel } from './panel-definition.js';
 import styles from './service.module.css';
+import { TempoControls } from './tempo-controls.js';
 
 /** How long Restore House Look has to be held (SPEC §10.3: guarded against accidental taps). */
 export const HOUSE_HOLD_MS = 1000;
@@ -364,6 +365,10 @@ function ServicePanel() {
             </span>
           )}
         </section>
+
+        <div className={styles.tempo}>
+          <TempoControls variant="card" />
+        </div>
 
         <ol className={styles.strip} aria-label={t('service.stripLabel')}>
           {strip.map((cue) => (

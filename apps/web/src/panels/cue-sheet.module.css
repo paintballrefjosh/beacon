@@ -3,15 +3,15 @@
 }
 
 .grid {
-  --min-width: 1260px;
-  --cols: 72px minmax(150px, 1.4fr) 98px 64px 64px 100px 100px 104px 72px 132px 52px
+  --min-width: 1320px;
+  --cols: 72px minmax(150px, 1.4fr) 98px 60px 64px 64px 100px 100px 104px 72px 132px 52px
     minmax(120px, 1fr);
 }
 
 /* While an AI change waits for review the sheet gets one more column for Approve / Reject. */
 .gridReview {
-  --min-width: 1480px;
-  --cols: 72px minmax(150px, 1.4fr) 200px 98px 64px 64px 100px 100px 104px 72px 132px 52px
+  --min-width: 1540px;
+  --cols: 72px minmax(150px, 1.4fr) 200px 98px 60px 64px 64px 100px 100px 104px 72px 132px 52px
     minmax(120px, 1fr);
 }
 
@@ -88,4 +88,27 @@
   .modeButton {
     min-height: 38px;
   }
+}
+
+/* The FX column: how many effects the cue records, and how many tracked ones it stops. */
+.fx {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  align-items: center;
+}
+
+.fxBadge {
+  padding: 1px var(--space-2);
+  background: var(--accent-soft);
+  border-radius: var(--radius-sm);
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: 700;
+}
+
+.fxStops {
+  background: var(--danger-bg);
+  color: var(--danger);
 }

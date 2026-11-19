@@ -10,6 +10,7 @@ import {
 import type { ProgrammerMode } from '@beacon/core';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { programmerSetEffect } from '../api/effects-contract.js';
 import { useLiveCommand } from '../api/live-command.js';
 import { useProgrammer } from '../api/programmer.js';
 import { useCuelist, useProgramRun } from '../api/program.js';
@@ -29,6 +30,7 @@ import panel from '../ui/panel.module.css';
 import { useToast } from '../ui/toast.js';
 import { AttributeRows } from './programmer/attributes.js';
 import { BlindBar } from './programmer/blind.js';
+import { EffectsSection } from './programmer/effects.js';
 import { ColorSection } from './programmer/color.js';
 import { IntensitySection } from './programmer/intensity.js';
 import { PositionSection } from './programmer/position.js';
@@ -83,6 +85,9 @@ function ProgrammerPanel() {
     () => Object.values(values ?? {}).reduce((n, own) => n + Object.keys(own).length, 0),
     [values],
   );
+  const effects = useMemo(() => buffer?.effects ?? [], [buffer?.effects]);
+  /** Anything the programmer holds that a record or clear would act on. */
+  const hasProgrammed = valueCount > 0 || effects.length > 0;
   const blind = mode === 'blind';
   const highlight = buffer?.highlight ?? false;
   const stepping = buffer?.stepping ?? null;
@@ -104,6 +109,8 @@ function ProgrammerPanel() {
         }),
       ),
     );
+    // Clear takes the effects with it: put them back.
+    await Promise.all(effects.map((effect) => run(programmerSetEffect, { effect })));
     if (highlight) await run(programmerHighlight, { on: true });
   };
 
@@ -276,7 +283,7 @@ function ProgrammerPanel() {
             <Button
               size="touch"
               variant="danger"
-              disabled={!canEdit || valueCount === 0}
+              disabled={!canEdit || !hasProgrammed}
               onClick={clearProgrammer}
             >
               {t('programmer.clear')}
@@ -288,7 +295,7 @@ function ProgrammerPanel() {
       {blind ? (
         <BlindBar
           target={buffer?.target ?? null}
-          hasValues={valueCount > 0}
+          hasValues={hasProgrammed}
           canEdit={canEdit}
           run={run}
         />
@@ -318,6 +325,7 @@ function ProgrammerPanel() {
             <AttributeRows {...sectionProps} controls={layout.control} />
           </details>
         ) : null}
+        <EffectsSection effects={effects} canEdit={canEdit} />
       </div>
 
       <p className={styles.shortcuts}>{t('shortcuts.help')}</p>
@@ -325,6 +333,7 @@ function ProgrammerPanel() {
       <div className={styles.recordBar} role="toolbar" aria-label={t('programmer.recordBar')}>
         <span className={styles.valueCount} aria-live="polite">
           {t('programmer.valueCount', { count: valueCount })}
+          {effects.length > 0 ? ` · ${t('programmer.effectCount', { count: effects.length })}` : ''}
         </span>
         <span className={styles.spacer} />
         <Button
@@ -338,7 +347,7 @@ function ProgrammerPanel() {
         </Button>
         <Button
           size="touch"
-          disabled={!canEdit || !focusedCue || valueCount === 0}
+          disabled={!canEdit || !focusedCue || !hasProgrammed}
           title={focusedCue ? t('programmer.updateCueHint') : t('programmer.updateCueNeedsFocus')}
           onClick={() => setUpdateCue(true)}
         >
@@ -348,7 +357,7 @@ function ProgrammerPanel() {
         </Button>
         <Button
           size="touch"
-          disabled={!canEdit || valueCount === 0}
+          disabled={!canEdit || !hasProgrammed}
           title={t('programmer.recordPresetHint')}
           onClick={() => setRecordPreset(true)}
         >
@@ -357,7 +366,11 @@ function ProgrammerPanel() {
       </div>
 
       <RecordCueDialog open={recordCue} onClose={() => setRecordCue(false)} />
-      <RecordPresetDialog open={recordPreset} onClose={() => setRecordPreset(false)} />
+      <RecordPresetDialog
+        open={recordPreset}
+        onClose={() => setRecordPreset(false)}
+        effectCount={effects.length}
+      />
       <ConfirmDialog
         open={updateCue}
         onOpenChange={setUpdateCue}

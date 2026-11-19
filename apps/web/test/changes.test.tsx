@@ -111,7 +111,7 @@ describe('engine events and cache invalidation', () => {
     expect(staleQueryKeys(change({ entity: 'settings', ids: ['outputs'] }))).toContainEqual([
       'outputs',
     ]);
-    expect(staleQueryKeys(change({ entity: 'effect' }))).toEqual([]);
+    expect(staleQueryKeys(change({ entity: 'effect' }))).toEqual([['effects'], ['history']]);
   });
 });
 

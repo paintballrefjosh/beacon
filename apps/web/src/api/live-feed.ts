@@ -3,7 +3,10 @@ import type { PlaybackEvent, ProgrammerBuffer } from '@beacon/core';
 import { useQueryClient } from '@tanstack/react-query';
 import type { QueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
+import { tempoStateSchema, programmerWithEffectsSchema } from './effects-contract.js';
+import type { ProgrammerWithEffects } from './effects-contract.js';
 import { useAuth } from './session.js';
+import type { TempoSample } from './tempo.js';
 
 /**
  * Live state pushed over the WebSocket (`playback`, `programmer`), kept in the query cache so
@@ -20,7 +23,34 @@ export const liveKeys = {
   playbackSnapshot: ['live', 'playback'] as const,
   /** Latest `masters` event (Grand Master and blackout pushed on the `playback` topic). */
   masters: ['live', 'masters'] as const,
+  /** Latest tempo reading pushed with a `playback` event (`TempoSample`). */
+  tempo: ['live', 'tempo'] as const,
 };
+
+/** The tempo a playback or masters event carries, when it carries one. */
+function tempoOf(event: object): TempoSample | null {
+  const parsed = tempoStateSchema.safeParse((event as { tempo?: unknown }).tempo);
+  return parsed.success ? { ...parsed.data, at: Date.now() } : null;
+}
+
+/**
+ * A programmer event as the cache stores it. Events from a server older than the effects
+ * contract (or parsed by a core that does not know the fields yet) carry no `effects`; the
+ * ones we already know are kept rather than dropped.
+ */
+export function programmerFromEvent(
+  event: ProgrammerBuffer,
+  previous: ProgrammerWithEffects | undefined,
+): ProgrammerWithEffects {
+  const parsed = programmerWithEffectsSchema.safeParse(event);
+  const hasEffects = typeof event === 'object' && 'effects' in event;
+  if (parsed.success && hasEffects) return parsed.data;
+  return {
+    ...event,
+    effects: previous?.effects ?? [],
+    programEffects: previous?.programEffects ?? [],
+  };
+}
 
 /** Grand Master and blackout as pushed by the server. */
 export interface MastersEvent {
@@ -72,12 +102,17 @@ function acquire(
             // Cuelist events. The client delivers the Grand Master / blackout on the virtual
             // `masters` topic (the server sends both on `playback`), so none arrive here.
             socket.subscribe('playback', (cuelist: PlaybackEvent) => {
+              const tempo = tempoOf(cuelist);
+              if (tempo) queryClient.setQueryData<TempoSample>(liveKeys.tempo, tempo);
               queryClient.setQueryData<PlaybackEvents>(liveKeys.playbackEvents, (current) => ({
                 ...current,
                 [cuelist.cuelistId]: { event: cuelist, at: Date.now() },
               }));
             }),
-            socket.subscribe('masters', ({ grandMaster, blackout }) => {
+            socket.subscribe('masters', (masters) => {
+              const { grandMaster, blackout } = masters;
+              const tempo = tempoOf(masters);
+              if (tempo) queryClient.setQueryData<TempoSample>(liveKeys.tempo, tempo);
               queryClient.setQueryData<TimedMastersEvent>(liveKeys.masters, {
                 event: { grandMaster, blackout },
                 at: Date.now(),
@@ -85,7 +120,9 @@ function acquire(
             }),
           )
         : socket.subscribe('programmer', (buffer) => {
-            queryClient.setQueryData<ProgrammerBuffer>(liveKeys.programmer, buffer);
+            queryClient.setQueryData<ProgrammerWithEffects>(liveKeys.programmer, (previous) =>
+              programmerFromEvent(buffer, previous),
+            );
           });
     feed = { refs: 0, off };
     byTopic.set(topic, feed);

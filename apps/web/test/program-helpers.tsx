@@ -109,8 +109,10 @@ export class FakeProgram {
   /** How many times `GET /playback` was fetched (the polling fallback). */
   playbackPolls = 0;
   readonly handlers = new Map<string, CommandHandler>();
+  /** The effect library: `GET /effects` (the `effect.*` commands edit it unless scripted). */
+  library: { id: string; name: string; effect: Record<string, unknown> }[] = [];
   /** `GET /programmer`; push changes to a panel with `socket.emit('programmer', buffer)`. */
-  programmer: ProgrammerBuffer = {
+  programmer: ProgrammerBuffer & { effects?: unknown[]; programEffects?: unknown[] } = {
     selection: [],
     stepping: null,
     values: {},
@@ -119,6 +121,8 @@ export class FakeProgram {
     target: null,
     highlight: false,
   };
+  /** The global tempo `GET /playback` reports (`null`: the server sent none). */
+  tempo: { bpm: number; beatPhase: number } | null = null;
   /** `GET /playback`; `null` derives an idle state from the cuelists. */
   playback: PlaybackState | null = null;
   /** `GET /settings/ui` (readable by every role); `null` answers with a failure. */
@@ -207,6 +211,42 @@ export class FakeProgram {
     return {};
   }
 
+  /** `effect.create` / `update` / `delete` on the library, as the server would. */
+  private effectCommand(name: string, input: Record<string, unknown>) {
+    if (name === 'effect.create') {
+      const entry = {
+        id: newId(),
+        name: input['name'] as string,
+        effect: input['effect'] as Record<string, unknown>,
+      };
+      this.library.push(entry);
+      return structuredClone(entry);
+    }
+    const entry = this.library.find((e) => e.id === input['effectId']);
+    if (name === 'effect.update' && entry) {
+      Object.assign(entry, input['patch'] as object);
+      return structuredClone(entry);
+    }
+    if (name === 'effect.delete') this.library = this.library.filter((e) => e !== entry);
+    return {};
+  }
+
+  /** `programmer.setEffect` / `removeEffect` / `clearEffects` on the programmer buffer. */
+  private programmerEffectCommand(name: string, input: Record<string, unknown>) {
+    const list = (this.programmer.effects ??= []);
+    if (name === 'programmer.setEffect') {
+      const effect = input['effect'] as (typeof list)[number];
+      const at = list.findIndex((e) => e.id === effect.id);
+      if (at >= 0) list[at] = effect;
+      else list.push(effect);
+    } else if (name === 'programmer.removeEffect') {
+      this.programmer.effects = list.filter((e) => e.id !== input['effectId']);
+    } else if (name === 'programmer.clearEffects') {
+      this.programmer.effects = [];
+    }
+    return {};
+  }
+
   private listItem(list: CuelistWithCues, withCues: boolean) {
     const { cues, ...rest } = list;
     return { ...rest, cueCount: cues.length, ...(withCues ? { cues } : {}) };
@@ -263,8 +303,14 @@ export class FakeProgram {
           if (path === '/programmer') return Promise.resolve(structuredClone(this.programmer));
           if (path === '/playback') {
             this.playbackPolls++;
-            return Promise.resolve(structuredClone(this.playback ?? this.idlePlayback()));
+            return Promise.resolve(
+              structuredClone({
+                ...(this.playback ?? this.idlePlayback()),
+                ...(this.tempo ? { tempo: this.tempo } : {}),
+              }),
+            );
           }
+          if (path === '/effects') return Promise.resolve(structuredClone(this.library));
           if (path === '/reviews') return Promise.resolve({ items: this.reviewItems() });
           if (path === '/groups') return Promise.resolve(structuredClone(this.groups));
           if (path === '/presets') return Promise.resolve(structuredClone(this.presets));
@@ -288,6 +334,11 @@ export class FakeProgram {
         this.calls.push({ name: def.name, input });
         const handler = this.handlers.get(def.name);
         try {
+          if (!handler && def.name.startsWith('effect.'))
+            return Promise.resolve(this.effectCommand(def.name, input));
+          if (!handler && def.name.startsWith('programmer.') && /Effect/.test(def.name)) {
+            return Promise.resolve(this.programmerEffectCommand(def.name, input));
+          }
           if (!handler && (def.name === 'cue.approve' || def.name === 'cue.reject')) {
             return Promise.resolve(
               this.review(def.name === 'cue.approve' ? 'approve' : 'reject', input),
