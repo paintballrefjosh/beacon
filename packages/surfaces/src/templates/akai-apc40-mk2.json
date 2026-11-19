@@ -1,0 +1,1008 @@
+{
+  "id": "akai-apc40-mk2",
+  "name": "Akai APC40 mkII",
+  "manufacturer": "Akai Professional",
+  "description": "8x5 clip launch grid, scene launch, 8 track faders, master fader, knobs.",
+  "portMatch": ["APC40 mkII", "APC40 MKII"],
+  "verified": false,
+  "notes": [
+    "Written from the public APC40 mkII communication protocol from memory; not tested on hardware.",
+    "Use Generic mode (mode byte 0x40) so the device does not expect Ableton Live; with Ableton mode the LEDs are driven by Live.",
+    "Clip launch: note 53 (top row) to 57 (bottom row), MIDI channel = track 1..8 (UNCERTAIN: row order). Scene launch: notes 82..86 (UNCERTAIN). Clip stop note 52 per track channel. Track faders: CC 7 per channel. Master fader: CC 14. Cue level: CC 47 (relative).",
+    "LED colour is the note-on velocity (128-colour palette: red 5, orange 9, yellow 13, green 21, blue 45, pink 53). The brightness/pulse behaviour table of the APC mini mk2 is NOT used here: LEDs are sent on the track channel.",
+    "Faders do not receive feedback, so the cuelist faders use soft takeover."
+  ],
+  "feedback": {
+    "palette": {
+      "off": 0,
+      "white": 3,
+      "red": 5,
+      "orange": 9,
+      "yellow": 13,
+      "green": 21,
+      "blue": 45,
+      "pink": 53
+    },
+    "styles": {
+      "default": {
+        "on": {
+          "value": 21
+        },
+        "off": {
+          "value": 0
+        }
+      },
+      "cuelist.active": {
+        "on": {
+          "value": 21
+        },
+        "off": {
+          "value": 0
+        }
+      },
+      "cuelist.running": {
+        "on": {
+          "value": 9
+        },
+        "off": {
+          "value": 0
+        }
+      },
+      "master.blackout": {
+        "on": {
+          "value": 5
+        },
+        "off": {
+          "value": 0
+        }
+      },
+      "tempo.beat": {
+        "on": {
+          "value": 13
+        },
+        "off": {
+          "value": 0
+        }
+      },
+      "programmer.blind": {
+        "on": {
+          "value": 45
+        },
+        "off": {
+          "value": 0
+        }
+      }
+    }
+  },
+  "presets": [
+    {
+      "id": "cuelist-playback",
+      "name": "Cuelist playback",
+      "description": "Columns (tracks) are cuelists. Clip rows from the top: GO, Back, Release, jump to cue 1, jump to cue 2. Clip-stop buttons release. Track faders set the cuelist masters (soft takeover), the master fader is the Grand Master. Scene buttons: blackout, tap tempo, release all, house look.",
+      "options": {
+        "firstCuelist": {
+          "default": 1,
+          "description": "Cuelist number of the first column / fader"
+        }
+      },
+      "bindings": [
+        {
+          "repeat": [
+            {
+              "var": "c",
+              "count": 8
+            }
+          ],
+          "control": "clip-t{c}-r1",
+          "command": "cuelist.go",
+          "args": {
+            "cuelistNumber": "{c-1+firstCuelist}"
+          },
+          "behavior": "trigger",
+          "feedback": {
+            "source": {
+              "kind": "cuelist.active",
+              "cuelistNumber": "{c-1+firstCuelist}"
+            }
+          }
+        },
+        {
+          "repeat": [
+            {
+              "var": "c",
+              "count": 8
+            }
+          ],
+          "control": "clip-t{c}-r2",
+          "command": "cuelist.back",
+          "args": {
+            "cuelistNumber": "{c-1+firstCuelist}"
+          },
+          "behavior": "trigger",
+          "feedback": {
+            "source": {
+              "kind": "cuelist.active",
+              "cuelistNumber": "{c-1+firstCuelist}"
+            },
+            "on": {
+              "value": 5
+            },
+            "off": {
+              "value": 0
+            }
+          }
+        },
+        {
+          "repeat": [
+            {
+              "var": "c",
+              "count": 8
+            }
+          ],
+          "control": "clip-t{c}-r3",
+          "command": "cuelist.release",
+          "args": {
+            "cuelistNumber": "{c-1+firstCuelist}"
+          },
+          "behavior": "trigger",
+          "feedback": {
+            "source": {
+              "kind": "cuelist.running",
+              "cuelistNumber": "{c-1+firstCuelist}"
+            }
+          }
+        },
+        {
+          "repeat": [
+            {
+              "var": "c",
+              "count": 8
+            }
+          ],
+          "control": "clip-t{c}-r4",
+          "command": "cuelist.jump",
+          "args": {
+            "cuelistNumber": "{c-1+firstCuelist}",
+            "cueNumber": "1"
+          },
+          "behavior": "trigger"
+        },
+        {
+          "repeat": [
+            {
+              "var": "c",
+              "count": 8
+            }
+          ],
+          "control": "clip-t{c}-r5",
+          "command": "cuelist.jump",
+          "args": {
+            "cuelistNumber": "{c-1+firstCuelist}",
+            "cueNumber": "2"
+          },
+          "behavior": "trigger"
+        },
+        {
+          "repeat": [
+            {
+              "var": "c",
+              "count": 8
+            }
+          ],
+          "control": "stop-{c}",
+          "command": "cuelist.release",
+          "args": {
+            "cuelistNumber": "{c-1+firstCuelist}"
+          },
+          "behavior": "trigger"
+        },
+        {
+          "control": "scene-1",
+          "command": "master.blackout.toggle",
+          "args": {},
+          "behavior": "trigger",
+          "feedback": {
+            "source": {
+              "kind": "master.blackout"
+            },
+            "on": {
+              "value": 5
+            },
+            "off": {
+              "value": 0
+            }
+          }
+        },
+        {
+          "control": "scene-2",
+          "command": "tempo.tap",
+          "args": {},
+          "behavior": "trigger",
+          "feedback": {
+            "source": {
+              "kind": "tempo.beat"
+            },
+            "on": {
+              "value": 13
+            },
+            "off": {
+              "value": 0
+            }
+          }
+        },
+        {
+          "control": "scene-3",
+          "command": "cuelist.releaseAll",
+          "args": {},
+          "behavior": "trigger"
+        },
+        {
+          "control": "scene-4",
+          "command": "playback.restoreHouseLook",
+          "args": {},
+          "behavior": "trigger"
+        },
+        {
+          "repeat": [
+            {
+              "var": "c",
+              "count": 8
+            }
+          ],
+          "control": "fader-{c}",
+          "command": "cuelist.setMaster",
+          "args": {
+            "cuelistNumber": "{c-1+firstCuelist}"
+          },
+          "behavior": "fader",
+          "options": {
+            "pickup": true
+          }
+        },
+        {
+          "control": "fader-master",
+          "command": "master.grand.set",
+          "args": {},
+          "behavior": "fader",
+          "options": {
+            "pickup": true
+          }
+        }
+      ]
+    }
+  ],
+  "controls": [
+    {
+      "id": "clip-t1-r1",
+      "name": "Clip launch track 1, row 1 (from top)",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 53 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 53 }
+    },
+    {
+      "id": "clip-t1-r2",
+      "name": "Clip launch track 1, row 2 (from top)",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 54 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 54 }
+    },
+    {
+      "id": "clip-t1-r3",
+      "name": "Clip launch track 1, row 3 (from top)",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 55 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 55 }
+    },
+    {
+      "id": "clip-t1-r4",
+      "name": "Clip launch track 1, row 4 (from top)",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 56 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 56 }
+    },
+    {
+      "id": "clip-t1-r5",
+      "name": "Clip launch track 1, row 5 (from top)",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 57 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 57 }
+    },
+    {
+      "id": "clip-t2-r1",
+      "name": "Clip launch track 2, row 1 (from top)",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 2, "number": 53 },
+      "led": { "kind": "midi-note", "channel": 2, "number": 53 }
+    },
+    {
+      "id": "clip-t2-r2",
+      "name": "Clip launch track 2, row 2 (from top)",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 2, "number": 54 },
+      "led": { "kind": "midi-note", "channel": 2, "number": 54 }
+    },
+    {
+      "id": "clip-t2-r3",
+      "name": "Clip launch track 2, row 3 (from top)",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 2, "number": 55 },
+      "led": { "kind": "midi-note", "channel": 2, "number": 55 }
+    },
+    {
+      "id": "clip-t2-r4",
+      "name": "Clip launch track 2, row 4 (from top)",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 2, "number": 56 },
+      "led": { "kind": "midi-note", "channel": 2, "number": 56 }
+    },
+    {
+      "id": "clip-t2-r5",
+      "name": "Clip launch track 2, row 5 (from top)",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 2, "number": 57 },
+      "led": { "kind": "midi-note", "channel": 2, "number": 57 }
+    },
+    {
+      "id": "clip-t3-r1",
+      "name": "Clip launch track 3, row 1 (from top)",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 3, "number": 53 },
+      "led": { "kind": "midi-note", "channel": 3, "number": 53 }
+    },
+    {
+      "id": "clip-t3-r2",
+      "name": "Clip launch track 3, row 2 (from top)",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 3, "number": 54 },
+      "led": { "kind": "midi-note", "channel": 3, "number": 54 }
+    },
+    {
+      "id": "clip-t3-r3",
+      "name": "Clip launch track 3, row 3 (from top)",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 3, "number": 55 },
+      "led": { "kind": "midi-note", "channel": 3, "number": 55 }
+    },
+    {
+      "id": "clip-t3-r4",
+      "name": "Clip launch track 3, row 4 (from top)",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 3, "number": 56 },
+      "led": { "kind": "midi-note", "channel": 3, "number": 56 }
+    },
+    {
+      "id": "clip-t3-r5",
+      "name": "Clip launch track 3, row 5 (from top)",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 3, "number": 57 },
+      "led": { "kind": "midi-note", "channel": 3, "number": 57 }
+    },
+    {
+      "id": "clip-t4-r1",
+      "name": "Clip launch track 4, row 1 (from top)",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 4, "number": 53 },
+      "led": { "kind": "midi-note", "channel": 4, "number": 53 }
+    },
+    {
+      "id": "clip-t4-r2",
+      "name": "Clip launch track 4, row 2 (from top)",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 4, "number": 54 },
+      "led": { "kind": "midi-note", "channel": 4, "number": 54 }
+    },
+    {
+      "id": "clip-t4-r3",
+      "name": "Clip launch track 4, row 3 (from top)",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 4, "number": 55 },
+      "led": { "kind": "midi-note", "channel": 4, "number": 55 }
+    },
+    {
+      "id": "clip-t4-r4",
+      "name": "Clip launch track 4, row 4 (from top)",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 4, "number": 56 },
+      "led": { "kind": "midi-note", "channel": 4, "number": 56 }
+    },
+    {
+      "id": "clip-t4-r5",
+      "name": "Clip launch track 4, row 5 (from top)",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 4, "number": 57 },
+      "led": { "kind": "midi-note", "channel": 4, "number": 57 }
+    },
+    {
+      "id": "clip-t5-r1",
+      "name": "Clip launch track 5, row 1 (from top)",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 5, "number": 53 },
+      "led": { "kind": "midi-note", "channel": 5, "number": 53 }
+    },
+    {
+      "id": "clip-t5-r2",
+      "name": "Clip launch track 5, row 2 (from top)",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 5, "number": 54 },
+      "led": { "kind": "midi-note", "channel": 5, "number": 54 }
+    },
+    {
+      "id": "clip-t5-r3",
+      "name": "Clip launch track 5, row 3 (from top)",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 5, "number": 55 },
+      "led": { "kind": "midi-note", "channel": 5, "number": 55 }
+    },
+    {
+      "id": "clip-t5-r4",
+      "name": "Clip launch track 5, row 4 (from top)",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 5, "number": 56 },
+      "led": { "kind": "midi-note", "channel": 5, "number": 56 }
+    },
+    {
+      "id": "clip-t5-r5",
+      "name": "Clip launch track 5, row 5 (from top)",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 5, "number": 57 },
+      "led": { "kind": "midi-note", "channel": 5, "number": 57 }
+    },
+    {
+      "id": "clip-t6-r1",
+      "name": "Clip launch track 6, row 1 (from top)",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 6, "number": 53 },
+      "led": { "kind": "midi-note", "channel": 6, "number": 53 }
+    },
+    {
+      "id": "clip-t6-r2",
+      "name": "Clip launch track 6, row 2 (from top)",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 6, "number": 54 },
+      "led": { "kind": "midi-note", "channel": 6, "number": 54 }
+    },
+    {
+      "id": "clip-t6-r3",
+      "name": "Clip launch track 6, row 3 (from top)",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 6, "number": 55 },
+      "led": { "kind": "midi-note", "channel": 6, "number": 55 }
+    },
+    {
+      "id": "clip-t6-r4",
+      "name": "Clip launch track 6, row 4 (from top)",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 6, "number": 56 },
+      "led": { "kind": "midi-note", "channel": 6, "number": 56 }
+    },
+    {
+      "id": "clip-t6-r5",
+      "name": "Clip launch track 6, row 5 (from top)",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 6, "number": 57 },
+      "led": { "kind": "midi-note", "channel": 6, "number": 57 }
+    },
+    {
+      "id": "clip-t7-r1",
+      "name": "Clip launch track 7, row 1 (from top)",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 7, "number": 53 },
+      "led": { "kind": "midi-note", "channel": 7, "number": 53 }
+    },
+    {
+      "id": "clip-t7-r2",
+      "name": "Clip launch track 7, row 2 (from top)",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 7, "number": 54 },
+      "led": { "kind": "midi-note", "channel": 7, "number": 54 }
+    },
+    {
+      "id": "clip-t7-r3",
+      "name": "Clip launch track 7, row 3 (from top)",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 7, "number": 55 },
+      "led": { "kind": "midi-note", "channel": 7, "number": 55 }
+    },
+    {
+      "id": "clip-t7-r4",
+      "name": "Clip launch track 7, row 4 (from top)",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 7, "number": 56 },
+      "led": { "kind": "midi-note", "channel": 7, "number": 56 }
+    },
+    {
+      "id": "clip-t7-r5",
+      "name": "Clip launch track 7, row 5 (from top)",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 7, "number": 57 },
+      "led": { "kind": "midi-note", "channel": 7, "number": 57 }
+    },
+    {
+      "id": "clip-t8-r1",
+      "name": "Clip launch track 8, row 1 (from top)",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 8, "number": 53 },
+      "led": { "kind": "midi-note", "channel": 8, "number": 53 }
+    },
+    {
+      "id": "clip-t8-r2",
+      "name": "Clip launch track 8, row 2 (from top)",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 8, "number": 54 },
+      "led": { "kind": "midi-note", "channel": 8, "number": 54 }
+    },
+    {
+      "id": "clip-t8-r3",
+      "name": "Clip launch track 8, row 3 (from top)",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 8, "number": 55 },
+      "led": { "kind": "midi-note", "channel": 8, "number": 55 }
+    },
+    {
+      "id": "clip-t8-r4",
+      "name": "Clip launch track 8, row 4 (from top)",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 8, "number": 56 },
+      "led": { "kind": "midi-note", "channel": 8, "number": 56 }
+    },
+    {
+      "id": "clip-t8-r5",
+      "name": "Clip launch track 8, row 5 (from top)",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 8, "number": 57 },
+      "led": { "kind": "midi-note", "channel": 8, "number": 57 }
+    },
+    {
+      "id": "scene-1",
+      "name": "Scene launch 1",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 1, "number": 82 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 82 }
+    },
+    {
+      "id": "scene-2",
+      "name": "Scene launch 2",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 1, "number": 83 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 83 }
+    },
+    {
+      "id": "scene-3",
+      "name": "Scene launch 3",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 1, "number": 84 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 84 }
+    },
+    {
+      "id": "scene-4",
+      "name": "Scene launch 4",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 1, "number": 85 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 85 }
+    },
+    {
+      "id": "scene-5",
+      "name": "Scene launch 5",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 1, "number": 86 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 86 }
+    },
+    {
+      "id": "stop-1",
+      "name": "Clip stop track 1",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 1, "number": 52 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 52 }
+    },
+    {
+      "id": "fader-1",
+      "name": "Track fader 1",
+      "type": "fader",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 7 }
+    },
+    {
+      "id": "activator-1",
+      "name": "Activator 1",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 1, "number": 50 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 50 }
+    },
+    {
+      "id": "solo-1",
+      "name": "Solo / cue 1",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 1, "number": 49 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 49 }
+    },
+    {
+      "id": "rec-1",
+      "name": "Record arm 1",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 1, "number": 48 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 48 }
+    },
+    {
+      "id": "stop-2",
+      "name": "Clip stop track 2",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 2, "number": 52 },
+      "led": { "kind": "midi-note", "channel": 2, "number": 52 }
+    },
+    {
+      "id": "fader-2",
+      "name": "Track fader 2",
+      "type": "fader",
+      "input": { "kind": "midi-cc", "channel": 2, "number": 7 }
+    },
+    {
+      "id": "activator-2",
+      "name": "Activator 2",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 2, "number": 50 },
+      "led": { "kind": "midi-note", "channel": 2, "number": 50 }
+    },
+    {
+      "id": "solo-2",
+      "name": "Solo / cue 2",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 2, "number": 49 },
+      "led": { "kind": "midi-note", "channel": 2, "number": 49 }
+    },
+    {
+      "id": "rec-2",
+      "name": "Record arm 2",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 2, "number": 48 },
+      "led": { "kind": "midi-note", "channel": 2, "number": 48 }
+    },
+    {
+      "id": "stop-3",
+      "name": "Clip stop track 3",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 3, "number": 52 },
+      "led": { "kind": "midi-note", "channel": 3, "number": 52 }
+    },
+    {
+      "id": "fader-3",
+      "name": "Track fader 3",
+      "type": "fader",
+      "input": { "kind": "midi-cc", "channel": 3, "number": 7 }
+    },
+    {
+      "id": "activator-3",
+      "name": "Activator 3",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 3, "number": 50 },
+      "led": { "kind": "midi-note", "channel": 3, "number": 50 }
+    },
+    {
+      "id": "solo-3",
+      "name": "Solo / cue 3",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 3, "number": 49 },
+      "led": { "kind": "midi-note", "channel": 3, "number": 49 }
+    },
+    {
+      "id": "rec-3",
+      "name": "Record arm 3",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 3, "number": 48 },
+      "led": { "kind": "midi-note", "channel": 3, "number": 48 }
+    },
+    {
+      "id": "stop-4",
+      "name": "Clip stop track 4",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 4, "number": 52 },
+      "led": { "kind": "midi-note", "channel": 4, "number": 52 }
+    },
+    {
+      "id": "fader-4",
+      "name": "Track fader 4",
+      "type": "fader",
+      "input": { "kind": "midi-cc", "channel": 4, "number": 7 }
+    },
+    {
+      "id": "activator-4",
+      "name": "Activator 4",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 4, "number": 50 },
+      "led": { "kind": "midi-note", "channel": 4, "number": 50 }
+    },
+    {
+      "id": "solo-4",
+      "name": "Solo / cue 4",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 4, "number": 49 },
+      "led": { "kind": "midi-note", "channel": 4, "number": 49 }
+    },
+    {
+      "id": "rec-4",
+      "name": "Record arm 4",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 4, "number": 48 },
+      "led": { "kind": "midi-note", "channel": 4, "number": 48 }
+    },
+    {
+      "id": "stop-5",
+      "name": "Clip stop track 5",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 5, "number": 52 },
+      "led": { "kind": "midi-note", "channel": 5, "number": 52 }
+    },
+    {
+      "id": "fader-5",
+      "name": "Track fader 5",
+      "type": "fader",
+      "input": { "kind": "midi-cc", "channel": 5, "number": 7 }
+    },
+    {
+      "id": "activator-5",
+      "name": "Activator 5",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 5, "number": 50 },
+      "led": { "kind": "midi-note", "channel": 5, "number": 50 }
+    },
+    {
+      "id": "solo-5",
+      "name": "Solo / cue 5",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 5, "number": 49 },
+      "led": { "kind": "midi-note", "channel": 5, "number": 49 }
+    },
+    {
+      "id": "rec-5",
+      "name": "Record arm 5",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 5, "number": 48 },
+      "led": { "kind": "midi-note", "channel": 5, "number": 48 }
+    },
+    {
+      "id": "stop-6",
+      "name": "Clip stop track 6",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 6, "number": 52 },
+      "led": { "kind": "midi-note", "channel": 6, "number": 52 }
+    },
+    {
+      "id": "fader-6",
+      "name": "Track fader 6",
+      "type": "fader",
+      "input": { "kind": "midi-cc", "channel": 6, "number": 7 }
+    },
+    {
+      "id": "activator-6",
+      "name": "Activator 6",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 6, "number": 50 },
+      "led": { "kind": "midi-note", "channel": 6, "number": 50 }
+    },
+    {
+      "id": "solo-6",
+      "name": "Solo / cue 6",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 6, "number": 49 },
+      "led": { "kind": "midi-note", "channel": 6, "number": 49 }
+    },
+    {
+      "id": "rec-6",
+      "name": "Record arm 6",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 6, "number": 48 },
+      "led": { "kind": "midi-note", "channel": 6, "number": 48 }
+    },
+    {
+      "id": "stop-7",
+      "name": "Clip stop track 7",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 7, "number": 52 },
+      "led": { "kind": "midi-note", "channel": 7, "number": 52 }
+    },
+    {
+      "id": "fader-7",
+      "name": "Track fader 7",
+      "type": "fader",
+      "input": { "kind": "midi-cc", "channel": 7, "number": 7 }
+    },
+    {
+      "id": "activator-7",
+      "name": "Activator 7",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 7, "number": 50 },
+      "led": { "kind": "midi-note", "channel": 7, "number": 50 }
+    },
+    {
+      "id": "solo-7",
+      "name": "Solo / cue 7",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 7, "number": 49 },
+      "led": { "kind": "midi-note", "channel": 7, "number": 49 }
+    },
+    {
+      "id": "rec-7",
+      "name": "Record arm 7",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 7, "number": 48 },
+      "led": { "kind": "midi-note", "channel": 7, "number": 48 }
+    },
+    {
+      "id": "stop-8",
+      "name": "Clip stop track 8",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 8, "number": 52 },
+      "led": { "kind": "midi-note", "channel": 8, "number": 52 }
+    },
+    {
+      "id": "fader-8",
+      "name": "Track fader 8",
+      "type": "fader",
+      "input": { "kind": "midi-cc", "channel": 8, "number": 7 }
+    },
+    {
+      "id": "activator-8",
+      "name": "Activator 8",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 8, "number": 50 },
+      "led": { "kind": "midi-note", "channel": 8, "number": 50 }
+    },
+    {
+      "id": "solo-8",
+      "name": "Solo / cue 8",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 8, "number": 49 },
+      "led": { "kind": "midi-note", "channel": 8, "number": 49 }
+    },
+    {
+      "id": "rec-8",
+      "name": "Record arm 8",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 8, "number": 48 },
+      "led": { "kind": "midi-note", "channel": 8, "number": 48 }
+    },
+    {
+      "id": "fader-master",
+      "name": "Master fader",
+      "type": "fader",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 14 }
+    },
+    {
+      "id": "cue-level",
+      "name": "Cue level knob",
+      "type": "encoder",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 47 }
+    },
+    {
+      "id": "stop-all",
+      "name": "Stop all clips",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 1, "number": 81 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 81 }
+    },
+    {
+      "id": "tap-tempo",
+      "name": "Tap tempo",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 1, "number": 99 }
+    },
+    {
+      "id": "play",
+      "name": "Play",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 1, "number": 91 }
+    },
+    {
+      "id": "stop",
+      "name": "Stop",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 1, "number": 92 }
+    },
+    {
+      "id": "record",
+      "name": "Record",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 1, "number": 93 }
+    },
+    {
+      "id": "shift",
+      "name": "Shift",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 1, "number": 98 }
+    },
+    {
+      "id": "device-knob-1",
+      "name": "Device knob 1",
+      "type": "knob",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 16 }
+    },
+    {
+      "id": "device-knob-2",
+      "name": "Device knob 2",
+      "type": "knob",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 17 }
+    },
+    {
+      "id": "device-knob-3",
+      "name": "Device knob 3",
+      "type": "knob",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 18 }
+    },
+    {
+      "id": "device-knob-4",
+      "name": "Device knob 4",
+      "type": "knob",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 19 }
+    },
+    {
+      "id": "device-knob-5",
+      "name": "Device knob 5",
+      "type": "knob",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 20 }
+    },
+    {
+      "id": "device-knob-6",
+      "name": "Device knob 6",
+      "type": "knob",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 21 }
+    },
+    {
+      "id": "device-knob-7",
+      "name": "Device knob 7",
+      "type": "knob",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 22 }
+    },
+    {
+      "id": "device-knob-8",
+      "name": "Device knob 8",
+      "type": "knob",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 23 }
+    },
+    {
+      "id": "track-knob-1",
+      "name": "Track knob 1",
+      "type": "knob",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 48 }
+    },
+    {
+      "id": "track-knob-2",
+      "name": "Track knob 2",
+      "type": "knob",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 49 }
+    },
+    {
+      "id": "track-knob-3",
+      "name": "Track knob 3",
+      "type": "knob",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 50 }
+    },
+    {
+      "id": "track-knob-4",
+      "name": "Track knob 4",
+      "type": "knob",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 51 }
+    },
+    {
+      "id": "track-knob-5",
+      "name": "Track knob 5",
+      "type": "knob",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 52 }
+    },
+    {
+      "id": "track-knob-6",
+      "name": "Track knob 6",
+      "type": "knob",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 53 }
+    },
+    {
+      "id": "track-knob-7",
+      "name": "Track knob 7",
+      "type": "knob",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 54 }
+    },
+    {
+      "id": "track-knob-8",
+      "name": "Track knob 8",
+      "type": "knob",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 55 }
+    }
+  ]
+}

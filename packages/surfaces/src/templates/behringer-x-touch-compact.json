@@ -1,0 +1,512 @@
+{
+  "id": "behringer-x-touch-compact",
+  "name": "Behringer X-Touch Compact",
+  "manufacturer": "Behringer",
+  "description": "9 motorized faders, 8 encoders and 32 buttons (in MC / Mackie Control mode).",
+  "portMatch": ["X-TOUCH COMPACT"],
+  "verified": false,
+  "notes": [
+    "Set the device to MC (Mackie Control) mode; this template does NOT describe the Standard mode map. Written from the Mackie Control protocol from memory; not tested on hardware.",
+    "Faders: pitch bend, channel 1..8 for the strips and 9 for the master. They are motorized: feedback is a pitch bend on the same channel.",
+    "Buttons: notes REC 0..7, SOLO 8..15, MUTE 16..23, SELECT 24..31, encoder push 32..39 (UNCERTAIN which physical row is which on this model). LED: note-on velocity 127 on, 0 off.",
+    "Encoders: CC 16..23, relative sign-bit (1..63 up, 65..127 down). Not used by the preset."
+  ],
+  "feedback": {
+    "palette": {},
+    "styles": {
+      "default": {
+        "on": {
+          "value": 127
+        },
+        "off": {
+          "value": 0
+        }
+      }
+    }
+  },
+  "presets": [
+    {
+      "id": "cuelist-playback",
+      "name": "Cuelist playback",
+      "description": "Motor faders are cuelist masters (they follow changes), the master fader is the Grand Master. SELECT = GO, SOLO = Back, MUTE = Release (lit while fading).",
+      "options": {
+        "firstCuelist": {
+          "default": 1,
+          "description": "Cuelist number of the first column / fader"
+        }
+      },
+      "bindings": [
+        {
+          "repeat": [
+            {
+              "var": "c",
+              "count": 8
+            }
+          ],
+          "control": "fader-{c}",
+          "command": "cuelist.setMaster",
+          "args": {
+            "cuelistNumber": "{c-1+firstCuelist}"
+          },
+          "behavior": "fader",
+          "feedback": {
+            "source": {
+              "kind": "cuelist.master",
+              "cuelistNumber": "{c-1+firstCuelist}"
+            }
+          }
+        },
+        {
+          "control": "fader-master",
+          "command": "master.grand.set",
+          "args": {},
+          "behavior": "fader",
+          "feedback": {
+            "source": {
+              "kind": "master.grand"
+            }
+          }
+        },
+        {
+          "repeat": [
+            {
+              "var": "c",
+              "count": 8
+            }
+          ],
+          "control": "select-{c}",
+          "command": "cuelist.go",
+          "args": {
+            "cuelistNumber": "{c-1+firstCuelist}"
+          },
+          "behavior": "trigger",
+          "feedback": {
+            "source": {
+              "kind": "cuelist.active",
+              "cuelistNumber": "{c-1+firstCuelist}"
+            }
+          }
+        },
+        {
+          "repeat": [
+            {
+              "var": "c",
+              "count": 8
+            }
+          ],
+          "control": "solo-{c}",
+          "command": "cuelist.back",
+          "args": {
+            "cuelistNumber": "{c-1+firstCuelist}"
+          },
+          "behavior": "trigger"
+        },
+        {
+          "repeat": [
+            {
+              "var": "c",
+              "count": 8
+            }
+          ],
+          "control": "mute-{c}",
+          "command": "cuelist.release",
+          "args": {
+            "cuelistNumber": "{c-1+firstCuelist}"
+          },
+          "behavior": "trigger",
+          "feedback": {
+            "source": {
+              "kind": "cuelist.running",
+              "cuelistNumber": "{c-1+firstCuelist}"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "controls": [
+    {
+      "id": "fader-1",
+      "name": "Fader 1",
+      "type": "fader",
+      "input": { "kind": "midi-pitchbend", "channel": 1 },
+      "led": { "kind": "midi-pitchbend", "channel": 1 }
+    },
+    {
+      "id": "fader-2",
+      "name": "Fader 2",
+      "type": "fader",
+      "input": { "kind": "midi-pitchbend", "channel": 2 },
+      "led": { "kind": "midi-pitchbend", "channel": 2 }
+    },
+    {
+      "id": "fader-3",
+      "name": "Fader 3",
+      "type": "fader",
+      "input": { "kind": "midi-pitchbend", "channel": 3 },
+      "led": { "kind": "midi-pitchbend", "channel": 3 }
+    },
+    {
+      "id": "fader-4",
+      "name": "Fader 4",
+      "type": "fader",
+      "input": { "kind": "midi-pitchbend", "channel": 4 },
+      "led": { "kind": "midi-pitchbend", "channel": 4 }
+    },
+    {
+      "id": "fader-5",
+      "name": "Fader 5",
+      "type": "fader",
+      "input": { "kind": "midi-pitchbend", "channel": 5 },
+      "led": { "kind": "midi-pitchbend", "channel": 5 }
+    },
+    {
+      "id": "fader-6",
+      "name": "Fader 6",
+      "type": "fader",
+      "input": { "kind": "midi-pitchbend", "channel": 6 },
+      "led": { "kind": "midi-pitchbend", "channel": 6 }
+    },
+    {
+      "id": "fader-7",
+      "name": "Fader 7",
+      "type": "fader",
+      "input": { "kind": "midi-pitchbend", "channel": 7 },
+      "led": { "kind": "midi-pitchbend", "channel": 7 }
+    },
+    {
+      "id": "fader-8",
+      "name": "Fader 8",
+      "type": "fader",
+      "input": { "kind": "midi-pitchbend", "channel": 8 },
+      "led": { "kind": "midi-pitchbend", "channel": 8 }
+    },
+    {
+      "id": "fader-master",
+      "name": "Master fader",
+      "type": "fader",
+      "input": { "kind": "midi-pitchbend", "channel": 9 },
+      "led": { "kind": "midi-pitchbend", "channel": 9 }
+    },
+    {
+      "id": "rec-1",
+      "name": "Rec 1",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 1, "number": 0 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 0 }
+    },
+    {
+      "id": "rec-2",
+      "name": "Rec 2",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 1, "number": 1 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 1 }
+    },
+    {
+      "id": "rec-3",
+      "name": "Rec 3",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 1, "number": 2 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 2 }
+    },
+    {
+      "id": "rec-4",
+      "name": "Rec 4",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 1, "number": 3 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 3 }
+    },
+    {
+      "id": "rec-5",
+      "name": "Rec 5",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 1, "number": 4 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 4 }
+    },
+    {
+      "id": "rec-6",
+      "name": "Rec 6",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 1, "number": 5 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 5 }
+    },
+    {
+      "id": "rec-7",
+      "name": "Rec 7",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 1, "number": 6 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 6 }
+    },
+    {
+      "id": "rec-8",
+      "name": "Rec 8",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 1, "number": 7 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 7 }
+    },
+    {
+      "id": "solo-1",
+      "name": "Solo 1",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 1, "number": 8 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 8 }
+    },
+    {
+      "id": "solo-2",
+      "name": "Solo 2",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 1, "number": 9 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 9 }
+    },
+    {
+      "id": "solo-3",
+      "name": "Solo 3",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 1, "number": 10 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 10 }
+    },
+    {
+      "id": "solo-4",
+      "name": "Solo 4",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 1, "number": 11 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 11 }
+    },
+    {
+      "id": "solo-5",
+      "name": "Solo 5",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 1, "number": 12 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 12 }
+    },
+    {
+      "id": "solo-6",
+      "name": "Solo 6",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 1, "number": 13 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 13 }
+    },
+    {
+      "id": "solo-7",
+      "name": "Solo 7",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 1, "number": 14 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 14 }
+    },
+    {
+      "id": "solo-8",
+      "name": "Solo 8",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 1, "number": 15 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 15 }
+    },
+    {
+      "id": "mute-1",
+      "name": "Mute 1",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 1, "number": 16 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 16 }
+    },
+    {
+      "id": "mute-2",
+      "name": "Mute 2",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 1, "number": 17 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 17 }
+    },
+    {
+      "id": "mute-3",
+      "name": "Mute 3",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 1, "number": 18 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 18 }
+    },
+    {
+      "id": "mute-4",
+      "name": "Mute 4",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 1, "number": 19 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 19 }
+    },
+    {
+      "id": "mute-5",
+      "name": "Mute 5",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 1, "number": 20 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 20 }
+    },
+    {
+      "id": "mute-6",
+      "name": "Mute 6",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 1, "number": 21 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 21 }
+    },
+    {
+      "id": "mute-7",
+      "name": "Mute 7",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 1, "number": 22 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 22 }
+    },
+    {
+      "id": "mute-8",
+      "name": "Mute 8",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 1, "number": 23 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 23 }
+    },
+    {
+      "id": "select-1",
+      "name": "Select 1",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 1, "number": 24 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 24 }
+    },
+    {
+      "id": "select-2",
+      "name": "Select 2",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 1, "number": 25 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 25 }
+    },
+    {
+      "id": "select-3",
+      "name": "Select 3",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 1, "number": 26 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 26 }
+    },
+    {
+      "id": "select-4",
+      "name": "Select 4",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 1, "number": 27 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 27 }
+    },
+    {
+      "id": "select-5",
+      "name": "Select 5",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 1, "number": 28 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 28 }
+    },
+    {
+      "id": "select-6",
+      "name": "Select 6",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 1, "number": 29 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 29 }
+    },
+    {
+      "id": "select-7",
+      "name": "Select 7",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 1, "number": 30 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 30 }
+    },
+    {
+      "id": "select-8",
+      "name": "Select 8",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 1, "number": 31 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 31 }
+    },
+    {
+      "id": "encoder-push-1",
+      "name": "Encoder push 1",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 1, "number": 32 }
+    },
+    {
+      "id": "encoder-push-2",
+      "name": "Encoder push 2",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 1, "number": 33 }
+    },
+    {
+      "id": "encoder-push-3",
+      "name": "Encoder push 3",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 1, "number": 34 }
+    },
+    {
+      "id": "encoder-push-4",
+      "name": "Encoder push 4",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 1, "number": 35 }
+    },
+    {
+      "id": "encoder-push-5",
+      "name": "Encoder push 5",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 1, "number": 36 }
+    },
+    {
+      "id": "encoder-push-6",
+      "name": "Encoder push 6",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 1, "number": 37 }
+    },
+    {
+      "id": "encoder-push-7",
+      "name": "Encoder push 7",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 1, "number": 38 }
+    },
+    {
+      "id": "encoder-push-8",
+      "name": "Encoder push 8",
+      "type": "button",
+      "input": { "kind": "midi-note", "channel": 1, "number": 39 }
+    },
+    {
+      "id": "encoder-1",
+      "name": "Encoder 1",
+      "type": "encoder",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 16 }
+    },
+    {
+      "id": "encoder-2",
+      "name": "Encoder 2",
+      "type": "encoder",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 17 }
+    },
+    {
+      "id": "encoder-3",
+      "name": "Encoder 3",
+      "type": "encoder",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 18 }
+    },
+    {
+      "id": "encoder-4",
+      "name": "Encoder 4",
+      "type": "encoder",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 19 }
+    },
+    {
+      "id": "encoder-5",
+      "name": "Encoder 5",
+      "type": "encoder",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 20 }
+    },
+    {
+      "id": "encoder-6",
+      "name": "Encoder 6",
+      "type": "encoder",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 21 }
+    },
+    {
+      "id": "encoder-7",
+      "name": "Encoder 7",
+      "type": "encoder",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 22 }
+    },
+    {
+      "id": "encoder-8",
+      "name": "Encoder 8",
+      "type": "encoder",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 23 }
+    }
+  ]
+}

@@ -1,0 +1,803 @@
+{
+  "id": "novation-launchpad-x",
+  "name": "Novation Launchpad X",
+  "manufacturer": "Novation",
+  "description": "8x8 RGB pads with a row of buttons on top and a column on the right (Programmer mode).",
+  "portMatch": ["Launchpad X", "LPX"],
+  "verified": false,
+  "notes": [
+    "Written from the public Launchpad Mini [MK3] / X Programmer Reference from memory; not tested on hardware.",
+    "The device must be in Programmer mode (SysEx F0 00 20 29 02 0D 0E 01 F7 on the MIDI/DAW port, or via its Setup menu).",
+    "Pads send notes 11..88 (10 * row + column, row 1 at the bottom); top buttons CC 91..98; side buttons CC 89 (top) down to 19.",
+    "LEDs: note-on (pads) or CC (top/side buttons) on channel 1 = static colour, channel 2 = flashing, channel 3 = pulsing; the value is a palette index (red 5, orange 9, yellow 13, green 21, blue 45, pink 53).",
+    "The dim shades used for \"off\" (bright + 2: 7 dark red, 11 dark orange, 23 dark green, 47 dark blue) are UNCERTAIN.",
+    "The port to use is the one named \"... MIDI\" / \"DAW\" (not the \"MIDI\" port in some operating systems); check both."
+  ],
+  "feedback": {
+    "palette": {
+      "off": 0,
+      "white": 3,
+      "red": 5,
+      "orange": 9,
+      "yellow": 13,
+      "green": 21,
+      "blue": 45,
+      "pink": 53
+    },
+    "styles": {
+      "default": {
+        "on": {
+          "value": 21,
+          "channel": 1
+        },
+        "off": {
+          "value": 0,
+          "channel": 1
+        }
+      },
+      "cuelist.active": {
+        "on": {
+          "value": 21,
+          "channel": 1
+        },
+        "off": {
+          "value": 23,
+          "channel": 1
+        }
+      },
+      "cuelist.running": {
+        "on": {
+          "value": 9,
+          "channel": 3
+        },
+        "off": {
+          "value": 11,
+          "channel": 1
+        }
+      },
+      "master.blackout": {
+        "on": {
+          "value": 5,
+          "channel": 1
+        },
+        "off": {
+          "value": 7,
+          "channel": 1
+        }
+      },
+      "tempo.beat": {
+        "on": {
+          "value": 13,
+          "channel": 1
+        },
+        "off": {
+          "value": 0,
+          "channel": 1
+        }
+      },
+      "programmer.blind": {
+        "on": {
+          "value": 45,
+          "channel": 1
+        },
+        "off": {
+          "value": 0,
+          "channel": 1
+        }
+      }
+    }
+  },
+  "presets": [
+    {
+      "id": "cuelist-playback",
+      "name": "Cuelist playback",
+      "description": "Columns are cuelists. Rows from the bottom: GO, Back, Release, then jump to cue 5..1 (top row = cue 1). Top buttons: blackout, tap tempo, release all, house look.",
+      "options": {
+        "firstCuelist": {
+          "default": 1,
+          "description": "Cuelist number of the first column / fader"
+        }
+      },
+      "bindings": [
+        {
+          "repeat": [
+            {
+              "var": "c",
+              "count": 8
+            }
+          ],
+          "control": "pad-r1-c{c}",
+          "command": "cuelist.go",
+          "args": {
+            "cuelistNumber": "{c-1+firstCuelist}"
+          },
+          "behavior": "trigger",
+          "feedback": {
+            "source": {
+              "kind": "cuelist.active",
+              "cuelistNumber": "{c-1+firstCuelist}"
+            }
+          }
+        },
+        {
+          "repeat": [
+            {
+              "var": "c",
+              "count": 8
+            }
+          ],
+          "control": "pad-r2-c{c}",
+          "command": "cuelist.back",
+          "args": {
+            "cuelistNumber": "{c-1+firstCuelist}"
+          },
+          "behavior": "trigger",
+          "feedback": {
+            "source": {
+              "kind": "cuelist.active",
+              "cuelistNumber": "{c-1+firstCuelist}"
+            },
+            "on": {
+              "value": 5,
+              "channel": 1
+            },
+            "off": {
+              "value": 7,
+              "channel": 1
+            }
+          }
+        },
+        {
+          "repeat": [
+            {
+              "var": "c",
+              "count": 8
+            }
+          ],
+          "control": "pad-r3-c{c}",
+          "command": "cuelist.release",
+          "args": {
+            "cuelistNumber": "{c-1+firstCuelist}"
+          },
+          "behavior": "trigger",
+          "feedback": {
+            "source": {
+              "kind": "cuelist.running",
+              "cuelistNumber": "{c-1+firstCuelist}"
+            }
+          }
+        },
+        {
+          "repeat": [
+            {
+              "var": "r",
+              "from": 4,
+              "count": 5
+            },
+            {
+              "var": "c",
+              "count": 8
+            }
+          ],
+          "control": "pad-r{r}-c{c}",
+          "command": "cuelist.jump",
+          "args": {
+            "cuelistNumber": "{c-1+firstCuelist}",
+            "cueNumber": "{s:9-r}"
+          },
+          "behavior": "trigger",
+          "feedback": {
+            "source": {
+              "kind": "cuelist.active",
+              "cuelistNumber": "{c-1+firstCuelist}"
+            },
+            "on": {
+              "value": 45,
+              "channel": 1
+            },
+            "off": {
+              "value": 47,
+              "channel": 1
+            }
+          }
+        },
+        {
+          "control": "top-1",
+          "command": "master.blackout.toggle",
+          "args": {},
+          "behavior": "trigger",
+          "feedback": {
+            "source": {
+              "kind": "master.blackout"
+            }
+          }
+        },
+        {
+          "control": "top-2",
+          "command": "tempo.tap",
+          "args": {},
+          "behavior": "trigger",
+          "feedback": {
+            "source": {
+              "kind": "tempo.beat"
+            }
+          }
+        },
+        {
+          "control": "top-3",
+          "command": "cuelist.releaseAll",
+          "args": {},
+          "behavior": "trigger"
+        },
+        {
+          "control": "top-4",
+          "command": "playback.restoreHouseLook",
+          "args": {},
+          "behavior": "trigger"
+        }
+      ]
+    }
+  ],
+  "controls": [
+    {
+      "id": "pad-r1-c1",
+      "name": "Pad row 1 (from bottom), column 1",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 11 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 11 }
+    },
+    {
+      "id": "pad-r1-c2",
+      "name": "Pad row 1 (from bottom), column 2",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 12 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 12 }
+    },
+    {
+      "id": "pad-r1-c3",
+      "name": "Pad row 1 (from bottom), column 3",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 13 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 13 }
+    },
+    {
+      "id": "pad-r1-c4",
+      "name": "Pad row 1 (from bottom), column 4",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 14 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 14 }
+    },
+    {
+      "id": "pad-r1-c5",
+      "name": "Pad row 1 (from bottom), column 5",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 15 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 15 }
+    },
+    {
+      "id": "pad-r1-c6",
+      "name": "Pad row 1 (from bottom), column 6",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 16 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 16 }
+    },
+    {
+      "id": "pad-r1-c7",
+      "name": "Pad row 1 (from bottom), column 7",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 17 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 17 }
+    },
+    {
+      "id": "pad-r1-c8",
+      "name": "Pad row 1 (from bottom), column 8",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 18 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 18 }
+    },
+    {
+      "id": "pad-r2-c1",
+      "name": "Pad row 2 (from bottom), column 1",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 21 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 21 }
+    },
+    {
+      "id": "pad-r2-c2",
+      "name": "Pad row 2 (from bottom), column 2",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 22 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 22 }
+    },
+    {
+      "id": "pad-r2-c3",
+      "name": "Pad row 2 (from bottom), column 3",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 23 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 23 }
+    },
+    {
+      "id": "pad-r2-c4",
+      "name": "Pad row 2 (from bottom), column 4",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 24 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 24 }
+    },
+    {
+      "id": "pad-r2-c5",
+      "name": "Pad row 2 (from bottom), column 5",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 25 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 25 }
+    },
+    {
+      "id": "pad-r2-c6",
+      "name": "Pad row 2 (from bottom), column 6",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 26 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 26 }
+    },
+    {
+      "id": "pad-r2-c7",
+      "name": "Pad row 2 (from bottom), column 7",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 27 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 27 }
+    },
+    {
+      "id": "pad-r2-c8",
+      "name": "Pad row 2 (from bottom), column 8",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 28 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 28 }
+    },
+    {
+      "id": "pad-r3-c1",
+      "name": "Pad row 3 (from bottom), column 1",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 31 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 31 }
+    },
+    {
+      "id": "pad-r3-c2",
+      "name": "Pad row 3 (from bottom), column 2",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 32 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 32 }
+    },
+    {
+      "id": "pad-r3-c3",
+      "name": "Pad row 3 (from bottom), column 3",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 33 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 33 }
+    },
+    {
+      "id": "pad-r3-c4",
+      "name": "Pad row 3 (from bottom), column 4",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 34 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 34 }
+    },
+    {
+      "id": "pad-r3-c5",
+      "name": "Pad row 3 (from bottom), column 5",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 35 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 35 }
+    },
+    {
+      "id": "pad-r3-c6",
+      "name": "Pad row 3 (from bottom), column 6",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 36 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 36 }
+    },
+    {
+      "id": "pad-r3-c7",
+      "name": "Pad row 3 (from bottom), column 7",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 37 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 37 }
+    },
+    {
+      "id": "pad-r3-c8",
+      "name": "Pad row 3 (from bottom), column 8",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 38 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 38 }
+    },
+    {
+      "id": "pad-r4-c1",
+      "name": "Pad row 4 (from bottom), column 1",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 41 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 41 }
+    },
+    {
+      "id": "pad-r4-c2",
+      "name": "Pad row 4 (from bottom), column 2",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 42 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 42 }
+    },
+    {
+      "id": "pad-r4-c3",
+      "name": "Pad row 4 (from bottom), column 3",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 43 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 43 }
+    },
+    {
+      "id": "pad-r4-c4",
+      "name": "Pad row 4 (from bottom), column 4",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 44 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 44 }
+    },
+    {
+      "id": "pad-r4-c5",
+      "name": "Pad row 4 (from bottom), column 5",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 45 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 45 }
+    },
+    {
+      "id": "pad-r4-c6",
+      "name": "Pad row 4 (from bottom), column 6",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 46 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 46 }
+    },
+    {
+      "id": "pad-r4-c7",
+      "name": "Pad row 4 (from bottom), column 7",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 47 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 47 }
+    },
+    {
+      "id": "pad-r4-c8",
+      "name": "Pad row 4 (from bottom), column 8",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 48 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 48 }
+    },
+    {
+      "id": "pad-r5-c1",
+      "name": "Pad row 5 (from bottom), column 1",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 51 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 51 }
+    },
+    {
+      "id": "pad-r5-c2",
+      "name": "Pad row 5 (from bottom), column 2",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 52 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 52 }
+    },
+    {
+      "id": "pad-r5-c3",
+      "name": "Pad row 5 (from bottom), column 3",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 53 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 53 }
+    },
+    {
+      "id": "pad-r5-c4",
+      "name": "Pad row 5 (from bottom), column 4",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 54 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 54 }
+    },
+    {
+      "id": "pad-r5-c5",
+      "name": "Pad row 5 (from bottom), column 5",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 55 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 55 }
+    },
+    {
+      "id": "pad-r5-c6",
+      "name": "Pad row 5 (from bottom), column 6",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 56 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 56 }
+    },
+    {
+      "id": "pad-r5-c7",
+      "name": "Pad row 5 (from bottom), column 7",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 57 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 57 }
+    },
+    {
+      "id": "pad-r5-c8",
+      "name": "Pad row 5 (from bottom), column 8",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 58 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 58 }
+    },
+    {
+      "id": "pad-r6-c1",
+      "name": "Pad row 6 (from bottom), column 1",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 61 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 61 }
+    },
+    {
+      "id": "pad-r6-c2",
+      "name": "Pad row 6 (from bottom), column 2",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 62 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 62 }
+    },
+    {
+      "id": "pad-r6-c3",
+      "name": "Pad row 6 (from bottom), column 3",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 63 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 63 }
+    },
+    {
+      "id": "pad-r6-c4",
+      "name": "Pad row 6 (from bottom), column 4",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 64 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 64 }
+    },
+    {
+      "id": "pad-r6-c5",
+      "name": "Pad row 6 (from bottom), column 5",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 65 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 65 }
+    },
+    {
+      "id": "pad-r6-c6",
+      "name": "Pad row 6 (from bottom), column 6",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 66 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 66 }
+    },
+    {
+      "id": "pad-r6-c7",
+      "name": "Pad row 6 (from bottom), column 7",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 67 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 67 }
+    },
+    {
+      "id": "pad-r6-c8",
+      "name": "Pad row 6 (from bottom), column 8",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 68 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 68 }
+    },
+    {
+      "id": "pad-r7-c1",
+      "name": "Pad row 7 (from bottom), column 1",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 71 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 71 }
+    },
+    {
+      "id": "pad-r7-c2",
+      "name": "Pad row 7 (from bottom), column 2",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 72 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 72 }
+    },
+    {
+      "id": "pad-r7-c3",
+      "name": "Pad row 7 (from bottom), column 3",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 73 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 73 }
+    },
+    {
+      "id": "pad-r7-c4",
+      "name": "Pad row 7 (from bottom), column 4",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 74 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 74 }
+    },
+    {
+      "id": "pad-r7-c5",
+      "name": "Pad row 7 (from bottom), column 5",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 75 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 75 }
+    },
+    {
+      "id": "pad-r7-c6",
+      "name": "Pad row 7 (from bottom), column 6",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 76 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 76 }
+    },
+    {
+      "id": "pad-r7-c7",
+      "name": "Pad row 7 (from bottom), column 7",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 77 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 77 }
+    },
+    {
+      "id": "pad-r7-c8",
+      "name": "Pad row 7 (from bottom), column 8",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 78 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 78 }
+    },
+    {
+      "id": "pad-r8-c1",
+      "name": "Pad row 8 (from bottom), column 1",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 81 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 81 }
+    },
+    {
+      "id": "pad-r8-c2",
+      "name": "Pad row 8 (from bottom), column 2",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 82 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 82 }
+    },
+    {
+      "id": "pad-r8-c3",
+      "name": "Pad row 8 (from bottom), column 3",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 83 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 83 }
+    },
+    {
+      "id": "pad-r8-c4",
+      "name": "Pad row 8 (from bottom), column 4",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 84 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 84 }
+    },
+    {
+      "id": "pad-r8-c5",
+      "name": "Pad row 8 (from bottom), column 5",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 85 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 85 }
+    },
+    {
+      "id": "pad-r8-c6",
+      "name": "Pad row 8 (from bottom), column 6",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 86 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 86 }
+    },
+    {
+      "id": "pad-r8-c7",
+      "name": "Pad row 8 (from bottom), column 7",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 87 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 87 }
+    },
+    {
+      "id": "pad-r8-c8",
+      "name": "Pad row 8 (from bottom), column 8",
+      "type": "pad",
+      "input": { "kind": "midi-note", "channel": 1, "number": 88 },
+      "led": { "kind": "midi-note", "channel": 1, "number": 88 }
+    },
+    {
+      "id": "top-1",
+      "name": "Top button 1",
+      "type": "button",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 91 },
+      "led": { "kind": "midi-cc", "channel": 1, "number": 91 }
+    },
+    {
+      "id": "top-2",
+      "name": "Top button 2",
+      "type": "button",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 92 },
+      "led": { "kind": "midi-cc", "channel": 1, "number": 92 }
+    },
+    {
+      "id": "top-3",
+      "name": "Top button 3",
+      "type": "button",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 93 },
+      "led": { "kind": "midi-cc", "channel": 1, "number": 93 }
+    },
+    {
+      "id": "top-4",
+      "name": "Top button 4",
+      "type": "button",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 94 },
+      "led": { "kind": "midi-cc", "channel": 1, "number": 94 }
+    },
+    {
+      "id": "top-5",
+      "name": "Top button 5",
+      "type": "button",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 95 },
+      "led": { "kind": "midi-cc", "channel": 1, "number": 95 }
+    },
+    {
+      "id": "top-6",
+      "name": "Top button 6",
+      "type": "button",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 96 },
+      "led": { "kind": "midi-cc", "channel": 1, "number": 96 }
+    },
+    {
+      "id": "top-7",
+      "name": "Top button 7",
+      "type": "button",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 97 },
+      "led": { "kind": "midi-cc", "channel": 1, "number": 97 }
+    },
+    {
+      "id": "top-8",
+      "name": "Top button 8",
+      "type": "button",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 98 },
+      "led": { "kind": "midi-cc", "channel": 1, "number": 98 }
+    },
+    {
+      "id": "side-1",
+      "name": "Side button 1 (from top)",
+      "type": "button",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 89 },
+      "led": { "kind": "midi-cc", "channel": 1, "number": 89 }
+    },
+    {
+      "id": "side-2",
+      "name": "Side button 2 (from top)",
+      "type": "button",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 79 },
+      "led": { "kind": "midi-cc", "channel": 1, "number": 79 }
+    },
+    {
+      "id": "side-3",
+      "name": "Side button 3 (from top)",
+      "type": "button",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 69 },
+      "led": { "kind": "midi-cc", "channel": 1, "number": 69 }
+    },
+    {
+      "id": "side-4",
+      "name": "Side button 4 (from top)",
+      "type": "button",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 59 },
+      "led": { "kind": "midi-cc", "channel": 1, "number": 59 }
+    },
+    {
+      "id": "side-5",
+      "name": "Side button 5 (from top)",
+      "type": "button",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 49 },
+      "led": { "kind": "midi-cc", "channel": 1, "number": 49 }
+    },
+    {
+      "id": "side-6",
+      "name": "Side button 6 (from top)",
+      "type": "button",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 39 },
+      "led": { "kind": "midi-cc", "channel": 1, "number": 39 }
+    },
+    {
+      "id": "side-7",
+      "name": "Side button 7 (from top)",
+      "type": "button",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 29 },
+      "led": { "kind": "midi-cc", "channel": 1, "number": 29 }
+    },
+    {
+      "id": "side-8",
+      "name": "Side button 8 (from top)",
+      "type": "button",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 19 },
+      "led": { "kind": "midi-cc", "channel": 1, "number": 19 }
+    }
+  ]
+}

@@ -1,0 +1,493 @@
+{
+  "id": "korg-nanokontrol2",
+  "name": "Korg nanoKONTROL2",
+  "manufacturer": "Korg",
+  "description": "8 faders, 8 knobs, 24 strip buttons and transport buttons.",
+  "portMatch": ["nanoKONTROL2", "nanoKONTROL"],
+  "verified": false,
+  "notes": [
+    "Written from the nanoKONTROL2 factory (Scene 1) MIDI map from memory; not tested on hardware.",
+    "Faders CC 0..7, knobs CC 16..23, S buttons CC 32..39, M buttons CC 48..55, R buttons CC 64..71, transport CC 41..46, track/marker/set CC 58..62; all on channel 1. Buttons send 127 on press and 0 on release.",
+    "LED feedback needs the LED mode set to \"External\" in the Korg Kontrol Editor (otherwise the buttons light by themselves). LED: CC value 127 on, 0 off.",
+    "There is no master fader: the last knob is the Grand Master (soft takeover)."
+  ],
+  "feedback": {
+    "palette": {},
+    "styles": {
+      "default": {
+        "on": {
+          "value": 127
+        },
+        "off": {
+          "value": 0
+        }
+      }
+    }
+  },
+  "presets": [
+    {
+      "id": "cuelist-playback",
+      "name": "Cuelist playback",
+      "description": "Faders are cuelist masters (soft takeover), knob 8 is the Grand Master. S = GO (lit while active), M = Release (lit while fading), R = Back. Play taps tempo, Stop releases all, Record is blackout.",
+      "options": {
+        "firstCuelist": {
+          "default": 1,
+          "description": "Cuelist number of the first column / fader"
+        }
+      },
+      "bindings": [
+        {
+          "repeat": [
+            {
+              "var": "c",
+              "count": 8
+            }
+          ],
+          "control": "fader-{c}",
+          "command": "cuelist.setMaster",
+          "args": {
+            "cuelistNumber": "{c-1+firstCuelist}"
+          },
+          "behavior": "fader",
+          "options": {
+            "pickup": true
+          }
+        },
+        {
+          "control": "knob-8",
+          "command": "master.grand.set",
+          "args": {},
+          "behavior": "fader",
+          "options": {
+            "pickup": true
+          }
+        },
+        {
+          "repeat": [
+            {
+              "var": "c",
+              "count": 8
+            }
+          ],
+          "control": "solo-{c}",
+          "command": "cuelist.go",
+          "args": {
+            "cuelistNumber": "{c-1+firstCuelist}"
+          },
+          "behavior": "trigger",
+          "feedback": {
+            "source": {
+              "kind": "cuelist.active",
+              "cuelistNumber": "{c-1+firstCuelist}"
+            }
+          }
+        },
+        {
+          "repeat": [
+            {
+              "var": "c",
+              "count": 8
+            }
+          ],
+          "control": "mute-{c}",
+          "command": "cuelist.release",
+          "args": {
+            "cuelistNumber": "{c-1+firstCuelist}"
+          },
+          "behavior": "trigger",
+          "feedback": {
+            "source": {
+              "kind": "cuelist.running",
+              "cuelistNumber": "{c-1+firstCuelist}"
+            }
+          }
+        },
+        {
+          "repeat": [
+            {
+              "var": "c",
+              "count": 8
+            }
+          ],
+          "control": "rec-{c}",
+          "command": "cuelist.back",
+          "args": {
+            "cuelistNumber": "{c-1+firstCuelist}"
+          },
+          "behavior": "trigger"
+        },
+        {
+          "control": "play",
+          "command": "tempo.tap",
+          "args": {},
+          "behavior": "trigger",
+          "feedback": {
+            "source": {
+              "kind": "tempo.beat"
+            }
+          }
+        },
+        {
+          "control": "stop",
+          "command": "cuelist.releaseAll",
+          "args": {},
+          "behavior": "trigger"
+        },
+        {
+          "control": "record",
+          "command": "master.blackout.toggle",
+          "args": {},
+          "behavior": "trigger",
+          "feedback": {
+            "source": {
+              "kind": "master.blackout"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "controls": [
+    {
+      "id": "fader-1",
+      "name": "Fader 1",
+      "type": "fader",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 0 }
+    },
+    {
+      "id": "fader-2",
+      "name": "Fader 2",
+      "type": "fader",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 1 }
+    },
+    {
+      "id": "fader-3",
+      "name": "Fader 3",
+      "type": "fader",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 2 }
+    },
+    {
+      "id": "fader-4",
+      "name": "Fader 4",
+      "type": "fader",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 3 }
+    },
+    {
+      "id": "fader-5",
+      "name": "Fader 5",
+      "type": "fader",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 4 }
+    },
+    {
+      "id": "fader-6",
+      "name": "Fader 6",
+      "type": "fader",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 5 }
+    },
+    {
+      "id": "fader-7",
+      "name": "Fader 7",
+      "type": "fader",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 6 }
+    },
+    {
+      "id": "fader-8",
+      "name": "Fader 8",
+      "type": "fader",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 7 }
+    },
+    {
+      "id": "knob-1",
+      "name": "Knob 1",
+      "type": "knob",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 16 }
+    },
+    {
+      "id": "knob-2",
+      "name": "Knob 2",
+      "type": "knob",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 17 }
+    },
+    {
+      "id": "knob-3",
+      "name": "Knob 3",
+      "type": "knob",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 18 }
+    },
+    {
+      "id": "knob-4",
+      "name": "Knob 4",
+      "type": "knob",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 19 }
+    },
+    {
+      "id": "knob-5",
+      "name": "Knob 5",
+      "type": "knob",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 20 }
+    },
+    {
+      "id": "knob-6",
+      "name": "Knob 6",
+      "type": "knob",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 21 }
+    },
+    {
+      "id": "knob-7",
+      "name": "Knob 7",
+      "type": "knob",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 22 }
+    },
+    {
+      "id": "knob-8",
+      "name": "Knob 8",
+      "type": "knob",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 23 }
+    },
+    {
+      "id": "solo-1",
+      "name": "S button 1",
+      "type": "button",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 32 },
+      "led": { "kind": "midi-cc", "channel": 1, "number": 32 }
+    },
+    {
+      "id": "solo-2",
+      "name": "S button 2",
+      "type": "button",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 33 },
+      "led": { "kind": "midi-cc", "channel": 1, "number": 33 }
+    },
+    {
+      "id": "solo-3",
+      "name": "S button 3",
+      "type": "button",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 34 },
+      "led": { "kind": "midi-cc", "channel": 1, "number": 34 }
+    },
+    {
+      "id": "solo-4",
+      "name": "S button 4",
+      "type": "button",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 35 },
+      "led": { "kind": "midi-cc", "channel": 1, "number": 35 }
+    },
+    {
+      "id": "solo-5",
+      "name": "S button 5",
+      "type": "button",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 36 },
+      "led": { "kind": "midi-cc", "channel": 1, "number": 36 }
+    },
+    {
+      "id": "solo-6",
+      "name": "S button 6",
+      "type": "button",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 37 },
+      "led": { "kind": "midi-cc", "channel": 1, "number": 37 }
+    },
+    {
+      "id": "solo-7",
+      "name": "S button 7",
+      "type": "button",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 38 },
+      "led": { "kind": "midi-cc", "channel": 1, "number": 38 }
+    },
+    {
+      "id": "solo-8",
+      "name": "S button 8",
+      "type": "button",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 39 },
+      "led": { "kind": "midi-cc", "channel": 1, "number": 39 }
+    },
+    {
+      "id": "mute-1",
+      "name": "M button 1",
+      "type": "button",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 48 },
+      "led": { "kind": "midi-cc", "channel": 1, "number": 48 }
+    },
+    {
+      "id": "mute-2",
+      "name": "M button 2",
+      "type": "button",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 49 },
+      "led": { "kind": "midi-cc", "channel": 1, "number": 49 }
+    },
+    {
+      "id": "mute-3",
+      "name": "M button 3",
+      "type": "button",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 50 },
+      "led": { "kind": "midi-cc", "channel": 1, "number": 50 }
+    },
+    {
+      "id": "mute-4",
+      "name": "M button 4",
+      "type": "button",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 51 },
+      "led": { "kind": "midi-cc", "channel": 1, "number": 51 }
+    },
+    {
+      "id": "mute-5",
+      "name": "M button 5",
+      "type": "button",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 52 },
+      "led": { "kind": "midi-cc", "channel": 1, "number": 52 }
+    },
+    {
+      "id": "mute-6",
+      "name": "M button 6",
+      "type": "button",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 53 },
+      "led": { "kind": "midi-cc", "channel": 1, "number": 53 }
+    },
+    {
+      "id": "mute-7",
+      "name": "M button 7",
+      "type": "button",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 54 },
+      "led": { "kind": "midi-cc", "channel": 1, "number": 54 }
+    },
+    {
+      "id": "mute-8",
+      "name": "M button 8",
+      "type": "button",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 55 },
+      "led": { "kind": "midi-cc", "channel": 1, "number": 55 }
+    },
+    {
+      "id": "rec-1",
+      "name": "R button 1",
+      "type": "button",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 64 },
+      "led": { "kind": "midi-cc", "channel": 1, "number": 64 }
+    },
+    {
+      "id": "rec-2",
+      "name": "R button 2",
+      "type": "button",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 65 },
+      "led": { "kind": "midi-cc", "channel": 1, "number": 65 }
+    },
+    {
+      "id": "rec-3",
+      "name": "R button 3",
+      "type": "button",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 66 },
+      "led": { "kind": "midi-cc", "channel": 1, "number": 66 }
+    },
+    {
+      "id": "rec-4",
+      "name": "R button 4",
+      "type": "button",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 67 },
+      "led": { "kind": "midi-cc", "channel": 1, "number": 67 }
+    },
+    {
+      "id": "rec-5",
+      "name": "R button 5",
+      "type": "button",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 68 },
+      "led": { "kind": "midi-cc", "channel": 1, "number": 68 }
+    },
+    {
+      "id": "rec-6",
+      "name": "R button 6",
+      "type": "button",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 69 },
+      "led": { "kind": "midi-cc", "channel": 1, "number": 69 }
+    },
+    {
+      "id": "rec-7",
+      "name": "R button 7",
+      "type": "button",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 70 },
+      "led": { "kind": "midi-cc", "channel": 1, "number": 70 }
+    },
+    {
+      "id": "rec-8",
+      "name": "R button 8",
+      "type": "button",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 71 },
+      "led": { "kind": "midi-cc", "channel": 1, "number": 71 }
+    },
+    {
+      "id": "play",
+      "name": "Play",
+      "type": "button",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 41 },
+      "led": { "kind": "midi-cc", "channel": 1, "number": 41 }
+    },
+    {
+      "id": "stop",
+      "name": "Stop",
+      "type": "button",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 42 },
+      "led": { "kind": "midi-cc", "channel": 1, "number": 42 }
+    },
+    {
+      "id": "rewind",
+      "name": "Rewind",
+      "type": "button",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 43 },
+      "led": { "kind": "midi-cc", "channel": 1, "number": 43 }
+    },
+    {
+      "id": "forward",
+      "name": "Fast forward",
+      "type": "button",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 44 },
+      "led": { "kind": "midi-cc", "channel": 1, "number": 44 }
+    },
+    {
+      "id": "record",
+      "name": "Record",
+      "type": "button",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 45 },
+      "led": { "kind": "midi-cc", "channel": 1, "number": 45 }
+    },
+    {
+      "id": "cycle",
+      "name": "Cycle",
+      "type": "button",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 46 },
+      "led": { "kind": "midi-cc", "channel": 1, "number": 46 }
+    },
+    {
+      "id": "track-prev",
+      "name": "Track <",
+      "type": "button",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 58 },
+      "led": { "kind": "midi-cc", "channel": 1, "number": 58 }
+    },
+    {
+      "id": "track-next",
+      "name": "Track >",
+      "type": "button",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 59 },
+      "led": { "kind": "midi-cc", "channel": 1, "number": 59 }
+    },
+    {
+      "id": "set",
+      "name": "Set",
+      "type": "button",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 60 },
+      "led": { "kind": "midi-cc", "channel": 1, "number": 60 }
+    },
+    {
+      "id": "marker-prev",
+      "name": "Marker <",
+      "type": "button",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 61 },
+      "led": { "kind": "midi-cc", "channel": 1, "number": 61 }
+    },
+    {
+      "id": "marker-next",
+      "name": "Marker >",
+      "type": "button",
+      "input": { "kind": "midi-cc", "channel": 1, "number": 62 },
+      "led": { "kind": "midi-cc", "channel": 1, "number": 62 }
+    }
+  ]
+}
