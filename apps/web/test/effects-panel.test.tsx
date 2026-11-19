@@ -2,7 +2,7 @@ import { newId } from '@beacon/core';
 import type { EffectId, Fixture } from '@beacon/core';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { effectsPanel } from '../src/panels/effects.js';
 import type { PanelProps } from '../src/panels/panel-definition.js';
 import { fxEditorRequest } from '../src/state/fx-editor.js';

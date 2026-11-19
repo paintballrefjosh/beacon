@@ -1,3 +1,5 @@
+import type { EffectTemplateDraft, effectTemplateSchema } from '@beacon/core';
+import type { z } from 'zod';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
 import { queryKeys } from '../lib/changes.js';
@@ -28,13 +30,16 @@ export function useEffectLibrary() {
 }
 
 /** Save, rename and delete library effects. Failures toast; the library list refetches. */
+/** An effect as the programmer accepts it (targets may be empty: the selection). */
+export type EffectTemplateInput = z.input<typeof effectTemplateSchema>;
+
 export function useEffectLibraryActions() {
   const options = { invalidate: [queryKeys.effects, queryKeys.history] } as const;
   const create = useCommand(effectCreate, options);
   const update = useCommand(effectUpdate, options);
   const remove = useCommand(effectDelete, options);
   return {
-    create: (name: string, effect: Record<string, unknown>) => create.mutateAsync({ name, effect }),
+    create: (name: string, effect: EffectTemplateDraft) => create.mutateAsync({ name, effect }),
     rename: (entry: EffectLibraryEntry, name: string) =>
       update.mutateAsync({ effectId: entry.id, patch: { name } }),
     remove: (entry: EffectLibraryEntry) => remove.mutateAsync({ effectId: entry.id }),
@@ -55,7 +60,7 @@ export function useProgrammerEffectActions() {
     [queryClient],
   );
   const apply = useCallback(
-    async (effect: Record<string, unknown>): Promise<boolean> => {
+    async (effect: EffectTemplateInput): Promise<boolean> => {
       const result = await run(programmerSetEffect, { effect });
       await refresh();
       return result !== undefined;

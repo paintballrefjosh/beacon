@@ -6,7 +6,6 @@ import {
   reviewItemSchema,
   reviewListSchema,
 } from '@beacon/core';
-import { z } from 'zod';
 import type { CueReview, ReviewItem as CoreReviewItem } from '@beacon/core';
 
 // The AI review flow (SPEC §11.4, M5). A cue recorded or changed through MCP carries a
@@ -17,10 +16,7 @@ export type Review = CueReview;
 export const reviewActorSchema = cueReviewSchema.shape.by;
 
 /** A cue as the API returns it, with the review field. */
-export const reviewedCueRecordSchema = cueRecordSchema.extend({
-  /** Ids of tracked effects this tracking cue stops (absent on cues without any). */
-  stopEffects: z.array(z.string()).optional(),
-});
+export const reviewedCueRecordSchema = cueRecordSchema;
 
 /** One pending change as `GET /reviews` lists it. */
 export { reviewItemSchema };

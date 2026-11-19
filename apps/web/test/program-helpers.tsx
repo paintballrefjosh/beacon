@@ -233,9 +233,9 @@ export class FakeProgram {
 
   /** `programmer.setEffect` / `removeEffect` / `clearEffects` on the programmer buffer. */
   private programmerEffectCommand(name: string, input: Record<string, unknown>) {
-    const list = ((this.programmer.effects ??= []) as { id: string }[]) ?? [];
+    const list = (this.programmer.effects ??= []);
     if (name === 'programmer.setEffect') {
-      const effect = input['effect'] as { id: string };
+      const effect = input['effect'] as (typeof list)[number];
       const at = list.findIndex((e) => e.id === effect.id);
       if (at >= 0) list[at] = effect;
       else list.push(effect);
