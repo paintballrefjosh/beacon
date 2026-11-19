@@ -528,16 +528,19 @@ describe('compileEffect: color-chase', () => {
     expect([...out.stepValues]).toEqual(expected);
   });
 
-  it('skips fixtures without colour control and maps duty to stepFade', () => {
+  it('skips fixtures without colour control; duty is the lit fraction, solid by default', () => {
     const rgb = rgbProfile();
     const fs = [fixture(1, rgb), fixture(2, dimmer, { patch: { universe: 1, address: 9 } })];
     const ctx = ctxFor(fs, [rgb, dimmer]);
     const d: Diagnostic[] = [];
     const out = compileEffect(chase({ duty: 0.75 }), ctx, d)!;
     expect(out.slots).toHaveLength(3);
-    expect(out.stepFade).toBeCloseTo(0.25, 6);
+    expect(out.stepFade).toBe(0);
     expect(out.duty).toBe(0.75);
     expect(d.filter((x) => x.message.includes('1 of 2'))).toHaveLength(1);
+    const solid = compileEffect(chase({}), ctx, [])!;
+    expect(solid.duty).toBe(1);
+    expect(solid.stepFade).toBe(0);
   });
 });
 

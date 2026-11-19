@@ -82,6 +82,7 @@ describe('useActiveCue', () => {
       programVersion: 1,
       grandMaster: 0.5,
       blackout: false,
+      tempo: { bpm: 120, beatPhase: 0 },
       cuelists: [
         {
           cuelistId: worship.id,

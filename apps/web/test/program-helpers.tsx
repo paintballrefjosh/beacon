@@ -114,6 +114,7 @@ export class FakeProgram {
     selection: [],
     stepping: null,
     values: {},
+    effects: [],
     mode: 'live',
     target: null,
     highlight: false,
@@ -152,6 +153,7 @@ export class FakeProgram {
       programVersion: 1,
       grandMaster: 1,
       blackout: false,
+      tempo: { bpm: 120, beatPhase: 0 },
       cuelists: this.cuelists.map((list) => ({
         cuelistId: list.id,
         number: list.number,

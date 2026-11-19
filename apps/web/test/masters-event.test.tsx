@@ -5,7 +5,13 @@ import { mergePlayback, readBlackout, usePlaybackLive } from '../src/api/playbac
 import { FakeProgram, makeCue, makeCuelist, renderProgram } from './program-helpers.js';
 
 describe('mergePlayback with masters', () => {
-  const snapshot = { programVersion: 1, grandMaster: 1, blackout: false, cuelists: [] };
+  const snapshot = {
+    programVersion: 1,
+    grandMaster: 1,
+    blackout: false,
+    tempo: { bpm: 120, beatPhase: 0 },
+    cuelists: [],
+  };
 
   it('prefers a masters event that is newer than the snapshot', () => {
     const merged = mergePlayback(snapshot, 100, undefined, {
