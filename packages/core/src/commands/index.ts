@@ -15,6 +15,7 @@ import { recordingCommands } from './definitions/recording.js';
 import { reviewCommands } from './definitions/review.js';
 import { adminCommands } from './definitions/admin.js';
 import { layoutCommands } from './definitions/layout.js';
+import { surfaceCommands } from './definitions/surface.js';
 import type { AnyCommandDefinition } from './define.js';
 
 export * from './actor.js';
@@ -39,6 +40,7 @@ export * from './definitions/recording.js';
 export * from './definitions/review.js';
 export * from './definitions/admin.js';
 export * from './definitions/layout.js';
+export * from './definitions/surface.js';
 export * from './cue-numbering.js';
 export * from './values-patch.js';
 
@@ -61,6 +63,7 @@ export const ALL_COMMAND_DEFINITIONS = [
   ...reviewCommands,
   ...adminCommands,
   ...layoutCommands,
+  ...surfaceCommands,
 ] as const;
 
 export type CommandName = (typeof ALL_COMMAND_DEFINITIONS)[number]['name'];

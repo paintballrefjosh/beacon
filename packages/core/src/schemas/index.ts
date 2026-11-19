@@ -11,5 +11,6 @@ export * from './venue.js';
 export * from './user.js';
 export * from './output.js';
 export * from './layout.js';
+export * from './surface.js';
 export * from './settings.js';
 export * from './audit.js';
