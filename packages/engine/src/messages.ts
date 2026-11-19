@@ -1,4 +1,4 @@
-import type { CuelistRuntimeState, PlaybackProgram, SlotValues } from '@beacon/core';
+import type { CuelistRuntimeState, PlaybackProgram, ProgramEffect, SlotValues } from '@beacon/core';
 import type { WorkerStats } from './stats.js';
 import type { SyntheticLoadConfig } from './synthetic-load.js';
 import type { CueEvent } from './types.js';
@@ -48,6 +48,16 @@ export interface EngineState {
   masters: { cuelistId: string; level: number }[];
   programmer: SlotValues | null;
   parked: SlotValues | null;
+  /**
+   * Programmer effects, compiled against `program`. A restarted worker runs them at full level
+   * at once (their phase restarts; tempo-locked ones stay on the beat grid).
+   */
+  programmerEffects: ProgramEffect[];
+  /**
+   * Global tempo. `beatPhase` comes from the last `playback` report (at most ~100 ms old, so the
+   * beat can be off by that much after a restart).
+   */
+  tempo: { bpm: number; beatPhase: number };
 }
 
 /** Delivered through `workerData` when the worker is spawned. */
@@ -81,6 +91,11 @@ export type HostToWorker =
   | { type: 'clearProgrammer'; fadeSec: number }
   /** Replaces the whole parked set. */
   | { type: 'setParked'; values: SlotValues }
+  /** Replaces the programmer's effects (see `PlaybackEngine.setProgrammerEffects`). */
+  | { type: 'setProgrammerEffects'; effects: ProgramEffect[] }
+  | { type: 'setTempo'; bpm: number }
+  /** `at`: wall-clock epoch ms of the tap (host `Date.now()`); absent = when applied. */
+  | { type: 'tapBeat'; at?: number }
   | { type: 'fault'; kind: FaultKind }
   | { type: 'stop' };
 
@@ -93,8 +108,16 @@ export type WorkerToHost =
   | { type: 'stats'; stats: WorkerStats }
   /** Payload from a sink's `context.emit`. */
   | { type: 'sink'; payload: unknown }
-  /** On every cuelist transition and at most 10 Hz while anything is fading or pending. */
-  | { type: 'playback'; states: CuelistRuntimeState[]; programVersion: number }
+  /**
+   * On every cuelist transition or tempo change, and at most 10 Hz while anything is fading,
+   * pending or an effect runs.
+   */
+  | {
+      type: 'playback';
+      states: CuelistRuntimeState[];
+      programVersion: number;
+      tempo: { bpm: number; beatPhase: number };
+    }
   | ({ type: 'cueEvent' } & CueEvent)
   /** A new shared per-slot value buffer (after every program load); `Float32Array` of `slotCount`. */
   | { type: 'slotBuffer'; buffer: SharedArrayBuffer; slotCount: number; programVersion: number }

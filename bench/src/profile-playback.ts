@@ -6,7 +6,7 @@ import { buildPlaybackProgram } from './playback-scenario.js';
  * clock at 44 Hz and reports the program-load frame, the first GO frame, the steady frames and
  * the frames in which a cue started (a transition frame rebases every claimed slot).
  *
- *   pnpm --filter @beacon/bench profile 64 60
+ *   pnpm --filter @beacon/bench profile 64 60 [effects]
  *
  * For a CPU profile run `node --cpu-prof --conditions=@beacon/source --import tsx src/profile-playback.ts`
  * from `bench/` and open the `.cpuprofile` in Chrome DevTools.
@@ -22,7 +22,7 @@ const pipeline = new Pipeline(universes, undefined, {
   },
 });
 const pb = pipeline.state.playback;
-const program = buildPlaybackProgram(universes);
+const program = buildPlaybackProgram(universes, { effects: process.argv[4] === 'effects' });
 
 let t = 1000;
 let a = performance.now();

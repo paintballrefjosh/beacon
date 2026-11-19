@@ -200,6 +200,45 @@ program order after a restart.
 arrive with the patch"; with slots, GM/Blackout scale slot intensity, and the test layer is a raw
 byte override that is deliberately not scaled (a channel test must win over everything).
 
+### Effects and tempo (M6)
+
+Cues carry compiled `ProgramEffect`s (`cue.effects`, see `@beacon/core`); the value maths
+(waveforms, position shapes, chases, relative/absolute modes, fade level) lives in
+`@beacon/core` `fx-eval` and is shared with the web preview. The engine adds _when_ an effect
+runs (`src/effects.ts`) and the global tempo (`src/tempo.ts`).
+
+- **Where they run.** Effects run inside the cuelist's layer, before that list is merged: the
+  effect output is scaled by the cuelist master (intensity slots) and merged HTP/LTP by the
+  list's priority like any cue value. Effects stack in the order of the cue's effect array.
+  A slot an effect drives that the cue does not set is driven on top of what the lists below
+  show (intensity effects start from 0). Effects keep the frame loop computing (no idle skip).
+- **Continuity.** An effect is identified by `ProgramEffect.id`. When the next cue has an
+  effect with the same id it keeps running (no phase reset); if its rate changed, the start
+  time is re-anchored so the phase does not jump. An id that is gone fades out over its
+  `fadeOutSec` (or the cue's fade-out time when 0); a new id fades in over `fadeInSec` (or the
+  cue's fade-in time when 0). A fade-out that is interrupted turns around from its current
+  level. The fade level blends linearly from the underlying value toward the effect.
+- **Release.** `release`/`releaseAll` fade the list's effects out over the release time; a
+  list snapping off (time 0) stops them at once.
+- **Programmer effects.** `setProgrammerEffects(effects)` (host) / `setProgrammerEffects`
+  message replaces the set (same ids continue). They run after the programmer values, in place
+  on the programmer layer (the base is the programmer's value, or the cuelist value for a slot
+  the programmer does not hold). Slot indexes bind to the loaded program and are remapped by
+  slot key on `loadProgram`. Their fades use their own `fadeInSec`/`fadeOutSec` only (0 = at once).
+- **Reload.** `loadProgram` carries running effects over by id (definitions replaced by the
+  new program's, entries whose slot is gone dropped).
+- **Tempo.** One global clock (`TempoClock`): a beat counter integrated each frame from the
+  BPM, so a BPM change never jumps the phase. `tempo`-mode effects use `beats * multiplier` and
+  are therefore locked to the beat grid regardless of when they started; `hz` effects use time
+  since they started. `setTempo(bpm)` clamps to 1..999. `tap(at?)` is tap tempo: the mean of the
+  last 8 intervals (a gap over 3 s starts a new series), and the beat counter is re-anchored to
+  the nearest whole beat so a tap lands "on the beat" without a phase jump of more than half a
+  beat. `getTempo()` returns `{ bpm, beatPhase }`; the same pair is on every `playback` event
+  (every tempo change, and at most 10 Hz while anything moves). The host mirrors the tempo and
+  programmer effects, so a restarted worker comes back with both.
+- **Zero allocation.** The evaluator works on preallocated typed arrays in bulk loops; the
+  allocation test in `test/effects-alloc.test.ts` guards the per-frame budget.
+
 ### Output sinks
 
 ```ts

@@ -1,12 +1,16 @@
+import { applyEffect, effectCycles } from '@beacon/core';
 import type {
   CuelistRuntimeState,
   PlaybackProgram,
   ProgramCue,
   ProgramCuelist,
+  ProgramEffect,
   ProgramTiming,
   SlotValues,
 } from '@beacon/core';
+import { FxSet, remapEffect, validateEffect } from './effects.js';
 import { CHANNELS_PER_UNIVERSE } from './shared.js';
+import { TempoClock } from './tempo.js';
 import type { CueEvent } from './types.js';
 
 /**
@@ -87,8 +91,11 @@ const CATEGORY_NAMES = ['Intensity', 'Position', 'Color', 'Beam', 'Control'] as 
 const META_INTENSITY = 128;
 
 export interface PlaybackOptions {
-  /** Cuelist states: on every transition and at most every 100 ms while animating. */
-  onPlayback?: (states: CuelistRuntimeState[], programVersion: number) => void;
+  /**
+   * Cuelist states and the tempo: on every transition, on every tempo change and at most every
+   * 100 ms while something animates (fades, triggers, effects).
+   */
+  onPlayback?: (states: CuelistRuntimeState[], programVersion: number, tempo: TempoState) => void;
   onCueEvent?: (event: CueEvent) => void;
   /** Non-fatal problems (unknown cuelist, deleted cue after a reload, ...). */
   onNotice?: (message: string) => void;
@@ -104,6 +111,13 @@ export interface PlaybackOptions {
    * is identical to the per-slot rebase; `false` exists so tests can check exactly that.
    */
   fastRebase?: boolean;
+}
+
+/** Global tempo as reported by the engine. */
+export interface TempoState {
+  bpm: number;
+  /** Fractional part of the beat counter, 0..1 (0 = on the beat). */
+  beatPhase: number;
 }
 
 /** Cuelist state used to resume after a worker restart (see `EngineState`). */
@@ -124,7 +138,10 @@ type Command =
   | { kind: 'programmer'; values: SlotValues; fadeSec: number }
   | { kind: 'clearProgrammer'; fadeSec: number }
   | { kind: 'parked'; values: SlotValues }
-  | { kind: 'restore'; cuelist: RestoredCuelist };
+  | { kind: 'restore'; cuelist: RestoredCuelist }
+  | { kind: 'tempo'; bpm: number; beatPhase: number | undefined }
+  | { kind: 'tap'; at: number | undefined }
+  | { kind: 'programmerFx'; effects: ProgramEffect[]; instant: boolean };
 
 /** Runtime state of one cuelist (arrays are indexed by the cuelist's *local* slot index). */
 class CuelistRt {
@@ -191,6 +208,13 @@ class CuelistRt {
   busyGroups = 0;
 
   readonly linkTaken: Int32Array;
+
+  /** Running effects of this cuelist (one state per distinct effect id over all its cues). */
+  readonly fx: FxSet;
+  /** Per cue, per effect: index into `fx.states`. */
+  readonly cueFx: Int32Array[];
+  /** Per effect definition: its slots outside this cuelist's local slots (see `FxState.outside`). */
+  readonly fxOutside = new Map<ProgramEffect, Int32Array>();
 
   master: number;
   active = false;
@@ -312,6 +336,18 @@ class CuelistRt {
     this.claimPos = new Int32Array(n);
     this.claimList = new Int32Array(n);
     this.linkTaken = new Int32Array(def.cues.length);
+
+    const fxIds: string[] = [];
+    this.cueFx = def.cues.map((cue) => {
+      const indexes = new Int32Array(cue.effects.length);
+      cue.effects.forEach((effect, j) => {
+        let at = fxIds.indexOf(effect.id);
+        if (at < 0) at = fxIds.push(effect.id) - 1;
+        indexes[j] = at;
+      });
+      return indexes;
+    });
+    this.fx = new FxSet(fxIds);
   }
 }
 
@@ -363,6 +399,9 @@ interface PreparedProgram {
   kClaim: Uint8Array;
   kVal: Float32Array;
   kList: Int32Array;
+  fxVal: Float32Array;
+  fxStamp: Int32Array;
+  fxList: Int32Array;
   cuelists: CuelistRt[];
 }
 
@@ -488,6 +527,9 @@ function prepareProgram(program: PlaybackProgram, universeCount: number): Prepar
     kClaim: new Uint8Array(n),
     kVal: new Float32Array(n),
     kList: new Int32Array(n),
+    fxVal: new Float32Array(n),
+    fxStamp: new Int32Array(n),
+    fxList: new Int32Array(n),
     cuelists: program.cuelists.map(
       (def, index) => new CuelistRt(def, index, n, slotMeta, fixtureOf, fixtureCount),
     ),
@@ -579,6 +621,18 @@ export class PlaybackEngine {
   private kList: Int32Array = new Int32Array(0);
   private kCount = 0;
 
+  // ---- tempo and effects
+  private readonly tempo = new TempoClock();
+  /** Programmer effects (dynamic set; slot indexes refer to the loaded program). */
+  private pfx = new FxSet();
+  /** Scratch for one cuelist's effect pass: value per slot, valid where `fxStamp === fxStampNow`. */
+  private fxVal: Float32Array = new Float32Array(0);
+  private fxStamp: Int32Array = new Int32Array(0);
+  private fxList: Int32Array = new Int32Array(0);
+  private fxStampNow = 0;
+  /** Some effect (cuelist or programmer) is alive: the frame always computes. */
+  private fxAlive = false;
+
   // ---- change tracking
   private forceCompute = true;
   private computeFrame = true;
@@ -656,6 +710,30 @@ export class PlaybackEngine {
   restoreCuelist(cuelist: RestoredCuelist): void {
     this.queue.push({ kind: 'restore', cuelist });
   }
+  /**
+   * Set the global tempo (see `TempoClock`). `beatPhase` (0..1) also puts the beat counter on
+   * that phase of the current beat; omit it to keep the running phase (a restart passes it).
+   */
+  setTempo(bpm: number, beatPhase?: number): void {
+    this.queue.push({ kind: 'tempo', bpm, beatPhase });
+  }
+  /**
+   * Tap tempo (see `TempoClock.tap`). `at` is the wall-clock epoch ms of the tap (converted with
+   * `wallOffsetMs`); omit it to tap at the time of the frame that applies the command.
+   */
+  tapBeat(at?: number): void {
+    this.queue.push({ kind: 'tap', at });
+  }
+  /**
+   * Replace the programmer's effects (compiled against the loaded program). They run in the
+   * programmer layer, after programmer values. An effect with the same id as a running one
+   * continues (no phase reset); new ones fade in by `fadeInSec`, ones no longer listed fade out
+   * by `fadeOutSec` (0 = stop at once). `instant` skips fade-ins (restart). An empty array
+   * removes them all.
+   */
+  setProgrammerEffects(effects: ProgramEffect[], instant = false): void {
+    this.queue.push({ kind: 'programmerFx', effects, instant });
+  }
 
   // ====================================================================================
   // Introspection
@@ -690,6 +768,24 @@ export class PlaybackEngine {
     return this.program;
   }
 
+  /** The tempo as of the last frame. */
+  getTempo(): TempoState {
+    return { bpm: this.tempo.bpm, beatPhase: this.tempo.beatPhase };
+  }
+
+  /** Fade level (0..1) of a running cuelist effect, or null when it is not running. */
+  cuelistEffectLevel(cuelistId: string, effectId: string): number | null {
+    const state = this.cuelistById.get(cuelistId)?.fx.get(effectId);
+    return state?.alive ? state.level : null;
+  }
+
+  /** Fade level (0..1) of a running programmer effect, or null when it is not running. */
+  programmerEffectLevel(effectId: string): number | null {
+    for (const state of this.pfx.states)
+      if (state.id === effectId && state.alive) return state.level;
+    return null;
+  }
+
   // ====================================================================================
   // Stage entry points (called by the pipeline in this order)
   // ====================================================================================
@@ -700,11 +796,15 @@ export class PlaybackEngine {
     // passing fresh doubles as call arguments would box them (a heap number per call).
     const t = this.frameT;
     const scale = this.scale;
+    this.tempo.advance(t);
     if (this.queue.length > 0) this.drain(t);
     if (this.activeCount > 0) this.processEvents();
+    this.advanceEffects(t);
     this.maybeReport();
 
-    let compute = this.forceCompute || scale !== this.lastScale || this.pBusyCount > 0;
+    // Effects are always animating: an alive effect keeps the frame computing.
+    let compute =
+      this.forceCompute || scale !== this.lastScale || this.pBusyCount > 0 || this.fxAlive;
     if (!compute) {
       for (let i = 0; i < this.orderCount; i++) {
         if (this.cuelists[this.order[i]!]!.busyGroups > 0) {
@@ -732,6 +832,10 @@ export class PlaybackEngine {
     for (let o = 0; o < this.orderCount; o++) {
       const rt = this.cuelists[this.order[o]!]!;
       this.advanceGroups(rt);
+      if (rt.fx.aliveCount > 0) {
+        this.mergeListWithEffects(rt, o === 0);
+        continue;
+      }
       const prio = rt.def.priority;
       const htp = rt.htp;
       const master = rt.master;
@@ -794,6 +898,250 @@ export class PlaybackEngine {
     }
   }
 
+  /**
+   * `mergeListWithEffects` for a dense list (it claims every one of its local slots; the common
+   * case), with the same semantics but sequential passes instead of per-entry lookups:
+   *
+   * 1. every local slot's own value goes into the scratch `fxVal` (slot-indexed);
+   * 2. slots an alive effect drives that the list has no local slot for ("outside") get their
+   *    base there too (0 for intensity, else what the stack below shows); repeats are harmless;
+   * 3. the effects run in place on `fxVal`, in pool order (so they stack);
+   * 4. the locals are merged from `fxVal` exactly like the plain dense merge, then the outside
+   *    slots (a slot touched twice merges twice, which HTP/LTP make idempotent).
+   */
+  private mergeListDenseFx(rt: CuelistRt, first: boolean): void {
+    const t = this.frameT;
+    const beats = this.tempo.beats;
+    const { fxVal, layer, mergePrio, isIntensity } = this;
+    const { grp, from, to, gP, localSlots, intCount } = rt;
+    const states = rt.fx.states;
+    const n = localSlots.length;
+    for (let l = 0; l < n; l++) {
+      const g = grp[l]!;
+      const f = from[l]!;
+      fxVal[localSlots[l]!] = g === 0 ? f : f + (to[l]! - f) * gP[g]!;
+    }
+    for (let i = 0; i < states.length; i++) {
+      const state = states[i]!;
+      const outside = state.outside;
+      if (!state.alive || outside === null) continue;
+      for (let j = 0; j < outside.length; j++) {
+        const s = outside[j]!;
+        fxVal[s] = isIntensity[s] === 1 ? 0 : layer[s]!;
+      }
+    }
+    for (let i = 0; i < states.length; i++) {
+      const state = states[i]!;
+      if (!state.alive) continue;
+      const def = state.def!;
+      applyEffect(
+        def,
+        effectCycles(def, (t - state.startMs) / 1000, beats),
+        state.level,
+        fxVal,
+        fxVal,
+      );
+    }
+
+    const prio = rt.def.priority;
+    const htp = rt.htp;
+    const master = rt.master;
+    for (let l = 0; l < intCount; l++) {
+      const s = localSlots[l]!;
+      const v = fxVal[s]! * master;
+      if (first) {
+        layer[s] = v;
+        mergePrio[s] = prio;
+      } else {
+        const p = mergePrio[s]!;
+        if (p === NO_PRIORITY || prio > p) {
+          layer[s] = v;
+          mergePrio[s] = prio;
+        } else if (htp) {
+          if (v > layer[s]!) layer[s] = v;
+        } else {
+          layer[s] = v;
+        }
+      }
+    }
+    for (let l = intCount; l < n; l++) {
+      const s = localSlots[l]!;
+      layer[s] = fxVal[s]!;
+    }
+    for (let i = 0; i < states.length; i++) {
+      const state = states[i]!;
+      const outside = state.outside;
+      if (!state.alive || outside === null) continue;
+      for (let j = 0; j < outside.length; j++) {
+        const s = outside[j]!;
+        if (isIntensity[s] === 1) {
+          const v = fxVal[s]! * master;
+          const p = mergePrio[s]!;
+          if (p === NO_PRIORITY || prio > p) {
+            layer[s] = v;
+            mergePrio[s] = prio;
+          } else if (htp) {
+            if (v > layer[s]!) layer[s] = v;
+          } else {
+            layer[s] = v;
+          }
+        } else {
+          layer[s] = fxVal[s]!;
+        }
+      }
+    }
+  }
+
+  /**
+   * One cuelist with running effects (SPEC §5.1, §6): the effects run in the cuelist's layer,
+   * after the list's own values and before the merge. For every slot an alive effect drives, the
+   * underlying value is the list's own current value (when it claims the slot), else what the
+   * stack below shows (non-intensity) or 0 (intensity, like HTP fade-ins); several effects on one
+   * slot stack in pool order (the order the ids first appear in the cuelist). The result then
+   * goes through the normal intensity master and the HTP/LTP/priority merge exactly like a
+   * value, so a cuelist master scales the effect's intensity and an effect on a slot the list
+   * does not claim still merges.
+   */
+  private mergeListWithEffects(rt: CuelistRt, first: boolean): void {
+    if (rt.claimCount === rt.localSlots.length) {
+      this.mergeListDenseFx(rt, first);
+      return;
+    }
+    const t = this.frameT;
+    const beats = this.tempo.beats;
+    if (this.fxStampNow >= 0x7fffffff - 2) {
+      this.fxStamp.fill(0);
+      this.fxStampNow = 0;
+    }
+    const stamp = ++this.fxStampNow;
+    const { fxVal, fxStamp, fxList, layer, mergePrio, isIntensity } = this;
+    const { localOf, claim, grp, from, to, gP, localSlots, claimList, intCount } = rt;
+    let count = 0;
+    const states = rt.fx.states;
+    for (let i = 0; i < states.length; i++) {
+      const state = states[i]!;
+      if (!state.alive) continue;
+      const def = state.def!;
+      const slots = def.slots;
+      // Pass 1: the underlying value of every slot touched for the first time (the evaluator
+      // then works in place on `fxVal`, so effects stack in order).
+      for (let k = 0; k < slots.length; k++) {
+        const s = slots[k]!;
+        if (fxStamp[s] === stamp) continue;
+        const l = localOf[s]!;
+        if (l >= 0 && claim[l] === 1) {
+          const g = grp[l]!;
+          const f = from[l]!;
+          fxVal[s] = g === 0 ? f : f + (to[l]! - f) * gP[g]!;
+        } else {
+          fxVal[s] = isIntensity[s] === 1 ? 0 : layer[s]!;
+        }
+        fxStamp[s] = stamp;
+        fxList[count++] = s;
+      }
+      // Pass 2: the shared evaluator, one call per effect (no per-entry call arguments: V8 boxes
+      // fractional doubles passed to calls that are not inlined).
+      applyEffect(
+        def,
+        effectCycles(def, (t - state.startMs) / 1000, beats),
+        state.level,
+        fxVal,
+        fxVal,
+      );
+    }
+
+    const prio = rt.def.priority;
+    const htp = rt.htp;
+    const master = rt.master;
+    if (rt.claimCount === localSlots.length) {
+      // Dense (every local slot claimed): walk the locals in order, as the plain merge does.
+      for (let l = 0; l < intCount; l++) {
+        const s = localSlots[l]!;
+        let v: number;
+        if (fxStamp[s] === stamp) {
+          v = fxVal[s]!;
+        } else {
+          const g = grp[l]!;
+          const f = from[l]!;
+          v = g === 0 ? f : f + (to[l]! - f) * gP[g]!;
+        }
+        v *= master;
+        if (first) {
+          layer[s] = v;
+          mergePrio[s] = prio;
+        } else {
+          const p = mergePrio[s]!;
+          if (p === NO_PRIORITY || prio > p) {
+            layer[s] = v;
+            mergePrio[s] = prio;
+          } else if (htp) {
+            if (v > layer[s]!) layer[s] = v;
+          } else {
+            layer[s] = v;
+          }
+        }
+      }
+      for (let l = intCount, n = localSlots.length; l < n; l++) {
+        const s = localSlots[l]!;
+        if (fxStamp[s] === stamp) {
+          layer[s] = fxVal[s]!;
+        } else {
+          const g = grp[l]!;
+          const f = from[l]!;
+          layer[s] = g === 0 ? f : f + (to[l]! - f) * gP[g]!;
+        }
+      }
+    } else {
+      for (let i = rt.claimCount - 1; i >= 0; i--) {
+        const l = claimList[i]!;
+        const s = localSlots[l]!;
+        let v: number;
+        if (fxStamp[s] === stamp) {
+          v = fxVal[s]!;
+        } else {
+          const g = grp[l]!;
+          const f = from[l]!;
+          v = g === 0 ? f : f + (to[l]! - f) * gP[g]!;
+        }
+        if (l < intCount) {
+          v *= master;
+          const p = mergePrio[s]!;
+          if (p === NO_PRIORITY || prio > p) {
+            layer[s] = v;
+            mergePrio[s] = prio;
+          } else if (htp) {
+            if (v > layer[s]!) layer[s] = v;
+          } else {
+            layer[s] = v;
+          }
+        } else {
+          layer[s] = v;
+        }
+      }
+    }
+    // Slots an effect drives that the list does not claim.
+    for (let i = 0; i < count; i++) {
+      const s = fxList[i]!;
+      const l = localOf[s]!;
+      if (l >= 0 && claim[l] === 1) continue;
+      let v = fxVal[s]!;
+      if (isIntensity[s] === 1) {
+        v *= master;
+        const p = mergePrio[s]!;
+        if (p === NO_PRIORITY || prio > p) {
+          layer[s] = v;
+          mergePrio[s] = prio;
+        } else if (htp) {
+          if (v > layer[s]!) layer[s] = v;
+        } else {
+          layer[s] = v;
+        }
+      } else {
+        layer[s] = v;
+      }
+    }
+  }
+
   /** Stage `programmer`: blend the programmer over the cuelist result. */
   stageProgrammer(): void {
     if (!this.computeFrame) return;
@@ -807,6 +1155,25 @@ export class PlaybackEngine {
       const mix = this.pCurMix[s]!;
       const v = this.pCurVal[s]!;
       cur[s] = mix >= 1 ? v : layer[s]! + (v - layer[s]!) * mix;
+    }
+    if (this.pfx.aliveCount > 0) this.applyProgrammerEffects();
+  }
+
+  /**
+   * Programmer effects run on the merged value (cuelists + programmer values) and override it:
+   * relative effects add to it, absolute ones replace it, blended by the fade level. Not scaled
+   * by cuelist masters (they sit above the cuelists); the Grand Master still applies.
+   */
+  private applyProgrammerEffects(): void {
+    const t = this.frameT;
+    const beats = this.tempo.beats;
+    const cur = this.cur;
+    const states = this.pfx.states;
+    for (let i = 0; i < states.length; i++) {
+      const state = states[i]!;
+      if (!state.alive) continue;
+      const def = state.def!;
+      applyEffect(def, effectCycles(def, (t - state.startMs) / 1000, beats), state.level, cur, cur);
     }
   }
 
@@ -958,6 +1325,16 @@ export class PlaybackEngine {
         this.snapActivate(rt, idx, t);
         break;
       }
+      case 'tempo':
+        this.tempo.setBpm(command.bpm);
+        if (command.beatPhase !== undefined) this.tempo.setPhase(command.beatPhase);
+        break;
+      case 'tap':
+        this.tempo.tap(command.at === undefined ? t : command.at - this.wallOffsetMs, t);
+        break;
+      case 'programmerFx':
+        this.applyProgrammerFx(command.effects, command.instant, t);
+        break;
     }
   }
 
@@ -1177,6 +1554,7 @@ export class PlaybackEngine {
     }
     rt.releasing = false;
     this.resolveTiming(cue.timing, isBack, t);
+    this.syncCueEffects(rt, idx, t, false);
     // Progress of the *old* groups at `t` (current values), then start over with fresh groups.
     this.refreshP(rt, t);
     this.keyGroup.fill(0);
@@ -1536,6 +1914,7 @@ export class PlaybackEngine {
       rt.dropAtEnd[l] = 1;
       rt.hasDrops = true;
     }
+    rt.fx.stopAll(t, sec * 1000); // effects fade out with the release
     rt.releasing = true;
     rt.releaseStartMs = t;
     rt.releaseAt = end;
@@ -1571,6 +1950,7 @@ export class PlaybackEngine {
     rt.claimCount = 0;
     rt.markCount = 0;
     rt.hasDrops = false;
+    rt.fx.killAll();
     this.resetGroups(rt);
     rt.linkTaken.fill(0);
     if (rt.active) {
@@ -1618,8 +1998,85 @@ export class PlaybackEngine {
     rt.startMs = t;
     rt.completeAt = t;
     rt.completed = true;
+    this.syncCueEffects(rt, idx, t, true);
     this.scheduleTrigger(rt);
     this.stateDirty = true;
+  }
+
+  // ====================================================================================
+  // Effects
+  // ====================================================================================
+
+  /**
+   * Make the effects of cue `idx` the running effects of the cuelist. Effects whose id is already
+   * running continue (no phase reset); new ones start and fade in; running ones the cue does not
+   * list fade out. Fade times: the effect's own `fadeInSec`/`fadeOutSec` when set (> 0), else the
+   * cue's intensity fade-in / fade-out (so with `resolveTiming` in place a cue with a 3 s fade
+   * brings its effects in over 3 s too; delays are not applied). `snap` (reload/restart):
+   * everything is at full level at once and unlisted effects stop at once.
+   */
+  private syncCueEffects(rt: CuelistRt, idx: number, t: number, snap: boolean): void {
+    const fx = rt.fx;
+    if (fx.states.length === 0) return;
+    const effects = rt.def.cues[idx]!.effects;
+    const indexes = rt.cueFx[idx]!;
+    const cueIn = this.selFade[0]!;
+    const cueOut = this.selFade[1]!;
+    const beats = this.tempo.beats;
+    fx.beginSync();
+    for (let j = 0; j < effects.length; j++) {
+      const def = effects[j]!;
+      const state = fx.states[indexes[j]!]!;
+      fx.begin(state, def, t, def.fadeInSec > 0 ? def.fadeInSec * 1000 : cueIn, snap, beats);
+      let outside = rt.fxOutside.get(def);
+      if (outside === undefined) {
+        const list: number[] = [];
+        for (let k = 0; k < def.slots.length; k++) {
+          if (rt.localOf[def.slots[k]!]! < 0) list.push(def.slots[k]!);
+        }
+        outside = Int32Array.from(list);
+        rt.fxOutside.set(def, outside);
+      }
+      state.outside = outside;
+    }
+    fx.endSync(t, (state) => {
+      if (snap) return 0;
+      const own = state.def?.fadeOutSec ?? 0;
+      return own > 0 ? own * 1000 : cueOut;
+    });
+    this.forceCompute = true;
+  }
+
+  /** Per frame: advance fade levels of every effect set; note whether anything is alive. */
+  private advanceEffects(t: number): void {
+    let alive = false;
+    let died = 0;
+    for (let i = 0; i < this.cuelists.length; i++) {
+      const fx = this.cuelists[i]!.fx;
+      if (fx.aliveCount === 0) continue;
+      died += fx.advance(t);
+      if (fx.aliveCount > 0) alive = true;
+    }
+    if (this.pfx.aliveCount > 0) {
+      died += this.pfx.advance(t);
+      if (this.pfx.aliveCount > 0) alive = true;
+    }
+    // The frame an effect finishes fading out must still compute (its level reached 0).
+    if (died > 0) this.forceCompute = true;
+    this.fxAlive = alive;
+  }
+
+  private applyProgrammerFx(effects: ProgramEffect[], instant: boolean, t: number): void {
+    for (const effect of effects) validateEffect(effect, this.slotCount, 'programmer');
+    const pfx = this.pfx;
+    const beats = this.tempo.beats;
+    pfx.beginSync();
+    for (const def of effects) {
+      const state = pfx.get(def.id);
+      if (state) pfx.begin(state, def, t, def.fadeInSec * 1000, instant, beats);
+    }
+    pfx.endSync(t, (state) => (state.def?.fadeOutSec ?? 0) * 1000);
+    this.forceCompute = true;
   }
 
   private addClaim(rt: CuelistRt, l: number): void {
@@ -1804,6 +2261,10 @@ export class PlaybackEngine {
     this.layer = prepared.layer;
     this.cur = prepared.cur;
     this.mergePrio = prepared.mergePrio;
+    this.fxVal = prepared.fxVal;
+    this.fxStamp = prepared.fxStamp;
+    this.fxList = prepared.fxList;
+    this.fxStampNow = 0;
     this.published = this.createSlotBuffer(n, program.version);
 
     // Programmer and parked: fresh arrays at the new size, then remapped by slot key.
@@ -1852,6 +2313,14 @@ export class PlaybackEngine {
       this.kVal[s] = entry.value;
       this.kList[this.kCount++] = s;
     }
+    // Programmer effects keep their running state (phase, fade); their slots are remapped by key.
+    for (const state of this.pfx.states) {
+      if (state.def === null) continue;
+      state.def = remapEffect(state.def, (slot) => {
+        const key = oldKeys[slot];
+        return key === undefined ? -1 : resolve(key, slot);
+      });
+    }
 
     // Cuelists: the prepared runtimes carry state by cuelist id / cue id / slot key.
     const previousById = new Map<string, CuelistRt>();
@@ -1869,6 +2338,8 @@ export class PlaybackEngine {
       if (!old) return;
       rt.master = old.master;
       if (!old.active || old.releasing || def.cues.length === 0) return;
+      // Effects keep their phase and fade state by effect id (continued in `snapActivate`).
+      rt.fx.carryFrom(old.fx);
       let idx = def.cues.findIndex((c) => c.id === old.def.cues[old.cueIndex]?.id);
       if (idx < 0) {
         idx = Math.min(old.cueIndex, def.cues.length - 1);
@@ -1950,14 +2421,21 @@ export class PlaybackEngine {
 
   private maybeReport(): void {
     const t = this.frameT;
+    const tempo = this.tempo;
     if (!this.onPlayback) {
       this.stateDirty = false;
+      tempo.changed = false;
       return;
     }
-    if (this.stateDirty || (this.reporting && t - this.lastReportAt >= REPORT_INTERVAL_MS)) {
+    if (
+      this.stateDirty ||
+      tempo.changed ||
+      ((this.reporting || this.fxAlive) && t - this.lastReportAt >= REPORT_INTERVAL_MS)
+    ) {
       this.stateDirty = false;
+      tempo.changed = false;
       this.lastReportAt = t;
-      this.onPlayback(this.getStates(t), this.programVersion);
+      this.onPlayback(this.getStates(t), this.programVersion, this.getTempo());
     }
   }
 
@@ -2031,6 +2509,16 @@ export function validateProgram(program: PlaybackProgram): void {
         if (s < 0 || s >= n) {
           throw new RangeError(`cuelist ${list.id} cue ${cue.id}: slot index ${s} out of range`);
         }
+      }
+      const effectIds = new Set<string>();
+      for (const effect of cue.effects) {
+        validateEffect(effect, n, `cuelist ${list.id} cue ${cue.id}`);
+        if (effectIds.has(effect.id)) {
+          throw new RangeError(
+            `cuelist ${list.id} cue ${cue.id}: duplicate effect id ${effect.id}`,
+          );
+        }
+        effectIds.add(effect.id);
       }
     }
   }

@@ -2,6 +2,7 @@ import type {
   PlaybackProgram,
   ProgramCue,
   ProgramCuelist,
+  ProgramEffect,
   ProgramSlot,
   ProgramTiming,
 } from '@beacon/engine';
@@ -206,18 +207,122 @@ function list(
 
 export const SCENARIO_CUELISTS = ['A', 'B', 'C'] as const;
 
-export function buildPlaybackProgram(universes: number): PlaybackProgram {
+function effectOf(
+  id: string,
+  entries: number[],
+  fields: Partial<ProgramEffect>,
+  spread: number,
+): ProgramEffect {
+  const n = entries.length;
+  return {
+    id,
+    kind: 'waveform',
+    waveform: 0,
+    shape: 0,
+    rate: { mode: 'hz', hz: 0.5 },
+    size: 0.5,
+    offset: 0,
+    mode: 'relative',
+    duty: 0.5,
+    fadeInSec: 0.5,
+    fadeOutSec: 0.5,
+    slots: Int32Array.from(entries),
+    // Spread the phases over the fixtures (a chase running along the rig).
+    phases: Float32Array.from(
+      entries,
+      (_, i) => (Math.floor(i / spread) / Math.max(1, n / spread)) % 1,
+    ),
+    roles: new Uint8Array(n),
+    steps: 0,
+    stepValues: new Float32Array(0),
+    stepFade: 0,
+    ...fields,
+  };
+}
+
+/**
+ * The effects of `--effects`: a dimmer sine across every fixture, a colour chase over the RGB
+ * emitters of the pars (4 colours, tempo-locked, half fade) and a circle on every moving head.
+ * Every cue of every cuelist carries all three (same ids, so they run on across cues): the
+ * worst case of three cuelists each running the full set.
+ */
+export function buildEffects(slots: ProgramSlot[]): ProgramEffect[] {
+  const dimmers: number[] = [];
+  const rgb: number[] = [];
+  const axes: number[] = [];
+  const roles: number[] = [];
+  const pans = new Map<string, number>();
+  slots.forEach((slot, s) => {
+    if (slot.attribute === 'Dimmer') dimmers.push(s);
+    else if (slot.fixtureId.includes('p') && /^ColorAdd_[RGB]$/.test(slot.attribute)) rgb.push(s);
+    else if (slot.attribute === 'Pan') pans.set(slot.fixtureId, s);
+    else if (slot.attribute === 'Tilt') {
+      axes.push(pans.get(slot.fixtureId) as number, s);
+      roles.push(1, 2);
+    }
+  });
+  const colours = [
+    [1, 0, 0],
+    [0, 1, 0],
+    [0, 0, 1],
+    [1, 1, 0],
+  ];
+  const stepValues = Float32Array.from(
+    { length: rgb.length * colours.length },
+    (_, i) =>
+      (colours[i % colours.length] as number[])[Math.floor(i / colours.length) % 3] as number,
+  );
+  return [
+    effectOf('dim-sine', dimmers, { waveform: 0, size: 0.6 }, 1),
+    effectOf(
+      'rgb-chase',
+      rgb,
+      {
+        kind: 'chase',
+        mode: 'absolute',
+        rate: { mode: 'tempo', multiplier: 0.5 },
+        steps: colours.length,
+        stepValues,
+        stepFade: 0.5,
+        duty: 1,
+      },
+      3,
+    ),
+    effectOf(
+      'head-circle',
+      axes,
+      {
+        kind: 'shape',
+        shape: 0,
+        size: 0.4,
+        rate: { mode: 'hz', hz: 0.25 },
+        roles: Uint8Array.from(roles),
+      },
+      2,
+    ),
+  ];
+}
+
+export interface PlaybackProgramOptions {
+  /** Every cue also carries the effects of `buildEffects`. */
+  effects?: boolean;
+}
+
+export function buildPlaybackProgram(
+  universes: number,
+  options: PlaybackProgramOptions = {},
+): PlaybackProgram {
   const slots = buildSlots(universes);
   const headLook = (slot: ProgramSlot): boolean =>
     slot.fixtureId.includes('h') && (slot.category === 'Position' || slot.category === 'Color');
-  return {
-    version: 1,
-    slots,
-    cuelists: [
-      list('A', slots, 0xa11ce, 3, 3, {}),
-      list('B', slots, 0xb0b, 4, 6, {}),
-      list('C', slots, 0xc0ffee, 5, 5, { priority: 1, intensityMerge: 'LTP' }, headLook),
-    ],
-    settings: { backTimeSec: null, snapAt: 0 },
-  };
+  const cuelists = [
+    list('A', slots, 0xa11ce, 3, 3, {}),
+    list('B', slots, 0xb0b, 4, 6, {}),
+    list('C', slots, 0xc0ffee, 5, 5, { priority: 1, intensityMerge: 'LTP' }, headLook),
+  ];
+  if (options.effects) {
+    const effects = buildEffects(slots);
+    for (const cuelist of cuelists) for (const cue of cuelist.cues) cue.effects = effects;
+  }
+  return { version: 1, slots, cuelists, settings: { backTimeSec: null, snapAt: 0 } };
 }

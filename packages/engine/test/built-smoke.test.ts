@@ -1,6 +1,5 @@
 import { execFile } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
@@ -26,7 +25,9 @@ describe('built output (plain node)', () => {
     'compiles and runs the engine in a worker with the memory sink',
     { timeout: 90_000 },
     async () => {
-      outDir = await mkdtemp(join(tmpdir(), 'beacon-engine-build-'));
+      // Inside the package so the emitted JavaScript resolves `@beacon/core` (the shared effect
+      // evaluator is a runtime import of the worker).
+      outDir = await mkdtemp(join(packageRoot, '.built-smoke-'));
       // The engine's type imports resolve to `@beacon/core`'s declarations (built mode).
       await run(process.execPath, [tscBin, '-p', 'tsconfig.build.json'], { cwd: coreRoot });
       await run(process.execPath, [tscBin, '-p', 'tsconfig.build.json', '--outDir', outDir], {
@@ -49,7 +50,7 @@ describe('built output (plain node)', () => {
         await new Promise((r) => setTimeout(r, 5));
       }
       const value = host.getUniverse(2)[2];
-      // Playback in built mode: the worker must not need @beacon/core at runtime.
+      // Playback in built mode (the worker imports the evaluator from the built @beacon/core).
       host.loadProgram({
         version: 1,
         settings: { backTimeSec: null, snapAt: 0 },
@@ -61,7 +62,7 @@ describe('built output (plain node)', () => {
           cues: [{ id: 'c1', number: '1', name: 'c1', slots: new Int32Array([0]),
             values: new Float32Array([1]),
             timing: { fadeInSec: 0, delayInSec: 0, fadeOutSec: 0, delayOutSec: 0, byCategory: {}, curve: 'linear' },
-            trigger: { kind: 'go' }, link: null, markEnabled: true }] }],
+            trigger: { kind: 'go' }, link: null, markEnabled: true, effects: [] }] }],
       });
       host.go('L');
       while (host.getUniverse(1)[6] !== 255 && Date.now() < deadline) {

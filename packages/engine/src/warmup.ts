@@ -1,4 +1,10 @@
-import type { PlaybackProgram, ProgramCue, ProgramCuelist, ProgramSlot } from '@beacon/core';
+import type {
+  PlaybackProgram,
+  ProgramCue,
+  ProgramCuelist,
+  ProgramEffect,
+  ProgramSlot,
+} from '@beacon/core';
 import { Pipeline } from './pipeline.js';
 
 /**
@@ -164,17 +170,89 @@ function buildProgram(universes: number, version: number): PlaybackProgram {
       ...options,
     };
   };
+  const cuelists = [
+    list('A', 1, 0.15, {}),
+    list('B', 2, 0.2, {}),
+    list('C', 3, 0.25, { priority: 1, intensityMerge: 'LTP' }, (s) => s.category === 'Position'),
+    list('D', 4, 0.1, { unrecordedFixtures: 'hold' }, (s) => s.fixtureId.includes('p')),
+  ];
+  // Effects on lists A and B (same ids in every cue: they continue across GO; B's second cue
+  // changes the rate, which exercises the phase-preserving path).
+  const fast = warmupEffects(slots, 2);
+  for (const cuelist of cuelists) {
+    if (cuelist.id !== 'A' && cuelist.id !== 'B') continue;
+    cuelist.cues.forEach((cue, i) => {
+      cue.effects = cuelist.id === 'B' && i === 1 ? fast : warmupEffects(slots, 1);
+    });
+  }
+  return { version, slots, cuelists, settings: { backTimeSec: null, snapAt: 0 } };
+}
+
+/** One effect over `entries` slots with phases spread over the cycle. */
+function warmupEffect(
+  id: string,
+  entries: number[],
+  fields: Partial<ProgramEffect>,
+  hz: number,
+): ProgramEffect {
   return {
-    version,
-    slots,
-    cuelists: [
-      list('A', 1, 0.15, {}),
-      list('B', 2, 0.2, {}),
-      list('C', 3, 0.25, { priority: 1, intensityMerge: 'LTP' }, (s) => s.category === 'Position'),
-      list('D', 4, 0.1, { unrecordedFixtures: 'hold' }, (s) => s.fixtureId.includes('p')),
-    ],
-    settings: { backTimeSec: null, snapAt: 0 },
+    id,
+    kind: 'waveform',
+    waveform: 0,
+    shape: 0,
+    rate: { mode: 'hz', hz },
+    size: 0.4,
+    offset: 0,
+    mode: 'relative',
+    duty: 0.5,
+    fadeInSec: 0.05,
+    fadeOutSec: 0.05,
+    slots: Int32Array.from(entries),
+    phases: Float32Array.from(entries, (_, i) => i / Math.max(1, entries.length)),
+    roles: new Uint8Array(entries.length),
+    steps: 0,
+    stepValues: new Float32Array(0),
+    stepFade: 0,
+    ...fields,
   };
+}
+
+/** A dimmer wave, a circle on pan/tilt, a colour chase, a random and a tempo-locked wave. */
+function warmupEffects(slots: ProgramSlot[], hz: number): ProgramEffect[] {
+  const dimmers: number[] = [];
+  const pans: number[] = [];
+  const tilts: number[] = [];
+  const reds: number[] = [];
+  slots.forEach((slot, s) => {
+    if (slot.attribute === 'Dimmer') dimmers.push(s);
+    else if (slot.attribute === 'Pan') pans.push(s);
+    else if (slot.attribute === 'Tilt') tilts.push(s);
+    else if (slot.attribute === 'ColorAdd_R') reds.push(s);
+  });
+  const axes: number[] = [];
+  const roles: number[] = [];
+  for (let i = 0; i < pans.length; i++) {
+    axes.push(pans[i] as number, tilts[i] as number);
+    roles.push(1, 2);
+  }
+  return [
+    warmupEffect('dim', dimmers, { waveform: 0 }, hz),
+    warmupEffect('circle', axes, { kind: 'shape', shape: 0, roles: Uint8Array.from(roles) }, hz),
+    warmupEffect(
+      'chase',
+      reds,
+      {
+        kind: 'chase',
+        mode: 'absolute',
+        steps: 3,
+        stepFade: 0.5,
+        stepValues: Float32Array.from({ length: reds.length * 3 }, (_, i) => (i % 3) / 2),
+      },
+      hz,
+    ),
+    warmupEffect('rand', reds, { waveform: 6 }, hz),
+    warmupEffect('beat', pans, { waveform: 1, rate: { mode: 'tempo', multiplier: 1 } }, hz),
+  ];
 }
 
 /** Exercise the playback pipeline once per process so V8 has optimized it. Idempotent. */
@@ -190,7 +268,8 @@ export function warmUpPlayback(): void {
     const frames = (count: number): void => {
       for (let i = 0; i < count; i++) pipeline.run((t += frameMs));
     };
-    pb.loadProgram(buildProgram(universes, 1));
+    const first = buildProgram(universes, 1);
+    pb.loadProgram(first);
     frames(2);
     for (const id of ['A', 'B', 'C', 'D']) pb.go(id);
     frames(120);
@@ -198,7 +277,19 @@ export function warmUpPlayback(): void {
     pb.setProgrammer({ slots: some, values: Float32Array.of(1, 0.5, 0.5, 0.2) }, 0.1);
     pb.setParked({ slots: Int32Array.of(4), values: Float32Array.of(0.3) });
     pb.setCuelistMaster('A', 0.5);
+    pb.setTempo(128);
+    pb.tapBeat();
+    pb.setProgrammerEffects(
+      warmupEffects(first.slots, 1)
+        .slice(0, 3)
+        .map((e) => ({
+          ...e,
+          id: `p${e.id}`,
+        })),
+    );
     frames(20);
+    pb.tapBeat();
+    pb.setProgrammerEffects([]);
     pb.clearProgrammer(0.1);
     pb.back('B');
     pb.go('A');
