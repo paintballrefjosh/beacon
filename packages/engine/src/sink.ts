@@ -28,6 +28,11 @@ export interface OutputSink {
   send(universe: number, data: Uint8Array): void;
   /** Called after all `send`s for a frame (e.g. to flush a sync packet). Optional. */
   frameEnd?(info: FrameInfo): void;
+  /**
+   * Optional: receives `EngineHost.sendSinkCommand` payloads (every sink gets every command; ignore
+   * what is not yours). Answer through `SinkContext.emit`. Called between frames, never mid-frame.
+   */
+  onCommand?(payload: unknown): void;
   /** Called on graceful stop. Send termination packets and release resources here. */
   close(): Promise<void>;
 }

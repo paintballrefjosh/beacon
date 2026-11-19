@@ -591,6 +591,8 @@ export class PlaybackEngine {
   private scaledList: Int32Array = new Int32Array(0);
   private transformList: Int32Array = new Int32Array(0);
   private outList: Int32Array = new Int32Array(0);
+  /** Counts installed programs; the input layer rebuilds its intensity mask when it changes. */
+  programRevision = 0;
 
   // ---- per-frame arrays
   private layer: Float32Array = new Float32Array(0);
@@ -1237,6 +1239,20 @@ export class PlaybackEngine {
         else if (c === 2) v = v * v * (3 - 2 * v);
       }
       cur[s] = v;
+    }
+  }
+
+  /**
+   * Mark in `mask` (one byte per output channel, all universes) the channels that carry the first
+   * (coarse) byte of an intensity slot of the loaded program: 1 there, 0 elsewhere. Used by the
+   * input layer to scale an external feed by the masters only where Beacon knows a dimmer.
+   */
+  fillIntensityMask(mask: Uint8Array): void {
+    mask.fill(0);
+    const { outList, outIndex, isIntensity } = this;
+    for (let i = 0; i < outList.length; i++) {
+      const s = outList[i]!;
+      if (isIntensity[s] === 1) mask[outIndex[s]!] = 1;
     }
   }
 
@@ -2237,6 +2253,7 @@ export class PlaybackEngine {
 
     const n = prepared.slotKeys.length;
     this.program = program;
+    this.programRevision++;
     this.programVersion = program.version;
     this.slotCount = n;
     this.settings = { ...program.settings };

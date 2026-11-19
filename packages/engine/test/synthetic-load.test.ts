@@ -34,6 +34,7 @@ describe('SyntheticLoadStage', () => {
       'virtualDimmer',
       'outputTransform',
       'encode',
+      'input',
       'testLayer',
       'syntheticLoad',
     ]);

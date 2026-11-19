@@ -78,7 +78,7 @@ frame (zero fade) and tests drive the pipeline with a virtual clock (`pipeline.r
 **Frame pipeline** (SPEC 5.1): normalized per-slot values inside `PlaybackEngine`
 (`src/playback.ts`), then bytes.
 
-`defaults → cuelists → programmer → parked → masters → virtualDimmer → outputTransform → encode → testLayer`
+`defaults → cuelists → programmer → parked → masters → virtualDimmer → outputTransform → encode → input → testLayer`
 
 - `defaults`: slot defaults. Also where queued commands, follow/wait/link timers and release
   completions are processed for this frame.
@@ -100,7 +100,9 @@ frame (zero fade) and tests drive the pipeline with a virtual clock (`pipeline.r
   axis is inverted last. The published slot values are before all of this.
 - `encode`: 8/16/24-bit big-endian into the private `base` buffers; virtual slots (universe 0)
   and slots addressing outside the engine are skipped (the latter are reported once).
-- `testLayer`: **last**. Copies `base` into the shared output and overlays the raw DMX test
+- `input`: external DMX merged with the encoded result, see "External input" below. Leaves
+  `base` alone; selects the buffer `testLayer` commits.
+- `testLayer`: **last**. Copies `base` (or the input layer's merged buffer) into the shared output and overlays the raw DMX test
   channels (`setChannel`), so a channel test wins over everything including Blackout. It also
   computes the per-universe dirty flags. Stages appended after it (the benchmark's synthetic
   load) write straight into the output.
@@ -255,6 +257,56 @@ runs (`src/effects.ts`) and the global tempo (`src/tempo.ts`).
   restart). Keep runtime imports from `@beacon/core` in this package on that subpath; type
   imports from the index are free.
 
+### External input (M7)
+
+SPEC 8.2: an existing console (sACN, Art-Net or a USB DMX widget) feeds Beacon as a merge
+source.
+
+```ts
+const engine = new EngineHost({ universeCount: 16, input: { timeoutMs: 5000 } });
+engine.setInput('console-1', 3, slots512, { mode: 'htp' }); // call for every received frame
+engine.setInput('desk', 1, slots, { mode: 'priority', priority: 150, applyMasters: 'intensity' });
+engine.clearInput('console-1'); // all its universes (or pass the universe)
+engine.getInputUniverse('console-1', 3); // 512-slot read-only view, null when gone: visualization/triggers
+engine.on('input', (e) => ...); // { kind: 'active' | 'lost', sourceId, universe }
+```
+
+A source is a `(sourceId, universe)` pair; `data` is 1..512 slots (slot 1 first) and is copied.
+The host mirrors the latest data (for `getInputUniverse`, and to re-apply live sources after a
+worker restart) and posts it to the worker as a 512-byte message; the worker copies it into a
+preallocated entry. The frame loop itself (`InputLayer.run`) allocates nothing; entries are
+allocated the first time a pair is seen and pooled afterwards.
+
+**Where it merges.** After `encode`, before `testLayer`. The feed is raw bytes, so it merges with
+Beacon's _encoded_ output (cuelists, programmer, parked, masters, curves, 16-bit encoding all
+already applied), not with slot values. `base` is only recomputed when something moves, so it is
+never edited in place: while any source is active the merged frame is built in a second buffer
+that `testLayer` commits. Raw DMX test channels still win over everything.
+
+**Merge modes** (per source, applied in ascending priority order, oldest first on ties):
+
+- `htp`: per channel, `max(Beacon, input)`.
+- `ltp`: per channel, whoever changed last. A Beacon change (fade, GO) takes the channel back;
+  the console moving a fader takes it again. A source's first frame counts as changed only for
+  non-zero channels, so a console sitting at zero does not black out Beacon.
+- `priority` (0..200, default 100): compared with `input.beaconPriority` (default 100, like
+  sACN). Higher replaces Beacon on the channels the source covers, lower is ignored, equal merges HTP.
+
+Channels past the end of a short frame are untouched.
+
+**Masters.** An external console has its own faders, so Grand Master and Blackout do **not**
+scale the feed by default. `applyMasters` (layer default in `EngineConfig.input`, overridable per
+source) is `'none'`, `'intensity'` (scale the channels Beacon's patch knows as intensity, the
+coarse byte of 16-bit dimmers) or `'all'` (every channel the source covers: for a plain dimmer
+rig only).
+
+**Loss.** No data for `timeoutMs` (default 5000, per source overridable) releases the source:
+`release: 'snap'` removes it at once, `'fade'` fades it out over `fadeMs` (the merged value
+blends back to Beacon's). Data arriving during the fade restores the source. The `'input'`
+event reports `active` and `lost`. The receivers in `@beacon/protocols` (`SacnInput`,
+`ArtNetReceiver`) emit merged per-universe frames to pass to `setInput`, and `ThresholdTrigger`
+turns channel levels into commands (hysteresis).
+
 ### Output sinks
 
 ```ts
@@ -262,6 +314,7 @@ interface OutputSink {
   open(): Promise<void>;
   send(universe: number, data: Uint8Array): void; // data is a live view; copy to keep
   frameEnd?(info: FrameInfo): void;
+  onCommand?(payload: unknown): void; // EngineHost.sendSinkCommand(payload); answer via context.emit
   close(): Promise<void>; // graceful stop: send termination packets here
 }
 // sink module: export function createSinks(config: unknown, context: SinkContext)
@@ -271,6 +324,9 @@ interface OutputSink {
 The module is loaded with a dynamic `import()` **inside the worker**, so transports (sACN,
 Art-Net, USB) live in other packages and the engine depends on none of them. The server's sink module (`apps/server/src/engine/sinks.ts`) adapts the sACN and Art-Net
 transports from `@beacon/protocols`; the benchmark has its own (`bench/src/sink.ts`). Built-in modules:
+`EngineHost.sendSinkCommand(payload)` delivers an opaque command to every sink's `onCommand`
+(between frames); the sink answers with `context.emit`, which surfaces as a `'sink'` event. The
+Enttec sink uses it to run RDM transactions on a widget the worker owns.
 `MEMORY_SINK_MODULE` (records frames, reports changes to the host as `'sink'` events) and
 `NULL_SINK_MODULE`.
 

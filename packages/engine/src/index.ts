@@ -1,4 +1,5 @@
 export * from './effects.js';
+export * from './input.js';
 export * from './engine-host.js';
 export * from './messages.js';
 export * from './paths.js';

@@ -11,7 +11,7 @@ import { warmUpPlayback } from './warmup.js';
 export interface EngineRuntimeOptions {
   config: Pick<
     WorkerConfig,
-    'universeCount' | 'frameRateHz' | 'heartbeatEveryFrames' | 'spinMs' | 'syntheticLoad'
+    'universeCount' | 'frameRateHz' | 'heartbeatEveryFrames' | 'spinMs' | 'syntheticLoad' | 'input'
   >;
   /** Shared universe buffer, `universeCount * 512` bytes. */
   universes: SharedArrayBuffer;
@@ -63,24 +63,34 @@ export class EngineRuntime {
     this.header = new Int32Array(options.header);
 
     const all = new Uint8Array(options.universes);
-    this.pipeline = new Pipeline(universeCount, all, {
-      onPlayback: (states, programVersion, tempo) => {
-        this.post({ type: 'playback', states, programVersion, tempo });
+    this.pipeline = new Pipeline(
+      universeCount,
+      all,
+      {
+        onPlayback: (states, programVersion, tempo) => {
+          this.post({ type: 'playback', states, programVersion, tempo });
+        },
+        onCueEvent: (event) => {
+          this.post({ type: 'cueEvent', ...event });
+        },
+        onNotice: (message) => {
+          this.post({ type: 'error', message, fatal: false });
+        },
+        createSlotBuffer: (slotCount, programVersion) => {
+          const buffer = new SharedArrayBuffer(
+            Math.max(1, slotCount) * Float32Array.BYTES_PER_ELEMENT,
+          );
+          this.post({ type: 'slotBuffer', buffer, slotCount, programVersion });
+          return new Float32Array(buffer, 0, slotCount);
+        },
       },
-      onCueEvent: (event) => {
-        this.post({ type: 'cueEvent', ...event });
+      {
+        ...(options.config.input ? { config: options.config.input } : {}),
+        onEvent: (event) => {
+          this.post({ type: 'input', ...event });
+        },
       },
-      onNotice: (message) => {
-        this.post({ type: 'error', message, fatal: false });
-      },
-      createSlotBuffer: (slotCount, programVersion) => {
-        const buffer = new SharedArrayBuffer(
-          Math.max(1, slotCount) * Float32Array.BYTES_PER_ELEMENT,
-        );
-        this.post({ type: 'slotBuffer', buffer, slotCount, programVersion });
-        return new Float32Array(buffer, 0, slotCount);
-      },
-    });
+    );
     if (options.config.syntheticLoad) {
       this.pipeline.append(
         new SyntheticLoadStage(universeCount, frameRateHz, options.config.syntheticLoad),
@@ -108,6 +118,9 @@ export class EngineRuntime {
     for (const t of state.testChannels) s.setTestChannel(t.universe, t.channel, t.value);
     s.grandMaster = state.grandMaster;
     s.blackout = state.blackout;
+    for (const input of state.inputs ?? []) {
+      s.input.set(input.sourceId, input.universe, input.data.subarray(0, input.length), input.opts);
+    }
     const playback = s.playback;
     playback.setTempo(state.tempo.bpm, state.tempo.beatPhase);
     if (state.program) {
@@ -182,6 +195,20 @@ export class EngineRuntime {
         break;
       case 'tapBeat':
         s.playback.tapBeat(message.at);
+        break;
+      case 'setInput':
+        s.input.set(
+          message.sourceId,
+          message.universe,
+          message.data.subarray(0, message.length),
+          message.opts,
+        );
+        break;
+      case 'clearInput':
+        s.input.clear(message.sourceId, message.universe);
+        break;
+      case 'sinkCommand':
+        for (const sink of this.sinks) sink.onCommand?.(message.payload);
         break;
       case 'fault':
       case 'stop':
