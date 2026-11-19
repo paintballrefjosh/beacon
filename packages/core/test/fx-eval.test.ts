@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyEffect,
+  applyEffectArgs,
   chaseValue,
   effectCycles,
   effectEntryValue,
@@ -347,5 +348,61 @@ describe('effectEntryValue / applyEffect', () => {
     const v = Float32Array.of(0.5);
     applyEffect(e, 0.75, 1, v, v);
     near(v[0] as number, 0.5 + 0.2 * 0.25, 5);
+  });
+
+  it('applyEffectArgs matches applyEffect and clamps the fade level', () => {
+    const n = 20;
+    const slotIdx = Int32Array.from({ length: n }, (_, i) => i);
+    const phases = Float32Array.from({ length: n }, (_, i) => (i * 0.31) % 1);
+    const e = fx({ slots: slotIdx, phases, mode: 'relative', size: 0.5, waveform: 0 });
+    const base = Float32Array.from({ length: n }, (_, i) => (i % 5) / 5);
+    const args = new Float64Array(2);
+    for (const level of [-1, 0, 0.3, 1, 2]) {
+      const a = new Float32Array(n);
+      const b = new Float32Array(n);
+      args[0] = 1.37;
+      args[1] = level;
+      applyEffect(e, 1.37, level, base, a);
+      applyEffectArgs(e, args, base, b);
+      expect(Array.from(b)).toEqual(Array.from(a));
+    }
+  });
+
+  it('chase entries sharing a phase (RGB triples) are bit-identical to chaseValue', () => {
+    const n = 30;
+    const steps = 4;
+    const slotIdx = Int32Array.from({ length: n }, (_, i) => i);
+    const phases = Float32Array.from({ length: n }, (_, i) => (Math.floor(i / 3) * 0.137) % 1);
+    const stepValues = Float32Array.from({ length: n * steps }, (_, i) => ((i * 5) % 7) / 6);
+    for (const [duty, stepFade] of [
+      [1, 0],
+      [1, 0.5],
+      [0.6, 0.3],
+    ] as const) {
+      const e = fx({ kind: 'chase', slots: slotIdx, phases, steps, stepValues, duty, stepFade });
+      for (const cycles of [0, 0.41, 7.93]) {
+        const out = new Float32Array(n);
+        applyEffect(e, cycles, 1, new Float32Array(n), out);
+        for (let k = 0; k < n; k++) {
+          expect(out[k]).toBe(Math.fround(effectEntryValue(e, k, cycles, 0)));
+        }
+      }
+    }
+  });
+
+  it('sine and circle use a table within 5e-6 of the true trigonometry', () => {
+    let worst = 0;
+    for (let i = 0; i < 20000; i++) {
+      const x = i / 20000 + 3; // exercises the cycle index wrap too
+      const p = x - Math.floor(x);
+      worst = Math.max(
+        worst,
+        Math.abs(waveformValue(0, x, 0.5) - (0.5 - 0.5 * Math.cos(2 * Math.PI * p))),
+        Math.abs(shapeValue(0, 1, x) - (0.5 + 0.5 * Math.cos(2 * Math.PI * p))),
+        Math.abs(shapeValue(0, 2, x) - (0.5 + 0.5 * Math.sin(2 * Math.PI * p))),
+        Math.abs(shapeValue(1, 2, x) - (0.5 + 0.5 * Math.sin(4 * Math.PI * p))),
+      );
+    }
+    expect(worst).toBeLessThan(5e-6);
   });
 });

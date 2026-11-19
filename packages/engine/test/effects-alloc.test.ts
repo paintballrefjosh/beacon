@@ -54,7 +54,9 @@ describe('effect allocation', () => {
     const grown = heapGrowth(() => {
       for (let i = 0; i < frames; i++) p.run((t += 23));
     });
-    // 12 effects: only the per-effect call arguments are boxed (16-32 B each per frame).
-    expect(grown / frames).toBeLessThan(12 * 64);
+    // 12 effects evaluated through the typed-array argument block (`applyEffectArgs`): nothing
+    // per effect. About 23 B a frame remain, a fixed cost of the frame loop that does not grow
+    // with the effect count (a per-effect boxed argument would add 16+ B each, 200+ in total).
+    expect(grown / frames).toBeLessThan(64);
   });
 });

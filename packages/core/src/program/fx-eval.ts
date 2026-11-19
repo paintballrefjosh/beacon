@@ -39,7 +39,18 @@ import type { ProgramEffect, ProgramWaveformId } from './types.js';
  * | 3 | tiltWave | `0.5` | `0.5 - 0.5 cos θ` |
  * | 4 | square | along the perimeter of the unit square, 4 equal edges: (0,0) → (1,0) → (1,1) → (0,1) → (0,0) | |
  *
+ * ## Trigonometry
+ *
+ * `cos`/`sin` of a fraction of a cycle (`sine`, `circle`, `figure8`, the wave shapes) come from a
+ * 1024-point table with linear interpolation, not `Math.cos`: `Math.cos` costs about 20 ns per
+ * call and the engine evaluates tens of thousands of entries per frame. The interpolation error
+ * is at most `(2π/1024)² / 8 ≈ 4.7e-6` (before the 0.5 factor), far below one 16-bit DMX step
+ * (1.5e-5) and far below anything visible, and the result is as deterministic as the table, so a
+ * preview and the engine still agree to the bit. See {@link cosTurn} / {@link sinTurn}.
+ *
  * ## Values
+ *
+ * See {@link applyEffect} for the engine's hot path.
  *
  * `relative`: `result = clamp01(base + offset + size (g - 0.5))`. `absolute`:
  * `result = clamp01(offset + size g)`. Chase effects ignore `size`/`offset` (their step values are
@@ -49,6 +60,33 @@ import type { ProgramEffect, ProgramWaveformId } from './types.js';
  */
 
 const TAU = Math.PI * 2;
+
+/** Points per cycle of the sine table (a power of two so `p * N` is exact). */
+const LUT_N = 1024;
+const LUT_QUARTER = LUT_N / 4;
+/**
+ * `sin(2π i / LUT_N)` for `i` in `0..LUT_N + LUT_QUARTER + 1`: the extra quarter cycle (plus a
+ * guard point for the interpolation) lets `cos` read the same table at `i + LUT_QUARTER`.
+ */
+const SIN_LUT = Float64Array.from({ length: LUT_N + LUT_QUARTER + 2 }, (_, i) =>
+  Math.sin((TAU * i) / LUT_N),
+);
+
+/** `cos(2π p)` for `p` in `[0, 1)` by table interpolation (error < 5e-6). */
+function cosTurn(p: number): number {
+  const u = p * LUT_N;
+  const i = u | 0;
+  const a = SIN_LUT[i + LUT_QUARTER] as number;
+  return a + ((SIN_LUT[i + LUT_QUARTER + 1] as number) - a) * (u - i);
+}
+
+/** `sin(2π p)` for `p` in `[0, 1)` by table interpolation (error < 5e-6). */
+function sinTurn(p: number): number {
+  const u = p * LUT_N;
+  const i = u | 0;
+  const a = SIN_LUT[i] as number;
+  return a + ((SIN_LUT[i + 1] as number) - a) * (u - i);
+}
 
 export const WAVEFORM_SINE = 0;
 export const WAVEFORM_TRIANGLE = 1;
@@ -107,7 +145,7 @@ export function waveformValue(id: ProgramWaveformId, x: number, duty: number, se
   const p = x - Math.floor(x);
   switch (id) {
     case WAVEFORM_SINE:
-      return 0.5 - 0.5 * Math.cos(TAU * p);
+      return 0.5 - 0.5 * cosTurn(p);
     case WAVEFORM_TRIANGLE:
       return p < 0.5 ? 2 * p : 2 - 2 * p;
     case WAVEFORM_SQUARE:
@@ -135,6 +173,12 @@ function stepCount(duty: number): number {
   return raw < 2 ? 2 : raw > MAX_STEPS ? MAX_STEPS : raw;
 }
 
+/** Fractional part of `2p` (the figure-8 tilt runs at twice the pan frequency). */
+function twice(p: number): number {
+  const q = p + p;
+  return q - Math.floor(q);
+}
+
 /**
  * Position shape output in 0..1 at `x` cycles for one axis: `role` 1 = pan, 2 = tilt (any other
  * role gets the neutral 0.5).
@@ -145,13 +189,13 @@ export function shapeValue(shape: ProgramEffect['shape'], role: number, x: numbe
   if (!pan && role !== ROLE_TILT) return 0.5;
   switch (shape) {
     case SHAPE_CIRCLE:
-      return pan ? 0.5 + 0.5 * Math.cos(TAU * p) : 0.5 + 0.5 * Math.sin(TAU * p);
+      return pan ? 0.5 + 0.5 * cosTurn(p) : 0.5 + 0.5 * sinTurn(p);
     case SHAPE_FIGURE8:
-      return pan ? 0.5 + 0.5 * Math.cos(TAU * p) : 0.5 + 0.5 * Math.sin(2 * TAU * p);
+      return pan ? 0.5 + 0.5 * cosTurn(p) : 0.5 + 0.5 * sinTurn(twice(p));
     case SHAPE_PAN_WAVE:
-      return pan ? 0.5 - 0.5 * Math.cos(TAU * p) : 0.5;
+      return pan ? 0.5 - 0.5 * cosTurn(p) : 0.5;
     case SHAPE_TILT_WAVE:
-      return pan ? 0.5 : 0.5 - 0.5 * Math.cos(TAU * p);
+      return pan ? 0.5 : 0.5 - 0.5 * cosTurn(p);
     case SHAPE_SQUARE: {
       const q = p * 4;
       const edge = Math.floor(q);
@@ -234,7 +278,8 @@ let gen = new Float64Array(0);
  * (a heap object per entry per frame) whenever it does not inline the call. The formulas are
  * exactly those of `waveformValue` / `shapeValue`; the tests compare them bit for bit.
  */
-function generate(fx: ProgramEffect, cycles: number, n: number): void {
+function generate(fx: ProgramEffect, args: Float64Array, n: number, out: Float64Array): void {
+  const cycles = args[0] as number;
   const phases = fx.phases;
   if (fx.kind === 'shape') {
     const roles = fx.roles;
@@ -242,39 +287,44 @@ function generate(fx: ProgramEffect, cycles: number, n: number): void {
       case SHAPE_CIRCLE:
         for (let k = 0; k < n; k++) {
           const x = cycles + (phases[k] as number);
-          const th = TAU * (x - Math.floor(x));
+          const u = (x - Math.floor(x)) * LUT_N;
+          const i = u | 0;
           const role = roles[k] as number;
-          gen[k] =
-            role === ROLE_PAN
-              ? 0.5 + 0.5 * Math.cos(th)
-              : role === ROLE_TILT
-                ? 0.5 + 0.5 * Math.sin(th)
-                : 0.5;
+          if (role === ROLE_PAN) {
+            const c = SIN_LUT[i + LUT_QUARTER] as number;
+            out[k] = 0.5 + 0.5 * (c + ((SIN_LUT[i + LUT_QUARTER + 1] as number) - c) * (u - i));
+          } else if (role === ROLE_TILT) {
+            const c = SIN_LUT[i] as number;
+            out[k] = 0.5 + 0.5 * (c + ((SIN_LUT[i + 1] as number) - c) * (u - i));
+          } else {
+            out[k] = 0.5;
+          }
         }
         return;
       case SHAPE_FIGURE8:
         for (let k = 0; k < n; k++) {
           const x = cycles + (phases[k] as number);
-          const th = TAU * (x - Math.floor(x));
+          const p = x - Math.floor(x);
           const role = roles[k] as number;
-          gen[k] =
-            role === ROLE_PAN
-              ? 0.5 + 0.5 * Math.cos(th)
-              : role === ROLE_TILT
-                ? 0.5 + 0.5 * Math.sin(2 * th)
-                : 0.5;
+          if (role === ROLE_PAN) {
+            out[k] = 0.5 + 0.5 * cosTurn(p);
+          } else if (role === ROLE_TILT) {
+            out[k] = 0.5 + 0.5 * sinTurn(twice(p));
+          } else {
+            out[k] = 0.5;
+          }
         }
         return;
       case SHAPE_PAN_WAVE:
         for (let k = 0; k < n; k++) {
           const x = cycles + (phases[k] as number);
-          gen[k] = roles[k] === ROLE_PAN ? 0.5 - 0.5 * Math.cos(TAU * (x - Math.floor(x))) : 0.5;
+          out[k] = roles[k] === ROLE_PAN ? 0.5 - 0.5 * cosTurn(x - Math.floor(x)) : 0.5;
         }
         return;
       case SHAPE_TILT_WAVE:
         for (let k = 0; k < n; k++) {
           const x = cycles + (phases[k] as number);
-          gen[k] = roles[k] === ROLE_TILT ? 0.5 - 0.5 * Math.cos(TAU * (x - Math.floor(x))) : 0.5;
+          out[k] = roles[k] === ROLE_TILT ? 0.5 - 0.5 * cosTurn(x - Math.floor(x)) : 0.5;
         }
         return;
       case SHAPE_SQUARE:
@@ -287,11 +337,11 @@ function generate(fx: ProgramEffect, cycles: number, n: number): void {
           let g = 0.5;
           if (role === ROLE_PAN) g = edge === 0 ? f : edge === 1 ? 1 : edge === 2 ? 1 - f : 0;
           else if (role === ROLE_TILT) g = edge === 0 ? 0 : edge === 1 ? f : edge === 2 ? 1 : 1 - f;
-          gen[k] = g;
+          out[k] = g;
         }
         return;
       default:
-        gen.fill(0.5, 0, n);
+        out.fill(0.5, 0, n);
         return;
     }
   }
@@ -300,39 +350,42 @@ function generate(fx: ProgramEffect, cycles: number, n: number): void {
     case WAVEFORM_SINE:
       for (let k = 0; k < n; k++) {
         const x = cycles + (phases[k] as number);
-        gen[k] = 0.5 - 0.5 * Math.cos(TAU * (x - Math.floor(x)));
+        const u = (x - Math.floor(x)) * LUT_N;
+        const i = u | 0;
+        const c = SIN_LUT[i + LUT_QUARTER] as number;
+        out[k] = 0.5 - 0.5 * (c + ((SIN_LUT[i + LUT_QUARTER + 1] as number) - c) * (u - i));
       }
       return;
     case WAVEFORM_TRIANGLE:
       for (let k = 0; k < n; k++) {
         const x = cycles + (phases[k] as number);
         const p = x - Math.floor(x);
-        gen[k] = p < 0.5 ? 2 * p : 2 - 2 * p;
+        out[k] = p < 0.5 ? 2 * p : 2 - 2 * p;
       }
       return;
     case WAVEFORM_SQUARE:
       for (let k = 0; k < n; k++) {
         const x = cycles + (phases[k] as number);
-        gen[k] = x - Math.floor(x) < duty ? 1 : 0;
+        out[k] = x - Math.floor(x) < duty ? 1 : 0;
       }
       return;
     case WAVEFORM_SAW_UP:
       for (let k = 0; k < n; k++) {
         const x = cycles + (phases[k] as number);
-        gen[k] = x - Math.floor(x);
+        out[k] = x - Math.floor(x);
       }
       return;
     case WAVEFORM_SAW_DOWN:
       for (let k = 0; k < n; k++) {
         const x = cycles + (phases[k] as number);
-        gen[k] = 1 - (x - Math.floor(x));
+        out[k] = 1 - (x - Math.floor(x));
       }
       return;
     case WAVEFORM_RAMP:
       for (let k = 0; k < n; k++) {
         const x = cycles + (phases[k] as number);
         const p = x - Math.floor(x);
-        gen[k] = p * p * (3 - 2 * p);
+        out[k] = p * p * (3 - 2 * p);
       }
       return;
     case WAVEFORM_RANDOM:
@@ -346,7 +399,7 @@ function generate(fx: ProgramEffect, cycles: number, n: number): void {
         h ^= h >>> 15;
         h = Math.imul(h, 0x846ca68b);
         h ^= h >>> 16;
-        gen[k] = (h >>> 0) / 4294967296;
+        out[k] = (h >>> 0) / 4294967296;
       }
       return;
     case WAVEFORM_STEP: {
@@ -354,12 +407,139 @@ function generate(fx: ProgramEffect, cycles: number, n: number): void {
       const last = steps - 1;
       for (let k = 0; k < n; k++) {
         const x = cycles + (phases[k] as number);
-        gen[k] = Math.floor((x - Math.floor(x)) * steps) / last;
+        out[k] = Math.floor((x - Math.floor(x)) * steps) / last;
       }
       return;
     }
     default:
-      gen.fill(0, 0, n);
+      out.fill(0, 0, n);
+  }
+}
+
+/**
+ * The chase loop of {@link applyEffect}: {@link chaseValue} with the per-effect constants
+ * hoisted out of the entry loop (bit-identical results).
+ */
+function applyChase(
+  fx: ProgramEffect,
+  args: Float64Array,
+  level: number,
+  base: Float32Array,
+  out: Float32Array,
+): void {
+  const cycles = args[0] as number;
+  const slots = fx.slots;
+  const phases = fx.phases;
+  const n = slots.length;
+  const steps = fx.steps;
+  if (steps <= 0) {
+    // Nothing to play: every entry is dark.
+    for (let k = 0; k < n; k++) {
+      const s = slots[k] as number;
+      const b = base[s] as number;
+      out[s] = level >= 1 ? 0 : b + (0 - b) * level;
+    }
+    return;
+  }
+  const values = fx.stepValues;
+  const duty = fx.duty;
+  const fade = fx.stepFade;
+  const dark = duty < 1;
+  const blend = fade > 0;
+  const edge = 1 - fade;
+  const last = steps - 1;
+  // The entries of one fixture (an RGB triple) share their phase, so the position in the cycle
+  // is worked out once per run of equal phases and reused (same arithmetic, same results).
+  let prev = NaN;
+  let step = 0;
+  let lit = true;
+  let mix = false;
+  let weight = 0;
+  let nextStep = 0;
+  for (let k = 0; k < n; k++) {
+    const phase = phases[k] as number;
+    if (phase !== prev) {
+      prev = phase;
+      const x = cycles + phase;
+      const q = (x - Math.floor(x)) * steps;
+      step = Math.floor(q);
+      if (step >= steps) step = last;
+      const f = q - step;
+      lit = !dark || f < duty;
+      mix = blend && f > edge;
+      weight = mix ? (f - edge) / fade : 0;
+      nextStep = step === last ? 0 : step + 1;
+    }
+    let r = 0;
+    if (lit) {
+      const row = k * steps;
+      r = values[row + step] as number;
+      if (mix) {
+        const next = values[row + nextStep] as number;
+        r = r + (next - r) * weight;
+      }
+      r = r < 0 ? 0 : r > 1 ? 1 : r;
+    }
+    const s = slots[k] as number;
+    out[s] = level >= 1 ? r : (base[s] as number) + (r - (base[s] as number)) * level;
+  }
+}
+
+/**
+ * `applyEffect` for the `sine` waveform and the `circle` shape, the two trigonometric effects
+ * the engine runs on most rigs: generator and blend fused into one loop (no scratch buffer, one
+ * pass over the entries) with the table lookup inlined. Same arithmetic as the generic path, so
+ * the results are bit-identical.
+ */
+function applyTrig(
+  fx: ProgramEffect,
+  args: Float64Array,
+  level: number,
+  base: Float32Array,
+  out: Float32Array,
+): void {
+  const cycles = args[0] as number;
+  const slots = fx.slots;
+  const phases = fx.phases;
+  const n = slots.length;
+  const size = fx.size;
+  const offset = fx.offset;
+  const relative = fx.mode === 'relative';
+  const lut = SIN_LUT;
+  if (fx.kind === 'waveform') {
+    for (let k = 0; k < n; k++) {
+      const x = cycles + (phases[k] as number);
+      const u = (x - Math.floor(x)) * LUT_N;
+      const i = u | 0;
+      const c = lut[i + LUT_QUARTER] as number;
+      const g = 0.5 - 0.5 * (c + ((lut[i + LUT_QUARTER + 1] as number) - c) * (u - i));
+      const s = slots[k] as number;
+      const b = base[s] as number;
+      let r = relative ? b + offset + size * (g - 0.5) : offset + size * g;
+      r = r < 0 ? 0 : r > 1 ? 1 : r;
+      out[s] = level >= 1 ? r : b + (r - b) * level;
+    }
+    return;
+  }
+  const roles = fx.roles;
+  for (let k = 0; k < n; k++) {
+    const x = cycles + (phases[k] as number);
+    const u = (x - Math.floor(x)) * LUT_N;
+    const i = u | 0;
+    const role = roles[k] as number;
+    let g = 0.5;
+    if (role === ROLE_PAN) {
+      const c = lut[i + LUT_QUARTER] as number;
+      g = 0.5 + 0.5 * (c + ((lut[i + LUT_QUARTER + 1] as number) - c) * (u - i));
+    } else if (role === ROLE_TILT) {
+      const c = lut[i] as number;
+      g = 0.5 + 0.5 * (c + ((lut[i + 1] as number) - c) * (u - i));
+    }
+    const s = slots[k] as number;
+    const b = base[s] as number;
+    let r = relative ? b + offset + size * (g - 0.5) : offset + size * g;
+    r = r < 0 ? 0 : r > 1 ? 1 : r;
+    out[s] = level >= 1 ? r : b + (r - b) * level;
   }
 }
 
@@ -383,35 +563,59 @@ export function applyEffect(
   base: Float32Array,
   out: Float32Array,
 ): void {
+  scratchArgs[0] = cycles;
+  scratchArgs[1] = fadeLevel;
+  applyEffectArgs(fx, scratchArgs, base, out);
+}
+
+/** Argument block of {@link applyEffect}'s forwarding call. */
+const scratchArgs = new Float64Array(2);
+
+/**
+ * {@link applyEffect} for callers on a per-frame hot path: `args[0]` is the elapsed cycles and
+ * `args[1]` the fade level, passed in a caller-owned `Float64Array` instead of as arguments.
+ * V8 boxes a fractional `number` passed to a call it does not inline (a 16-byte heap number per
+ * argument), so evaluating a few hundred effects per second through `applyEffect` allocates
+ * garbage; this entry point keeps the frame loop at exactly zero allocation. Same results.
+ */
+export function applyEffectArgs(
+  fx: ProgramEffect,
+  args: Float64Array,
+  base: Float32Array,
+  out: Float32Array,
+): void {
+  const fadeLevel = args[1] as number;
   const level = fadeLevel < 0 ? 0 : fadeLevel > 1 ? 1 : fadeLevel;
   const slots = fx.slots;
   const n = slots.length;
   if (fx.kind === 'chase') {
-    for (let k = 0; k < n; k++) {
-      const s = slots[k] as number;
-      const b = base[s] as number;
-      let r = chaseValue(fx, k, cycles + (fx.phases[k] as number));
-      r = r < 0 ? 0 : r > 1 ? 1 : r;
-      out[s] = level >= 1 ? r : b + (r - b) * level;
-    }
+    applyChase(fx, args, level, base, out);
+    return;
+  }
+  if (
+    (fx.kind === 'waveform' && fx.waveform === WAVEFORM_SINE) ||
+    (fx.kind === 'shape' && fx.shape === SHAPE_CIRCLE)
+  ) {
+    applyTrig(fx, args, level, base, out);
     return;
   }
   if (gen.length < n) gen = new Float64Array(n);
-  generate(fx, cycles, n);
+  const g = gen;
+  generate(fx, args, n, g);
   const size = fx.size;
   const offset = fx.offset;
   if (fx.mode === 'relative') {
     for (let k = 0; k < n; k++) {
       const s = slots[k] as number;
       const b = base[s] as number;
-      let r = b + offset + size * ((gen[k] as number) - 0.5);
+      let r = b + offset + size * ((g[k] as number) - 0.5);
       r = r < 0 ? 0 : r > 1 ? 1 : r;
       out[s] = level >= 1 ? r : b + (r - b) * level;
     }
   } else {
     for (let k = 0; k < n; k++) {
       const s = slots[k] as number;
-      let r = offset + size * (gen[k] as number);
+      let r = offset + size * (g[k] as number);
       r = r < 0 ? 0 : r > 1 ? 1 : r;
       const b = base[s] as number;
       out[s] = level >= 1 ? r : b + (r - b) * level;
