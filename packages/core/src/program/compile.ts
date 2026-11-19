@@ -10,11 +10,13 @@ import type {
   Preset,
 } from '../schemas/index.js';
 import type { Diagnostic } from './diagnostics.js';
-import { resolveCuelistValues } from './resolve.js';
+import { EffectCompileCache, expandPresetEffects, presetIdsOf } from './fx-compile.js';
+import { resolveCuelistEffects, resolveCuelistValues } from './resolve.js';
 import type {
   PlaybackProgram,
   ProgramCue,
   ProgramCuelist,
+  ProgramEffect,
   ProgramSettings,
   ProgramTiming,
   ProgramTrigger,
@@ -120,7 +122,13 @@ function compileTiming(timing: Cue['timing']): ProgramTiming {
  * - Cue values are the full resolved look. `unrecordedFixtures: 'hold'` is applied by the
  *   engine at runtime (slots the cuelist touched before but this cue does not set); the
  *   compiler only records the flag.
- * - Effects (`cue.effects`) are not compiled yet (M6).
+ * - **Effects** (SPEC §6): `ProgramCue.effects` are the effects running while the cue is active.
+ *   They follow the value rules: a blocked cue has exactly its own effects, a tracking cue
+ *   inherits the previous cue's effects and adds/overrides by effect id (there is no per-effect
+ *   stop in a tracking cue; use a blocked cue). Effects of FX presets referenced by the cue's
+ *   (resolved) values come first, with id `presetId:effectId`, then the cue's own. See
+ *   `compileEffect` for how an effect becomes slots and phases. Effects that track unchanged
+ *   compile once and share the same `ProgramEffect` object across cues.
  * - `trigger: timecode` is compiled as `go` with a warning. A `link` to a cue that is not in
  *   the same cuelist compiles to `null` with a warning.
  * - Never throws on bad data; problems become diagnostics (duplicates are collapsed).
@@ -130,12 +138,14 @@ export function compileProgram(input: CompileInput): CompileResult {
   const { ctx, diagnostics: layoutDiagnostics } = createProgramContext(input);
   layoutDiagnostics.forEach(report);
   const sink = new ScratchSink(ctx.slots.length);
+  const fxCache = new EffectCompileCache();
 
   const cuelists: ProgramCuelist[] = input.cuelists.map((cuelist) => {
     const cues = isSorted(cuelist.cues)
       ? cuelist.cues
       : [...cuelist.cues].sort((a, b) => compareCueNumbers(a.number, b.number));
     const looks = resolveCuelistValues({ ...cuelist, cues });
+    const fxLooks = resolveCuelistEffects({ ...cuelist, cues });
     const indexById = new Map(cues.map((c, i) => [c.id as string, i]));
 
     const programCues: ProgramCue[] = cues.map((cue, i) => {
@@ -145,6 +155,21 @@ export function compileProgram(input: CompileInput): CompileResult {
         resolveFixtureInto(sink, fixtureId, look[fixtureId] as AttributeValues, ctx, report, ref);
       }
       const { slots, values } = sink.drain();
+
+      // Effects: FX presets referenced by the look, then the cue's own/tracked effects.
+      const effects: ProgramEffect[] = [];
+      const presetRefs = new Map<string, true>();
+      for (const fixtureId in look) {
+        for (const id of presetIdsOf(look[fixtureId] as AttributeValues)) presetRefs.set(id, true);
+      }
+      for (const p of expandPresetEffects(presetRefs, ctx)) {
+        const compiled = fxCache.compile(p.original, p.presetId, ctx, report, ref);
+        if (compiled) effects.push(compiled);
+      }
+      for (const fx of fxLooks[i] ?? []) {
+        const compiled = fxCache.compile(fx, null, ctx, report, ref);
+        if (compiled) effects.push(compiled);
+      }
 
       let trigger: ProgramTrigger;
       if (cue.trigger.kind === 'timecode') {
@@ -184,7 +209,7 @@ export function compileProgram(input: CompileInput): CompileResult {
         trigger,
         link,
         markEnabled: cue.markEnabled,
-        effects: [],
+        effects,
       };
     });
 

@@ -4,6 +4,7 @@ export * from './color.js';
 export * from './layout.js';
 export * from './values.js';
 export * from './selection.js';
+export * from './fx-compile.js';
 export * from './resolve.js';
 export * from './compile.js';
 export * from './visual.js';
