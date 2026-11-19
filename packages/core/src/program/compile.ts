@@ -184,6 +184,7 @@ export function compileProgram(input: CompileInput): CompileResult {
         trigger,
         link,
         markEnabled: cue.markEnabled,
+        effects: [],
       };
     });
 

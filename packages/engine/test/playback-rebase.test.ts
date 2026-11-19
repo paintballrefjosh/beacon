@@ -100,6 +100,7 @@ function randomProgram(r: () => number): PlaybackProgram {
               : { kind: 'wait', waitSec: secs() },
         link: r() < 0.1 ? { cueIndex: 0, loopCount: 1 + Math.floor(r() * 2) } : null,
         markEnabled: r() < 0.6,
+        effects: [],
       });
     }
     cuelists.push({
@@ -212,6 +213,7 @@ describe('cue rebase', () => {
         trigger: { kind: 'go' },
         link: null,
         markEnabled: true,
+        effects: [],
       };
     };
     const pipeline = new Pipeline(universes);

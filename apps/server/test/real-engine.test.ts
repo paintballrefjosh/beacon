@@ -262,6 +262,7 @@ describe('RealEngine', () => {
               trigger: { kind: 'go' },
               link: null,
               markEnabled: true,
+              effects: [],
             },
           ],
         },

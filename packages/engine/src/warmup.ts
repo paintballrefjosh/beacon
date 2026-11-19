@@ -135,6 +135,7 @@ function buildProgram(universes: number, version: number): PlaybackProgram {
       trigger: { kind: 'follow', waitSec: 0 },
       link: null,
       markEnabled: true,
+      effects: [],
     };
   };
   const list = (

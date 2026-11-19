@@ -66,6 +66,7 @@ export function cue(
     trigger: { kind: 'go' },
     link: null,
     markEnabled: true,
+    effects: [],
     ...rest,
   };
 }

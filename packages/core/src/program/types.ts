@@ -94,6 +94,8 @@ export interface ProgramCue {
   link: { cueIndex: number; loopCount: number | null } | null;
   /** Move-in-black allowed for this cue's non-intensity values (SPEC §5.3). */
   markEnabled: boolean;
+  /** Effects that run while this cue is the cuelist's active cue (SPEC §6). */
+  effects: ProgramEffect[];
 }
 
 export interface ProgramCuelist {
@@ -125,6 +127,61 @@ export interface PlaybackProgram {
   slots: ProgramSlot[];
   cuelists: ProgramCuelist[];
   settings: ProgramSettings;
+}
+
+// ---------------------------------------------------------------------------
+// Effects (SPEC §6, M6)
+// ---------------------------------------------------------------------------
+
+/** Waveform generator ids (index into `WAVEFORMS` in schemas/effect.ts). */
+export type ProgramWaveformId = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
+
+/**
+ * A compiled effect. The compiler has resolved targets (groups/fixtures), attributes, colour
+ * intents and position presets to slots, and has baked every per-slot phase (start + spread +
+ * blocks/wings/direction + spatial position) into `phases`. The engine (and the web preview,
+ * through the shared evaluator) only needs time/tempo to produce values.
+ *
+ * Value semantics (normalized 0..1, before masters): for `mode: 'relative'` the effect adds
+ * `offset + size * (g - 0.5)` to the underlying layer value (g = generator output 0..1);
+ * for `'absolute'` it replaces it with `offset + size * g`. Results are clamped to 0..1.
+ * Chase effects are always absolute (they select step values).
+ */
+export interface ProgramEffect {
+  /** Effect instance id (stable across reloads; carries runtime phase/fade state). */
+  id: string;
+  kind: 'waveform' | 'shape' | 'chase';
+  /** `waveform` kind: generator id. `shape` kind: ignored. */
+  waveform: ProgramWaveformId;
+  /** `shape` kind: 0 circle, 1 figure8, 2 panWave, 3 tiltWave, 4 square. */
+  shape: 0 | 1 | 2 | 3 | 4;
+  /** Cycles per second, or cycles per beat × the global tempo. */
+  rate: { mode: 'hz'; hz: number } | { mode: 'tempo'; multiplier: number };
+  size: number;
+  offset: number;
+  mode: 'relative' | 'absolute';
+  /** Fraction of the cycle that is "on" for square/step waveforms and chase steps (0..1). */
+  duty: number;
+  fadeInSec: number;
+  fadeOutSec: number;
+  /** Target slots (one entry per driven slot). */
+  slots: Int32Array;
+  /** Phase offset per entry in `slots`, in cycles (0..1). */
+  phases: Float32Array;
+  /**
+   * Per-entry role for `shape` effects: 1 = pan, 2 = tilt (shapes drive pan/tilt pairs with
+   * cos/sin); 0 for everything else.
+   */
+  roles: Uint8Array;
+  /** `chase` kind: number of steps (colours) per cycle; 0 otherwise. */
+  steps: number;
+  /**
+   * `chase` kind: absolute value per (entry, step), row-major `values[entry * steps + step]`
+   * (each colour already resolved per fixture by the colour engine). Empty otherwise.
+   */
+  stepValues: Float32Array;
+  /** `chase` kind: crossfade fraction between steps (0 = snap, 1 = full fade). */
+  stepFade: number;
 }
 
 /** A sparse slot→value set (programmer, parked values, preview overlays). */
