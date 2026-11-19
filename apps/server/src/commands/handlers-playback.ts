@@ -7,6 +7,7 @@ import {
   cuelistRelease,
   cuelistReleaseAll,
   cuelistSetMaster,
+  effectInstanceSchema,
   fixturePark,
   fixtureUnpark,
   masterBlackoutToggle,
@@ -14,7 +15,10 @@ import {
   playbackRestoreHouseLook,
   programmerApplyPreset,
   programmerClear,
+  programmerClearEffects,
   programmerHighlight,
+  programmerRemoveEffect,
+  programmerSetEffect,
   programmerSetAttribute,
   programmerSetColor,
   programmerSetIntensity,
@@ -25,6 +29,8 @@ import {
   selectionNext,
   selectionPrev,
   selectionSet,
+  tempoSet,
+  tempoTap,
 } from '@beacon/core';
 import type {
   AttributeValue,
@@ -192,6 +198,43 @@ export function registerPlaybackHandlers(registry: CommandRegistry<ServerContext
     return { cleared: programmer.clear(ctx.actor, input.fadeSec ?? 0) };
   });
 
+  registry.register(programmerSetEffect, (input, ctx) => {
+    const { programmer } = ctx.services;
+    programmer.assertMayUse(ctx.actor, programmer.mode(ctx.actor));
+    const compiled = compiledShow(ctx);
+    const given = input.effect.targets;
+    const fixtureIds = given.fixtureIds ?? [];
+    let targets = given;
+    if (!given.groupId && fixtureIds.length === 0) {
+      // A template: apply it to what the caller has selected.
+      const selection = programmer.selection(ctx.actor);
+      if (selection.length === 0) {
+        throw BeaconError.conflict(
+          'The effect has no targets and nothing is selected. Select fixtures (selection.set) or give targets.',
+        );
+      }
+      targets = { fixtureIds: [...selection] as Id<'Fixture'>[] };
+    } else {
+      // Unknown groups and fixtures are NOT_FOUND.
+      programmer.expand({ fixtureIds, groupIds: given.groupId ? [given.groupId] : [] }, compiled);
+    }
+    const effect = effectInstanceSchema.parse({ ...input.effect, targets });
+    programmer.setEffect(ctx.actor, effect);
+    return { effect, mode: programmer.mode(ctx.actor) };
+  });
+
+  registry.register(programmerRemoveEffect, (input, ctx) => {
+    const { programmer } = ctx.services;
+    programmer.assertMayUse(ctx.actor, programmer.mode(ctx.actor));
+    return { removed: programmer.removeEffect(ctx.actor, input.effectId) };
+  });
+
+  registry.register(programmerClearEffects, (_input, ctx) => {
+    const { programmer } = ctx.services;
+    programmer.assertMayUse(ctx.actor, programmer.mode(ctx.actor));
+    return { cleared: programmer.clearEffects(ctx.actor) };
+  });
+
   registry.register(programmerSetMode, (input, ctx) => {
     ctx.services.programmer.assertMayUse(ctx.actor, input.mode);
     ctx.services.programmer.setMode(ctx.actor, input.mode);
@@ -334,6 +377,14 @@ export function registerPlaybackHandlers(registry: CommandRegistry<ServerContext
     services.playback.setBlackout(on);
     return { blackout: on };
   });
+
+  registry.register(tempoSet, (input, { services }) => ({
+    bpm: services.playback.setTempo(input.bpm),
+  }));
+
+  registry.register(tempoTap, async (_input, { services }) => ({
+    bpm: await services.playback.tap(),
+  }));
 
   registry.register(playbackRestoreHouseLook, async (_input, { services }) => {
     const compiled = services.program.ensureFresh();

@@ -1,6 +1,7 @@
 import {
   cueRecordSchema,
   cuelistRecordSchema,
+  effectTemplateSchema,
   fixtureProfileSchema,
   fixtureSchema,
   groupSchema,
@@ -103,6 +104,14 @@ registerDocTable({
   entity: 'preset',
   parse: (doc) => toJsonDoc(presetSchema.parse(doc)),
   label: presetLabel,
+});
+
+registerDocTable({
+  scope: 'show',
+  table: 'effects',
+  entity: 'effect',
+  parse: (doc) => toJsonDoc(effectTemplateSchema.parse(doc)),
+  label: (doc) => `effect "${str(field(doc, 'name'))}"`,
 });
 
 registerDocTable({

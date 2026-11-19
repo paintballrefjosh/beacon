@@ -4,6 +4,7 @@ import type {
   PlaybackProgram,
   ProgramCue,
   ProgramCuelist,
+  ProgramEffect,
   SlotValues,
 } from '@beacon/core';
 import { DMX_CHANNELS } from './facade.js';
@@ -13,6 +14,7 @@ import type {
   EngineFacadeEvent,
   EnginePlaybackEvent,
   EngineStats,
+  EngineTempo,
   SlotSnapshot,
 } from './facade.js';
 
@@ -69,12 +71,21 @@ export class FakeEngine implements EngineFacade {
   readonly #playbackListeners = new Set<(event: EnginePlaybackEvent) => void>();
   readonly #cueListeners = new Set<(event: EngineCueEvent) => void>();
   #notifyScheduled = false;
+  #programmerEffects: ProgramEffect[] = [];
+  #bpm = 120;
+  /** Wall-clock time (ms) of the beat the phase is measured from. */
+  #beatAnchor = Date.now();
+  #taps: number[] = [];
   #pendingCueEvents: EngineCueEvent[] = [];
 
   /** Programs passed to `loadProgram`, in order (for tests). */
   readonly loadedPrograms: PlaybackProgram[] = [];
   /** Every playback call, e.g. `go:<cuelistId>` (for tests). */
   readonly playbackCalls: string[] = [];
+  /** Every `setProgrammerEffects` call, in order (for tests). */
+  readonly programmerEffectCalls: ProgramEffect[][] = [];
+  /** Every tempo call, `set:<bpm>` or `tap:<at>`, in order (for tests). */
+  readonly tempoCalls: string[] = [];
   /** Every `setProgrammer` / `clearProgrammer` call (for tests: blind edits must add none). */
   readonly programmerCalls: { kind: 'set' | 'clear'; slots: number; fadeSec: number }[] = [];
 
@@ -275,6 +286,48 @@ export class FakeEngine implements EngineFacade {
     this.#finish();
   }
 
+  setProgrammerEffects(effects: readonly ProgramEffect[]): void {
+    this.programmerEffectCalls.push([...effects]);
+    this.#programmerEffects = [...effects];
+    this.#notify();
+  }
+
+  /** The programmer effects last set (for tests). */
+  get programmerEffects(): readonly ProgramEffect[] {
+    return this.#programmerEffects;
+  }
+
+  setTempo(bpm: number): void {
+    if (!Number.isFinite(bpm) || bpm < 1 || bpm > 999) {
+      throw new RangeError('bpm must be in 1..999');
+    }
+    this.tempoCalls.push(`set:${bpm}`);
+    this.#bpm = bpm;
+    this.#notify();
+  }
+
+  /** Same tap rules as the real engine: mean interval of the last 8 taps, a gap over 3 s restarts. */
+  tap(at: number = Date.now()): void {
+    this.tempoCalls.push(`tap:${at}`);
+    const last = this.#taps[this.#taps.length - 1];
+    if (last !== undefined && at - last > 3000) this.#taps = [];
+    this.#taps.push(at);
+    if (this.#taps.length > 8) this.#taps.shift();
+    const first = this.#taps[0] as number;
+    if (this.#taps.length >= 2 && at > first) {
+      const bpm = (60000 * (this.#taps.length - 1)) / (at - first);
+      this.#bpm = Math.min(999, Math.max(1, bpm));
+    }
+    this.#beatAnchor = at;
+    this.#notify();
+  }
+
+  getTempo(): EngineTempo {
+    const beat = 60000 / this.#bpm;
+    const phase = ((((Date.now() - this.#beatAnchor) / beat) % 1) + 1) % 1;
+    return { bpm: this.#bpm, beatPhase: phase };
+  }
+
   getSlotValues(): SlotSnapshot | null {
     if (!this.#program || !this.#slotValues) return null;
     return { values: this.#slotValues, programVersion: this.#program.version };
@@ -382,11 +435,10 @@ export class FakeEngine implements EngineFacade {
       const events = this.#pendingCueEvents;
       this.#pendingCueEvents = [];
       const program = this.#program;
-      if (program) {
-        const states = this.playbackStates();
-        for (const listener of [...this.#playbackListeners]) {
-          listener({ states, programVersion: program.version });
-        }
+      const states = program ? this.playbackStates() : [];
+      const tempo = this.getTempo();
+      for (const listener of [...this.#playbackListeners]) {
+        listener({ states, programVersion: program?.version ?? 0, tempo });
       }
       for (const event of events) for (const listener of [...this.#cueListeners]) listener(event);
     });

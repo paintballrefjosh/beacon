@@ -126,15 +126,22 @@ export const playbackRestoreHouseLook = defineCommand({
   output: z.object({ cuelistId: cuelistIdSchema, cueId: cueIdSchema }),
 });
 
+/** What `tempo.set` accepts (a BPM entry field). */
 const bpmSchema = z.number().min(20).max(300);
+/** Tempo as the engine reports it: tapping can land outside the entry range (1..999). */
+const reportedBpmSchema = z.number().min(1).max(999);
 
 export const tempoTap = defineCommand({
   ...playback,
   name: 'tempo.tap',
   title: 'Tap tempo',
-  description: 'Register a tempo tap. The tempo is derived from the interval between taps.',
+  description:
+    'Register a tempo tap (SPEC §6). The tempo is the mean interval of the last taps (a gap ' +
+    'over 3 seconds starts a new series; the first tap of a series leaves the BPM alone) and ' +
+    'the tap becomes a downbeat, so tempo-locked effects land on it. The result is the tempo ' +
+    'after the tap. The tempo is saved with the show.',
   input: z.object({}),
-  output: z.object({ bpm: bpmSchema }),
+  output: z.object({ bpm: reportedBpmSchema }),
 });
 
 export const tempoSet = defineCommand({
@@ -142,7 +149,9 @@ export const tempoSet = defineCommand({
   name: 'tempo.set',
   idempotent: true,
   title: 'Set tempo',
-  description: 'Set the global tempo in beats per minute.',
+  description:
+    'Set the global tempo in beats per minute (20..300). Effects with a `tempo` rate follow it ' +
+    'without jumping; it is saved with the show and restored when the show is opened.',
   input: z.object({ bpm: bpmSchema }),
   output: z.object({ bpm: bpmSchema }),
 });

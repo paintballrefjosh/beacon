@@ -1,18 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import {
+  applyEffect,
   bakePhases,
   compileEffect,
   compileEffects,
   compilePresetEffects,
   compileProgram,
+  deserializeProgramEffect,
   resolveCuelist,
   resolveCueState,
+  serializeProgramEffect,
 } from '../src/index.js';
 import type {
   Diagnostic,
   EffectId,
   EffectInstance,
   Fixture,
+  SerializedProgramEffect,
   FixtureProfile,
   GroupId,
 } from '../src/index.js';
@@ -625,6 +629,144 @@ describe('cue effects: tracking and sources', () => {
     expect(program.cuelists[0]!.cues[0]!.effects).toEqual([]);
     expect(diagnostics.length).toBeGreaterThan(0);
     expect(diagnostics[0]!.ref).toMatchObject({ cuelistId: list.id, cueId: list.cues[0]!.id });
+  });
+});
+
+describe('cue.stopEffects', () => {
+  const a = fx(1);
+  const b = fx(2, { targets: { fixtureIds: [fid(2)] } });
+  const ids = (list: ReturnType<typeof cuelist>) =>
+    resolveCuelist(list).cues.map((c) => c.effects.map((e) => [e.effect.id, e.source.kind]));
+
+  it('a tracking cue stops inherited effects; it can restart one by recording it again', () => {
+    const list = cuelist([
+      cue(1, {}, { effects: [a, b] }),
+      cue(2, {}, { mode: 'tracking', stopEffects: [eid(1)] }),
+      cue(3, {}, { mode: 'tracking' }),
+      cue(4, {}, { mode: 'tracking', effects: [a], stopEffects: [eid(2), eid(99)] }),
+    ]);
+    expect(ids(list)).toEqual([
+      [
+        [eid(1), 'recorded'],
+        [eid(2), 'recorded'],
+      ],
+      [[eid(2), 'tracked']],
+      [[eid(2), 'tracked']],
+      // stopping runs before the cue's own effects are added; unknown ids are ignored
+      [[eid(1), 'recorded']],
+    ]);
+  });
+
+  it('a blocked cue ignores stopEffects (it holds only its own effects anyway)', () => {
+    const list = cuelist([
+      cue(1, {}, { effects: [a] }),
+      cue(2, {}, { mode: 'blocked', effects: [b], stopEffects: [eid(2)] }),
+    ]);
+    expect(ids(list)).toEqual([[[eid(1), 'recorded']], [[eid(2), 'recorded']]]);
+  });
+
+  it('applies to the resolved state and the compiled program', () => {
+    const list = cuelist([
+      cue(1, {}, { effects: [a, b] }),
+      cue(2, {}, { mode: 'tracking', stopEffects: [eid(1)] }),
+    ]);
+    const ctx = ctxFor(dimmers(3), [dimmer]);
+    const state = resolveCueState(list, list.cues[1]!.id, ctx)!;
+    expect(state.effects.map((e) => e.effect.id)).toEqual([eid(2)]);
+    expect(state.programEffects.map((e) => e.id)).toEqual([eid(2)]);
+    const { program } = compileProgram(
+      compileInput({ fixtures: dimmers(3), profiles: [dimmer], cuelists: [list] }),
+    );
+    expect(program.cuelists[0]!.cues.map((c) => c.effects.map((e) => e.id))).toEqual([
+      [eid(1), eid(2)],
+      [eid(2)],
+    ]);
+  });
+});
+
+describe('serializeProgramEffect / deserializeProgramEffect', () => {
+  const colors = [
+    { r: 1, g: 0, b: 0, whiteBoost: false },
+    { r: 0, g: 0, b: 1, whiteBoost: false },
+    { r: 1, g: 1, b: 1, whiteBoost: true },
+  ];
+
+  it('round-trips through JSON and evaluates identically with applyEffect', () => {
+    const rgb = rgbProfile();
+    const fs = [1, 2, 3, 4].map((n) =>
+      fixture(n, rgb, { patch: { universe: 1, address: n * 10 } }),
+    );
+    const ctx = ctxFor(fs, [rgb]);
+    const diagnostics: Diagnostic[] = [];
+    const effects = compileEffects(
+      [
+        fx(1, {
+          kind: 'color-chase',
+          attributes: 'Color',
+          colors,
+          targets: { fixtureIds: fs.map((f) => f.id) },
+          phase: { start: 0, spreadDeg: 360 },
+          duty: 0.75,
+        }),
+        fx(2, {
+          targets: { fixtureIds: [fs[0]!.id, fs[1]!.id] },
+          attributes: ['ColorAdd_R'],
+          waveform: 'triangle',
+          phase: { start: 30, spreadDeg: 180 },
+        }),
+      ],
+      ctx,
+      diagnostics,
+    );
+    expect(diagnostics).toEqual([]);
+    expect(effects).toHaveLength(2);
+
+    for (const fx of effects) {
+      const wire = JSON.parse(
+        JSON.stringify(serializeProgramEffect(fx, ctx.slots)),
+      ) as SerializedProgramEffect;
+      // Plain JSON: arrays, no typed arrays; one key per slot.
+      expect(Array.isArray(wire.slots)).toBe(true);
+      expect(Array.isArray(wire.phases)).toBe(true);
+      expect(Array.isArray(wire.stepValues)).toBe(true);
+      expect(wire.slotKeys).toEqual([...fx.slots].map((s) => ctx.slots[s]!.key));
+      const back = deserializeProgramEffect(wire, (key) => ctx.index.indexOfKey(key));
+      expect([...back.slots]).toEqual([...fx.slots]);
+      expect(back.stepValues).toBeInstanceOf(Float32Array);
+      for (const cycles of [0, 0.2, 0.5, 0.9, 3.4]) {
+        const base = new Float32Array(ctx.slots.length).fill(0.3);
+        const x = new Float32Array(base);
+        const y = new Float32Array(base);
+        applyEffect(fx, cycles, 1, base, x);
+        applyEffect(back, cycles, 0.5 + 0.5, base, y);
+        expect([...y]).toEqual([...x]);
+      }
+    }
+  });
+
+  it('maps slots by key into another layout and drops slots that do not exist there', () => {
+    const rgb = rgbProfile();
+    const fs = [fixture(1, rgb), fixture(2, rgb, { patch: { universe: 1, address: 10 } })];
+    const ctx = ctxFor(fs, [rgb]);
+    const [chase] = compileEffects(
+      [
+        fx(1, {
+          kind: 'color-chase',
+          attributes: 'Color',
+          colors,
+          targets: { fixtureIds: fs.map((f) => f.id) },
+        }),
+      ],
+      ctx,
+      [],
+    );
+    const wire = serializeProgramEffect(chase!, ctx.slots);
+    // A layout that holds only the second fixture's slots, in another order.
+    const keys = wire.slotKeys.filter((k) => k.startsWith(fs[1]!.id)).reverse();
+    const back = deserializeProgramEffect(wire, (key) => keys.indexOf(key));
+    expect(back.slots.length).toBe(keys.length);
+    expect(back.stepValues.length).toBe(keys.length * wire.steps);
+    expect(back.phases.length).toBe(keys.length);
   });
 });
 

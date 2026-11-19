@@ -90,6 +90,13 @@ export class ShowRepo extends FileRepo {
     return this.require(id);
   }
 
+  /** Save the show's tempo (BPM). Does not touch `updatedAt`: it is a live setting. */
+  setTempo(id: string, bpm: number): void {
+    const show = this.require(id);
+    const settings = showSettingsSchema.parse({ ...show.settings, tempoBpm: bpm });
+    this.open(id).prepare('UPDATE show SET settings = ?').run(JSON.stringify(settings));
+  }
+
   /** Copy a show's whole file (all of its data) into a new show. */
   async duplicate(id: string, name: string): Promise<Show> {
     this.require(id);

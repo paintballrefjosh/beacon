@@ -6,7 +6,8 @@ import {
   playbackStateSchema,
   previewMergeSchema,
   programDiagnosticsSchema,
-  programmerBufferSchema,
+  programmerStateSchema,
+  serializeProgramEffect,
   reviewListSchema,
   statePreviewSchema,
   venueIdSchema,
@@ -41,12 +42,24 @@ export function playbackRoutes(deps: RouteDeps): RouteDef[] {
       summary: "The caller's programmer",
       description:
         "The calling actor's own programmer: selection, programmed values (preset references " +
-        'included), mode (`live` or `blind`), blind target and highlight. Also pushed on the ' +
-        '`programmer` WebSocket topic.',
+        'included), effects, mode (`live` or `blind`), blind target and highlight. ' +
+        '`programEffects` are the effects the programmer layer is running on the output right now ' +
+        '(all live programmers merged, compiled for the running program; see ' +
+        '`SerializedProgramEffect`). The buffer part is also pushed on the `programmer` ' +
+        'WebSocket topic.',
       tags: ['Programmer'],
       auth: 'authenticated',
-      response: programmerBufferSchema,
-      handler: ({ actor }) => services.programmer.view(actor as Actor),
+      response: programmerStateSchema,
+      handler: ({ actor }) => {
+        const view = services.programmer.view(actor as Actor);
+        const compiled = services.program.current();
+        const programEffects = compiled
+          ? services.programmer
+              .liveProgramEffects(compiled)
+              .map((fx) => serializeProgramEffect(fx, compiled.program.slots))
+          : [];
+        return { ...view, programEffects };
+      },
     }),
     defineRoute({
       method: 'GET',
@@ -55,7 +68,8 @@ export function playbackRoutes(deps: RouteDeps): RouteDef[] {
       description:
         "The visual result of the caller's programmer without touching the output: applied over " +
         `the look of the blind target cue when one is set. ${MERGED_DOC} The \`look\` marks the ` +
-        "programmer's values with source `programmer`.",
+        "programmer's values with source `programmer`. `effects` / `programEffects` include the " +
+        "programmer's effects (source `programmer`), whatever its mode.",
       tags: ['Programmer'],
       auth: 'authenticated',
       query: previewQuery,
@@ -69,8 +83,9 @@ export function playbackRoutes(deps: RouteDeps): RouteDef[] {
       summary: 'Playback state',
       description:
         'Every cuelist of the open show with its active and next cue (number, name), progress, ' +
-        'master and pending follow/wait trigger, plus the Grand Master and blackout. ' +
-        'Also pushed on the `playback` WebSocket topic.',
+        'master and pending follow/wait trigger, plus the Grand Master, blackout and the global ' +
+        '`tempo` (`bpm` and the `beatPhase` inside the current beat). Also pushed on the ' +
+        '`playback` WebSocket topic (tempo events: `{ type: "tempo", tempo }`).',
       tags: ['Playback'],
       auth: { permission: 'show.view' },
       response: playbackStateSchema,
@@ -100,7 +115,9 @@ export function playbackRoutes(deps: RouteDeps): RouteDef[] {
         'What the cue looks like when played, without playing it: the resolved look with the ' +
         'source of every value (`recorded` here or `tracked` from an earlier cue), fixtures it ' +
         'releases or holds, the slot values, and a per-fixture visual summary (intensity, ' +
-        `colour, pan/tilt). ${MERGED_DOC}`,
+        'colour, pan/tilt), the `effects` running in the cue (with their source: recorded, ' +
+        'tracked or from an FX preset) and the same compiled as `programEffects` (JSON form of ' +
+        `the engine's effects, evaluable with fx-eval). ${MERGED_DOC}`,
       tags: ['Cuelists'],
       auth: { permission: 'show.view' },
       params: cueStateParams,

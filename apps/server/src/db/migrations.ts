@@ -298,4 +298,18 @@ export const SHOW_MIGRATIONS: readonly Migration[] = [
       `);
     },
   },
+  {
+    version: 3,
+    name: 'effect library: name index',
+    up(db) {
+      // The effect library (SPEC §9.2) lists templates by name. `effects` itself exists since
+      // version 1 (empty); this adds a virtual `name` column over the JSON document and an index
+      // for it, so listings are ordered by the database.
+      db.exec(`
+        ALTER TABLE effects ADD COLUMN name TEXT
+          GENERATED ALWAYS AS (json_extract(data, '$.name')) VIRTUAL;
+        CREATE INDEX effects_name ON effects(name COLLATE NOCASE);
+      `);
+    },
+  },
 ];
