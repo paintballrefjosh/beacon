@@ -1,9 +1,17 @@
-import { BeaconError, COLOR_ATTRIBUTE, KNOWN_ATTRIBUTES } from '@beacon/core';
-import type { CueRecord, CuelistRecord } from '@beacon/core';
+import {
+  BeaconError,
+  COLOR_ATTRIBUTE,
+  GROUPING_DIRECTIONS,
+  KNOWN_ATTRIBUTES,
+  POSITION_SHAPES,
+  WAVEFORMS,
+  newId,
+} from '@beacon/core';
+import type { CueRecord, CuelistRecord, EffectId, EffectInstance } from '@beacon/core';
 import { z } from 'zod';
 import { computeCueState, computeProgrammerPreview } from '../playback/cue-state.js';
 import { parseColor } from './colors.js';
-import { clusterSchema, summarizeState } from './describe-state.js';
+import { clusterSchema, describeEffect, effectLines, summarizeState } from './describe-state.js';
 import { findPreset, loadRig, plural, resolveTargets } from './rig.js';
 import type { RigModel } from './rig.js';
 import {
@@ -167,13 +175,175 @@ const createLook = defineTool({
   },
 });
 
+// ---- create_effect --------------------------------------------------------------------------------
+
+const ATTRIBUTE_NAME_HINT = 'an attribute name such as "intensity", "pan", "zoom"';
+
+const createEffect = defineTool({
+  name: 'create_effect',
+  title: 'Add an effect to the blind programmer',
+  description:
+    'Add a moving effect to YOUR BLIND PROGRAMMER (nothing changes on stage). "kind": "chase" steps a list of "colors" across the targets (colour names such as "red", "blue", "warm white"); "waveform" modulates one attribute (default intensity) with a wave ("sine", "triangle", "square", "sawUp", "sawDown", "ramp", "random", "step") for pulses and fades; "shape" moves pan/tilt in a "circle", "figure8", "panWave", "tiltWave" or "square". Speed: "rateMultiplier" locks it to the global tempo (1 = one cycle per beat, 2 = twice as fast, 0.5 = half; the tempo is set by tempo.set / tap, default 120 BPM), or "rateHz" gives a fixed speed in cycles per second. "spreadDegrees" (0-360) offsets the targets in order so the effect travels along them: 360 spreads one full cycle over the targets (a chase across a row of lights), 0 moves them all together; "direction" is forward, reverse, bounce or center-out. "sizePercent" is the amplitude for waves and shapes (default 100). Optionally also set "intensity" (percent) on the targets so the effect is visible. The effect is stored with the programmer: record_cue records it in the cue (a cue can hold several effects; call create_effect again for more). Use clearFirst to drop earlier programmer values and effects.',
+  requires: ['program.edit', 'programmer.blind'],
+  input: z
+    .object({
+      targets: targetsInput,
+      kind: z.enum(['chase', 'waveform', 'shape']),
+      name: z.string().min(1).max(200).optional().describe('A short name, e.g. "Rainbow chase".'),
+      colors: z
+        .array(colorInput)
+        .min(2)
+        .max(32)
+        .optional()
+        .describe('For a chase: the colours in order, e.g. ["red", "blue", "white"].'),
+      waveform: z.enum(WAVEFORMS).default('sine').describe('For kind "waveform".'),
+      attribute: z
+        .string()
+        .min(1)
+        .max(60)
+        .default('intensity')
+        .describe(`For kind "waveform": what to modulate (${ATTRIBUTE_NAME_HINT}).`),
+      shape: z.enum(POSITION_SHAPES).default('circle').describe('For kind "shape".'),
+      rateMultiplier: z
+        .number()
+        .positive()
+        .max(64)
+        .optional()
+        .describe('Tempo-locked speed: cycles per beat (1, 2, 0.5, 4...). Default 1.'),
+      rateHz: z
+        .number()
+        .positive()
+        .max(100)
+        .optional()
+        .describe('Fixed speed in cycles per second, instead of rateMultiplier.'),
+      spreadDegrees: z
+        .number()
+        .min(0)
+        .max(360)
+        .default(0)
+        .describe('0-360: how far apart in the cycle the first and last target are.'),
+      direction: z.enum(GROUPING_DIRECTIONS).default('forward'),
+      sizePercent: z.number().min(0).max(100).default(100),
+      intensity: z
+        .number()
+        .min(0)
+        .max(100)
+        .optional()
+        .describe('Also set this intensity (percent) on the targets.'),
+      clearFirst: z
+        .boolean()
+        .default(false)
+        .describe('Start from an empty programmer (values and effects). Default: add to it.'),
+    })
+    .superRefine((v, ctx) => {
+      if (v.kind === 'chase' && !v.colors) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['colors'],
+          message: 'a chase needs "colors" (at least two)',
+        });
+      }
+      if (v.rateMultiplier !== undefined && v.rateHz !== undefined) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['rateHz'],
+          message: 'give rateMultiplier or rateHz, not both',
+        });
+      }
+    }),
+  output: z.object({
+    mode: modeOut,
+    effectId: z.string(),
+    fixtureNumbers: z.array(z.number().int()),
+    description: z.string().describe('The effect in words.'),
+    notes: z.array(z.string()),
+  }),
+  async run(input, env) {
+    const { services } = env;
+    const rig = loadRig(services);
+    const targets = resolveTargets(rig, input.targets);
+    const colors = input.colors?.map(parseColor);
+    const notes: string[] = [];
+    await ensureBlind(env);
+    if (input.clearFirst) await env.run('programmer.clear', {});
+    await env.run('selection.set', { fixtureIds: targets.fixtureIds });
+    if (input.intensity !== undefined) {
+      const r = await env.run<EditResult>('programmer.setIntensity', {
+        fixtureIds: targets.fixtureIds,
+        level: fromPercent(input.intensity),
+      });
+      const note = skippedNote(rig, 'Intensity', r.skipped);
+      if (note) notes.push(note);
+    }
+
+    const defaultName =
+      input.kind === 'chase'
+        ? `${(colors ?? []).map((c) => c.label).join('-')} chase`
+        : input.kind === 'shape'
+          ? `${input.shape} movement`
+          : `${input.waveform} ${input.attribute}`;
+    const attribute = input.kind === 'waveform' ? resolveAttribute(input.attribute) : undefined;
+    const effect = {
+      id: newId<EffectId>(),
+      name: (input.name ?? defaultName).slice(0, 200),
+      targets: { fixtureIds: targets.fixtureIds },
+      kind:
+        input.kind === 'chase'
+          ? 'color-chase'
+          : input.kind === 'shape'
+            ? 'position-shape'
+            : 'waveform',
+      attributes:
+        input.kind === 'waveform' ? [attribute] : input.kind === 'chase' ? 'Color' : 'Position',
+      ...(input.kind === 'waveform' ? { waveform: input.waveform } : {}),
+      ...(input.kind === 'shape' ? { shape: input.shape } : {}),
+      ...(colors ? { colors: colors.map((c) => c.intent) } : {}),
+      rate:
+        input.rateHz !== undefined
+          ? { mode: 'hz', hz: input.rateHz }
+          : { mode: 'tempo', multiplier: input.rateMultiplier ?? 1 },
+      size: input.kind === 'chase' ? 1 : input.sizePercent / 100,
+      // Solid chase colours (without a duty a chase goes dark for half of every step).
+      ...(input.kind === 'chase' ? { duty: 1 } : {}),
+      // Solid chase colours (without a duty a chase goes dark for half of every step).
+      ...(input.kind === 'chase' ? { duty: 1 } : {}),
+      offset: 0,
+      // A wave is an absolute pulse (0..size); a shape moves around the current pan/tilt.
+      mode: input.kind === 'waveform' ? 'absolute' : 'relative',
+      phase: { start: 0, spreadDeg: input.spreadDegrees },
+      grouping: { blocks: 1, wings: 1, direction: input.direction },
+    };
+    const stored = await env.run<{ effect: EffectInstance; mode: 'live' | 'blind' }>(
+      'programmer.setEffect',
+      { effect },
+    );
+    const bpm = services.playback.tempo().bpm;
+    const description = describeEffect(rig, stored.effect, bpm);
+    const text = [
+      `Added effect ${description} to your blind programmer for ${targets.label}. Nothing changed on stage (blind).`,
+      ...notes,
+      'Next: record_cue to store it in a cue (it will be marked pending review), or add more with create_look / create_effect.',
+    ].join('\n');
+    return {
+      text,
+      data: {
+        mode: stored.mode,
+        effectId: stored.effect.id,
+        fixtureNumbers: targets.entries.map((e) => e.fixture.number),
+        description,
+        notes,
+      },
+    };
+  },
+});
+
 // ---- record_cue -----------------------------------------------------------------------------------
 
 const recordCue = defineTool({
   name: 'record_cue',
   title: 'Record the blind programmer as a cue',
   description:
-    'Store what is in your programmer (see create_look) as a cue in a cuelist, then return how the cue looks. The cue is marked PENDING REVIEW: it plays like any cue, but a person must approve it in Beacon (you cannot approve your own work; they can also reject it, which restores the cue as it was). "cuelist" is a number, name or id; with "createCuelist": true a missing cuelist is created. Without "cueNumber" the next whole number is used. "mode": "blocked" (default) records a complete look (the current look of that cuelist plus your programmer); "tracking" records only your programmer and inherits the rest from the cue before. If the cue number already exists its values are replaced ("ifExists": "replace", default) or merged ("merge"). Timing: "fadeInSec", "fadeOutSec", "delayInSec" are optional (default 2 s fades).',
+    'Store what is in your programmer (see create_look and create_effect: its values and effects) as a cue in a cuelist, then return how the cue looks. The cue is marked PENDING REVIEW: it plays like any cue, but a person must approve it in Beacon (you cannot approve your own work; they can also reject it, which restores the cue as it was). "cuelist" is a number, name or id; with "createCuelist": true a missing cuelist is created. Without "cueNumber" the next whole number is used. "mode": "blocked" (default) records a complete look (the current look of that cuelist plus your programmer); "tracking" records only your programmer and inherits the rest from the cue before. If the cue number already exists its values are replaced ("ifExists": "replace", default) or merged ("merge"). Timing: "fadeInSec", "fadeOutSec", "delayInSec" are optional (default 2 s fades).',
   requires: ['program.edit'],
   input: z.object({
     cuelist: cuelistRef,
@@ -271,6 +441,7 @@ const recordCue = defineTool({
         : 'It is not marked for review.',
       'The cue looks like this:',
       ...summary.lines.map((l) => `- ${l}`),
+      ...effectLines(rig, state.effects, services.playback.tempo().bpm),
     ].join('\n');
     return {
       text,
@@ -495,6 +666,7 @@ const undoTool = defineTool({
 
 export const writeTools: McpTool[] = [
   createLook,
+  createEffect,
   recordCue,
   applyPreset,
   setAttribute,

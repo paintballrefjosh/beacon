@@ -61,13 +61,14 @@ import type { ProgramContext, Reporter } from './values.js';
  * ## Chase
  * `steps = colors.length`. Each colour is resolved per fixture with {@link resolveColor}; one
  * entry per colour slot the fixture has, `stepValues[entry * steps + step]`. Emitted
- * `mode: 'absolute'`. `stepFade` is `0` (snap) when `duty` is unset, else `1 - duty`: `duty` is
- * the fraction of each step that is held and the remainder crossfades to the next colour.
+ * `mode: 'absolute'`. `duty` is the lit fraction of each step (the rest is dark, for strobing
+ * chases) and defaults to `1` (solid colours). `stepFade` is `0` (steps snap); the schema has no
+ * crossfade field yet.
  *
  * ## Other fields
  * `waveform` is the index in `WAVEFORMS` (`spatial` defaults to `sine` when unset), `shape` the
  * index in `POSITION_SHAPES`; rate/size/offset/mode are passed through; `duty` defaults to
- * `0.5`, `fadeInSec`/`fadeOutSec` to `0`.
+ * `0.5` (`1` for chases), `fadeInSec`/`fadeOutSec` to `0`.
  */
 
 type Grouping = EffectInstance['grouping'];
@@ -295,7 +296,7 @@ export function compileEffectWith(
     size: fx.size,
     offset: fx.offset,
     mode: chase ? 'absolute' : fx.mode,
-    duty: duty ?? 0.5,
+    duty: duty ?? (chase ? 1 : 0.5),
     fadeInSec: fx.fadeInSec ?? 0,
     fadeOutSec: fx.fadeOutSec ?? 0,
     slots,
@@ -303,7 +304,7 @@ export function compileEffectWith(
     roles,
     steps,
     stepValues,
-    stepFade: chase && duty !== undefined ? 1 - duty : 0,
+    stepFade: 0,
   };
 }
 

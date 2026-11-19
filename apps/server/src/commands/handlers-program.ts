@@ -1,5 +1,9 @@
 import {
   BeaconError,
+  effectCreate,
+  effectDelete,
+  effectTemplateSchema,
+  effectUpdate,
   groupCreate,
   groupDelete,
   groupRecord,
@@ -18,6 +22,9 @@ import {
 import type {
   AttributeValues,
   CommandRegistry,
+  EffectId,
+  EffectInstance,
+  EffectTemplate,
   FixtureValues,
   Group,
   GroupId,
@@ -26,6 +33,7 @@ import type {
   PresetId,
   ProfileValues,
 } from '@beacon/core';
+import { mergeEffectsById } from '../playback/values.js';
 import type { ServerContext } from '../services.js';
 import {
   assertFixturesExist,
@@ -119,6 +127,11 @@ export interface SavePresetInput {
   merge: boolean;
   byFixture: FixtureValues;
   byProfile: ProfileValues;
+  /**
+   * An FX preset's effects. `undefined` leaves the preset's effects alone; an array replaces
+   * them (merged by effect id when `merge` is set).
+   */
+  effects?: EffectInstance[] | undefined;
 }
 
 /** Create or update the preset (`preset.record` and `preset.recordFromProgrammer`). */
@@ -136,10 +149,21 @@ export function savePreset(
       ? undefined
       : s.program.presetByNumber(scope, input.category, input.number);
 
+  const withEffects = (effects: EffectInstance[] | undefined): { effects?: EffectInstance[] } =>
+    effects !== undefined && effects.length > 0 ? { effects } : {};
+
   let preset: Preset;
   if (existing) {
+    const { effects: _drop, ...kept } = existing;
+    const effects =
+      input.effects === undefined
+        ? existing.effects
+        : input.merge
+          ? mergeEffectsById(existing.effects ?? [], input.effects)
+          : input.effects;
     preset = presetSchema.parse({
-      ...existing,
+      ...kept,
+      ...withEffects(effects),
       name: input.name ?? existing.name,
       values: input.merge
         ? {
@@ -159,6 +183,7 @@ export function savePreset(
       category: input.category,
       scope,
       values: { byFixture: incomingFixture, byProfile: incomingProfile },
+      ...withEffects(input.effects),
     });
   }
   const writer = writerFor(s, scope);
@@ -167,7 +192,25 @@ export function savePreset(
   return { preset, created: !existing };
 }
 
-/** Bind the group and preset data commands. */
+// ---- effect library -----------------------------------------------------------------------
+
+function requireEffect(s: ProgramSession, id: string): EffectTemplate {
+  const effect = s.program.effect(id);
+  if (!effect) throw BeaconError.notFound('Effect not found', { effectId: id });
+  return effect;
+}
+
+/** Targets of a template must exist: its group and fixtures. */
+function assertEffectTargetsExist(s: ProgramSession, targets: EffectTemplate['targets']): void {
+  if (targets.groupId !== undefined && !s.program.group(targets.groupId)) {
+    throw BeaconError.notFound('Group not found', { groupId: targets.groupId });
+  }
+  if (targets.fixtureIds) assertFixturesExist(s, targets.fixtureIds);
+}
+
+const effectLabel = (e: Pick<EffectTemplate, 'name'>): string => `effect "${e.name}"`;
+
+/** Bind the group, preset and effect library data commands. */
 export function registerProgramHandlers(registry: CommandRegistry<ServerContext>): void {
   // ---- groups ------------------------------------------------------------------------------
 
@@ -240,6 +283,48 @@ export function registerProgramHandlers(registry: CommandRegistry<ServerContext>
     s.atomic(() => s.venueWriter.put('groups', group, null));
     ctx.recorder.summary = `Recorded ${groupLabel(group)}`;
     return { group, created: true };
+  });
+
+  // ---- effect library ----------------------------------------------------------------------
+
+  registry.register(effectCreate, (input, ctx) => {
+    const s = openProgramSession(ctx);
+    const draft = input.effect;
+    if (draft.id !== undefined && s.program.effect(draft.id)) {
+      throw BeaconError.conflict('An effect with that id already exists', { effectId: draft.id });
+    }
+    assertEffectTargetsExist(s, draft.targets);
+    const effect = effectTemplateSchema.parse({
+      ...draft,
+      id: draft.id ?? newId<EffectId>(),
+      name: input.name ?? draft.name,
+    });
+    s.atomic(() => s.showWriter.put('effects', effect, null));
+    ctx.recorder.summary = `Created ${effectLabel(effect)}`;
+    return effect;
+  });
+
+  registry.register(effectUpdate, (input, ctx) => {
+    const s = openProgramSession(ctx);
+    const current = requireEffect(s, input.effectId);
+    if (input.patch.targets) assertEffectTargetsExist(s, input.patch.targets);
+    const draft: Record<string, unknown> = { ...current };
+    for (const [key, value] of Object.entries(input.patch)) {
+      if (value === null) delete draft[key];
+      else if (value !== undefined) draft[key] = value;
+    }
+    const next = effectTemplateSchema.parse(draft);
+    s.atomic(() => s.showWriter.put('effects', next, current));
+    ctx.recorder.summary = `Updated ${effectLabel(next)}`;
+    return next;
+  });
+
+  registry.register(effectDelete, (input, ctx) => {
+    const s = openProgramSession(ctx);
+    const effect = requireEffect(s, input.effectId);
+    s.atomic(() => s.showWriter.remove('effects', [{ id: effect.id, before: effect }]));
+    ctx.recorder.summary = `Deleted ${effectLabel(effect)}`;
+    return { effectId: effect.id, deleted: true as const };
   });
 
   // ---- presets -----------------------------------------------------------------------------

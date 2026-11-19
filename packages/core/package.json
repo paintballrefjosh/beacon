@@ -12,6 +12,11 @@
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
     },
+    "./fx-eval": {
+      "@beacon/source": "./src/program/fx-eval.ts",
+      "types": "./dist/program/fx-eval.d.ts",
+      "default": "./dist/program/fx-eval.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [

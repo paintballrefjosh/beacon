@@ -323,6 +323,26 @@ describe('BeaconSocket timing (scripted socket)', () => {
     expect(seen).toEqual([{ type: 'error', message: 'boom', fatal: false }]);
     expect(errors.length).toBe(1);
   });
+  it('delivers tempo events of the playback topic to `tempo` handlers only', () => {
+    const socket = make();
+    const playback: unknown[] = [];
+    const tempo: unknown[] = [];
+    socket.subscribe('playback', (event) => playback.push(event));
+    socket.subscribe('tempo', (event) => tempo.push(event));
+    socket.connect();
+    const ws = FakeSocket.instances[0];
+    ws?.open();
+    const subscribed = (ws?.sent ?? []).map((m) => JSON.parse(m) as { topics: string[] });
+    expect(subscribed.flatMap((m) => m.topics)).toEqual(['playback']);
+
+    ws?.message({
+      type: 'event',
+      topic: 'playback',
+      data: { type: 'tempo', tempo: { bpm: 128, beatPhase: 0.25 } },
+    });
+    expect(tempo).toEqual([{ type: 'tempo', tempo: { bpm: 128, beatPhase: 0.25 } }]);
+    expect(playback).toHaveLength(0);
+  });
   it('splits the playback topic: masters events go to `masters` handlers only', () => {
     const socket = make();
     const playback: unknown[] = [];

@@ -236,8 +236,24 @@ runs (`src/effects.ts`) and the global tempo (`src/tempo.ts`).
   beat. `getTempo()` returns `{ bpm, beatPhase }`; the same pair is on every `playback` event
   (every tempo change, and at most 10 Hz while anything moves). The host mirrors the tempo and
   programmer effects, so a restarted worker comes back with both.
-- **Zero allocation.** The evaluator works on preallocated typed arrays in bulk loops; the
-  allocation test in `test/effects-alloc.test.ts` guards the per-frame budget.
+- **Zero allocation.** The evaluator works on preallocated typed arrays in bulk loops, and the
+  frame loop hands it the elapsed cycles and fade level in a typed array (`applyEffectArgs`)
+  instead of as call arguments (V8 boxes a fractional number passed to a call it does not
+  inline: 16 B per argument per effect per frame). The allocation test in
+  `test/effects-alloc.test.ts` guards the per-frame budget (under 64 B a frame in total, about
+  23 B today, none of it per effect).
+- **Cost.** `sine` and `circle` read a 1024-point sine table with linear interpolation instead
+  of calling `Math.cos`/`Math.sin` (about 20 ns each, 25 ns of a 30 ns entry); the error is below
+  5e-6, under a 16-bit DMX step. Generator and blend run as one loop for those two, and chase
+  entries that share a phase (the R, G, B of one fixture) share the position-in-cycle work. At 64
+  universes with three cuelists each running a dimmer sine, RGB chase and a circle (about 60,000
+  entries a frame) the effects take about 0.9 ms hot. The remaining cost of the frame is
+  memory-bound passes over the slot arrays.
+- **Worker start.** The worker imports `@beacon/core/fx-eval` (a subpath export that only
+  needs `types.ts` for type imports, erased at runtime) and not the `@beacon/core` index, which
+  would load zod and uuid (about 330 ms of worker start in source mode, and on every watchdog
+  restart). Keep runtime imports from `@beacon/core` in this package on that subpath; type
+  imports from the index are free.
 
 ### Output sinks
 
@@ -323,6 +339,16 @@ finishing with a `setImmediate` polling tail brings it to p99 ≈ 0.14 ms in iso
 costs a little CPU (at most 1.5 ms of polling per 22.7 ms frame). The SPEC target (16 universes,
 p99 < 2 ms) is met with a wide margin on an idle machine; a loaded host will do worse, which is
 why tests only assert generous bounds.
+
+**Idle CPU states and p99.** On a shared or power-managed host, work that starts after the core
+has been idle for more than about 5 ms can run 2 to 2.5 times slower (a low P-state that takes
+several ms of load to leave). A frame loop that computes 2 ms every 22.7 ms hits this in 10 to
+25 % of frames: the same 64-universe frame measures 2.2 ms back to back and 5 to 6 ms paced. A
+fixed 2 ms compute loop shows the same bimodal 1.9 / 4.7 ms after sleeps, so it is the CPU, not
+the code or cold caches (flushing 48 MB of cache before each frame changes nothing). Longer
+polling tails (up to 5 ms) and periodic keep-alive wakeups did not help measurably; only
+spinning for most of the frame does, which is not worth a core. Frame compute is therefore
+what to minimise: p99 on such a host is about 2.4 times the hot frame time.
 
 ## Testing
 

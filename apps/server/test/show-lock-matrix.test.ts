@@ -74,7 +74,6 @@ describe('Show Lock matrix: every registered command x locked x via', () => {
 
     // The hand-written sets only name real commands.
     for (const name of [...NEVER_BLOCKED, ...PLAYBACK]) {
-      if (name.startsWith('tempo.')) continue; // defined, not implemented yet
       expect(server.registry.has(name), name).toBe(true);
     }
 

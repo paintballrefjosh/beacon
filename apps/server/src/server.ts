@@ -177,7 +177,7 @@ export function createServer(options: ServerOptions): BeaconServer {
     live,
     program,
     programmer: new ProgrammerService({ engine: engineFacade, program, bus }),
-    playback: new PlaybackService({ engine: engineFacade, program, bus, live }),
+    playback: new PlaybackService({ engine: engineFacade, program, bus, live, catalog, now }),
     logger: app.log,
     now,
   };

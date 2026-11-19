@@ -280,6 +280,11 @@ export class WsHub {
         topic: PLAYBACK_TOPIC,
         data: services.playback.mastersEvent(),
       });
+      this.#send(session, {
+        type: 'event',
+        topic: PLAYBACK_TOPIC,
+        data: services.playback.tempoEvent(),
+      });
       for (const data of services.playback.snapshotEvents()) {
         this.#send(session, { type: 'event', topic: PLAYBACK_TOPIC, data });
       }

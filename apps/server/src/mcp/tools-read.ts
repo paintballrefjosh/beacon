@@ -3,7 +3,7 @@ import type { CueRecord } from '@beacon/core';
 import { z } from 'zod';
 import { openProgramReader } from '../commands/program-support.js';
 import { computeCueState } from '../playback/cue-state.js';
-import { clusterSchema, summarizeState } from './describe-state.js';
+import { clusterSchema, describeEffect, effectLines, summarizeState } from './describe-state.js';
 import { capabilityMatches, loadRig, plural, rangeText, zoneMatches } from './rig.js';
 import type { FixtureEntry, RigModel } from './rig.js';
 import { cuelistRef, defineTool, findCue, findCuelist, pct } from './tool-kit.js';
@@ -441,6 +441,9 @@ const getCueState = defineTool({
     cue: cueOut,
     lines: z.array(z.string()),
     groups: z.array(clusterSchema),
+    effects: z
+      .array(z.string())
+      .describe('The effects running in the cue (chases, waves...) in words.'),
     releasedFixtures: z.number().int(),
     diagnostics: z.array(z.string()),
   }),
@@ -457,6 +460,7 @@ const getCueState = defineTool({
       ...(state.released.length > 0
         ? [`Releases ${plural(state.released.length, 'fixture')} that earlier cues set.`]
         : []),
+      ...effectLines(rig, state.effects, env.services.playback.tempo().bpm),
     ].join('\n');
     return {
       text,
@@ -465,6 +469,9 @@ const getCueState = defineTool({
         cue: cueData(cue),
         lines: summary.lines,
         groups: summary.clusters,
+        effects: state.effects.map((e) =>
+          describeEffect(rig, e.effect, env.services.playback.tempo().bpm),
+        ),
         releasedFixtures: state.released.length,
         diagnostics: state.diagnostics.map((d) => d.message),
       },

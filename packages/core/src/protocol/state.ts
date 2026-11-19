@@ -1,8 +1,10 @@
 import { z } from 'zod';
 import { cuelistIdSchema, cueIdSchema, fixtureIdSchema, presetIdSchema } from '../ids.js';
 import { attributeKeySchema } from '../attributes.js';
+import { serializedProgramEffectSchema } from '../program/serialize.js';
 import { attributeValueSchema, fixtureValuesSchema } from '../schemas/attribute-value.js';
 import { normalizedSchema } from '../schemas/common.js';
+import { effectInstanceSchema } from '../schemas/effect.js';
 
 /**
  * Wire shapes of the live state APIs (SPEC §5.4, §9.4): the programmer buffer, the playback
@@ -26,17 +28,29 @@ export type BlindTarget = z.infer<typeof blindTargetSchema>;
  * One actor's programmer buffer (`GET /programmer`, WS topic `programmer`). `values` holds what
  * the actor has programmed (raw/capability/colour values and preset references). `stepping` is
  * set while `selection.next`/`selection.prev` is stepping through a selection: the selection
- * is then the single current fixture.
+ * is then the single current fixture. `effects` are the effects the actor has programmed (see
+ * `programmer.setEffect`); they run on the output only in live mode.
  */
 export const programmerBufferSchema = z.object({
   selection: z.array(fixtureIdSchema),
   stepping: z.object({ index: z.number().int().min(0), total: z.number().int().min(1) }).nullable(),
   values: fixtureValuesSchema,
+  effects: z.array(effectInstanceSchema).default([]),
   mode: programmerModeSchema,
   target: blindTargetSchema.nullable(),
   highlight: z.boolean(),
 });
 export type ProgrammerBuffer = z.infer<typeof programmerBufferSchema>;
+
+/**
+ * `GET /programmer`: the buffer plus `programEffects`, the effects the programmer layer is
+ * running on the output right now (the merge of every live buffer, compiled against the running
+ * program; see `SerializedProgramEffect`).
+ */
+export const programmerStateSchema = programmerBufferSchema.extend({
+  programEffects: z.array(serializedProgramEffectSchema),
+});
+export type ProgrammerState = z.infer<typeof programmerStateSchema>;
 
 /** The `relative` value of `programmer.setAttribute`: add `delta` to the current raw value. */
 export const relativeValueSchema = z.object({
@@ -68,11 +82,22 @@ export const cuelistPlaybackStateSchema = z.object({
 });
 export type CuelistPlaybackState = z.infer<typeof cuelistPlaybackStateSchema>;
 
+/**
+ * The global tempo (SPEC §6): `bpm` and the position inside the current beat (0 on the beat,
+ * 0..1) as the engine last reported it (at most 10 Hz).
+ */
+export const tempoStateSchema = z.object({
+  bpm: z.number().min(1).max(999),
+  beatPhase: z.number().min(0).max(1),
+});
+export type TempoState = z.infer<typeof tempoStateSchema>;
+
 /** `GET /playback`. */
 export const playbackStateSchema = z.object({
   programVersion: z.number().int().min(0),
   grandMaster: normalizedSchema,
   blackout: z.boolean(),
+  tempo: tempoStateSchema,
   cuelists: z.array(cuelistPlaybackStateSchema),
 });
 export type PlaybackState = z.infer<typeof playbackStateSchema>;
@@ -144,6 +169,18 @@ export const lookSourceSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('programmer') }),
 ]);
 
+/**
+ * An effect running in a cue or preview, with where it comes from: `recorded` in this cue,
+ * `tracked` from an earlier cue, or `programmer`. `presetId` is set for effects that come from
+ * an FX preset the look references (their id is `presetId:effectId`).
+ */
+export const lookEffectSchema = z.object({
+  effect: effectInstanceSchema,
+  source: lookSourceSchema,
+  presetId: z.string().optional(),
+});
+export type LookEffect = z.infer<typeof lookEffectSchema>;
+
 export const lookEntrySchema = z.object({ value: attributeValueSchema, source: lookSourceSchema });
 
 /** Fixture id -> attribute key -> resolved entry. */
@@ -174,6 +211,13 @@ export const statePreviewSchema = z.object({
   cueNumber: z.string().nullable(),
   cueIndex: z.number().int().nullable(),
   look: lookSchema,
+  /** Effects running in this look (SPEC §6), FX preset effects first. */
+  effects: z.array(lookEffectSchema).default([]),
+  /**
+   * `effects` compiled for the show's slot layout, in JSON form: evaluate them with `fx-eval`
+   * (`deserializeProgramEffect` maps them to your own slot layout by `slotKeys`).
+   */
+  programEffects: z.array(serializedProgramEffectSchema).default([]),
   released: z.array(fixtureIdSchema),
   held: lookSchema,
   slotValues: z.record(z.string(), z.number()),

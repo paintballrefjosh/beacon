@@ -1,17 +1,24 @@
 import {
   BeaconError,
+  compileEffects,
   compileSlotValues,
+  expandPresetEffects,
   fixtureVisualState,
   lookToValues,
+  presetRefsOf,
   resolveCueState,
+  serializeProgramEffect,
 } from '@beacon/core';
 import type {
   Actor,
   AttributeValue,
   AttributeValues,
   CueLook,
+  Diagnostic,
   FixtureValues,
+  LookEffect,
   Preset,
+  ProgramContext,
   StatePreview,
 } from '@beacon/core';
 import { openProgramReader } from '../commands/program-support.js';
@@ -43,6 +50,19 @@ function applyNamed(
     const i = compiled.ctx.index.indexOfKey(key);
     if (i >= 0) out[i] = values[key] as number;
   }
+}
+
+/** Compile effects for a preview and convert them to their JSON form. */
+function programEffectsOf(
+  effects: readonly LookEffect[],
+  ctx: ProgramContext,
+  diagnostics: Diagnostic[],
+): StatePreview['programEffects'] {
+  return compileEffects(
+    effects.map((e) => e.effect),
+    ctx,
+    diagnostics,
+  ).map((fx) => serializeProgramEffect(fx, ctx.slots));
 }
 
 function requireOpen(services: Services): CompiledShow {
@@ -83,6 +103,14 @@ export function computeCueState(
     cueNumber: state.cueNumber,
     cueIndex: state.cueIndex,
     look: state.look as StatePreview['look'],
+    effects: state.effects.map((e) => ({
+      effect: e.effect,
+      source: e.source,
+      ...(e.presetId === undefined ? {} : { presetId: e.presetId }),
+    })),
+    programEffects: state.programEffects.map((fx) =>
+      serializeProgramEffect(fx, compiled.ctx.slots),
+    ),
     released: state.released,
     held: state.held as StatePreview['held'],
     slotValues: state.slotValues,
@@ -166,6 +194,25 @@ export function computeProgrammerPreview(
     }
   }
 
+  // Effects: the target cue's, then FX presets the programmer's values reference, then the
+  // programmer's own (an effect with the same id replaces the cue's).
+  const programmerEffects: LookEffect[] = buffer.effects.map((effect) => ({
+    effect,
+    source: { kind: 'programmer' as const },
+  }));
+  const taken = new Set(programmerEffects.map((e) => e.effect.id as string));
+  const effects: LookEffect[] = (base?.effects ?? []).filter((e) => !taken.has(e.effect.id));
+  const known = new Set([...taken, ...effects.map((e) => e.effect.id as string)]);
+  const refs = new Map(
+    [...presetRefsOf(buffer.values).keys()].map((id) => [id, { kind: 'programmer' as const }]),
+  );
+  for (const p of expandPresetEffects(refs, compiled.ctx)) {
+    if (known.has(p.effect.id)) continue;
+    known.add(p.effect.id);
+    effects.push({ effect: p.effect, source: p.tag, presetId: p.presetId });
+  }
+  effects.push(...programmerEffects);
+
   const slotValueMap: Record<string, number> = { ...(base?.slotValues ?? {}) };
   for (let k = 0; k < slots.length; k++) {
     const slot = compiled.program.slots[slots[k] as number];
@@ -180,6 +227,8 @@ export function computeProgrammerPreview(
     cueNumber: base?.cueNumber ?? null,
     cueIndex: base?.cueIndex ?? null,
     look: look as StatePreview['look'],
+    effects,
+    programEffects: programEffectsOf(effects, compiled.ctx, diagnostics),
     released: base?.released ?? [],
     held: base?.held ?? {},
     slotValues: slotValueMap,

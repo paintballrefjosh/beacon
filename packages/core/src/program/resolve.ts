@@ -37,7 +37,7 @@ export type CueLook = Record<string, FixtureLook>;
 
 /** The cue fields resolution needs. */
 export type ResolvableCue = Pick<Cue, 'id' | 'number' | 'mode' | 'values'> &
-  Partial<Pick<Cue, 'effects'>>;
+  Partial<Pick<Cue, 'effects' | 'stopEffects'>>;
 export type ResolvableCuelist = Pick<Cuelist, 'id' | 'unrecordedFixtures'> & {
   cues: readonly ResolvableCue[];
 };
@@ -63,9 +63,11 @@ export interface ResolvedCue {
   /**
    * The cue's own effects (SPEC §6), same rules as the look: blocked = exactly its own effects
    * (`recorded`); tracking = the previous cue's effects (`tracked`) with its own added by effect
-   * id (an own effect with the same id replaces the tracked one in place). There is no way to
-   * stop a tracked effect in a tracking cue: use a blocked cue. FX preset effects are not
-   * included here (they need the show's presets): see {@link ResolvedCueState.effects}.
+   * id (an own effect with the same id replaces the tracked one in place). A tracking cue stops
+   * inherited effects with `stopEffects` (applied before its own effects are added, so an own
+   * effect with a stopped id still runs); a blocked cue ignores `stopEffects`. FX preset
+   * effects are not included here (they need the show's presets): see
+   * {@link ResolvedCueState.effects}.
    */
   effects: ResolvedEffect[];
   /**
@@ -173,6 +175,7 @@ export function resolveCuelist(
       if (entries) state.set(f, { entries, hasRecorded: true });
     }
 
+    if (cue.mode !== 'blocked') for (const id of cue.stopEffects ?? []) fxState.delete(id);
     for (const fx of cue.effects ?? []) fxState.set(fx.id, { effect: fx, source: RECORDED });
 
     const look: CueLook = {};
@@ -240,13 +243,18 @@ export function resolveCuelistValues(cuelist: ResolvableCuelist): FixtureValuesL
 
 /**
  * The same tracking/blocked resolution for effects, without sources: each cue maps to the
- * effect instances running in it (own effects, plus tracked ones for tracking cues, by id).
+ * effect instances running in it (own effects, plus tracked ones for tracking cues, by id,
+ * minus the ones a tracking cue stops with `stopEffects`).
  */
 export function resolveCuelistEffects(cuelist: ResolvableCuelist): EffectInstance[][] {
   const out: EffectInstance[][] = [];
   let state = new Map<string, EffectInstance>();
   for (const cue of cuelist.cues) {
-    state = cue.mode === 'blocked' ? new Map<string, EffectInstance>() : new Map(state);
+    if (cue.mode === 'blocked') state = new Map<string, EffectInstance>();
+    else {
+      state = new Map(state);
+      for (const id of cue.stopEffects ?? []) state.delete(id);
+    }
     for (const fx of cue.effects ?? []) state.set(fx.id, fx);
     out.push([...state.values()]);
   }

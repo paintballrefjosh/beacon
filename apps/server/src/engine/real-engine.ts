@@ -1,5 +1,11 @@
 import { BeaconError } from '@beacon/core';
-import type { CuelistRuntimeState, OutputConfig, PlaybackProgram, SlotValues } from '@beacon/core';
+import type {
+  CuelistRuntimeState,
+  OutputConfig,
+  PlaybackProgram,
+  ProgramEffect,
+  SlotValues,
+} from '@beacon/core';
 import { EngineHost } from '@beacon/engine';
 import type { EngineConfig } from '@beacon/engine';
 import { DMX_CHANNELS } from './facade.js';
@@ -9,6 +15,7 @@ import type {
   EngineFacadeEvent,
   EnginePlaybackEvent,
   EngineStats,
+  EngineTempo,
   SlotSnapshot,
 } from './facade.js';
 import { outputUniverseCount } from './output-plan.js';
@@ -82,6 +89,10 @@ export class RealEngine implements EngineFacade {
   /** Programmer and parked values by slot KEY, so they survive program reloads unchanged. */
   readonly #programmer = new Map<string, number>();
   #parked = new Map<string, number>();
+  /** Programmer effects (compiled against the current program; the server re-sends on load). */
+  #programmerEffects: readonly ProgramEffect[] = [];
+  /** The global tempo, as set and as last reported (handed to a replacement host). */
+  #tempo: EngineTempo = { bpm: 120, beatPhase: 0 };
   /** Last cuelist states the current host reported (handed to a replacement host). */
   #states: CuelistRuntimeState[] = [];
 
@@ -222,6 +233,27 @@ export class RealEngine implements EngineFacade {
     this.#parked = new Map();
     this.#store(this.#parked, values);
     this.#running?.host.setParked(values);
+  }
+
+  setProgrammerEffects(effects: readonly ProgramEffect[]): void {
+    this.#programmerEffects = [...effects];
+    this.#running?.host.setProgrammerEffects(effects);
+  }
+
+  setTempo(bpm: number): void {
+    if (!Number.isFinite(bpm) || bpm < 1 || bpm > 999) {
+      throw BeaconError.validation('bpm must be between 1 and 999');
+    }
+    this.#tempo = { ...this.#tempo, bpm };
+    this.#running?.host.setTempo(bpm);
+  }
+
+  tap(at: number = Date.now()): void {
+    this.#running?.host.tap(at);
+  }
+
+  getTempo(): EngineTempo {
+    return this.#running ? this.#running.host.getTempo() : { ...this.#tempo };
   }
 
   getSlotValues(): SlotSnapshot | null {
@@ -385,6 +417,7 @@ export class RealEngine implements EngineFacade {
       const universe = Math.floor(key / DMX_CHANNELS) + 1;
       if (universe <= universeCount) host.setChannel(universe, (key % DMX_CHANNELS) + 1, value);
     }
+    if (this.#tempo.bpm !== 120) host.setTempo(this.#tempo.bpm);
     if (this.#grandMaster !== 1) host.setGrandMaster(this.#grandMaster);
     if (this.#blackout) host.setBlackout(true);
     // ... and the playback state: program, masters, programmer, parked and the cuelists that
@@ -396,6 +429,13 @@ export class RealEngine implements EngineFacade {
       if (programmer) host.setProgrammer(programmer, 0);
       const parked = this.#slotValuesOf(this.#parked);
       if (parked) host.setParked(parked);
+      if (this.#programmerEffects.length > 0) {
+        try {
+          host.setProgrammerEffects(this.#programmerEffects);
+        } catch {
+          // Compiled for an older slot layout: the server re-sends them after the next load.
+        }
+      }
       host.seedCuelistStates(this.#states);
     }
 
@@ -410,11 +450,12 @@ export class RealEngine implements EngineFacade {
       },
     };
     const offs: (() => void)[] = [
-      host.on('playback', ({ states, programVersion }) => {
+      host.on('playback', ({ states, programVersion, tempo }) => {
         this.#states = states;
+        this.#tempo = tempo;
         for (const listener of [...this.#playbackListeners]) {
           try {
-            listener({ states, programVersion });
+            listener({ states, programVersion, tempo });
           } catch {
             // A faulty listener must not disturb the engine.
           }
