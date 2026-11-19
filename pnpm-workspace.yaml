@@ -4,6 +4,8 @@ packages:
   - 'integrations/*'
   - 'bench'
 allowBuilds:
+  '@julusian/midi': true
+  '@serialport/bindings-cpp': true
   better-sqlite3: true
   esbuild: true
 minimumReleaseAgeExclude:
