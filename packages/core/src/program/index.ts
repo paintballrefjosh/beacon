@@ -9,3 +9,4 @@ export * from './resolve.js';
 export * from './compile.js';
 export * from './visual.js';
 export * from './fx-eval.js';
+export * from './serialize.js';

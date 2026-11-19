@@ -120,6 +120,14 @@ const REGISTERED = [
   'layout.delete',
   'layout.publish',
   'layout.unpublish',
+  'programmer.setEffect',
+  'programmer.removeEffect',
+  'programmer.clearEffects',
+  'effect.create',
+  'effect.update',
+  'effect.delete',
+  'tempo.set',
+  'tempo.tap',
 ];
 
 describe('command registry', () => {
@@ -132,7 +140,7 @@ describe('command registry', () => {
         .sort(),
     ).toEqual([...REGISTERED].sort());
     const missing = server.registry.missing(ALL_COMMAND_DEFINITIONS).map((d) => d.name);
-    expect(missing).toEqual(expect.arrayContaining(['tempo.set', 'tempo.tap']));
+    expect(missing).not.toContain('tempo.set');
     expect(missing).not.toContain('show.open');
   });
 
@@ -157,14 +165,15 @@ describe('command registry', () => {
 
     const one = await api<{ name: string }>(server, 'GET', v1('/commands/master.grand.set'));
     expect(one.body.name).toBe('master.grand.set');
-    expect((await api(server, 'GET', v1('/commands/tempo.set'))).status).toBe(404);
+    expect((await api(server, 'GET', v1('/commands/tempo.set'))).status).toBe(200);
+    expect((await api(server, 'GET', v1('/commands/tempo.nothing'))).status).toBe(404);
   });
 
   it('requires authentication and reports unknown commands as 404', async () => {
     const server = await makeServer();
     expect((await api(server, 'POST', v1('/commands/system.ping'), { body: {} })).status).toBe(401);
     const admin = await createUserAndLogin(server, 'admin');
-    const unknown = await api<ErrorBody>(server, 'POST', v1('/commands/tempo.set'), {
+    const unknown = await api<ErrorBody>(server, 'POST', v1('/commands/tempo.nothing'), {
       cookie: admin.cookie,
       body: {},
     });

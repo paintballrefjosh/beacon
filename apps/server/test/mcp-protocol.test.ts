@@ -14,6 +14,7 @@ const HIGH_LEVEL = [
   'get_cue_state',
   'get_live_state',
   'create_look',
+  'create_effect',
   'record_cue',
   'apply_preset',
   'set_attribute',

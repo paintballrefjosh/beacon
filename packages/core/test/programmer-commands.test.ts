@@ -108,6 +108,7 @@ describe('state wire schemas', () => {
         programVersion: 1,
         grandMaster: 1,
         blackout: false,
+        tempo: { bpm: 120, beatPhase: 0.25 },
         cuelists: [],
       }).success,
     ).toBe(true);

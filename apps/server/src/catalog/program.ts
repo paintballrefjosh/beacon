@@ -2,6 +2,7 @@ import {
   compareCueNumbers,
   cueRecordSchema,
   cuelistRecordSchema,
+  effectTemplateSchema,
   groupSchema,
   presetSchema,
 } from '@beacon/core';
@@ -9,6 +10,7 @@ import type {
   CueRecord,
   CuelistRecord,
   CuelistWithCues,
+  EffectTemplate,
   Group,
   Preset,
   PresetCategory,
@@ -114,6 +116,23 @@ export class ProgramReader {
       .prepare('SELECT data FROM presets WHERE category = ? AND number = ?')
       .get(category, number) as DataRow | undefined;
     return row ? presetSchema.parse(JSON.parse(row.data)) : undefined;
+  }
+
+  // ---- effect library --------------------------------------------------------------------
+
+  /** The show's effect templates, ordered by name. */
+  effects(): EffectTemplate[] {
+    return (
+      this.showDb
+        .prepare('SELECT data FROM effects ORDER BY name COLLATE NOCASE, id')
+        .all() as DataRow[]
+    ).map((row) => effectTemplateSchema.parse(JSON.parse(row.data)));
+  }
+
+  effect(id: string): EffectTemplate | undefined {
+    const row = this.showDb.prepare('SELECT data FROM effects WHERE id = ?').get(id) as
+      DataRow | undefined;
+    return row ? effectTemplateSchema.parse(JSON.parse(row.data)) : undefined;
   }
 
   // ---- cuelists and cues -----------------------------------------------------------------

@@ -241,6 +241,7 @@ export function registerCueHandlers(registry: CommandRegistry<ServerContext>): v
       mode: input.mode,
       values: input.values,
       effects: input.effects,
+      ...(input.stopEffects !== undefined ? { stopEffects: input.stopEffects } : {}),
       timing: cueTimingSchema.parse(input.timing ?? {}),
       trigger: input.trigger,
       ...(input.link ? { link: input.link } : {}),
@@ -277,6 +278,8 @@ export function registerCueHandlers(registry: CommandRegistry<ServerContext>): v
       draft['values'] = values;
     }
     if (input.effects !== undefined) draft['effects'] = input.effects;
+    if (input.stopEffects === null) delete draft['stopEffects'];
+    else if (input.stopEffects !== undefined) draft['stopEffects'] = input.stopEffects;
     if (input.timing !== undefined)
       draft['timing'] = applyTimingPatch(current.timing, input.timing);
     if (input.trigger !== undefined) draft['trigger'] = input.trigger;

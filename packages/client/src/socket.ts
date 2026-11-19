@@ -87,9 +87,9 @@ interface PendingCommand {
 const OPEN = 1;
 const MAX_TOPICS_PER_MESSAGE = 64;
 
-/** The topic to subscribe to on the server: `masters` is a view of the `playback` topic. */
+/** The topic to subscribe to on the server: `masters` and `tempo` are views of `playback`. */
 function serverTopicOf(topic: string): string {
-  return topic === 'masters' ? 'playback' : topic;
+  return topic === 'masters' || topic === 'tempo' ? 'playback' : topic;
 }
 
 function socketUrl(options: BeaconSocketOptions): string {
@@ -366,16 +366,15 @@ export class BeaconSocket implements RawCommandRunner {
 
   /**
    * Route an event from the server. The `playback` topic also carries the Grand Master /
-   * blackout (`type: 'masters'`); those are delivered to `masters` handlers, so `playback`
-   * handlers only ever see cuelist events.
+   * blackout (`type: 'masters'`) and the tempo (`type: 'tempo'`); those are delivered to
+   * `masters` / `tempo` handlers, so `playback` handlers only ever see cuelist events.
    */
   #dispatch(serverTopic: string, data: unknown): void {
-    const isMasters =
-      serverTopic === 'playback' &&
-      typeof data === 'object' &&
-      data !== null &&
-      (data as { type?: unknown }).type === 'masters';
-    this.#deliver(isMasters ? 'masters' : serverTopic, data);
+    const type =
+      serverTopic === 'playback' && typeof data === 'object' && data !== null
+        ? (data as { type?: unknown }).type
+        : undefined;
+    this.#deliver(type === 'masters' || type === 'tempo' ? type : serverTopic, data);
   }
 
   #deliver(topic: string, data: unknown): void {

@@ -7,6 +7,7 @@ import { profileCommands } from './definitions/profile.js';
 import { fixtureCommands } from './definitions/fixture.js';
 import { groupCommands } from './definitions/group.js';
 import { presetCommands } from './definitions/preset.js';
+import { effectCommands } from './definitions/effect.js';
 import { cuelistDataCommands } from './definitions/cuelist.js';
 import { cueDataCommands } from './definitions/cue.js';
 import { programmerCommands } from './definitions/programmer.js';
@@ -30,6 +31,7 @@ export * from './definitions/profile.js';
 export * from './definitions/fixture.js';
 export * from './definitions/group.js';
 export * from './definitions/preset.js';
+export * from './definitions/effect.js';
 export * from './definitions/cuelist.js';
 export * from './definitions/cue.js';
 export * from './definitions/programmer.js';
@@ -51,6 +53,7 @@ export const ALL_COMMAND_DEFINITIONS = [
   ...fixtureCommands,
   ...groupCommands,
   ...presetCommands,
+  ...effectCommands,
   ...cuelistDataCommands,
   ...cueDataCommands,
   ...programmerCommands,

@@ -145,7 +145,8 @@ describe('OpenAPI document', () => {
       }
     }
     // Commands without a handler are not advertised.
-    expect(doc.paths['/commands/tempo.set']).toBeUndefined();
+    expect(doc.paths['/commands/tempo.nothing']).toBeUndefined();
+    expect(doc.paths['/commands/tempo.set']).toBeDefined();
     expect(doc.paths['/commands']?.['get']).toBeDefined();
   });
 

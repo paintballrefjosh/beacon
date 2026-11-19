@@ -8,7 +8,9 @@ import { presetCategorySchema, presetSchema, presetScopeSchema } from '../../sch
 // Recording from the programmer (SPEC §5.2, §9.3). They read the CALLER's programmer buffer,
 // need `program.edit`, are undoable and emit `show.changes`. After recording, the programmer
 // is cleared when the server setting `programmer.clearAfterRecord` is on (default), unless
-// `clearProgrammer` says otherwise.
+// `clearProgrammer` says otherwise. The programmer's effects (`programmer.setEffect`) are
+// recorded with its values: into a cue (merged by effect id, or replacing the cue's effects with
+// `mode: "replace"`) and into a preset's `effects` (an FX preset).
 
 const recording = {
   category: 'recording',
@@ -68,7 +70,10 @@ export const cueRecord = defineCommand({
     'cue\'s mode), `"insert"` always creates a cue (CONFLICT if the number is taken; without a ' +
     'number it goes between the active cue and the next). Preset references are kept by ' +
     'reference unless `recordAs: "values"`. An empty programmer records nothing unless a ' +
-    'blocked snapshot of an active look gives it content (CONFLICT otherwise).',
+    "blocked snapshot of an active look gives it content (CONFLICT otherwise). The programmer's " +
+    'effects are recorded too: merged into the cue by effect id (`merge`), or replacing its ' +
+    'effects (`replace`); a new blocked cue also keeps the effects of the active cue, like ' +
+    'its values. A programmer with only effects is a valid recording.',
   input: z.object({
     ...recordFields,
     mode: z.enum(['merge', 'replace', 'insert']).default('merge'),
@@ -95,8 +100,8 @@ export const cueUpdateFromProgrammer = defineCommand({
   title: 'Update cue from programmer',
   description:
     'Merge the caller\'s programmer into an existing cue (Vista "update"): programmed ' +
-    "attributes replace the cue's, everything else stays. Distinct from `cue.update`, which " +
-    'edits cue data directly.',
+    "attributes replace the cue's, and its effects are added or replace the cue's by effect " +
+    'id; everything else stays. Distinct from `cue.update`, which edits cue data directly.',
   input: z.object({
     cuelistId: cuelistIdSchema.optional(),
     cueId: cueIdSchema,
@@ -116,7 +121,10 @@ export const presetRecordFromProgrammer = defineCommand({
     'to values (presets cannot reference presets). By default values are stored per fixture ' +
     '(`byFixture`); with `global: true` they are stored per profile (`byProfile`, from the first ' +
     'programmed fixture of each profile) so the preset applies to any fixture of that profile. ' +
-    'Numbering, scope, naming and `merge` work as in `preset.record`.',
+    "Numbering, scope, naming and `merge` work as in `preset.record`. The programmer's effects " +
+    "are stored in the preset's `effects` (an FX preset) when the category is `All` or " +
+    "`includeEffects` is true (merged by effect id with `merge`, else replacing the preset's " +
+    'effects); applying the preset then also starts them.',
   input: z.object({
     category: presetCategorySchema,
     scope: presetScopeSchema.optional(),
@@ -124,6 +132,12 @@ export const presetRecordFromProgrammer = defineCommand({
     name: nameSchema.optional(),
     merge: z.boolean().default(false),
     global: z.boolean().default(false),
+    includeEffects: z
+      .boolean()
+      .optional()
+      .describe(
+        "Store the programmer's effects in the preset. Default: only for the `All` category.",
+      ),
     clearProgrammer,
   }),
   output: z.object({ preset: presetSchema, created: z.boolean() }),
@@ -136,8 +150,9 @@ export const programmerCommitBlind = defineCommand({
   title: 'Commit blind edits',
   description:
     "Write the caller's staged (blind) values into the blind target set with " +
-    '`programmer.setTarget`: merged into the target cue, or into the target preset (category ' +
-    'filtered, references resolved). The output is not affected unless the target is playing.',
+    '`programmer.setTarget`: merged into the target cue (values per attribute, effects by ' +
+    'effect id), or into the target preset (category filtered, references resolved; effects ' +
+    'only for an `All` preset). The output is not affected unless the target is playing.',
   input: z.object({ clearProgrammer }),
   output: z.object({
     target: z.discriminatedUnion('kind', [

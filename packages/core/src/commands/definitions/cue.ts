@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineCommand } from '../define.js';
-import { cuelistIdSchema, cueIdSchema } from '../../ids.js';
+import { cuelistIdSchema, cueIdSchema, effectIdSchema } from '../../ids.js';
 import { fixtureValuesSchema } from '../../schemas/attribute-value.js';
 import { effectInstanceSchema } from '../../schemas/effect.js';
 import {
@@ -39,6 +39,14 @@ export const cueTimingPatchSchema = z.object({
 });
 export type CueTimingPatch = z.infer<typeof cueTimingPatchSchema>;
 
+const stopEffectsSchema = z
+  .array(effectIdSchema)
+  .max(200)
+  .describe(
+    'Ids of effects inherited from earlier cues that this cue stops. Only a tracking cue ' +
+      'uses it (a blocked cue runs just its own effects).',
+  );
+
 const cueName = z.string().trim().max(200);
 const cueNotes = z.string().max(5000);
 
@@ -52,6 +60,7 @@ export const cueCreateShape = {
   mode: cueModeSchema.default('blocked'),
   values: fixtureValuesSchema.default({}),
   effects: z.array(effectInstanceSchema).default([]),
+  stopEffects: stopEffectsSchema.optional(),
   timing: cueTimingSchema.optional(),
   trigger: cueTriggerSchema.default({ kind: 'go' }),
   link: cueLinkSchema.optional(),
@@ -100,6 +109,7 @@ export const cueUpdateShape = {
   values: fixtureValuesSchema.optional(),
   valuesPatch: fixtureValuesPatchSchema.optional(),
   effects: z.array(effectInstanceSchema).optional(),
+  stopEffects: stopEffectsSchema.nullable().optional(),
   timing: cueTimingPatchSchema.optional(),
   trigger: cueTriggerSchema.optional(),
   link: cueLinkSchema.nullable().optional(),
@@ -124,7 +134,9 @@ export const cueUpdate = defineCommand({
     "Change any fields of a cue. `values` replaces all of the cue's values; `valuesPatch` edits " +
     'them: `remove` entries (a fixture, or one attribute of it) are applied first, then `set` ' +
     'is merged in per attribute (give `values` or `valuesPatch`, not both). `timing` changes ' +
-    'only the given timing fields. `notes: null` and `link: null` clear them. Renumbering is ' +
+    "only the given timing fields. `effects` replaces the cue's own effects; `stopEffects` " +
+    '(tracking cues) lists inherited effect ids to stop. `notes: null`, `link: null` and ' +
+    '`stopEffects: null` clear them. Renumbering is ' +
     '`number` (CONFLICT when taken; see also `cue.move`).',
   input: z
     .object({ cueId: cueIdSchema, ...cueUpdateShape })

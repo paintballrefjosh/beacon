@@ -171,3 +171,20 @@ export function isEmptyValues(values: Readonly<FixtureValues>): boolean {
   }
   return true;
 }
+
+/**
+ * Add `incoming` effects to `existing` by effect id: an effect with a known id replaces the old
+ * one in place, new ones are appended.
+ */
+export function mergeEffectsById<T extends { id: string }>(
+  existing: readonly T[],
+  incoming: readonly T[],
+): T[] {
+  const out = [...existing];
+  for (const fx of incoming) {
+    const at = out.findIndex((e) => e.id === fx.id);
+    if (at >= 0) out[at] = fx;
+    else out.push(fx);
+  }
+  return out;
+}
