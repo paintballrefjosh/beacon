@@ -2,6 +2,7 @@ import type {
   PlaybackProgram,
   ProgramCue,
   ProgramCuelist,
+  ProgramEffect,
   ProgramSettings,
   ProgramSlot,
   ProgramTiming,
@@ -104,6 +105,47 @@ export function program(
   };
 }
 
+/**
+ * A compiled effect over `slots` (every entry with phase 0 unless `phases` is given).
+ * Defaults: a relative sine at 1 Hz, size 1, no fades.
+ */
+export function effect(
+  id: string,
+  slots: number[],
+  options: Partial<Omit<ProgramEffect, 'id' | 'slots'>> = {},
+): ProgramEffect {
+  return {
+    id,
+    kind: 'waveform',
+    waveform: 0,
+    shape: 0,
+    rate: { mode: 'hz', hz: 1 },
+    size: 1,
+    offset: 0,
+    mode: 'relative',
+    duty: 0.5,
+    fadeInSec: 0,
+    fadeOutSec: 0,
+    slots: Int32Array.from(slots),
+    phases: new Float32Array(slots.length),
+    roles: new Uint8Array(slots.length),
+    steps: 0,
+    stepValues: new Float32Array(0),
+    stepFade: 0,
+    ...options,
+  };
+}
+
+/** An absolute, constant effect: holds `value` on every slot (square, duty 1, size = value). */
+export function holdEffect(
+  id: string,
+  slots: number[],
+  value: number,
+  options: Partial<Omit<ProgramEffect, 'id' | 'slots'>> = {},
+): ProgramEffect {
+  return effect(id, slots, { mode: 'absolute', waveform: 2, duty: 1, size: value, ...options });
+}
+
 export function slotValues(values: Record<number, number>): SlotValues {
   const entries = Object.entries(values).map(([k, v]) => [Number(k), v] as const);
   return {
@@ -115,10 +157,14 @@ export function slotValues(values: Record<number, number>): SlotValues {
 /** A pipeline with a virtual clock: `step(ms)` runs one frame at that time. */
 export function createRig(universeCount = 1, prog?: PlaybackProgram) {
   const states: CuelistRuntimeState[][] = [];
+  const tempos: { bpm: number; beatPhase: number }[] = [];
   const events: CueEvent[] = [];
   const notices: string[] = [];
   const pipeline = new Pipeline(universeCount, undefined, {
-    onPlayback: (s) => states.push(s),
+    onPlayback: (s, _version, tempo) => {
+      states.push(s);
+      tempos.push(tempo);
+    },
     onCueEvent: (e) => events.push(e),
     onNotice: (m) => notices.push(m),
     wallOffsetMs: 1_000_000,
@@ -131,6 +177,7 @@ export function createRig(universeCount = 1, prog?: PlaybackProgram) {
     pb,
     output: pipeline.state.output,
     states,
+    tempos,
     events,
     notices,
     /** Run one frame at virtual time `ms` (milliseconds). */

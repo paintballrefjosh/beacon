@@ -90,11 +90,17 @@ export interface CueEvent {
   at: number;
 }
 
-/** Cuelist runtime states, on every transition and at most 10 Hz while anything moves. */
+/** Cuelist runtime states and tempo, on every transition and at most 10 Hz while anything moves. */
 export interface PlaybackEvent {
   states: CuelistRuntimeState[];
   /** `PlaybackProgram.version` the states belong to. */
   programVersion: number;
+  /**
+   * Global tempo when the report was made: `beatPhase` 0..1 (0 = on the beat). Reported on every
+   * tempo change and at most 10 Hz while an effect (or a fade) runs; between reports a UI can
+   * extrapolate `beatPhase += dt * bpm / 60`.
+   */
+  tempo: { bpm: number; beatPhase: number };
 }
 
 /**

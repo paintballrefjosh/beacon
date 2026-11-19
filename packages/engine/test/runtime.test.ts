@@ -92,6 +92,8 @@ describe('EngineRuntime', () => {
       masters: [],
       programmer: null,
       parked: slotValues({ 0: 1 }),
+      programmerEffects: [],
+      tempo: { bpm: 120, beatPhase: 0 },
     });
     runtime.runFrame(0, 0);
     expect(universes[0]).toBe(200);

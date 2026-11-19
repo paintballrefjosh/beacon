@@ -7,3 +7,4 @@ export * from './selection.js';
 export * from './resolve.js';
 export * from './compile.js';
 export * from './visual.js';
+export * from './fx-eval.js';

@@ -1,5 +1,6 @@
 import { Worker } from 'node:worker_threads';
-import type { CuelistRuntimeState, PlaybackProgram, SlotValues } from '@beacon/core';
+import type { CuelistRuntimeState, PlaybackProgram, ProgramEffect, SlotValues } from '@beacon/core';
+import { remapEffect, validateEffect } from './effects.js';
 import type {
   EngineState,
   FaultKind,
@@ -10,6 +11,7 @@ import type {
 } from './messages.js';
 import { IS_SOURCE_MODE, WORKER_ENTRY_URL } from './paths.js';
 import { DEFAULT_SPIN_MS } from './scheduler.js';
+import { MAX_BPM, MIN_BPM } from './tempo.js';
 import {
   CHANNELS_PER_UNIVERSE,
   HEADER,
@@ -108,6 +110,10 @@ export class EngineHost extends TypedEmitter<EngineEvents> {
   /** Parked values by slot index of `program`. */
   private parked = new Map<number, number>();
   private slotView: Float32Array | null = null;
+  /** Programmer effects, compiled against `program`. */
+  private programmerEffects: ProgramEffect[] = [];
+  /** Global tempo: `bpm` as set/reported, `beatPhase` as of the last worker report. */
+  private tempoState = { bpm: 120, beatPhase: 0 };
 
   private hostState: HostState = 'idle';
   private worker: Worker | null = null;
@@ -362,6 +368,44 @@ export class EngineHost extends TypedEmitter<EngineEvents> {
   }
 
   /**
+   * Replace the programmer's effects (SPEC §6), compiled against the loaded program: they run in
+   * the programmer layer after programmer values. An effect id that keeps running continues
+   * without a phase reset; new ones fade in by their `fadeInSec`, removed ones fade out by their
+   * `fadeOutSec`. `[]` removes them all. They survive a worker restart and (remapped by slot
+   * key) a program load.
+   */
+  setProgrammerEffects(effects: readonly ProgramEffect[]): void {
+    const slotCount = this.program?.slots.length ?? 0;
+    for (const effect of effects) validateEffect(effect, slotCount, 'setProgrammerEffects');
+    this.programmerEffects = [...effects];
+    this.send({ type: 'setProgrammerEffects', effects: [...effects] });
+  }
+
+  /** Global tempo in BPM (1..999). Tempo-mode effects follow it without a phase jump. */
+  setTempo(bpm: number): void {
+    if (!Number.isFinite(bpm) || bpm < MIN_BPM || bpm > MAX_BPM) {
+      throw new RangeError(`bpm must be in ${MIN_BPM}..${MAX_BPM}`);
+    }
+    this.tempoState = { ...this.tempoState, bpm };
+    this.send({ type: 'setTempo', bpm });
+  }
+
+  /**
+   * Tap tempo: `at` is the wall-clock epoch ms of the tap (default now). The engine averages the
+   * last 8 taps (a gap over 3 s starts a new sequence) and re-anchors the beat so the tap is a
+   * downbeat; see `TempoClock`.
+   */
+  tap(at: number = Date.now()): void {
+    if (!Number.isFinite(at)) throw new RangeError('at must be a finite epoch time in ms');
+    this.send({ type: 'tapBeat', at });
+  }
+
+  /** The tempo as last reported by the worker (or set through `setTempo`). */
+  getTempo(): { bpm: number; beatPhase: number } {
+    return { ...this.tempoState };
+  }
+
+  /**
    * Live merged per-slot values (normalized 0..1, after cuelists, programmer, parked and
    * masters; before the virtual dimmer, curves and encoding), indexed like
    * `PlaybackProgram.slots`. Backed by a `SharedArrayBuffer` the worker updates on every frame
@@ -389,6 +433,12 @@ export class EngineHost extends TypedEmitter<EngineEvents> {
     };
     this.programmer = remap(this.programmer);
     this.parked = remap(this.parked);
+    this.programmerEffects = this.programmerEffects.map((effect) =>
+      remapEffect(effect, (slot) => {
+        const key = from.slots[slot]?.key;
+        return key === undefined ? -1 : (indexByKey.get(key) ?? -1);
+      }),
+    );
   }
 
   /**
@@ -493,6 +543,8 @@ export class EngineHost extends TypedEmitter<EngineEvents> {
       masters,
       programmer: toSlotValues(this.programmer),
       parked: toSlotValues(this.parked),
+      programmerEffects: this.programmerEffects,
+      tempo: this.tempoState,
     };
   }
 
@@ -567,7 +619,12 @@ export class EngineHost extends TypedEmitter<EngineEvents> {
         break;
       case 'playback':
         this.cuelistStates = message.states;
-        this.emit('playback', { states: message.states, programVersion: message.programVersion });
+        this.tempoState = message.tempo;
+        this.emit('playback', {
+          states: message.states,
+          programVersion: message.programVersion,
+          tempo: message.tempo,
+        });
         break;
       case 'cueEvent':
         this.emit('cueEvent', {

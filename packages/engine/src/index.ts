@@ -1,3 +1,4 @@
+export * from './effects.js';
 export * from './engine-host.js';
 export * from './messages.js';
 export * from './paths.js';
@@ -12,6 +13,7 @@ export type { MemorySinkConfig, MemorySinkMessage, RecordedFrame } from './sinks
 export { NullSink } from './sinks/null-sink.js';
 export * from './stats.js';
 export * from './synthetic-load.js';
+export * from './tempo.js';
 export * from './typed-emitter.js';
 export * from './types.js';
 export * from './warmup.js';
@@ -20,6 +22,7 @@ export type {
   PlaybackProgram,
   ProgramCue,
   ProgramCuelist,
+  ProgramEffect,
   ProgramSettings,
   ProgramSlot,
   ProgramTiming,

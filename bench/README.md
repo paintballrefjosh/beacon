@@ -40,6 +40,13 @@ p99 and max), overruns, achieved frames per second, process CPU as a percentage 
   measuring; a 12 s warm-up (`--warmup`) keeps the program load and JIT out of the rolling
   window, so `max` still shows them. Frame time is the full pipeline (defaults, cuelists,
   programmer, parked, masters, virtual dimmer, transform, encode, test layer) plus the sink.
+- `--scenario playback --effects` additionally gives every cue of every list effects that
+  continue across GO (same ids): a sine on every dimmer, a tempo-locked RGB colour chase on the pars,
+  and a pan/tilt circle on every moving head (about 20,000 effect
+  entries at 64 universes, all running at once on top of the crossfades). The target for 64
+  universes is p99 < 5 ms. Effect evaluation is a share of the frame, so on a busy or
+  frequency-scaling machine the p99 of this scenario varies more between runs than the plain
+  playback one; compare against a run without `--effects` taken at the same time.
 - Numbers include the first second of each run (JIT warm-up), so `max` is pessimistic. The
   rolling frame-time window covers the last 512 frames (about 11.6 s at 44 Hz), which is the
   whole run at the default length.

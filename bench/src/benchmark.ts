@@ -48,6 +48,11 @@ export interface BenchOptions {
   /** Synthetic workload shape; default 32 fixtures x 16 channels = full universes. */
   fixturesPerUniverse?: number;
   channelsPerFixture?: number;
+  /**
+   * `playback` scenario only: every cue also carries effects (a dimmer sine across the rig, a
+   * tempo-locked RGB chase on the pars, a circle on every mover; see `buildEffects`).
+   */
+  effects?: boolean;
   /** Disable the synthetic workload (measure only the framework + sACN output). */
   noLoad?: boolean;
   /** Use the engine's null sink instead of sACN: isolates frame compute from network sends. */
@@ -96,7 +101,7 @@ export interface BenchReport {
     scenario: BenchScenario;
     workload: SyntheticLoadConfig | null;
     /** Playback scenario shape (only for `scenario: 'playback'`). */
-    playback: { slotsPerUniverse: number; cuelists: number } | null;
+    playback: { slotsPerUniverse: number; cuelists: number; effects: boolean } | null;
     receiver: boolean;
     /** True when the null sink was used (no network output). */
     noOutput: boolean;
@@ -184,7 +189,8 @@ export async function measure(
   try {
     await host.start();
     if (scenario === 'playback' && !options.noLoad) {
-      host.loadProgram(buildPlaybackProgram(universes));
+      host.loadProgram(buildPlaybackProgram(universes, { effects: options.effects ?? false }));
+      if (options.effects) host.setTempo(120);
       for (const id of SCENARIO_CUELISTS) host.go(id);
     }
     const warmup = options.warmupSeconds ?? (scenario === 'playback' ? 12 : 0);
@@ -279,7 +285,11 @@ export async function runBenchmark(options: BenchOptions): Promise<BenchReport> 
       workload,
       playback:
         (options.scenario ?? 'synthetic') === 'playback' && !options.noLoad
-          ? { slotsPerUniverse: SLOTS_PER_UNIVERSE, cuelists: SCENARIO_CUELISTS.length }
+          ? {
+              slotsPerUniverse: SLOTS_PER_UNIVERSE,
+              cuelists: SCENARIO_CUELISTS.length,
+              effects: options.effects ?? false,
+            }
           : null,
       receiver: options.receiver ?? false,
       noOutput: options.noOutput ?? false,
@@ -316,7 +326,7 @@ export function checkTargets(report: BenchReport): { name: string; ok: boolean; 
 export function formatMarkdown(report: BenchReport): string {
   const { meta } = report;
   const load = meta.playback
-    ? `playback program: ${meta.playback.slotsPerUniverse} slots per universe (24 moving heads + 62 RGBW pars), ${meta.playback.cuelists} cuelists crossfading the whole rig continuously`
+    ? `playback program: ${meta.playback.slotsPerUniverse} slots per universe (24 moving heads + 62 RGBW pars), ${meta.playback.cuelists} cuelists crossfading the whole rig continuously${meta.playback.effects ? ', every cue running a dimmer sine on all fixtures, a tempo-locked RGB chase on the pars and a circle on every mover (all three on each cuelist)' : ''}`
     : meta.workload
       ? `${meta.workload.fixturesPerUniverse} fixtures x ${meta.workload.channelsPerFixture} channels per universe, fade + sine FX on every channel`
       : 'none';

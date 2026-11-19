@@ -64,8 +64,8 @@ export class EngineRuntime {
 
     const all = new Uint8Array(options.universes);
     this.pipeline = new Pipeline(universeCount, all, {
-      onPlayback: (states, programVersion) => {
-        this.post({ type: 'playback', states, programVersion });
+      onPlayback: (states, programVersion, tempo) => {
+        this.post({ type: 'playback', states, programVersion, tempo });
       },
       onCueEvent: (event) => {
         this.post({ type: 'cueEvent', ...event });
@@ -109,6 +109,7 @@ export class EngineRuntime {
     s.grandMaster = state.grandMaster;
     s.blackout = state.blackout;
     const playback = s.playback;
+    playback.setTempo(state.tempo.bpm, state.tempo.beatPhase);
     if (state.program) {
       // Queued: applied in order at the first frame. Fades in flight snap (see `EngineState`).
       playback.loadProgram(state.program);
@@ -125,6 +126,9 @@ export class EngineRuntime {
         playback.setProgrammer(state.programmer, 0);
       }
       if (state.parked && state.parked.slots.length > 0) playback.setParked(state.parked);
+      if (state.programmerEffects.length > 0) {
+        playback.setProgrammerEffects(state.programmerEffects, true);
+      }
     }
   }
 
@@ -169,6 +173,15 @@ export class EngineRuntime {
         break;
       case 'setParked':
         s.playback.setParked(message.values);
+        break;
+      case 'setProgrammerEffects':
+        s.playback.setProgrammerEffects(message.effects);
+        break;
+      case 'setTempo':
+        s.playback.setTempo(message.bpm);
+        break;
+      case 'tapBeat':
+        s.playback.tapBeat(message.at);
         break;
       case 'fault':
       case 'stop':
