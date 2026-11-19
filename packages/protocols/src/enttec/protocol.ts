@@ -33,8 +33,6 @@ export const ENTTEC_TIME_UNIT_US = 10.67;
 export const ENTTEC_BREAK_MIN_UNITS = 9;
 export const ENTTEC_MAB_MIN_UNITS = 1;
 export const ENTTEC_TIME_MAX_UNITS = 127;
-/** RDM start code (E1.20). */
-export const RDM_START_CODE = 0xcc;
 
 export const ENTTEC_LABEL = {
   reprogramFirmware: 1,

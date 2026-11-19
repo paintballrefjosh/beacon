@@ -1,12 +1,12 @@
 import { EventEmitter } from 'node:events';
 import type { RdmLink } from '../rdm/link.js';
+import { RDM_START_CODE } from '../rdm/packet.js';
 import { openEnttecSerialPort } from './devices.js';
 import {
   ENTTEC_LABEL,
   ENTTEC_LABEL_MK2,
   ENTTEC_OVERHEAD,
   EnttecParser,
-  RDM_START_CODE,
   applyChangeOfState,
   buildEnttecMessage,
   buildSetParametersData,
