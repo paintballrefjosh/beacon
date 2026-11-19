@@ -1,6 +1,8 @@
 import { Worker } from 'node:worker_threads';
 import type { CuelistRuntimeState, PlaybackProgram, ProgramEffect, SlotValues } from '@beacon/core';
 import { remapEffect, validateEffect } from './effects.js';
+import { assertInputOptions, resolveInputConfig } from './input.js';
+import type { InputOptions, ResolvedInputConfig } from './input.js';
 import type {
   EngineState,
   FaultKind,
@@ -28,6 +30,7 @@ import { TypedEmitter } from './typed-emitter.js';
 import type { EngineConfig, EngineEvents, EngineStats } from './types.js';
 
 export interface ResolvedEngineConfig extends WorkerConfig {
+  input: ResolvedInputConfig;
   watchdogTimeoutMs: number;
   startupTimeoutMs: number;
   holdFrameIntervalMs: number;
@@ -70,10 +73,21 @@ export function resolveEngineConfig(config: EngineConfig = {}): ResolvedEngineCo
     heartbeatEveryFrames: Math.max(1, Math.round(frameRateHz / 4)),
     spinMs: DEFAULT_SPIN_MS,
     syntheticLoad: syntheticLoad ?? null,
+    input: resolveInputConfig(config.input),
     watchdogTimeoutMs,
     startupTimeoutMs,
     holdFrameIntervalMs,
   };
+}
+
+/** Host-side copy of one external input source (the visualization / restart mirror). */
+interface HostInput {
+  /** Exactly 512 bytes: posted to the worker as is (its backing buffer is the clone). */
+  data: Uint8Array;
+  length: number;
+  opts: InputOptions;
+  /** `performance.now()` of the last update. */
+  at: number;
 }
 
 type HostState = 'idle' | 'starting' | 'running' | 'stopping' | 'stopped';
@@ -114,6 +128,8 @@ export class EngineHost extends TypedEmitter<EngineEvents> {
   private programmerEffects: ProgramEffect[] = [];
   /** Global tempo: `bpm` as set/reported, `beatPhase` as of the last worker report. */
   private tempoState = { bpm: 120, beatPhase: 0 };
+  /** External input mirror: source id -> universe -> latest data. */
+  private readonly inputs = new Map<string, Map<number, HostInput>>();
 
   private hostState: HostState = 'idle';
   private worker: Worker | null = null;
@@ -262,6 +278,118 @@ export class EngineHost extends TypedEmitter<EngineEvents> {
   setBlackout(on: boolean): void {
     this.blackout = on;
     this.send({ type: 'setBlackout', on });
+  }
+
+  // ---------------------------------------------------------------- external input API
+
+  /**
+   * Feed external DMX (sACN, Art-Net, a USB widget, SPEC 8.2) into the engine as a merge source.
+   * Call it for every received frame; `data` (1..512 slots, slot 1 first) is copied, so the caller
+   * may reuse the array. The source is identified by `(sourceId, universe)`; `opts.mode` picks
+   * `htp` / `ltp` / `priority` merging with Beacon's output (see `InputLayer` for the exact rules
+   * and where in the pipeline it applies). A source that stops calling this is released after
+   * `timeoutMs` (default `EngineConfig.input.timeoutMs`), snapping or fading per `release`; the
+   * `'input'` event reports `lost`. Per call this allocates only the message clone.
+   */
+  setInput(sourceId: string, universe: number, data: Uint8Array, opts: InputOptions): void {
+    this.checkUniverse(universe);
+    if (typeof sourceId !== 'string' || sourceId === '') {
+      throw new TypeError('sourceId must be a non-empty string');
+    }
+    if (!(data instanceof Uint8Array) || data.length < 1 || data.length > CHANNELS_PER_UNIVERSE) {
+      throw new RangeError(`data must be a Uint8Array of 1..${CHANNELS_PER_UNIVERSE} slots`);
+    }
+    assertInputOptions(opts);
+    let byUniverse = this.inputs.get(sourceId);
+    if (!byUniverse) {
+      byUniverse = new Map();
+      this.inputs.set(sourceId, byUniverse);
+    }
+    let entry = byUniverse.get(universe);
+    if (!entry) {
+      entry = { data: new Uint8Array(CHANNELS_PER_UNIVERSE), length: 0, opts, at: 0 };
+      byUniverse.set(universe, entry);
+    }
+    entry.data.fill(0, data.length);
+    entry.data.set(data);
+    entry.length = data.length;
+    entry.opts = opts;
+    entry.at = performance.now();
+    this.send({
+      type: 'setInput',
+      sourceId,
+      universe,
+      data: entry.data,
+      length: data.length,
+      opts,
+    });
+  }
+
+  /** Remove a source now (all its universes, or just `universe`). Idempotent. */
+  clearInput(sourceId: string, universe?: number): void {
+    const byUniverse = this.inputs.get(sourceId);
+    if (byUniverse) {
+      if (universe === undefined) byUniverse.clear();
+      else byUniverse.delete(universe);
+      if (byUniverse.size === 0) this.inputs.delete(sourceId);
+    }
+    this.send(
+      universe === undefined
+        ? { type: 'clearInput', sourceId }
+        : { type: 'clearInput', sourceId, universe },
+    );
+  }
+
+  /**
+   * The latest data a source delivered for a universe (a 512-slot read-only live view; slots past
+   * the source's frame length are zero), or `null` when the source is unknown, cleared or timed
+   * out. For visualizing external sources and for threshold triggers; it is the host's copy, so
+   * it works without the worker.
+   */
+  getInputUniverse(sourceId: string, universe: number): ReadonlyUint8Array | null {
+    const entry = this.inputs.get(sourceId)?.get(universe);
+    if (!entry || this.inputExpired(entry)) return null;
+    return entry.data;
+  }
+
+  /** Live external sources (for an input monitor): id, universe, mode, priority, slots and age. */
+  listInputs(): {
+    sourceId: string;
+    universe: number;
+    mode: InputOptions['mode'];
+    priority: number;
+    length: number;
+    ageMs: number;
+  }[] {
+    const now = performance.now();
+    const out = [];
+    for (const [sourceId, byUniverse] of this.inputs) {
+      for (const [universe, e] of byUniverse) {
+        if (this.inputExpired(e, now)) continue;
+        out.push({
+          sourceId,
+          universe,
+          mode: e.opts.mode,
+          priority: e.opts.priority ?? 100,
+          length: e.length,
+          ageMs: now - e.at,
+        });
+      }
+    }
+    return out;
+  }
+
+  private inputExpired(entry: HostInput, now = performance.now()): boolean {
+    return now - entry.at >= (entry.opts.timeoutMs ?? this.config.input.timeoutMs);
+  }
+
+  /**
+   * Send an opaque command to the output sinks (`OutputSink.onCommand`); answers come back as
+   * `'sink'` events. Used for sink-owned hardware such as RDM through a USB widget. Dropped while
+   * the worker is down.
+   */
+  sendSinkCommand(payload: unknown): void {
+    this.send({ type: 'sinkCommand', payload });
   }
 
   // ---------------------------------------------------------------- playback API
@@ -545,7 +673,27 @@ export class EngineHost extends TypedEmitter<EngineEvents> {
       parked: toSlotValues(this.parked),
       programmerEffects: this.programmerEffects,
       tempo: this.tempoState,
+      inputs: this.snapshotInputs(),
     };
+  }
+
+  /** Live input sources, for re-applying them to a restarted worker. */
+  private snapshotInputs(): NonNullable<EngineState['inputs']> {
+    const out: NonNullable<EngineState['inputs']> = [];
+    const now = performance.now();
+    for (const [sourceId, byUniverse] of this.inputs) {
+      for (const [universe, e] of byUniverse) {
+        if (this.inputExpired(e, now)) continue;
+        out.push({
+          sourceId,
+          universe,
+          data: Uint8Array.from(e.data),
+          length: e.length,
+          opts: e.opts,
+        });
+      }
+    }
+    return out;
   }
 
   private spawn(): void {
@@ -559,6 +707,7 @@ export class EngineHost extends TypedEmitter<EngineEvents> {
       heartbeatEveryFrames: this.config.heartbeatEveryFrames,
       spinMs: this.config.spinMs,
       syntheticLoad: this.config.syntheticLoad ?? null,
+      input: this.config.input,
     };
     const init: WorkerInit = {
       config: workerConfig,
@@ -616,6 +765,13 @@ export class EngineHost extends TypedEmitter<EngineEvents> {
         break;
       case 'sink':
         this.emit('sink', { payload: message.payload });
+        break;
+      case 'input':
+        this.emit('input', {
+          kind: message.kind,
+          sourceId: message.sourceId,
+          universe: message.universe,
+        });
         break;
       case 'playback':
         this.cuelistStates = message.states;

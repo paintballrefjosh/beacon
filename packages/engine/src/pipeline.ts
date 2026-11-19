@@ -1,3 +1,5 @@
+import { InputLayer } from './input.js';
+import type { InputEvent, InputLayerConfig } from './input.js';
 import { PlaybackEngine } from './playback.js';
 import type { PlaybackOptions } from './playback.js';
 import { CHANNELS_PER_UNIVERSE } from './shared.js';
@@ -6,14 +8,16 @@ import { CHANNELS_PER_UNIVERSE } from './shared.js';
  * The per-frame merge pipeline (SPEC §5.1).
  *
  *   defaults -> cuelists -> programmer -> parked -> masters -> virtualDimmer -> outputTransform
- *   -> encode -> testLayer
+ *   -> encode -> input -> testLayer
  *
  * The first seven stages work on normalized per-slot values inside {@link PlaybackEngine}
  * (`state.playback`); `encode` writes 8/16/24-bit big-endian values into the private `base`
- * universe buffers. `testLayer` is the last stage: it copies `base` to the shared output
- * buffers and overlays the raw DMX test channels, so a channel test wins over everything
- * (cuelists, programmer, parked values, masters, blackout). It also computes the per-universe
- * dirty flags by comparing against what the output already held.
+ * universe buffers. `input` merges external DMX (sACN / Art-Net / USB, see `input.ts`) with the
+ * encoded result; it leaves `base` alone and selects the buffer `testLayer` commits
+ * (`state.frameSource`). `testLayer` is the last stage: it copies that buffer to the shared
+ * output buffers and overlays the raw DMX test channels, so a channel test wins over everything
+ * (cuelists, programmer, parked values, masters, blackout, external input). It also computes the
+ * per-universe dirty flags by comparing against what the output already held.
  *
  * Every stage is a plain function over {@link PipelineState}, which owns only preallocated
  * typed arrays. Nothing in `Pipeline.run` allocates, so the frame loop produces no garbage.
@@ -33,6 +37,12 @@ export interface PipelineStage {
   run(state: PipelineState): void;
 }
 
+/** Settings of the external input layer (see `InputLayer`). */
+export interface PipelineInputOptions {
+  config?: InputLayerConfig;
+  onEvent?: (event: InputEvent) => void;
+}
+
 export class PipelineState {
   readonly universeCount: number;
   readonly channelCount: number;
@@ -44,6 +54,15 @@ export class PipelineState {
   readonly playback: PlaybackEngine;
   /** Encoded slot output of all universes (private; the `testLayer` stage commits it). */
   readonly base: Uint8Array;
+
+  /**
+   * What `testLayer` commits: `base`, or the input layer's merged buffer while external input is
+   * active. Set by the `input` stage every frame.
+   */
+  frameSource: Uint8Array;
+
+  /** External input merge layer (`setInput` / `clearInput`). */
+  readonly input: InputLayer;
 
   /** Test layer: forced raw DMX byte per channel, valid where `testActive[i] === 1`. */
   readonly testValues: Uint8Array;
@@ -61,7 +80,12 @@ export class PipelineState {
   readonly dirty: Uint8Array;
   dirtyCount = 0;
 
-  constructor(universeCount: number, output?: Uint8Array, playbackOptions?: PlaybackOptions) {
+  constructor(
+    universeCount: number,
+    output?: Uint8Array,
+    playbackOptions?: PlaybackOptions,
+    inputOptions?: PipelineInputOptions,
+  ) {
     this.universeCount = universeCount;
     this.channelCount = universeCount * CHANNELS_PER_UNIVERSE;
     if (output && output.length !== this.channelCount) {
@@ -73,6 +97,9 @@ export class PipelineState {
     this.output = output ?? new Uint8Array(this.channelCount);
     this.dirty = new Uint8Array(universeCount);
     this.playback = new PlaybackEngine(universeCount, this.base, playbackOptions);
+    this.frameSource = this.base;
+    this.input = new InputLayer(universeCount, this.playback, inputOptions?.config);
+    if (inputOptions?.onEvent) this.input.onEvent = inputOptions.onEvent;
   }
 
   /** Force a raw DMX byte to `value` (0-255), or release it with `null`. */
@@ -177,14 +204,27 @@ export const encodeStage: PipelineStage = {
 };
 
 /**
- * Stage 9: commit to the output buffers with the raw DMX test layer on top (a forced channel
+ * Stage 9: external input (SPEC 8.2). Merges raw sACN / Art-Net / USB DMX with the encoded
+ * output according to each source's mode (htp / ltp / priority); see `InputLayer`. Does not
+ * touch `base`: it selects the buffer the next stage commits.
+ */
+export const inputStage: PipelineStage = {
+  name: 'input',
+  run(state) {
+    state.input.run(state);
+  },
+};
+
+/**
+ * Stage 10: commit to the output buffers with the raw DMX test layer on top (a forced channel
  * wins over everything) and track which universes actually changed since the previous frame.
  * Skips nothing: the loop is a single pass over the output bytes.
  */
 export const testLayerStage: PipelineStage = {
   name: 'testLayer',
   run(state) {
-    const { base, output, dirty, testValues, testActive } = state;
+    const { output, dirty, testValues, testActive } = state;
+    const base = state.frameSource;
     dirty.fill(0);
     let dirtyCount = 0;
     const withTest = state.testActiveCount > 0;
@@ -223,8 +263,13 @@ export class Pipeline {
   /** Ordered stages. Mutate only during setup, never while frames are running. */
   readonly stages: PipelineStage[];
 
-  constructor(universeCount: number, output?: Uint8Array, playbackOptions?: PlaybackOptions) {
-    this.state = new PipelineState(universeCount, output, playbackOptions);
+  constructor(
+    universeCount: number,
+    output?: Uint8Array,
+    playbackOptions?: PlaybackOptions,
+    inputOptions?: PipelineInputOptions,
+  ) {
+    this.state = new PipelineState(universeCount, output, playbackOptions, inputOptions);
     this.stages = [
       defaultsStage,
       cuelistsStage,
@@ -234,6 +279,7 @@ export class Pipeline {
       virtualDimmerStage,
       outputTransformStage,
       encodeStage,
+      inputStage,
       testLayerStage,
     ];
   }

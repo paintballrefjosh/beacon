@@ -1,4 +1,5 @@
 import type { CuelistRuntimeState } from '@beacon/core';
+import type { InputEvent, InputLayerConfig } from './input.js';
 import type { ReadonlyUint8Array } from './shared.js';
 import type { SyntheticLoadConfig } from './synthetic-load.js';
 
@@ -20,6 +21,11 @@ export interface EngineConfig {
    * real shows.
    */
   syntheticLoad?: SyntheticLoadConfig;
+  /**
+   * External input layer (SPEC 8.2): default timeout, release style, whether the Grand Master
+   * scales the feed, Beacon's merge priority. See `InputLayer`.
+   */
+  input?: InputLayerConfig;
   /** Restart the worker if the frame counter does not advance for this long. Default 1000. */
   watchdogTimeoutMs?: number;
   /** Max time for the worker to load, open its sinks and start looping. Default 10000. */
@@ -126,4 +132,6 @@ export type EngineEvents = {
   playback: [PlaybackEvent];
   cueEvent: [CueEvent];
   slotBuffer: [SlotBufferEvent];
+  /** An external input source appeared or timed out (see `setInput`). */
+  input: [InputEvent];
 };

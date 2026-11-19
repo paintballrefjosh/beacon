@@ -1,4 +1,5 @@
 import type { CuelistRuntimeState, PlaybackProgram, ProgramEffect, SlotValues } from '@beacon/core';
+import type { InputLayerConfig, InputOptions } from './input.js';
 import type { WorkerStats } from './stats.js';
 import type { SyntheticLoadConfig } from './synthetic-load.js';
 import type { CueEvent } from './types.js';
@@ -21,6 +22,8 @@ export interface WorkerConfig {
   spinMs: number;
   /** Benchmark-only workload (see `SyntheticLoadStage`); null/absent = off. */
   syntheticLoad?: SyntheticLoadConfig | null;
+  /** External input layer settings (see `InputLayer`); absent = defaults. */
+  input?: InputLayerConfig;
 }
 
 export interface TestChannelState {
@@ -58,6 +61,17 @@ export interface EngineState {
    * beat can be off by that much after a restart).
    */
   tempo: { bpm: number; beatPhase: number };
+  /**
+   * External input sources that were live (not timed out) on the host: the latest data of each
+   * is re-applied to a restarted worker, whose timeout clock restarts. Absent = none.
+   */
+  inputs?: {
+    sourceId: string;
+    universe: number;
+    data: Uint8Array;
+    length: number;
+    opts: InputOptions;
+  }[];
 }
 
 /** Delivered through `workerData` when the worker is spawned. */
@@ -96,6 +110,22 @@ export type HostToWorker =
   | { type: 'setTempo'; bpm: number }
   /** `at`: wall-clock epoch ms of the tap (host `Date.now()`); absent = when applied. */
   | { type: 'tapBeat'; at?: number }
+  /**
+   * External input (SPEC 8.2): the latest data of one source on one universe. `data` is exactly
+   * 512 bytes (a fresh clone); only the first `length` slots are meaningful. See `InputLayer`.
+   */
+  | {
+      type: 'setInput';
+      sourceId: string;
+      universe: number;
+      data: Uint8Array;
+      length: number;
+      opts: InputOptions;
+    }
+  /** Remove a source (one universe, or all of them when `universe` is absent). */
+  | { type: 'clearInput'; sourceId: string; universe?: number }
+  /** Opaque command for the output sinks (`OutputSink.onCommand`), e.g. an RDM transaction. */
+  | { type: 'sinkCommand'; payload: unknown }
   | { type: 'fault'; kind: FaultKind }
   | { type: 'stop' };
 
@@ -119,6 +149,8 @@ export type WorkerToHost =
       tempo: { bpm: number; beatPhase: number };
     }
   | ({ type: 'cueEvent' } & CueEvent)
+  /** An external input source appeared, or was released after its timeout. */
+  | { type: 'input'; kind: 'active' | 'lost'; sourceId: string; universe: number }
   /** A new shared per-slot value buffer (after every program load); `Float32Array` of `slotCount`. */
   | { type: 'slotBuffer'; buffer: SharedArrayBuffer; slotCount: number; programVersion: number }
   | { type: 'error'; message: string; fatal: boolean }

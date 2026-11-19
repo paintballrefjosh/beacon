@@ -31,6 +31,7 @@ describe('Pipeline: stages', () => {
       'virtualDimmer',
       'outputTransform',
       'encode',
+      'input',
       'testLayer',
     ]);
   });
