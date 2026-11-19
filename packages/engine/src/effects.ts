@@ -1,4 +1,4 @@
-import { effectCycles } from '@beacon/core';
+import { effectCycles } from '@beacon/core/fx-eval';
 import type { ProgramEffect } from '@beacon/core';
 
 /**

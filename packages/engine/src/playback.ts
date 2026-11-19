@@ -1,4 +1,4 @@
-import { applyEffect, effectCycles } from '@beacon/core';
+import { applyEffectArgs } from '@beacon/core/fx-eval';
 import type {
   CuelistRuntimeState,
   PlaybackProgram,
@@ -9,6 +9,14 @@ import type {
   SlotValues,
 } from '@beacon/core';
 import { FxSet, remapEffect, validateEffect } from './effects.js';
+
+/**
+ * Argument block of the per-frame effect evaluation (`applyEffectArgs`): elapsed cycles and fade
+ * level. Passing them in a typed array instead of as call arguments keeps the frame loop free of
+ * boxed-number garbage (see `applyEffectArgs`). The cycles are `effectCycles(def, (t - startMs) /
+ * 1000, beats)`, written out at the call sites for the same reason.
+ */
+const fxArgs = new Float64Array(2);
 import { CHANNELS_PER_UNIVERSE } from './shared.js';
 import { TempoClock } from './tempo.js';
 import type { CueEvent } from './types.js';
@@ -934,13 +942,11 @@ export class PlaybackEngine {
       const state = states[i]!;
       if (!state.alive) continue;
       const def = state.def!;
-      applyEffect(
-        def,
-        effectCycles(def, (t - state.startMs) / 1000, beats),
-        state.level,
-        fxVal,
-        fxVal,
-      );
+      const rate = def.rate;
+      fxArgs[0] =
+        rate.mode === 'hz' ? ((t - state.startMs) / 1000) * rate.hz : beats * rate.multiplier;
+      fxArgs[1] = state.level;
+      applyEffectArgs(def, fxArgs, fxVal, fxVal);
     }
 
     const prio = rt.def.priority;
@@ -1041,13 +1047,11 @@ export class PlaybackEngine {
       }
       // Pass 2: the shared evaluator, one call per effect (no per-entry call arguments: V8 boxes
       // fractional doubles passed to calls that are not inlined).
-      applyEffect(
-        def,
-        effectCycles(def, (t - state.startMs) / 1000, beats),
-        state.level,
-        fxVal,
-        fxVal,
-      );
+      const rate = def.rate;
+      fxArgs[0] =
+        rate.mode === 'hz' ? ((t - state.startMs) / 1000) * rate.hz : beats * rate.multiplier;
+      fxArgs[1] = state.level;
+      applyEffectArgs(def, fxArgs, fxVal, fxVal);
     }
 
     const prio = rt.def.priority;
@@ -1173,7 +1177,11 @@ export class PlaybackEngine {
       const state = states[i]!;
       if (!state.alive) continue;
       const def = state.def!;
-      applyEffect(def, effectCycles(def, (t - state.startMs) / 1000, beats), state.level, cur, cur);
+      const rate = def.rate;
+      fxArgs[0] =
+        rate.mode === 'hz' ? ((t - state.startMs) / 1000) * rate.hz : beats * rate.multiplier;
+      fxArgs[1] = state.level;
+      applyEffectArgs(def, fxArgs, cur, cur);
     }
   }
 
