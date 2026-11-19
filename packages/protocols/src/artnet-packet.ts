@@ -18,6 +18,11 @@ export const ARTNET_OPCODE = {
   pollReply: 0x2100,
   dmx: 0x5000,
   sync: 0x5200,
+  todRequest: 0x8000,
+  todData: 0x8100,
+  todControl: 0x8200,
+  rdm: 0x8300,
+  rdmSub: 0x8400,
 } as const;
 
 export const ARTNET_DMX_HEADER_LENGTH = 18;

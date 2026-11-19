@@ -925,9 +925,18 @@ export function importOfl(json: unknown, options: OflImportOptions): ImportResul
   if (!checked.success) {
     throw new ImportError(`converted profile is invalid: ${formatIssues(checked.error)}`);
   }
-  return {
+  const result: ImportResult = {
     profile: checked.data,
     warnings: conv.warnings.list,
     categories: fixture.categories ?? [],
   };
+  if (checked.data.rdm) {
+    // OFL `rdmPersonalityIndex`: which RDM personality selects this mode (for auto-match).
+    const personalities = fixture.modes.map((m) => {
+      const index: unknown = m.rdmPersonalityIndex;
+      return typeof index === 'number' && Number.isInteger(index) && index >= 0 ? index : undefined;
+    });
+    if (personalities.some((p) => p !== undefined)) result.rdmPersonalities = personalities;
+  }
+  return result;
 }

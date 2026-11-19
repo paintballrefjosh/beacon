@@ -107,7 +107,15 @@ export function convertOflArchive(
         ...(rdmId !== undefined ? { manufacturerRdmId: rdmId } : {}),
       });
       const file = `profiles/${f.manufacturer}.json`;
-      entries.push(libraryEntryFor(key, result.profile, result.categories ?? [], file));
+      entries.push(
+        libraryEntryFor(
+          key,
+          result.profile,
+          result.categories ?? [],
+          file,
+          result.rdmPersonalities,
+        ),
+      );
       let bundle = bundles.get(file);
       if (!bundle) {
         bundle = { format: LIBRARY_BUNDLE_FORMAT, version: 1, profiles: {} };
@@ -177,6 +185,7 @@ export function libraryEntryFor(
   profile: FixtureProfile,
   categories: string[],
   file?: string,
+  rdmPersonalities?: readonly (number | undefined)[],
 ): LibraryIndexEntry {
   const entry: LibraryIndexEntry = {
     key,
@@ -185,7 +194,12 @@ export function libraryEntryFor(
     model: profile.model,
     shortName: profile.shortName,
     categories,
-    modes: profile.modes.map((m) => ({ name: m.name, footprint: m.footprint })),
+    modes: profile.modes.map((m, i) => {
+      const rdmPersonality = rdmPersonalities?.[i];
+      return rdmPersonality === undefined
+        ? { name: m.name, footprint: m.footprint }
+        : { name: m.name, footprint: m.footprint, rdmPersonality };
+    }),
   };
   if (profile.rdm) entry.rdm = profile.rdm;
   if (file) entry.file = file;

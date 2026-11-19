@@ -6,3 +6,5 @@ export * from './sacn-receiver.js';
 export * from './artnet-packet.js';
 export * from './artnet-transport.js';
 export * from './artnet-discovery.js';
+export * from './artnet-rdm-packet.js';
+export * from './rdm/index.js';
