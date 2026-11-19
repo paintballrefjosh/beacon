@@ -1,5 +1,13 @@
-import type { AttributeValue, AttributeValues, Cue, Cuelist } from '../schemas/index.js';
+import type {
+  AttributeValue,
+  AttributeValues,
+  Cue,
+  Cuelist,
+  EffectInstance,
+} from '../schemas/index.js';
 import type { Diagnostic } from './diagnostics.js';
+import { compileEffectWith, expandPresetEffects } from './fx-compile.js';
+import type { ProgramEffect } from './types.js';
 import { resolveFixtureInto } from './values.js';
 import type { ProgramContext } from './values.js';
 
@@ -28,10 +36,22 @@ export type FixtureLook = Record<string, LookEntry>;
 export type CueLook = Record<string, FixtureLook>;
 
 /** The cue fields resolution needs. */
-export type ResolvableCue = Pick<Cue, 'id' | 'number' | 'mode' | 'values'>;
+export type ResolvableCue = Pick<Cue, 'id' | 'number' | 'mode' | 'values'> &
+  Partial<Pick<Cue, 'effects'>>;
 export type ResolvableCuelist = Pick<Cuelist, 'id' | 'unrecordedFixtures'> & {
   cues: readonly ResolvableCue[];
 };
+
+/**
+ * An effect that runs in a cue. `presetId` is set for effects that come from an FX preset the
+ * cue's values reference (id `presetId:effectId`); `source` says where the effect (or the
+ * reference to the preset) was recorded.
+ */
+export interface ResolvedEffect {
+  effect: EffectInstance;
+  source: LookSource;
+  presetId?: string;
+}
 
 export interface ResolvedCue {
   cueId: string;
@@ -40,6 +60,14 @@ export interface ResolvedCue {
   index: number;
   /** The cue's look: blocked = exactly its own values; tracking = previous look + own values. */
   look: CueLook;
+  /**
+   * The cue's own effects (SPEC §6), same rules as the look: blocked = exactly its own effects
+   * (`recorded`); tracking = the previous cue's effects (`tracked`) with its own added by effect
+   * id (an own effect with the same id replaces the tracked one in place). There is no way to
+   * stop a tracked effect in a tracking cue: use a blocked cue. FX preset effects are not
+   * included here (they need the show's presets): see {@link ResolvedCueState.effects}.
+   */
+  effects: ResolvedEffect[];
   /**
    * Fixtures that appear somewhere in the cuelist but not in this cue's look and are released
    * (`unrecordedFixtures: 'release'`, or `'hold'` with nothing yet to hold).
@@ -108,13 +136,20 @@ export function resolveCuelist(
   let prevLook: CueLook = {};
   let prevHeld: CueLook = {};
   let prevTracked: LookSource | undefined;
+  let fxState = new Map<string, ResolvedEffect>();
 
   for (let i = 0; i <= last; i++) {
     const cue = cues[i];
     if (!cue) break;
     if (cue.mode === 'blocked') {
       state = new Map();
+      fxState = new Map();
     } else if (prevTracked) {
+      const carried = new Map<string, ResolvedEffect>();
+      for (const [id, e] of fxState) {
+        carried.set(id, e.source.kind === 'recorded' ? { ...e, source: prevTracked } : e);
+      }
+      fxState = carried;
       // Convert values recorded in the previous cue into "tracked from that cue".
       for (const [f, rec] of state) {
         if (!rec.hasRecorded) continue;
@@ -138,6 +173,8 @@ export function resolveCuelist(
       if (entries) state.set(f, { entries, hasRecorded: true });
     }
 
+    for (const fx of cue.effects ?? []) fxState.set(fx.id, { effect: fx, source: RECORDED });
+
     const look: CueLook = {};
     for (const [f, rec] of state) look[f] = rec.entries;
 
@@ -153,7 +190,15 @@ export function resolveCuelist(
       }
     }
 
-    out.push({ cueId: cue.id, cueNumber: cue.number, index: i, look, released, held });
+    out.push({
+      cueId: cue.id,
+      cueNumber: cue.number,
+      index: i,
+      look,
+      effects: [...fxState.values()],
+      released,
+      held,
+    });
     prevLook = look;
     prevHeld = held;
     prevTracked = { kind: 'tracked', cueId: cue.id, cueNumber: cue.number };
@@ -193,6 +238,21 @@ export function resolveCuelistValues(cuelist: ResolvableCuelist): FixtureValuesL
   return out;
 }
 
+/**
+ * The same tracking/blocked resolution for effects, without sources: each cue maps to the
+ * effect instances running in it (own effects, plus tracked ones for tracking cues, by id).
+ */
+export function resolveCuelistEffects(cuelist: ResolvableCuelist): EffectInstance[][] {
+  const out: EffectInstance[][] = [];
+  let state = new Map<string, EffectInstance>();
+  for (const cue of cuelist.cues) {
+    state = cue.mode === 'blocked' ? new Map<string, EffectInstance>() : new Map(state);
+    for (const fx of cue.effects ?? []) state.set(fx.id, fx);
+    out.push([...state.values()]);
+  }
+  return out;
+}
+
 /** Fixture id → attribute values. */
 export type FixtureValuesLike = Record<string, AttributeValues>;
 
@@ -218,6 +278,13 @@ export interface ResolvedCueState {
   look: CueLook;
   /** Normalized slot values (slot key `${fixtureId}/${attrKey}` → 0..1) of the look's fixtures. */
   slotValues: Record<string, number>;
+  /**
+   * Effects running in this cue: effects of FX presets referenced by the look first (each with
+   * the source of the reference, `presetId` set), then the cue's own and tracked effects.
+   */
+  effects: ResolvedEffect[];
+  /** `effects` compiled against the show's slot layout (what the engine plays). */
+  programEffects: ProgramEffect[];
   /** Fixtures in the cuelist but not in this cue that are released (see {@link ResolvedCue}). */
   released: string[];
   /** Fixtures held from the previous cue (`unrecordedFixtures: 'hold'`), with their entries. */
@@ -269,11 +336,37 @@ export function resolveCueState(
   const resolved = resolveCuelist(cuelist, { upTo: index }).cues[index];
   if (!resolved) return undefined;
   const diagnostics: Diagnostic[] = [];
+  const refs = new Map<string, LookSource>();
+  for (const f in resolved.look) {
+    const fixtureLook = resolved.look[f] as FixtureLook;
+    for (const k in fixtureLook) {
+      const e = fixtureLook[k] as LookEntry;
+      if (e.value.kind === 'preset' && !refs.has(e.value.presetId)) {
+        refs.set(e.value.presetId, e.source);
+      }
+    }
+  }
+  const effects: ResolvedEffect[] = [
+    ...expandPresetEffects(refs, ctx).map((p) => ({
+      effect: p.effect,
+      source: p.tag,
+      presetId: p.presetId,
+    })),
+    ...resolved.effects,
+  ];
+  const ref = { cuelistId: cuelist.id, cueId };
+  const programEffects: ProgramEffect[] = [];
+  for (const e of effects) {
+    const compiled = compileEffectWith(e.effect, ctx, (d) => diagnostics.push(d), ref);
+    if (compiled) programEffects.push(compiled);
+  }
   return {
     cueId: resolved.cueId,
     cueNumber: resolved.cueNumber,
     cueIndex: index,
     look: resolved.look,
+    effects,
+    programEffects,
     slotValues: slotValuesOf(resolved.look, ctx, cuelist.id, cueId, diagnostics),
     released: resolved.released,
     held: resolved.held,
