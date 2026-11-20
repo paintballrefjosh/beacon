@@ -6,6 +6,7 @@ import { CREDENTIAL_MESSAGE, passwordSchema, pickCredential, pinSchema } from '.
 import { configFromEnv } from './config.js';
 import { RealEngine } from './engine/real-engine.js';
 import { createServer } from './server.js';
+import { FakeMidiDriver, FAKE_DEV_DEVICES } from './surfaces/fake-midi-driver.js';
 import { SystemDb } from './system/system-db.js';
 
 const USAGE = `Usage: beacon-server [serve] [options]
@@ -22,6 +23,7 @@ Options:
   --port <number>     Port (env BEACON_PORT; default: the network.port setting, 8080)
   --log-level <lvl>   trace|debug|info|warn|error|silent (env BEACON_LOG_LEVEL)
   --pin / --password  Credential for create-admin (or env BEACON_ADMIN_PIN / BEACON_ADMIN_PASSWORD)
+  env BEACON_FAKE_MIDI=1   Use virtual MIDI ports (development; see GET /surfaces/ports)
   -h, --help          Show this help
 `;
 
@@ -152,6 +154,10 @@ export async function runCli(
     dataDir: config.dataDir,
     logLevel: values['log-level'] ?? config.logLevel,
     engine: new RealEngine(),
+    // BEACON_FAKE_MIDI=1: virtual MIDI ports instead of hardware (development and e2e tests).
+    ...(['1', 'true'].includes(env['BEACON_FAKE_MIDI'] ?? '')
+      ? { surfaces: { midiDriver: new FakeMidiDriver(FAKE_DEV_DEVICES) } }
+      : {}),
     ...(config.host !== undefined ? { host: config.host } : {}),
     ...(config.port !== undefined ? { port: config.port } : {}),
   });

@@ -2,6 +2,7 @@ import { BeaconError, findOverlaps, redo, undo } from '@beacon/core';
 import type { CommandRegistry, Fixture } from '@beacon/core';
 import { RigReader } from '../catalog/rig.js';
 import type { ServerContext } from '../services.js';
+import { SYSTEM_HISTORY } from '../undo/undo-service.js';
 import type { HistoryResult } from '../undo/undo-service.js';
 import { fixtureLabel, profileMap, spansOf } from './rig-support.js';
 
@@ -25,11 +26,15 @@ function overlapWarnings(ctx: ServerContext): string[] {
 
 function run(direction: 'undo' | 'redo', steps: number, ctx: ServerContext): HistoryResult {
   const { showId, actor, services, recorder } = ctx;
-  if (!showId) throw BeaconError.conflict('No show is open, so there is no history to use');
+  // With no show open only machine-level edits (control surfaces) can have been recorded.
+  const bucket = showId ?? SYSTEM_HISTORY;
+  if (!showId && services.undo.list(actor, bucket)[direction].length === 0) {
+    throw BeaconError.conflict('No show is open, so there is no history to use');
+  }
   const result =
     direction === 'undo'
-      ? services.undo.undo(actor, showId, steps, recorder)
-      : services.undo.redo(actor, showId, steps, recorder);
+      ? services.undo.undo(actor, bucket, steps, recorder)
+      : services.undo.redo(actor, bucket, steps, recorder);
   result.warnings.push(...overlapWarnings(ctx));
   recorder.summary = `${direction === 'undo' ? 'Undo' : 'Redo'}: ${result.entries.map((e) => e.summary).join(', ')}`;
   return result;

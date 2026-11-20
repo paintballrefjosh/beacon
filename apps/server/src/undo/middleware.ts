@@ -3,6 +3,7 @@ import type { ChangeInput } from '../events/bus.js';
 import type { ServerContext } from '../services.js';
 import { diffDocs } from './doc-json.js';
 import type { EntityChange } from './recorder.js';
+import { SYSTEM_HISTORY } from './undo-service.js';
 
 /** `call.scratch` key under which the call's `ChangeRecorder` is available to middleware. */
 export const CHANGES_SCRATCH_KEY = 'changes';
@@ -27,8 +28,10 @@ export function undoMiddleware(): CommandMiddleware<ServerContext> {
         services.undo.clearShow(deleted);
         return;
       }
-      if (!call.def.undoable || recorder.isEmpty || !showId) return;
-      services.undo.record(actor, showId, {
+      if (!call.def.undoable || recorder.isEmpty) return;
+      // Machine-level edits (control surfaces) are kept with the open show's history, like venue
+      // edits; with no show open they go to the shared `system` bucket.
+      services.undo.record(actor, showId ?? SYSTEM_HISTORY, {
         command: call.def.name,
         summary: recorder.summary ?? call.def.title,
         changes: recorder.changes,
@@ -79,17 +82,36 @@ export function eventsFromChanges(
       op,
       ids: [change.id],
       ...(change.parentId ? { parentId: change.parentId } : {}),
-      ...(change.scope === 'venue'
-        ? { venueId: change.scopeId as VenueId, showId: showId ?? null }
-        : { showId: change.scopeId as ShowId }),
+      ...(change.scope === 'system'
+        ? {}
+        : change.scope === 'venue'
+          ? { venueId: change.scopeId as VenueId, showId: showId ?? null }
+          : { showId: change.scopeId as ShowId }),
       patch,
     });
   };
+  // A surface's bindings are part of its read model (`GET /surfaces/{id}`): binding changes are
+  // reported as one `surface` update with an empty patch (refetch it), not as an entity of
+  // their own, unless the surface itself is gone.
+  const bindingSurfaces = new Map<string, EntityChange>();
   for (const change of changes) {
+    if (change.scope === 'system' && change.table === 'bindings') {
+      if (change.parentId) bindingSurfaces.set(change.parentId, change);
+      continue;
+    }
     if (change.after === null) add(change, 'delete', []);
     else if (change.before === null)
       add(change, 'create', [{ op: 'add', path: '', value: change.after }]);
     else add(change, 'update', diffDocs(change.before, change.after));
+  }
+  for (const [surfaceId, change] of bindingSurfaces) {
+    const deleted = changes.some(
+      (c) =>
+        c.scope === 'system' && c.table === 'surfaces' && c.id === surfaceId && c.after === null,
+    );
+    if (!deleted) {
+      add({ ...change, table: 'surfaces', id: surfaceId, parentId: undefined }, 'update', []);
+    }
   }
   const events = [...grouped.values()];
   if (events.length <= MAX_EVENTS_PER_CALL) return events;

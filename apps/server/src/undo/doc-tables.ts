@@ -1,4 +1,6 @@
 import {
+  bindingSchema,
+  surfaceSchema,
   cueRecordSchema,
   cuelistRecordSchema,
   effectTemplateSchema,
@@ -148,6 +150,31 @@ registerDocTable({
   entity: 'plan',
   parse: (doc) => toJsonDoc(planDocSchema.parse(doc)),
   label: () => '2D plan',
+});
+
+// Machine-level tables in `system.sqlite` (control surfaces, SPEC §12.1).
+registerDocTable({
+  scope: 'system',
+  table: 'surfaces',
+  entity: 'surface',
+  parse: (doc) => toJsonDoc(surfaceSchema.parse(doc)),
+  label: (doc) => `surface "${str(field(doc, 'name'))}"`,
+  update: (db, id, json) => {
+    db.prepare('UPDATE surfaces SET data = ? WHERE id = ?').run(json, id);
+  },
+});
+
+registerDocTable({
+  scope: 'system',
+  table: 'bindings',
+  // Reported as `surface` changes (see `eventsFromChanges`): a binding belongs to its surface.
+  entity: 'surface',
+  parse: (doc) => toJsonDoc(bindingSchema.parse(doc)),
+  label: (doc) => `binding ${str(field(doc, 'command'))}`,
+  parentId: (doc) => str(field(doc, 'surfaceId')) || undefined,
+  update: (db, id, json) => {
+    db.prepare('UPDATE bindings SET data = ? WHERE id = ?').run(json, id);
+  },
 });
 
 export interface WriteItem {

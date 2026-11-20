@@ -37,11 +37,17 @@ import { playbackRoutes } from './http/routes-playback.js';
 import { programRoutes } from './http/routes-program.js';
 import { resourceRoutes } from './http/routes-resources.js';
 import { rigRoutes } from './http/routes-rig.js';
+import { surfaceRoutes } from './http/routes-surfaces.js';
 import { registerStaticWeb } from './http/static-web.js';
 import { API_PREFIX, decorateRequests, isSameOrigin, mountRoutes } from './http/route.js';
 import type { RouteDef } from './http/route.js';
+import { createContext } from './services.js';
 import type { NetworkServices, ServerContext, Services } from './services.js';
 import { SystemDb } from './system/system-db.js';
+import { RealMidiDriver } from './surfaces/real-midi-driver.js';
+import { SurfaceManager } from './surfaces/surface-manager.js';
+import type { SurfaceManagerOptions } from './surfaces/surface-manager.js';
+import type { MidiDriver } from './surfaces/midi-driver.js';
 import { ENGINE_EVENTS_TOPIC, WsHub } from './ws/hub.js';
 import type { WsHubOptions } from './ws/hub.js';
 
@@ -88,6 +94,24 @@ export interface ServerOptions {
   libraryDir?: string | false;
   /** MCP server tuning (tests). */
   mcp?: Omit<McpGatewayOptions, 'version'>;
+  /**
+   * Control surfaces. `midiDriver` replaces the real MIDI driver (tests pass a `FakeMidiDriver`;
+   * `beacon-server` passes one when `BEACON_FAKE_MIDI` is set). `manager` tunes timings (tests).
+   */
+  surfaces?: {
+    midiDriver?: MidiDriver;
+    /** Interface OSC surfaces bind to. Default: loopback while the server is loopback-only. */
+    oscBindHost?: string;
+    manager?: Pick<
+      SurfaceManagerOptions,
+      | 'learnTimeoutMs'
+      | 'feedbackIntervalMs'
+      | 'feedbackRefreshMs'
+      | 'activityIntervalMs'
+      | 'retryMs'
+      | 'monotonicNow'
+    >;
+  };
 }
 
 export interface BeaconServer {
@@ -157,11 +181,37 @@ export function createServer(options: ServerOptions): BeaconServer {
     now,
     ...options.program,
   });
+  const auth = new AuthService(system, { now, ...options.auth });
+  const programmer = new ProgrammerService({ engine: engineFacade, program, bus });
+  const playback = new PlaybackService({ engine: engineFacade, program, bus, live, catalog, now });
+  const midiDriver = options.surfaces?.midiDriver ?? new RealMidiDriver();
+  const surfaces = new SurfaceManager({
+    system,
+    bus,
+    program,
+    playback,
+    programmer,
+    live,
+    network: options.network ?? { listInterfaces: listIPv4Interfaces, discoverArtNetNodes },
+    permissionsForRole: (role) => auth.permissionsForRole(role),
+    // Surfaces run commands through the registry like every other caller (late-bound: the
+    // registry is created below and needs the services).
+    run: (actor, name, input) => registry.run(name, input, createContext(services, actor)),
+    driver: midiDriver,
+    now,
+    logger: app.log,
+    oscBindHost: () => {
+      if (options.surfaces?.oscBindHost) return options.surfaces.oscBindHost;
+      const host = options.host ?? system.settings.get('network.host');
+      return ['127.0.0.1', 'localhost', '::1'].includes(host) ? '127.0.0.1' : '0.0.0.0';
+    },
+    ...options.surfaces?.manager,
+  });
   const services: Services = {
     dataDir: options.dataDir,
     system,
     catalog,
-    auth: new AuthService(system, { now, ...options.auth }),
+    auth,
     engine: engineFacade,
     network: options.network ?? {
       listInterfaces: listIPv4Interfaces,
@@ -172,12 +222,17 @@ export function createServer(options: ServerOptions): BeaconServer {
     undo: new UndoService({
       now,
       resolveDb: (scope, id) =>
-        scope === 'venue' ? catalog.venues.handle(id) : catalog.shows.handle(id),
+        scope === 'system'
+          ? system.db
+          : scope === 'venue'
+            ? catalog.venues.handle(id)
+            : catalog.shows.handle(id),
     }),
     live,
     program,
-    programmer: new ProgrammerService({ engine: engineFacade, program, bus }),
-    playback: new PlaybackService({ engine: engineFacade, program, bus, live, catalog, now }),
+    programmer,
+    playback,
+    surfaces,
     logger: app.log,
     now,
   };
@@ -227,6 +282,7 @@ export function createServer(options: ServerOptions): BeaconServer {
     ...rigRoutes(deps),
     ...programRoutes(deps),
     ...playbackRoutes(deps),
+    ...surfaceRoutes(deps),
     ...outputRoutes(deps),
     ...planRoutes(deps),
     ...libraryRoutes(deps, { libraryDir: options.libraryDir }),
@@ -301,9 +357,23 @@ export function createServer(options: ServerOptions): BeaconServer {
     services.playback.start();
     services.programmer.start();
     services.program.start();
+    // Surfaces last: they read the compiled program and never block start-up (a missing MIDI
+    // driver or a busy UDP port is reported through `GET /surfaces`, not thrown).
+    surfaces.setActivityGate(() => hub.hasSubscribers('surfaces'));
+    try {
+      surfaces.start();
+    } catch (error) {
+      app.log.error({ err: error }, 'control surfaces failed to start');
+    }
   });
 
   app.addHook('onClose', async () => {
+    // Blank the surfaces' LEDs and release their ports before anything else goes away.
+    try {
+      surfaces.stop();
+    } catch (error) {
+      app.log.error({ err: error }, 'control surfaces did not stop cleanly');
+    }
     hub.close();
     services.program.stop();
     services.programmer.stop();

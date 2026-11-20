@@ -33,6 +33,7 @@ import { registerReviewHandlers } from './handlers-review.js';
 import { registerProgramHandlers } from './handlers-program.js';
 import { registerRigHandlers } from './handlers-rig.js';
 import { registerUndoHandlers } from './handlers-undo.js';
+import { registerSurfaceHandlers } from './handlers-surface.js';
 
 /** Bind every command the M1 server can actually perform. */
 export function registerHandlers(registry: CommandRegistry<ServerContext>): void {
@@ -52,6 +53,7 @@ export function registerHandlers(registry: CommandRegistry<ServerContext>): void
   registerUndoHandlers(registry);
   registerAdminHandlers(registry);
   registerLayoutHandlers(registry);
+  registerSurfaceHandlers(registry);
 
   // ---- venues ------------------------------------------------------------------------------
 

@@ -7,6 +7,7 @@ import { RoleOverrideStore, SessionStore, TokenStore, UserStore } from './accoun
 import { AuditStore } from './audit-store.js';
 import { LayoutStore } from './layout-store.js';
 import { SettingsStore } from './settings-store.js';
+import { SurfaceStore } from './surface-store.js';
 
 export const SYSTEM_DB_FILE = 'system.sqlite';
 
@@ -21,6 +22,7 @@ export class SystemDb {
   readonly settings: SettingsStore;
   readonly audit: AuditStore;
   readonly layouts: LayoutStore;
+  readonly surfaces: SurfaceStore;
 
   constructor(dataDir: string, now: () => number = Date.now) {
     const { db, migration } = openDatabase(join(dataDir, SYSTEM_DB_FILE), {
@@ -38,6 +40,7 @@ export class SystemDb {
     this.settings = new SettingsStore(db, now);
     this.audit = new AuditStore(db);
     this.layouts = new LayoutStore(db, now);
+    this.surfaces = new SurfaceStore(db);
   }
 
   close(): void {

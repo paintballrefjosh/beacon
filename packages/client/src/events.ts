@@ -6,6 +6,7 @@ import {
   playbackEventSchema,
   programmerEventSchema,
   showChangeEventSchema,
+  surfaceEventSchema,
   tempoEventSchema,
 } from '@beacon/core';
 import type {
@@ -16,6 +17,7 @@ import type {
   PlaybackEvent,
   ProgrammerBuffer,
   ShowChangeEvent,
+  SurfaceEvent,
   TempoEvent,
 } from '@beacon/core';
 import { z } from 'zod';
@@ -83,6 +85,8 @@ export interface TopicEventMap {
   /** Per-fixture visual state: full on subscribe / program change / periodically, else deltas. */
   'state:fixtures': FixtureStateEvent;
   'cue.events': CueEvent;
+  /** Control surface status (`status`, `learning`), learn results (`learned`) and the activity monitor (`input`, at most 20 Hz per surface). */
+  surfaces: SurfaceEvent;
 }
 
 export type KnownTopic = keyof TopicEventMap;
@@ -105,6 +109,7 @@ const TOPIC_SCHEMAS: Readonly<Record<string, z.ZodType>> = {
   programmer: programmerEventSchema,
   'state:fixtures': fixtureStateEventSchema,
   'cue.events': cueEventSchema,
+  surfaces: surfaceEventSchema,
 };
 
 /** The schema that validates events of `topic`, if the topic has a fixed payload. */

@@ -6,6 +6,7 @@ import type { Catalog } from './catalog/catalog.js';
 import type { EngineFacade } from './engine/facade.js';
 import type { ChangeEmitter, EventBus } from './events/bus.js';
 import type { PlaybackService } from './playback/playback-service.js';
+import type { SurfaceManager } from './surfaces/surface-manager.js';
 import type { ProgramService } from './playback/program-service.js';
 import type { ProgrammerService } from './playback/programmer-service.js';
 import type { SystemDb } from './system/system-db.js';
@@ -46,6 +47,8 @@ export interface Services {
   programmer: ProgrammerService;
   /** Cuelist runtime state and the transport commands' helper. */
   playback: PlaybackService;
+  /** Control surface runtime: MIDI/OSC input, feedback, learn (SPEC §12). */
+  surfaces: SurfaceManager;
   logger: FastifyBaseLogger;
   now: () => number;
 }

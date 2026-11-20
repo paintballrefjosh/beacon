@@ -42,6 +42,16 @@ export const surfaceShape = {
       feedbackPort: z.number().int().min(1).max(65535).optional(),
     })
     .optional(),
+  /**
+   * MIDI Show Control: answer MSC SysEx on this surface's input as this device id (0..127;
+   * 0x7F "all call" messages always match). Omitted = MSC is ignored. MIDI surfaces only.
+   */
+  mscDeviceId: z.number().int().min(0).max(127).optional(),
+  /**
+   * Follow MIDI clock (24 ppqn) received on this surface's input and drive the global tempo
+   * (`tempo.set`) from it, but only while clock is arriving. Default off. MIDI surfaces only.
+   */
+  clockIn: z.boolean().optional(),
   enabled: z.boolean(),
 } as const;
 
@@ -247,3 +257,92 @@ export const learnTargetSchema = z.object({
   options: bindingOptionsSchema.optional(),
 });
 export type LearnTarget = z.infer<typeof learnTargetSchema>;
+
+// ---- API read models --------------------------------------------------------------------
+
+/** Live connection state of a surface (`GET /surfaces`, the `surfaces` WebSocket topic). */
+export const surfaceStatusSchema = z.object({
+  /** MIDI: the input port is open. OSC: the UDP listen socket is bound. */
+  connected: z.boolean(),
+  /** When a control last moved on this surface (ISO), or null if nothing arrived yet. */
+  lastInputAt: z.string().nullable(),
+  /** Why it is not connected (port missing, UDP port in use, ...) or a non-fatal problem. */
+  error: z.string().optional(),
+  /** A learn session is armed on this surface (see `surface.learn`). */
+  learning: z.boolean(),
+});
+export type SurfaceStatus = z.infer<typeof surfaceStatusSchema>;
+
+/** A surface with its bindings and live status: what `GET /surfaces` returns. */
+export const surfaceViewSchema = z.object({
+  id: surfaceIdSchema,
+  ...surfaceShape,
+  bindings: z.array(bindingSchema),
+  status: surfaceStatusSchema,
+});
+export type SurfaceView = z.infer<typeof surfaceViewSchema>;
+
+/** `GET /surfaces/ports`: what the server machine offers to connect surfaces to. */
+export const surfacePortsSchema = z.object({
+  midi: z.object({
+    /** False if MIDI cannot be used on this machine (no ALSA/CoreMIDI, driver failed to load). */
+    available: z.boolean(),
+    error: z.string().optional(),
+    inputs: z.array(z.string()),
+    outputs: z.array(z.string()),
+    /** Which driver is in use: `real` hardware ports or the `fake` development ports. */
+    driver: z.enum(['real', 'fake']),
+  }),
+  osc: z.object({
+    available: z.boolean(),
+    /** IPv4 addresses of this machine to point an OSC sender at (with a surface's listenPort). */
+    addresses: z.array(z.string()),
+    /** The UDP sockets the enabled OSC surfaces are listening on. */
+    listening: z.array(
+      z.object({
+        surfaceId: surfaceIdSchema,
+        port: z.number().int(),
+        ok: z.boolean(),
+        error: z.string().optional(),
+      }),
+    ),
+  }),
+});
+export type SurfacePorts = z.infer<typeof surfacePortsSchema>;
+
+/** One control movement as shown in the activity monitor (`surfaces` topic, `input` event). */
+export const surfaceInputActivitySchema = z.object({
+  kind: bindingInputKindSchema,
+  channel: z.number().int().optional(),
+  number: z.number().int().optional(),
+  address: z.string().optional(),
+  /** 0..1 */
+  value: z.number(),
+  /** The unscaled value (velocity, CC value, 14-bit bend, OSC number). */
+  raw: z.number(),
+});
+export type SurfaceInputActivity = z.infer<typeof surfaceInputActivitySchema>;
+
+/** Payload of an event on the `surfaces` WebSocket topic. */
+export const surfaceEventSchema = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('status'),
+    surfaceId: surfaceIdSchema,
+    connected: z.boolean(),
+    error: z.string().optional(),
+    lastInputAt: z.string().nullable().optional(),
+    learning: z.boolean().optional(),
+  }),
+  /** Learn mode armed, or ended without a binding (cancelled, timed out, or the surface went). */
+  z.object({ type: z.literal('learning'), surfaceId: surfaceIdSchema, armed: z.boolean() }),
+  /** A learn session produced this (already saved) binding. */
+  z.object({ type: z.literal('learned'), surfaceId: surfaceIdSchema, binding: bindingSchema }),
+  /** Activity monitor: at most 20 per second per surface, only for subscribers with `surfaces.configure`. */
+  z.object({
+    type: z.literal('input'),
+    surfaceId: surfaceIdSchema,
+    event: surfaceInputActivitySchema,
+    at: z.string(),
+  }),
+]);
+export type SurfaceEvent = z.infer<typeof surfaceEventSchema>;
