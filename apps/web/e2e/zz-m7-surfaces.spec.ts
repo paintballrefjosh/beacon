@@ -32,7 +32,7 @@ async function adminClient(): Promise<BeaconClient> {
 
 async function getPorts(client: BeaconClient): Promise<Ports | null> {
   try {
-    return (await client.surfacePorts());
+    return await client.surfacePorts();
   } catch {
     return null;
   }
