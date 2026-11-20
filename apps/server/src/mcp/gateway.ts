@@ -28,6 +28,7 @@ import { PROMPTS, findPrompt } from './prompts.js';
 import { RESOURCE_MIME, RESOURCE_TEMPLATES, listResources, readResource } from './resources.js';
 import { errorResult, okResult } from './results.js';
 import type { CallResult } from './results.js';
+import { pcoTools } from './tools-pco.js';
 import { playbackTools } from './tools-playback.js';
 import { readTools } from './tools-read.js';
 import { writeTools } from './tools-write.js';
@@ -153,6 +154,7 @@ export function registerMcp(
   const tools: McpTool[] = [
     ...readTools,
     ...writeTools,
+    ...pcoTools,
     ...playbackTools,
     ...generatedTools(registry),
   ];

@@ -35,6 +35,7 @@ import { registerProgramHandlers } from './handlers-program.js';
 import { registerRigHandlers } from './handlers-rig.js';
 import { registerUndoHandlers } from './handlers-undo.js';
 import { registerSurfaceHandlers } from './handlers-surface.js';
+import { registerPcoHandlers } from '../integrations/pco/handlers.js';
 
 /** Bind every command the M1 server can actually perform. */
 export function registerHandlers(registry: CommandRegistry<ServerContext>): void {
@@ -56,6 +57,7 @@ export function registerHandlers(registry: CommandRegistry<ServerContext>): void
   registerLayoutHandlers(registry);
   registerHardwareHandlers(registry);
   registerSurfaceHandlers(registry);
+  registerPcoHandlers(registry);
 
   // ---- venues ------------------------------------------------------------------------------
 

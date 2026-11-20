@@ -246,6 +246,7 @@ export function registerCueHandlers(registry: CommandRegistry<ServerContext>): v
       trigger: input.trigger,
       ...(input.link ? { link: input.link } : {}),
       markEnabled: input.markEnabled,
+      ...(input.externalRef ? { externalRef: input.externalRef } : {}),
     });
     const stored = s.atomic(() => s.putCue(cue, null));
     ctx.recorder.summary = `Created ${cueLabel(stored)} in ${cuelistLabel(list)}`;
@@ -289,6 +290,8 @@ export function registerCueHandlers(registry: CommandRegistry<ServerContext>): v
       draft['link'] = input.link;
     }
     if (input.markEnabled !== undefined) draft['markEnabled'] = input.markEnabled;
+    if (input.externalRef === null) delete draft['externalRef'];
+    else if (input.externalRef !== undefined) draft['externalRef'] = input.externalRef;
 
     const next = s.atomic(() => s.putCue(cueRecordSchema.parse(draft), current));
     ctx.recorder.summary = `Updated ${cueLabel(next)}`;

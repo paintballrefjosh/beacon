@@ -12,6 +12,7 @@ import {
   cueTriggerSchema,
   secondsSchema,
 } from '../../schemas/cuelist.js';
+import { cueExternalRefSchema } from '../../schemas/external-ref.js';
 import { fixtureValuesPatchSchema } from '../values-patch.js';
 
 // Cue data commands: they edit what a cue stores. Recording a cue from the programmer
@@ -65,6 +66,7 @@ export const cueCreateShape = {
   trigger: cueTriggerSchema.default({ kind: 'go' }),
   link: cueLinkSchema.optional(),
   markEnabled: z.boolean().default(true),
+  externalRef: cueExternalRefSchema.optional(),
 };
 
 const createPlacement = (v: {
@@ -114,6 +116,7 @@ export const cueUpdateShape = {
   trigger: cueTriggerSchema.optional(),
   link: cueLinkSchema.nullable().optional(),
   markEnabled: z.boolean().optional(),
+  externalRef: cueExternalRefSchema.nullable().optional(),
 };
 
 const updateValues = (v: { values?: unknown; valuesPatch?: unknown }): boolean =>

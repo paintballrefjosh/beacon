@@ -24,6 +24,9 @@ import { RdmService } from './hardware/rdm-service.js';
 import { listSerialDevices } from './hardware/serial.js';
 import type { SerialLister } from './hardware/serial.js';
 import { simulatedProfiles } from './hardware/sim-rdm.js';
+import { PcoService } from './integrations/pco/pco-service.js';
+import type { PcoServiceOptions } from './integrations/pco/pco-service.js';
+import { pcoRoutes } from './integrations/pco/routes.js';
 import { LibraryService } from './library/library-service.js';
 import { ChangeEmitter, EventBus } from './events/bus.js';
 import { registerMcp } from './mcp/gateway.js';
@@ -103,6 +106,14 @@ export interface ServerOptions {
   libraryDir?: string | false;
   /** MCP server tuning (tests). */
   mcp?: Omit<McpGatewayOptions, 'version'>;
+  /**
+   * Planning Center Services (SPEC §12.2). Tests point `baseUrl` at a local mock and inject
+   * `fetch` / `sleep`; the default is the real API (or `BEACON_PCO_BASE_URL`).
+   */
+  pco?: Pick<
+    PcoServiceOptions,
+    'baseUrl' | 'fetch' | 'timeoutMs' | 'maxRetries' | 'maxRetryDelayMs' | 'sleep'
+  >;
   /** USB DMX, DMX input and RDM (SPEC §8.2, §8.3). Everything is optional; tests inject seams. */
   hardware?: HardwareOptions;
   /**
@@ -321,6 +332,7 @@ export function createServer(options: ServerOptions): BeaconServer {
     rdm,
     serial: hardware.serial ?? (() => listSerialDevices()),
     surfaces,
+    pco: new PcoService({ db: system.db, logger: app.log, now, ...options.pco }),
     logger: app.log,
     now,
   };
@@ -375,6 +387,7 @@ export function createServer(options: ServerOptions): BeaconServer {
     ...programRoutes(deps),
     ...playbackRoutes(deps),
     ...surfaceRoutes(deps),
+    ...pcoRoutes(deps),
     ...outputRoutes(deps),
     ...planRoutes(deps),
     ...libraryRoutes(deps),
