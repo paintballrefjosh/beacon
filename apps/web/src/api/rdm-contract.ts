@@ -1,4 +1,3 @@
-import { defineCommand } from '@beacon/core';
 import { z } from 'zod';
 
 /**
@@ -103,89 +102,19 @@ export function parseRdmEvent(data: unknown): RdmEvent | null {
 
 // ---- commands ------------------------------------------------------------------------------
 
-const rdmCommand = {
-  category: 'rdm',
-  permission: 'patch.edit',
-  undoable: false,
-  showEdit: false,
-  mcp: false,
-} as const;
-
-const lineId = z.string().min(1);
-const uid = z.string().min(1);
-
-export const rdmDiscover = defineCommand({
-  ...rdmCommand,
-  name: 'rdm.discover',
-  title: 'Discover RDM devices',
-  description:
-    'Search an RDM line for devices. `full` forces a full discovery instead of a quick check.',
-  input: z.object({ lineId, full: z.boolean().optional() }),
-  output: z.object({
-    devices: z.array(rdmDeviceSchema),
-    added: z.unknown().optional(),
-    lost: z.unknown().optional(),
-  }),
-});
-
-export const rdmIdentify = defineCommand({
-  ...rdmCommand,
-  name: 'rdm.identify',
-  title: 'Identify RDM device',
-  description: 'Switch the identify mode of a device on or off.',
-  input: z.object({ lineId, uid, on: z.boolean() }),
-  output: z.unknown(),
-});
-
-export const rdmSetAddress = defineCommand({
-  ...rdmCommand,
-  name: 'rdm.setAddress',
-  title: 'Set RDM start address',
-  description: 'Change the DMX start address of a device.',
-  input: z.object({ lineId, uid, address: z.number().int().min(1).max(512) }),
-  output: z.unknown(),
-});
-
-export const rdmSetPersonality = defineCommand({
-  ...rdmCommand,
-  name: 'rdm.setPersonality',
-  title: 'Set RDM personality',
-  description: 'Change the personality (mode) of a device.',
-  input: z.object({ lineId, uid, personality: z.number().int().min(1) }),
-  output: z.unknown(),
-});
-
-export const rdmSetLabel = defineCommand({
-  ...rdmCommand,
-  name: 'rdm.setLabel',
-  title: 'Set RDM label',
-  description: 'Change the label a device carries.',
-  input: z.object({ lineId, uid, label: z.string().max(32) }),
-  output: z.unknown(),
-});
-
-export const rdmRefresh = defineCommand({
-  ...rdmCommand,
-  name: 'rdm.refresh',
-  title: 'Refresh RDM device',
-  description: 'Read a device again: sensors, status messages, lamp hours and software version.',
-  input: z.object({ lineId, uid }),
-  output: z.unknown(),
-});
+// The RDM commands are core's (`packages/core/src/commands/definitions/rdm.ts`).
+export {
+  rdmDiscover,
+  rdmIdentify,
+  rdmPatch,
+  rdmRefresh,
+  rdmSetAddress,
+  rdmSetLabel,
+  rdmSetPersonality,
+} from '@beacon/core';
 
 export const RDM_PATCH_MODES = ['create', 'readdress'] as const;
 export type RdmPatchMode = (typeof RDM_PATCH_MODES)[number];
-
-export const rdmPatch = defineCommand({
-  ...rdmCommand,
-  name: 'rdm.patch',
-  title: 'Patch from RDM',
-  description:
-    'Create fixtures from discovered devices at their current addresses (`create`), or ' +
-    're-address devices to match the patch (`readdress`).',
-  input: z.object({ lineId, uids: z.array(uid).min(1), mode: z.enum(RDM_PATCH_MODES) }),
-  output: z.unknown(),
-});
 
 /** How many items a discovery result lists (`added`/`lost` may be a list or a count). */
 export function countOf(value: unknown): number {

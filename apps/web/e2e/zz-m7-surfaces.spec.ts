@@ -32,7 +32,7 @@ async function adminClient(): Promise<BeaconClient> {
 
 async function getPorts(client: BeaconClient): Promise<Ports | null> {
   try {
-    return (await client.request('GET', '/surfaces/ports')) as unknown as Ports;
+    return (await client.surfacePorts());
   } catch {
     return null;
   }
@@ -47,7 +47,7 @@ async function signIn(page: Page): Promise<void> {
 
 test.afterEach(async () => {
   const client = await adminClient();
-  const surfaces = (await client.request('GET', '/surfaces').catch(() => [])) as {
+  const surfaces = (await client.listSurfaces().catch(() => [])) as {
     id: string;
     name: string;
   }[];
@@ -103,7 +103,7 @@ test('add a MIDI surface and apply the APC mini preset', async ({ page }) => {
   await presetDialog.getByRole('button', { name: 'Add mappings' }).click();
 
   await expect(page.getByTestId('surface-detail').getByRole('table')).toBeVisible();
-  const surfaces = (await client.request('GET', '/surfaces')) as unknown as {
+  const surfaces = (await client.listSurfaces()) as unknown as {
     name: string;
     bindings: unknown[];
   }[];

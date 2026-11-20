@@ -1,6 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { BeaconClient } from '@beacon/client';
 import { expect, test } from '@playwright/test';
+import { z } from 'zod';
 import type { Page } from '@playwright/test';
 import { BASE } from './m4-seed.js';
 
@@ -30,8 +31,8 @@ test('discover, identify, re-address and patch simulated devices', async ({ page
   const client = new BeaconClient({ baseUrl: BASE });
   await client.login({ name: 'Admin', pin: '1234' });
   const lines = await client
-    .request('GET', '/rdm/lines')
-    .then((result) => result as unknown as Line[])
+    .rdmLines()
+    .then((result) => result as Line[])
     .catch(() => null);
   test.skip(lines === null, 'the server has no /rdm API yet');
   const line = lines?.find((candidate) => candidate.kind === 'simulated');
@@ -87,7 +88,10 @@ test('discover, identify, re-address and patch simulated devices', async ({ page
     await create.click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect
-      .poll(async () => ((await client.request('GET', '/fixtures')) as unknown as unknown[]).length)
+      .poll(
+        async () =>
+          (await client.request('GET', '/fixtures', { schema: z.array(z.unknown()) })).length,
+      )
       .toBeGreaterThan(0);
   } else {
     await confirm.getByRole('button', { name: 'Cancel' }).click();

@@ -5,12 +5,11 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { FakeEngine, createServer } from '@beacon/server';
+import { FAKE_DEV_DEVICES, FakeEngine, FakeMidiDriver, createServer } from '@beacon/server';
 
-// M7: a simulated RDM line with three devices and fake MIDI ports, for servers that support
-// them (the server reads these variables; older servers ignore them).
+// M7: a simulated RDM line with three devices (`createServer` reads BEACON_SIM_RDM) and the
+// fake MIDI driver with its virtual dev ports (the same ones `BEACON_FAKE_MIDI=1` gives the CLI).
 process.env.BEACON_SIM_RDM ??= '3';
-process.env.BEACON_FAKE_MIDI ??= '1';
 
 const port = Number(process.env.E2E_PORT ?? 18080);
 const dataDir = mkdtempSync(join(tmpdir(), 'beacon-e2e-'));
@@ -21,6 +20,7 @@ const server = createServer({
   port,
   logLevel: 'warn',
   engine: new FakeEngine(),
+  surfaces: { midiDriver: new FakeMidiDriver(FAKE_DEV_DEVICES) },
 });
 await server.app.ready();
 await server.services.auth.bootstrapAdmin({

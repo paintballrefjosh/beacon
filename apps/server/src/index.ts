@@ -5,6 +5,7 @@ export { DMX_CHANNELS } from './engine/facade.js';
 export type { EngineFacade, EngineStats } from './engine/facade.js';
 export { FakeEngine } from './engine/fake-engine.js';
 export { RealEngine, SINK_MODULE_URL } from './engine/real-engine.js';
+export { FakeMidiDriver, FAKE_DEV_DEVICES } from './surfaces/fake-midi-driver.js';
 export type { RealEngineOptions } from './engine/real-engine.js';
 export { planOutputs, outputUniverseCount, validateOutputConfig } from './engine/output-plan.js';
 export type {
