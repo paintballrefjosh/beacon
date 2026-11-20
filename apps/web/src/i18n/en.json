@@ -388,7 +388,12 @@
     "retry": "Try again",
     "back": "Back",
     "save": "Save",
-    "done": "Done"
+    "done": "Done",
+    "yes": "Yes",
+    "no": "No",
+    "edit": "Edit",
+    "delete": "Delete",
+    "refresh": "Refresh"
   },
   "errors": {
     "network": "Cannot reach the Beacon server. Check the connection and try again.",
@@ -2113,5 +2118,319 @@
     "entryPlaceholder": "BPM",
     "set": "Set",
     "invalid": "Enter a tempo from 20 to 300 BPM."
+  },
+  "surfaces": {
+    "panelTitle": "Control surfaces",
+    "panelDescription": "MIDI and OSC devices: map controls to actions, MIDI learn, templates",
+    "add": "Add surface",
+    "empty": "No control surfaces yet. Add a MIDI controller or an OSC device to run cuelists from hardware.",
+    "listLabel": "Control surfaces",
+    "noPorts": "No MIDI devices found. Plug the device into the computer that runs Beacon, then add it here.",
+    "noTemplate": "No template (map controls yourself)",
+    "unverified": "template not yet tested on hardware",
+    "activity": "Activity",
+    "enabled": "On",
+    "enabledFor": "Enable {{name}}",
+    "osc": {
+      "port": "OSC, port {{port}}"
+    },
+    "kind": {
+      "midi": "MIDI device",
+      "osc": "OSC (network)"
+    },
+    "status": {
+      "connected": "Connected",
+      "disconnected": "Not connected",
+      "disabled": "Switched off"
+    },
+    "midiOff": {
+      "title": "MIDI is not available on this server",
+      "explain": "Beacon could not use the MIDI system of the computer it runs on (the MIDI library may be missing, or the system has no MIDI service). OSC devices and everything else keep working. Ask your administrator to fix MIDI on the server, then try again.",
+      "retry": "Check again"
+    },
+    "input": {
+      "channel": "channel {{channel}}",
+      "note": "Note {{number}}",
+      "cc": "Controller {{number}}",
+      "pitchbend": "Pitch bend",
+      "program": "Program {{number}}",
+      "osc": "OSC {{address}}",
+      "key": "Key {{key}}"
+    },
+    "action": {
+      "go": "GO on cuelist {{cuelist}}",
+      "back": "Back on cuelist {{cuelist}}",
+      "release": "Release cuelist {{cuelist}}",
+      "jump": "Jump cuelist {{cuelist}} to cue {{cue}}",
+      "cuelistMaster": "Master level of cuelist {{cuelist}}",
+      "grandMaster": "Grand Master",
+      "blackout": "Blackout",
+      "tapTempo": "Tap tempo",
+      "releaseAll": "Release all cuelists",
+      "restoreHouse": "Restore house look",
+      "onCuelist": "cuelist {{cuelist}}"
+    },
+    "feedback": {
+      "active": "Lit while cuelist {{cuelist}} is active",
+      "running": "Lit while cuelist {{cuelist}} is fading",
+      "master": "Shows the master level of cuelist {{cuelist}}",
+      "grand": "Shows the Grand Master level",
+      "blackout": "Lit while blackout is on",
+      "beat": "Blinks on the beat",
+      "blind": "Lit while the programmer is in blind"
+    },
+    "behavior": {
+      "trigger": "Button",
+      "toggle": "Toggle",
+      "fader": "Fader",
+      "relative": "Encoder"
+    },
+    "behaviorHint": {
+      "trigger": "Runs the command when the control is pressed.",
+      "toggle": "Alternates between the command and its off command.",
+      "fader": "The control position becomes the level of the command.",
+      "relative": "Turning the encoder changes the value up or down."
+    },
+    "targets": {
+      "go": "GO (next cue)",
+      "back": "Back (previous cue)",
+      "release": "Release a cuelist",
+      "jump": "Jump to a cue",
+      "cuelistMaster": "Cuelist master (fader)",
+      "grandMaster": "Grand Master (fader)",
+      "blackout": "Blackout",
+      "tapTempo": "Tap tempo",
+      "releaseAll": "Release all",
+      "restoreHouse": "Restore house look",
+      "advanced": "Other command…"
+    },
+    "picker": {
+      "action": "What should it do?",
+      "cuelist": "Cuelist number",
+      "cuelistHint": "The cuelist's number, so the mapping works in every show.",
+      "cue": "Cue number",
+      "command": "Command",
+      "behavior": "Control behavior",
+      "extra": "Other arguments (JSON)",
+      "extraHint": "For arguments that are lists or objects.",
+      "extraInvalid": "The other arguments must be a JSON object.",
+      "unset": "(not set)"
+    },
+    "dialog": {
+      "addTitle": "Add control surface",
+      "editTitle": "Edit control surface",
+      "kind": "Kind of surface",
+      "midiOff": "MIDI is not available on this server, so only OSC devices can be added.",
+      "input": "MIDI input port",
+      "inputRequired": "Choose the device's input port.",
+      "choosePort": "Choose a port…",
+      "detected": "Recognized as {{name}}.",
+      "output": "MIDI output port",
+      "outputHint": "Needed for lights and motor faders on the device.",
+      "noOutput": "None (no lights)",
+      "listenPort": "Listen port",
+      "listenHint": "UDP port Beacon listens on for messages.",
+      "portInvalid": "Enter a port from 1 to 65535.",
+      "feedbackHost": "Feedback host",
+      "feedbackHint": "Where Beacon sends state back to (optional).",
+      "hostRequired": "Enter the host to send feedback to.",
+      "feedbackPort": "Feedback port",
+      "template": "Device template",
+      "templateHint": "A template knows the device's controls and suggests ready-made mappings.",
+      "noTemplate": "None",
+      "unverified": "This template has not been tested on real hardware yet. Check it before a service.",
+      "name": "Name",
+      "nameRequired": "Enter a name.",
+      "add": "Add surface"
+    },
+    "preset": {
+      "open": "Apply preset…",
+      "title": "Apply a preset to {{name}}",
+      "intro": "A preset creates a set of ready-made mappings for this device.",
+      "template": "Template",
+      "preset": "Preset",
+      "option": "{{name}}",
+      "mode": "What to do with the current mappings",
+      "modeAdd": "Add to the current mappings",
+      "modeReplace_one": "Replace the current mapping ({{count}})",
+      "modeReplace_other": "Replace all current mappings ({{count}})",
+      "previewTitle": "What it creates",
+      "previewCount_one": "{{count}} mapping will be created:",
+      "previewCount_other": "{{count}} mappings will be created:",
+      "controls_one": "{{count}} control",
+      "controls_other": "{{count}} controls",
+      "overlap_one": "{{count}} of these controls already has a mapping and will then run both. Choose Replace to avoid that.",
+      "overlap_other": "{{count}} of these controls already have a mapping and will then run both. Choose Replace to avoid that.",
+      "replaceWarning_one": "The existing mapping will be deleted first.",
+      "replaceWarning_other": "All {{count}} existing mappings will be deleted first.",
+      "add": "Add mappings",
+      "replace": "Replace mappings",
+      "applied_one": "{{count}} mapping created",
+      "applied_other": "{{count}} mappings created"
+    },
+    "binding": {
+      "editTitle": "Edit mapping",
+      "kind": "Control sends",
+      "channel": "MIDI channel",
+      "channelHint": "Leave empty for any channel.",
+      "number": "Number (0 to 127)",
+      "address": "Address",
+      "kinds": {
+        "midi-note": "MIDI note",
+        "midi-cc": "MIDI controller",
+        "midi-pitchbend": "MIDI pitch bend",
+        "midi-program": "MIDI program change",
+        "osc": "OSC message",
+        "key": "Keyboard key"
+      }
+    },
+    "bindings": {
+      "title": "Mappings",
+      "empty": "This surface has no mappings yet. Apply a preset or use Learn to map a control.",
+      "control": "Control",
+      "action": "Does",
+      "behavior": "Type",
+      "feedback": "Lights",
+      "noFeedback": "None",
+      "deleted": "Mapping deleted"
+    },
+    "learn": {
+      "title": "Learn a control",
+      "intro": "Choose what the control should do, press Learn, then press or move the control on your device.",
+      "start": "Learn",
+      "waiting": "Move a control on your device…",
+      "cancel": "Cancel learn",
+      "learned": "Control learned",
+      "needsConnection": "Connect and switch on the device first."
+    },
+    "layout": {
+      "title": "{{name}} controls",
+      "boundTo": "{{control}}: {{action}}",
+      "unbound": "{{control}}: not mapped"
+    },
+    "delete": {
+      "title": "Delete control surface",
+      "message_one": "Delete {{name}} and its {{count}} mapping?",
+      "message_other": "Delete {{name}} and its {{count}} mappings?"
+    }
+  },
+  "rdm": {
+    "panelTitle": "RDM",
+    "panelDescription": "Find lights on the DMX line, identify them, set addresses and patch them",
+    "line": "RDM line",
+    "lineOption": "{{name}} (universe {{universe}}, {{kind}})",
+    "kind": {
+      "enttec": "USB",
+      "artnet": "Art-Net",
+      "simulated": "simulated"
+    },
+    "status": {
+      "idle": "Idle",
+      "discovering": "Searching",
+      "error": "Problem"
+    },
+    "lineError": "This line reports a problem: {{error}}",
+    "noLines": "There is no RDM line.",
+    "noLinesHint": "RDM needs an Enttec DMX USB Pro or an Art-Net node that supports RDM, set up in Output settings.",
+    "noDevices": "No devices yet. Press Discover to search this line.",
+    "discover": {
+      "button": "Discover",
+      "full": "Full search",
+      "progressLabel": "Searching for devices",
+      "searching_one": "Searching… {{count}} device found",
+      "searching_other": "Searching… {{count}} devices found",
+      "done_one": "{{count}} device found ({{added}} new, {{lost}} gone)",
+      "done_other": "{{count}} devices found ({{added}} new, {{lost}} gone)"
+    },
+    "table": "RDM devices",
+    "selectAll": "Select all devices",
+    "select": "Select {{uid}}",
+    "col": {
+      "uid": "UID",
+      "device": "Device",
+      "label": "Label",
+      "address": "Address",
+      "footprint": "Channels",
+      "personality": "Mode",
+      "profile": "Library profile",
+      "patch": "Patch"
+    },
+    "noLabel": "No label",
+    "noMatch": "No match",
+    "personalityOf": "Mode of {{uid}}",
+    "patched": "Patched",
+    "patchedAs": "Patched as {{name}}",
+    "conflict": "Address conflict",
+    "identify": "Identify",
+    "editAddress": "Address…",
+    "editLabel": "Label…",
+    "confidence": {
+      "exact": "exact",
+      "high": "high",
+      "medium": "medium",
+      "low": "low",
+      "manufacturer": "maker only",
+      "model": "model"
+    },
+    "address": {
+      "title": "Address of {{name}}",
+      "label": "Start address",
+      "hint": "1 to {{max}} (the device uses {{footprint}} channels).",
+      "invalid": "Enter a whole number from 1 to {{max}}.",
+      "range": "The device will use addresses {{start}} to {{end}}.",
+      "overlap": "These addresses overlap: {{names}}."
+    },
+    "label": {
+      "title": "Label of {{name}}",
+      "label": "Label",
+      "hint": "Up to 32 characters, stored in the device."
+    },
+    "details": {
+      "toggle": "Details",
+      "software": "Software version",
+      "lampHours": "Lamp hours",
+      "ids": "Manufacturer / model id",
+      "unknown": "Not reported",
+      "sensors": "Sensors",
+      "noSensors": "No sensors reported.",
+      "status": "Status messages",
+      "noStatus": "No status messages.",
+      "refresh": "Refresh details"
+    },
+    "bulk": {
+      "label": "Actions for selected devices",
+      "selected_one": "{{count}} device selected",
+      "selected_other": "{{count}} devices selected",
+      "create": "Patch as new fixtures",
+      "readdress": "Re-address to match patch",
+      "clear": "Clear selection"
+    },
+    "patch": {
+      "createTitle": "Patch as new fixtures",
+      "createIntro": "These devices become fixtures in the patch, at the addresses they have now.",
+      "readdressTitle": "Re-address devices to match the patch",
+      "readdressIntro": "These devices are moved to the address their fixture has in the patch.",
+      "changes": "Changes",
+      "nothing": "Nothing to do for the selected devices.",
+      "createChange": "New {{profile}} fixture at universe {{universe}}, address {{address}}",
+      "readdressChange": "{{fixture}}: address {{from}} becomes {{to}}",
+      "confirmCreate_one": "Create {{count}} fixture",
+      "confirmCreate_other": "Create {{count}} fixtures",
+      "confirmReaddress_one": "Re-address {{count}} device",
+      "confirmReaddress_other": "Re-address {{count}} devices",
+      "skippedTitle": "Left alone",
+      "skip": {
+        "alreadyPatched": "already patched",
+        "noMatch": "no matching fixture profile in the library",
+        "notPatched": "not patched yet",
+        "otherUniverse": "its fixture is on another universe",
+        "sameAddress": "already at the patched address",
+        "overflow": "would run past address 512"
+      },
+      "createdToast_one": "{{count}} fixture created",
+      "createdToast_other": "{{count}} fixtures created",
+      "readdressedToast_one": "{{count}} device re-addressed",
+      "readdressedToast_other": "{{count}} devices re-addressed"
+    }
   }
 }

@@ -1,0 +1,112 @@
+.map {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  background: var(--bg-sunken);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  max-width: 400px;
+}
+
+.padGrid {
+  display: grid;
+  gap: 4px;
+}
+
+.strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.faders {
+  display: flex;
+  gap: 6px;
+  height: 96px;
+}
+
+.control {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  padding: 0;
+  background: var(--bg-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+}
+
+button.control {
+  cursor: pointer;
+}
+
+button.control:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
+}
+
+.pad {
+  aspect-ratio: 1;
+  min-width: 0;
+}
+
+.button {
+  width: 26px;
+  height: 14px;
+  border-radius: 3px;
+}
+
+.knob,
+.encoder {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+}
+
+.fader {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: flex-end;
+}
+
+.bound {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+}
+
+/* A binding made by the latest learn or preset: it stays marked until you move on. */
+.learned {
+  box-shadow: 0 0 0 2px var(--info);
+}
+
+.fill {
+  display: block;
+  width: 100%;
+  background: var(--accent);
+  opacity: 0.8;
+}
+
+.flash {
+  position: absolute;
+  inset: 0;
+  background: var(--accent);
+  animation: flash 450ms ease-out forwards;
+  pointer-events: none;
+}
+
+@keyframes flash {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .flash {
+    animation-duration: 1ms;
+  }
+}
