@@ -5,6 +5,7 @@ import { fixtureValuesSchema } from './attribute-value.js';
 import { ACTOR_KINDS } from '../commands/actor.js';
 import { nameSchema, normalizedSchema, timestampSchema } from './common.js';
 import { effectInstanceSchema } from './effect.js';
+import { cueExternalRefSchema, cuelistExternalRefSchema } from './external-ref.js';
 
 // ---------------------------------------------------------------------------
 // Cue numbers
@@ -126,6 +127,8 @@ export const cueBaseSchema = z.object({
   link: cueLinkSchema.optional(),
   /** Move-in-black (SPEC §5.3). */
   markEnabled: z.boolean().default(true),
+  /** The outside item this cue was made from (Planning Center plan item), if any. */
+  externalRef: cueExternalRefSchema.optional(),
 });
 export type CueWithoutReview = z.infer<typeof cueBaseSchema>;
 
@@ -182,6 +185,8 @@ export const cuelistRecordSchema = z.object({
   releaseTimeSec: secondsSchema.default(2),
   wrap: z.boolean().default(false),
   masterLevel: normalizedSchema.default(1),
+  /** The outside plan this cuelist was imported from (Planning Center), if any. */
+  externalRef: cuelistExternalRefSchema.optional(),
 });
 export type CuelistRecord = z.infer<typeof cuelistRecordSchema>;
 

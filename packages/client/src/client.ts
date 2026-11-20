@@ -10,6 +10,10 @@ import {
   getCommandDefinition,
   inputSourceSchema,
   inputValuesSchema,
+  pcoPlanItemSchema,
+  pcoPlanSummarySchema,
+  pcoServiceTypeSchema,
+  pcoStatusSchema,
   inputViewSchema,
   rdmDeviceViewSchema,
   rdmLineSchema,
@@ -701,6 +705,35 @@ export class BeaconClient implements RawCommandRunner {
   /** Built-in hardware templates (controls, LED styles, presets). */
   surfaceTemplates() {
     return this.request('GET', '/surfaces/templates', { schema: z.array(surfaceTemplateSchema) });
+  }
+
+  // ---- Planning Center ----------------------------------------------------------------------
+
+  /** Connection status (`configured`, `appId`, `lastTest`); never the secret. Connect with `pco.configure`. */
+  pcoStatus() {
+    return this.request('GET', '/integrations/pco', { schema: pcoStatusSchema });
+  }
+
+  pcoServiceTypes() {
+    return this.request('GET', '/integrations/pco/service-types', {
+      schema: z.array(pcoServiceTypeSchema),
+    });
+  }
+
+  /** Upcoming plans (default) or the most recent ones of a service type. */
+  pcoPlans(serviceTypeId: string, options: { future?: boolean; limit?: number } = {}) {
+    return this.request('GET', `/integrations/pco/service-types/${serviceTypeId}/plans`, {
+      query: { future: options.future, limit: options.limit },
+      schema: z.array(pcoPlanSummarySchema),
+    });
+  }
+
+  /** The items of a plan, normalized. Import them with `pco.importPlan`. */
+  pcoPlanItems(serviceTypeId: string, planId: string) {
+    return this.request('GET', `/integrations/pco/plans/${planId}/items`, {
+      query: { serviceTypeId },
+      schema: z.array(pcoPlanItemSchema),
+    });
   }
 
   /** The command registry as the server sees it (`GET /commands`). */

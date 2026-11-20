@@ -147,6 +147,11 @@ const REGISTERED = [
   'effect.delete',
   'tempo.set',
   'tempo.tap',
+  'pco.configure',
+  'pco.disconnect',
+  'pco.test',
+  'pco.importPlan',
+  'pco.syncPlan',
 ];
 
 describe('command registry', () => {
