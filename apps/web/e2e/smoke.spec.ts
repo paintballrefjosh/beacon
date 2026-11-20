@@ -19,19 +19,20 @@ async function signIn(page: Page, name: string, pin: string): Promise<void> {
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
 }
 
-test('admin signs in, opens the 3D placeholder and creates a show', async ({ page }) => {
+test('admin signs in, opens the 3D visualizer and creates a show', async ({ page }) => {
   await signIn(page, 'Admin', '1234');
 
   // Workspace: top bar, panels and the live status bar.
   await expect(page.getByRole('button', { name: 'Add panel' })).toBeVisible();
   await expect(page.getByText('Connected')).toBeVisible();
 
-  // Add panel -> 3D Visualizer shows the "Coming soon" placeholder.
+  // Add panel -> 3D Visualizer loads (lazily) and shows its toolbar and canvas.
   await page.getByRole('button', { name: 'Add panel' }).click();
   await page.getByRole('menuitem', { name: /3D Visualizer/ }).click();
-  const placeholder = page.getByTestId('visualizer3d-placeholder');
-  await expect(placeholder).toBeVisible();
-  await expect(placeholder.getByText('Coming soon')).toBeVisible();
+  const visualizer = page.getByTestId('visualizer3d');
+  await expect(visualizer).toBeVisible();
+  await expect(visualizer.getByLabel('3D view of the stage')).toBeVisible();
+  await expect(visualizer.getByRole('button', { name: 'Live' })).toBeVisible();
 
   // A mutating command through the same origin: create a show with a new venue.
   await page.getByRole('button', { name: 'New show' }).click();

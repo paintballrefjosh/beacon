@@ -14,8 +14,22 @@ import type { FixtureProfile, FixtureStateEvent } from '@beacon/core';
  * - **Beam** (moving heads): see {@link beamOf}.
  */
 
+/**
+ * What the 3D visualizer needs beyond the server's per-fixture summary. The summary carries
+ * none of it today: Preview derives it from the resolved slot values (`lib/viz/extras.ts`),
+ * and a summary that starts to include these fields feeds Live with no further change.
+ */
+export interface VisualExtras {
+  /** Normalized 0..1 value of the Zoom attribute. */
+  zoom?: number;
+  /** Strobe rate in Hz while the shutter strobes (absent or 0: steady). */
+  strobeHz?: number;
+  /** The shutter is closed: no light leaves the fixture. */
+  shutterClosed?: boolean;
+}
+
 /** One entry of a `state:fixtures` event or a cue state preview. */
-export type VisualInput = FixtureStateEvent['fixtures'][number];
+export type VisualInput = FixtureStateEvent['fixtures'][number] & VisualExtras;
 
 /** Intensities below this (a little under one DMX step of 8 bit) count as dark. */
 export const DARK_BELOW = 0.002;
@@ -68,6 +82,12 @@ export interface FixtureLook {
   /** Normalized pan / tilt, `null` for fixtures without them. */
   pan: number | null;
   tilt: number | null;
+  /** Normalized zoom, `null` when unknown (the summary does not state it). */
+  zoom: number | null;
+  /** Strobe rate in Hz, 0 for a steady beam. */
+  strobeHz: number;
+  /** A closed shutter: the fixture emits nothing whatever its intensity. */
+  shutterClosed: boolean;
 }
 
 /** A fixture is dark when it emits nothing: no intensity, or a black colour. */
@@ -88,6 +108,9 @@ export function lookOf(visual: VisualInput): FixtureLook {
     glow: intensityToGlow(intensity),
     pan: visual.pan ?? null,
     tilt: visual.tilt ?? null,
+    zoom: visual.zoom ?? null,
+    strobeHz: visual.strobeHz ?? 0,
+    shutterClosed: visual.shutterClosed ?? false,
   };
 }
 

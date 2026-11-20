@@ -177,7 +177,7 @@ export function animateVisuals(input: FxFrameInput): VisualInput[] {
       b: linearToSrgb(b + lift),
     };
     out.push({
-      fixtureId: visual.fixtureId,
+      ...visual,
       intensity: clamp01(intensity),
       color,
       ...(pan !== undefined ? { pan } : {}),
