@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { actorSummarySchema } from '../commands/actor.js';
 import { cuelistIdSchema, cueIdSchema, showIdSchema, venueIdSchema } from '../ids.js';
 import { jsonValueSchema, normalizedSchema, timestampSchema } from '../schemas/common.js';
+import { surfaceEventSchema } from '../schemas/surface.js';
 import { fixtureStateEventSchema, programmerEventSchema, tempoStateSchema } from './state.js';
 
 /** RFC 6902 JSON Patch operation. */
@@ -123,10 +124,11 @@ export type PlaybackTopicEvent = z.infer<typeof playbackTopicEventSchema>;
  * Known topics: `playback`, `show.changes`, `state:fixtures`, `programmer` (the subscriber's
  * own programmer buffer), `rdm`, `audit`, `engine.stats` (about 1 Hz engine counters),
  * `engine.events` (engine errors and restarts), `cue.events` (cue started / completed /
- * released notifications) and `output:N[-M]` (raw DMX).
+ * released notifications), `surfaces` (control surface status, MIDI learn results and the input
+ * activity monitor; see `surfaceEventSchema`) and `output:N[-M]` (raw DMX).
  */
 export const TOPIC_PATTERN =
-  /^(?:playback|show\.changes|state:fixtures|programmer|rdm|audit|engine\.stats|engine\.events|cue\.events|output:[1-9]\d*(?:-[1-9]\d*)?)$/;
+  /^(?:playback|show\.changes|state:fixtures|programmer|rdm|audit|engine\.stats|engine\.events|cue\.events|surfaces|output:[1-9]\d*(?:-[1-9]\d*)?)$/;
 
 export const topicSchema = z.string().regex(TOPIC_PATTERN, 'unknown topic');
 export type Topic = z.infer<typeof topicSchema>;
@@ -142,7 +144,8 @@ export type ParsedTopic =
         | 'audit'
         | 'engine.stats'
         | 'engine.events'
-        | 'cue.events';
+        | 'cue.events'
+        | 'surfaces';
     }
   | { kind: 'output'; from: number; to: number };
 
@@ -193,6 +196,7 @@ export const EVENT_DATA_SCHEMAS = {
   'show.changes': showChangeEventSchema,
   'engine.events': engineEventSchema,
   'cue.events': cueEventSchema,
+  surfaces: surfaceEventSchema,
   'state:fixtures': fixtureStateEventSchema,
   programmer: programmerEventSchema,
 } as const;

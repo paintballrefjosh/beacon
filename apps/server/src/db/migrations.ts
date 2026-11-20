@@ -155,6 +155,25 @@ export const SYSTEM_MIGRATIONS: readonly Migration[] = [
       `);
     },
   },
+  {
+    version: 5,
+    name: 'control surfaces and bindings',
+    up(db) {
+      // Control surfaces (SPEC §12.1) are machine-level: they describe the MIDI/OSC hardware of
+      // THIS server, so they live here and not in a venue or show. Rows are `(id, data JSON)`
+      // documents validated with the `@beacon/core` schemas (`surfaceSchema`, `bindingSchema`),
+      // like the venue/show entity tables, so they take part in undo and change events.
+      // `bindings.surface_id` is a virtual generated column over the document (indexed for the
+      // per-surface listing); there is no foreign key, `surface.delete` removes the bindings.
+      db.exec(`
+        CREATE TABLE surfaces (id TEXT PRIMARY KEY, data TEXT NOT NULL);
+        CREATE TABLE bindings (id TEXT PRIMARY KEY, data TEXT NOT NULL);
+        ALTER TABLE bindings ADD COLUMN surface_id TEXT
+          GENERATED ALWAYS AS (json_extract(data, '$.surfaceId')) VIRTUAL;
+        CREATE INDEX bindings_surface ON bindings(surface_id);
+      `);
+    },
+  },
 ];
 
 /**

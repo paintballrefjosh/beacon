@@ -71,6 +71,9 @@ class WsSession {
   ) {}
 }
 
+/** Control surface status, learn results and the input activity monitor. */
+export const SURFACES_TOPIC = 'surfaces';
+
 function topicPermission(topic: string): Permission {
   if (topic === 'audit') return 'users.manage';
   if (topic === 'rdm') return 'rdm.view';
@@ -111,6 +114,12 @@ export class WsHub {
 
   get sessionCount(): number {
     return this.#sessions.size;
+  }
+
+  /** Whether any session is subscribed to `topic` (lets producers skip work nobody sees). */
+  hasSubscribers(topic: string): boolean {
+    for (const session of this.#sessions) if (session.topics.has(topic)) return true;
+    return false;
   }
 
   /** Take over an upgraded socket. */
@@ -287,6 +296,23 @@ export class WsHub {
       });
       for (const data of services.playback.snapshotEvents()) {
         this.#send(session, { type: 'event', topic: PLAYBACK_TOPIC, data });
+      }
+    }
+    if (topics.includes(SURFACES_TOPIC)) {
+      for (const surface of services.system.surfaces.list()) {
+        const status = services.surfaces.statusOf(surface);
+        this.#send(session, {
+          type: 'event',
+          topic: SURFACES_TOPIC,
+          data: {
+            type: 'status',
+            surfaceId: surface.id,
+            connected: status.connected,
+            ...(status.error !== undefined ? { error: status.error } : {}),
+            lastInputAt: status.lastInputAt,
+            learning: status.learning,
+          },
+        });
       }
     }
     if (topics.includes(FIXTURE_STATE_TOPIC)) {

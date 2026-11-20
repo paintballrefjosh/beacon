@@ -54,6 +54,12 @@ interface History {
 
 export const DEFAULT_MAX_HISTORY = 200;
 
+/**
+ * The history bucket used instead of a show id when no show is open (machine-level edits such
+ * as control surfaces can be made, and undone, without a show).
+ */
+export const SYSTEM_HISTORY = 'system';
+
 /** `fn` inside one transaction per database (nested transactions become savepoints). */
 function runAtomic<T>(dbs: Iterable<Db>, fn: () => T): T {
   let run = fn;

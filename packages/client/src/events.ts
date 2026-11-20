@@ -7,6 +7,7 @@ import {
   programmerEventSchema,
   rdmEventSchema,
   showChangeEventSchema,
+  surfaceEventSchema,
   tempoEventSchema,
 } from '@beacon/core';
 import type {
@@ -18,6 +19,7 @@ import type {
   ProgrammerBuffer,
   RdmEvent,
   ShowChangeEvent,
+  SurfaceEvent,
   TempoEvent,
 } from '@beacon/core';
 import { z } from 'zod';
@@ -87,6 +89,8 @@ export interface TopicEventMap {
   'cue.events': CueEvent;
   /** RDM discovery progress and device changes (`rdm.view`). */
   rdm: RdmEvent;
+  /** Control surface status (`status`, `learning`), learn results (`learned`) and the activity monitor (`input`, at most 20 Hz per surface). */
+  surfaces: SurfaceEvent;
 }
 
 export type KnownTopic = keyof TopicEventMap;
@@ -110,6 +114,7 @@ const TOPIC_SCHEMAS: Readonly<Record<string, z.ZodType>> = {
   'state:fixtures': fixtureStateEventSchema,
   'cue.events': cueEventSchema,
   rdm: rdmEventSchema,
+  surfaces: surfaceEventSchema,
 };
 
 /** The schema that validates events of `topic`, if the topic has a fixed payload. */

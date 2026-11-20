@@ -1,8 +1,14 @@
 import type { ChangeEntity, JsonValue } from '@beacon/core';
 import { deepEqual } from './doc-json.js';
 
-/** Which database file an entity lives in. */
-export type ChangeScope = 'venue' | 'show';
+/**
+ * Which database file an entity lives in. `system` is the machine-level `system.sqlite`
+ * (control surfaces and bindings): its `scopeId` is the constant {@link SYSTEM_SCOPE_ID}.
+ */
+export type ChangeScope = 'venue' | 'show' | 'system';
+
+/** The `scopeId` of `system` scope changes. */
+export const SYSTEM_SCOPE_ID = 'system';
 
 /**
  * One entity changed by a command: the whole document before and after. `before: null` is a

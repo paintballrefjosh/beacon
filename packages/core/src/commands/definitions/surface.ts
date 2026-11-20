@@ -43,7 +43,9 @@ export const surfaceCreate = defineCommand({
   description:
     'Add a MIDI device (input and optional output port by name) or an OSC endpoint (UDP listen ' +
     'port and optional feedback target) as a control surface. `templateId` records which ' +
-    'built-in template it uses (APC mini mk2, Launchpad, ...). Machine-level: not part of any show.',
+    'built-in template it uses (APC mini mk2, Launchpad, ...). `mscDeviceId` makes a MIDI ' +
+    'surface answer MIDI Show Control (GO/GO_OFF/ALL_OFF) as that device id; `clockIn` makes it ' +
+    'follow incoming MIDI clock for the tempo. Machine-level: not part of any show.',
   input: surfaceDraftSchema,
   output: surfaceSchema,
 });
@@ -54,14 +56,17 @@ export const surfaceUpdate = defineCommand({
   idempotent: true,
   title: 'Update control surface',
   description:
-    'Change a control surface: name, template, MIDI ports, OSC ports or enabled. Only the ' +
-    'given fields change (`templateId: null` clears the template).',
+    'Change a control surface: name, template, MIDI ports, OSC ports, MSC device id, MIDI ' +
+    'clock input or enabled. Only the given fields change (`templateId: null` and ' +
+    '`mscDeviceId: null` clear them).',
   input: z.object({
     surfaceId: surfaceIdSchema,
     name: surfaceShape.name.optional(),
     templateId: surfaceShape.templateId.nullable().optional(),
     midi: surfaceShape.midi,
     osc: surfaceShape.osc,
+    mscDeviceId: surfaceShape.mscDeviceId.nullable(),
+    clockIn: surfaceShape.clockIn,
     enabled: surfaceShape.enabled.optional(),
   }),
   output: surfaceSchema,

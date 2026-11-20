@@ -16,7 +16,7 @@
     "bench": "pnpm --filter @beacon/bench bench",
     "test": "vitest run",
     "test:watch": "vitest",
-    "lint": "eslint .",
+    "lint": "node --max-old-space-size=8192 node_modules/eslint/bin/eslint.js .",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },

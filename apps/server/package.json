@@ -31,6 +31,7 @@
     "@beacon/engine": "workspace:*",
     "@beacon/fixtures": "workspace:*",
     "@beacon/protocols": "workspace:*",
+    "@beacon/surfaces": "workspace:*",
     "@fastify/cookie": "^11.1.5",
     "@fastify/static": "^10.1.11",
     "@fastify/websocket": "^11.3.7",

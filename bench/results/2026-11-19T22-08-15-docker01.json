@@ -1,0 +1,84 @@
+{
+  "meta": {
+    "date": "2026-11-19T22:08:15.622Z",
+    "host": "docker01",
+    "node": "v24.22.3",
+    "platform": "linux 6.8.0-149-generic",
+    "arch": "x64",
+    "cpu": "Intel(R) Xeon(R) CPU E5-2680 v4 @ 2.40GHz",
+    "cpuCount": 32,
+    "memoryGiB": 62.9,
+    "mode": "source",
+    "seconds": 10,
+    "frameRateHz": 44,
+    "scenario": "playback",
+    "workload": null,
+    "playback": {
+      "slotsPerUniverse": 526,
+      "cuelists": 3,
+      "effects": true
+    },
+    "receiver": false,
+    "noOutput": false
+  },
+  "rows": [
+    {
+      "universes": 16,
+      "channels": 8192,
+      "seconds": 10,
+      "frames": 440,
+      "fps": 44,
+      "frameMs": {
+        "avg": 0.723,
+        "p50": 0.585,
+        "p99": 1.492,
+        "max": 13.389
+      },
+      "jitterMs": {
+        "p99": 0.096,
+        "max": 20.872
+      },
+      "overruns": 0,
+      "restarts": 0,
+      "cpuPercent": 10.8,
+      "packetsPerSec": 704,
+      "sendErrors": 0,
+      "received": null
+    },
+    {
+      "universes": 64,
+      "channels": 32768,
+      "seconds": 10,
+      "frames": 440,
+      "fps": 44,
+      "frameMs": {
+        "avg": 3.599,
+        "p50": 3.236,
+        "p99": 5.596,
+        "max": 30.04
+      },
+      "jitterMs": {
+        "p99": 0.54,
+        "max": 130.857
+      },
+      "overruns": 1,
+      "restarts": 0,
+      "cpuPercent": 33.4,
+      "packetsPerSec": 2816,
+      "sendErrors": 0,
+      "received": null
+    }
+  ],
+  "targets": [
+    {
+      "name": "Frame jitter, 16 universes, p99 < 2 ms",
+      "ok": true,
+      "value": "0.096 ms"
+    },
+    {
+      "name": "Frame time including the sACN send, 64 universes, everything fading, p99 < 5 ms",
+      "ok": false,
+      "value": "5.596 ms"
+    }
+  ]
+}

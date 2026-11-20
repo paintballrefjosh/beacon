@@ -29,6 +29,9 @@ import {
   showSchema,
   snapshotSchema,
   statePreviewSchema,
+  bindingSchema,
+  surfacePortsSchema,
+  surfaceViewSchema,
   userSchema,
   venueIdSchema,
   venueSchema,
@@ -48,6 +51,7 @@ import type {
   cuelistIdSchema,
   roleSchema,
 } from '@beacon/core';
+import { surfaceTemplateSchema } from '@beacon/surfaces';
 import { z } from 'zod';
 import { parseOutput } from './commands.js';
 import type { InputFor, OutputFor, RawCommandRunner } from './commands.js';
@@ -672,6 +676,31 @@ export class BeaconClient implements RawCommandRunner {
     return this.request('GET', `/rdm/lines/${encodeURIComponent(lineId)}/devices`, {
       schema: z.array(rdmDeviceViewSchema),
     });
+  }
+
+  // ---- control surfaces ---------------------------------------------------------------------
+
+  /** Control surfaces with their bindings and live status. Edit with the `surface.*` / `binding.*` commands. */
+  listSurfaces() {
+    return this.request('GET', '/surfaces', { schema: z.array(surfaceViewSchema) });
+  }
+
+  getSurface(id: string) {
+    return this.request('GET', `/surfaces/${id}`, { schema: surfaceViewSchema });
+  }
+
+  surfaceBindings(id: string) {
+    return this.request('GET', `/surfaces/${id}/bindings`, { schema: z.array(bindingSchema) });
+  }
+
+  /** MIDI input/output ports and OSC listeners of the server machine. */
+  surfacePorts() {
+    return this.request('GET', '/surfaces/ports', { schema: surfacePortsSchema });
+  }
+
+  /** Built-in hardware templates (controls, LED styles, presets). */
+  surfaceTemplates() {
+    return this.request('GET', '/surfaces/templates', { schema: z.array(surfaceTemplateSchema) });
   }
 
   /** The command registry as the server sees it (`GET /commands`). */
