@@ -260,6 +260,20 @@ Fixture {
 
 - The **2D plan** is a top-down projection of `position`. Height (`z`) and rotation are edited in
   the inspector, and the 3D view uses the same data.
+- **Rotation convention** (`@beacon/core` `geometry.ts`): `R = Rz(z) · Ry(y) · Rx(x)`, degrees,
+  right-handed (positive `z` turns counter-clockwise seen from above). Rotation `0,0,0` is the GDTF /
+  MVR rest pose: local `-z` is the beam direction (straight down for a hung head), local `-y` the
+  front of the fixture (facing the audience). A fixture standing on the floor and shooting up has
+  `x = 180`. MVR matrices convert with `matrixToPose` (mm to m, no axis change).
+- **3D scene** (venue `scene`, M9): one glTF/GLB **room model** per venue (`POST /venue/scene/model`,
+  `venue.scene.update`), plus haze and floor settings. glTF is y-up and Beacon z-up:
+  `beaconToGltf(x,y,z) = (x, z, -y)`; the model placement order is units, up axis, uniform scale,
+  rotation, translation (documented on `sceneModelSchema`, and `sceneModelMatrix` computes it).
+  **MVR import** (`venue.importMvr`, My Virtual Rig, DIN 15801) brings fixtures (embedded GDTF
+  profiles, patch, positions, rotations; tagged `mvr:<uuid>` so a re-import can update them) and
+  merges the `.glb` geometry into the room model; `.3ds` geometry is reported as skipped. GDTF
+  wheel images are kept as profile pictures (`WheelSlot.image`,
+  `GET /profiles/{id}/resources/{name}`) so the visualizer can project gobos.
 - Patch validation flags overlaps and footprints that run past address 512, and offers
   "next free address" and "patch N fixtures sequentially".
 

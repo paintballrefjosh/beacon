@@ -2,6 +2,7 @@ export * from './ids.js';
 export * from './attributes.js';
 export * from './errors.js';
 export * from './patch.js';
+export * from './geometry.js';
 export * from './permissions.js';
 export * from './schemas/index.js';
 export * from './commands/index.js';

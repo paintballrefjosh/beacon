@@ -561,7 +561,8 @@
     "propresenterTrigger": "ProPresenter trigger",
     "snapshot": "snapshot",
     "settings": "settings",
-    "plan": "2D plan"
+    "plan": "2D plan",
+    "scene": "3D scene"
   },
   "changes": {
     "verb": {

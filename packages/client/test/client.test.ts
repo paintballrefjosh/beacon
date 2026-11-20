@@ -3,6 +3,7 @@ import {
   outputSetChannelTest,
   showCreate,
   showLock,
+  showOpen,
   showRename,
   systemPing,
   venueCreate,
@@ -200,6 +201,70 @@ describe('BeaconClient raw bodies', () => {
       }),
     );
     expect(bad.code).toBe('VALIDATION');
+  });
+});
+
+/** The smallest GLB the server accepts: a JSON chunk with one node. */
+function tinyGlb(): Uint8Array {
+  const json = Buffer.from('{"asset":{"version":"2.0"},"scenes":[{"nodes":[0]}],"nodes":[{}]}   ');
+  const padded = Buffer.concat([json, Buffer.alloc((4 - (json.length % 4)) % 4, 0x20)]);
+  const out = Buffer.alloc(20 + padded.length);
+  out.writeUInt32LE(0x46546c67, 0);
+  out.writeUInt32LE(2, 4);
+  out.writeUInt32LE(out.length, 8);
+  out.writeUInt32LE(padded.length, 12);
+  out.writeUInt32LE(0x4e4f534a, 16);
+  padded.copy(out, 20);
+  return new Uint8Array(out);
+}
+
+describe('BeaconClient 3D scene helpers', () => {
+  it('uploads a room model, places it and builds download URLs', async () => {
+    const harness = await startServer();
+    const admin = await signedInClient(harness, 'admin');
+    const venue = await admin.command(venueCreate, { name: 'Hall' });
+    const show = await admin.command(showCreate, { name: 'Sunday', venueId: venue.id });
+    await admin.command(showOpen, { showId: show.id });
+
+    expect(await admin.venueScene()).toEqual({
+      haze: { enabled: false, density: 0.3 },
+      floor: { visible: true },
+    });
+    const uploaded = await admin.uploadRoomModel(tinyGlb(), 'hall.glb', { units: 'mm' });
+    expect(uploaded.model).toMatchObject({ name: 'hall.glb', format: 'glb' });
+    expect(uploaded.scene.model).toMatchObject({ units: 'mm', upAxis: 'y', visible: true });
+
+    const url = admin.roomModelUrl(uploaded.model.modelId);
+    expect(url).toBe(`${harness.baseUrl}/api/v1/venue/scene/model/${uploaded.model.modelId}`);
+    const res = await fetch(url, { headers: { cookie: admin.cookieHeader ?? '' } });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toBe('model/gltf-binary');
+    expect(new Uint8Array(await res.arrayBuffer())).toEqual(tinyGlb());
+
+    const updated = await admin.updateScene({
+      model: { position: { z: 1.5 }, scale: 2 },
+      haze: { enabled: true },
+    });
+    expect(updated.model).toMatchObject({ position: { x: 0, y: 0, z: 1.5 }, scale: 2 });
+    expect(updated.haze.enabled).toBe(true);
+    expect((await admin.removeRoomModel()).model).toBeUndefined();
+
+    // Sniffing picks the type when the name has no extension.
+    const sniffed = await admin.uploadRoomModel(tinyGlb(), 'room');
+    expect(sniffed.model.format).toBe('glb');
+  });
+
+  it('reports a bad MVR upload as a validation error and builds profile picture URLs', async () => {
+    const harness = await startServer();
+    const admin = await signedInClient(harness, 'admin');
+    const venue = await admin.command(venueCreate, { name: 'Hall' });
+    const show = await admin.command(showCreate, { name: 'Sunday', venueId: venue.id });
+    await admin.command(showOpen, { showId: show.id });
+    const bad = await rejection(admin.uploadMvr(new Uint8Array([1, 2, 3, 4, 5]), 'rig.mvr'));
+    expect(bad.code).toBe('VALIDATION');
+    expect(admin.profileResourceUrl('abc', 'wheels/Gobo 1.png')).toBe(
+      `${harness.baseUrl}/api/v1/profiles/abc/resources/wheels%2FGobo%201.png`,
+    );
   });
 });
 

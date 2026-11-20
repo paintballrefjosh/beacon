@@ -45,6 +45,7 @@ import { libraryRoutes, registerLibraryBodyParsers } from './http/routes-library
 import { hardwareRoutes } from './http/routes-hardware.js';
 import { outputRoutes } from './http/routes-outputs.js';
 import { planRoutes, registerImageBodies } from './http/routes-plan.js';
+import { registerSceneBodies, sceneRoutes } from './http/routes-scene.js';
 import { playbackRoutes } from './http/routes-playback.js';
 import { programRoutes } from './http/routes-program.js';
 import { resourceRoutes } from './http/routes-resources.js';
@@ -60,6 +61,7 @@ import type { RouteDef } from './http/route.js';
 import { createContext } from './services.js';
 import type { NetworkServices, ServerContext, Services } from './services.js';
 import { SystemDb } from './system/system-db.js';
+import { createUploads } from './uploads.js';
 import { RealMidiDriver } from './surfaces/real-midi-driver.js';
 import { SurfaceManager } from './surfaces/surface-manager.js';
 import { TimecodeService } from './timecode/timecode-service.js';
@@ -70,6 +72,14 @@ import { ENGINE_EVENTS_TOPIC, WsHub } from './ws/hub.js';
 import type { WsHubOptions } from './ws/hub.js';
 
 export const SERVER_VERSION = '0.0.0';
+
+export const DEFAULT_MAX_MODEL_BYTES = 50 * 1024 * 1024;
+export const DEFAULT_MAX_MVR_BYTES = 100 * 1024 * 1024;
+
+function bytesFromEnv(name: string, fallback: number): number {
+  const n = Number(process.env[name]);
+  return Number.isInteger(n) && n > 0 ? n : fallback;
+}
 
 export interface ServerOptions {
   /** Where `system.sqlite`, `venues/`, `shows/`, `snapshots/` and `backups/` live. */
@@ -112,6 +122,13 @@ export interface ServerOptions {
   libraryDir?: string | false;
   /** MCP server tuning (tests). */
   mcp?: Omit<McpGatewayOptions, 'version'>;
+  /**
+   * Largest room model (glTF/GLB) upload in bytes. Default: `BEACON_MAX_MODEL_BYTES`, else
+   * 50 MB.
+   */
+  maxModelBytes?: number;
+  /** Largest MVR upload in bytes. Default: `BEACON_MAX_MVR_BYTES`, else 100 MB. */
+  maxMvrBytes?: number;
   /**
    * Planning Center Services (SPEC §12.2). Tests point `baseUrl` at a local mock and inject
    * `fetch` / `sleep`; the default is the real API (or `BEACON_PCO_BASE_URL`).
@@ -226,6 +243,10 @@ export function createServer(options: ServerOptions): BeaconServer {
     trustProxy: false,
   });
 
+  const maxModelBytes =
+    options.maxModelBytes ?? bytesFromEnv('BEACON_MAX_MODEL_BYTES', DEFAULT_MAX_MODEL_BYTES);
+  const maxMvrBytes =
+    options.maxMvrBytes ?? bytesFromEnv('BEACON_MAX_MVR_BYTES', DEFAULT_MAX_MVR_BYTES);
   const system = new SystemDb(options.dataDir, now);
   const catalog = new Catalog(options.dataDir, now, (error, id) => {
     app.log.error({ err: error, id }, 'skipping unreadable venue/show file');
@@ -375,6 +396,8 @@ export function createServer(options: ServerOptions): BeaconServer {
     pco: new PcoService({ db: system.db, logger: app.log, now, ...options.pco }),
     propresenter,
     timecode,
+    uploads: createUploads(now),
+    maxModelBytes,
     logger: app.log,
     now,
   };
@@ -434,11 +457,13 @@ export function createServer(options: ServerOptions): BeaconServer {
     ...timecodeRoutes(deps),
     ...outputRoutes(deps),
     ...planRoutes(deps),
+    ...sceneRoutes(deps),
     ...libraryRoutes(deps),
     ...hardwareRoutes(deps),
     ...commandRoutes(deps, () => routes, SERVER_VERSION),
   );
   registerImageBodies(app);
+  registerSceneBodies(app, { maxModelBytes, maxMvrBytes });
   mountRoutes(app, routes);
   const mcp = registerMcp(app, deps, { version: SERVER_VERSION, ...options.mcp });
   registerStaticWeb(app, options.web);

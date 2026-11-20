@@ -28,6 +28,8 @@ import { registerCueHandlers } from './handlers-cues.js';
 import { registerHardwareHandlers } from './handlers-hardware.js';
 import { registerLayoutHandlers } from './handlers-layout.js';
 import { registerPlanHandlers } from './handlers-plan.js';
+import { registerMvrHandlers } from './handlers-mvr.js';
+import { registerSceneHandlers } from './handlers-scene.js';
 import { registerPlaybackHandlers } from './handlers-playback.js';
 import { registerRecordHandlers } from './handlers-record.js';
 import { registerReviewHandlers } from './handlers-review.js';
@@ -49,6 +51,8 @@ export function registerHandlers(registry: CommandRegistry<ServerContext>): void
 
   registerRigHandlers(registry);
   registerPlanHandlers(registry);
+  registerSceneHandlers(registry);
+  registerMvrHandlers(registry);
   registerProgramHandlers(registry);
   registerCueHandlers(registry);
   registerPlaybackHandlers(registry);
