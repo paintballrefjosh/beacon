@@ -44,7 +44,7 @@ const id = newId<FixtureId>();
 describe('coordinate mapping', () => {
   it('maps venue (x right, y upstage, z up) to three (x right, y up, z toward the audience)', () => {
     expect(venueToThree(2, 5, 3)).toEqual([2, 3, -5]);
-    expect(venueToThree(0, 0, 0)).toEqual([0, 0, -0]);
+    expect(venueToThree(0, 0, 0)).toEqual([0, 0, 0]);
     // Upstage is away from the audience: more negative z; the audience is at +z.
     expect(venueToThree(0, 10, 0)[2]).toBeLessThan(venueToThree(0, -10, 0)[2]);
   });

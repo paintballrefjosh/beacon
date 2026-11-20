@@ -1,4 +1,4 @@
-import { venuePlanSchema } from '@beacon/core';
+import { venuePlanSchema, venueSceneSchema } from '@beacon/core';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
@@ -119,6 +119,8 @@ function setup(options: { factory?: (canvas: HTMLCanvasElement) => RendererLike 
   const client = fakeClient({
     me: () => Promise.resolve(makeMe('admin')),
     command,
+    venueScene: () => Promise.resolve(venueSceneSchema.parse({})),
+    roomModelUrl: (id: string) => `/model/${id}`,
     request: (method: string, path: string, req?: { query?: Record<string, unknown> }) => {
       calls.push({ method, path, ...(req?.query ? { query: req.query } : {}) });
       if (path === '/fixtures') return Promise.resolve([front, head, loose]);

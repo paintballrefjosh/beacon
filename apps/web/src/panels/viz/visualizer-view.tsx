@@ -7,6 +7,7 @@ import {
   useFixtures,
   usePlan,
   useProfiles,
+  useVenueScene,
 } from '../../api/rig-queries.js';
 import { useClient } from '../../api/session.js';
 import { errorMessage } from '../../lib/errors.js';
@@ -177,6 +178,15 @@ export function VisualizerView({ panelId = 'default', rendererFactory }: Visuali
       backgroundUrl,
     );
   }, [scene, planData, background, backgroundUrl]);
+  // The room model and floor of the venue (a missing or failing scene keeps the plain stage).
+  const venueScene = useVenueScene();
+  const sceneData = venueScene.data;
+  useEffect(() => {
+    if (!scene) return;
+    scene.setVenueScene(sceneData ?? { floor: { visible: true } }, (modelId) =>
+      client.roomModelUrl(modelId),
+    );
+  }, [scene, sceneData, client]);
   useEffect(() => scene?.setFixtures(vizFixtures), [scene, vizFixtures]);
   useEffect(() => scene?.bindStore(looks), [scene, looks]);
   useEffect(() => scene?.fixtures.setSelection(selection), [scene, selection]);

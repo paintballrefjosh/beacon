@@ -635,7 +635,7 @@
     },
     "summary_one": "{{count}} fixture, {{lit}} on",
     "summary_other": "{{count}} fixtures, {{lit}} on",
-    "noFixtures": "No fixtures yet. Add some in the Patch panel, then place them in the 2D Plan.",
+    "noFixtures": "Nothing to draw yet. Add fixtures in the Patch panel, then place them in the 2D Plan.",
     "hint": "Drag to orbit. Right-drag or two fingers to pan, scroll or pinch to zoom. Click a fixture to select it.",
     "labels": "Labels",
     "beams": "Beams",

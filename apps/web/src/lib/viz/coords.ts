@@ -13,37 +13,33 @@
  *
  * **Fixture rotation** (degrees, `fixture.rotation`): the fixture is modelled *hanging*. At
  * (0, 0, 0) its beam points straight down (-z), and its front faces the audience (-y), the
- * same as the 2D plan's yaw 0. The rotation is the standard right-handed `R = Rz(z) * Ry(y) *
+ * same as the 2D plan's yaw 0 and the GDTF/MVR rest pose. The rotation is the standard right-handed `R = Rz(z) * Ry(y) *
  * Rx(x)` in venue axes: z is the plan's yaw (counter-clockwise seen from above), x tips the
  * beam toward upstage (+y) for positive angles, y tips it toward -x. A fixed fixture's beam
- * is `R * (0, 0, -1)`; a moving head adds pan and tilt on top (`aim.ts`).
+ * is `R * (0, 0, -1)` (core's `fixtureBeamDirection`; a floor-standing fixture shooting up has x = 180); a moving head adds pan and tilt on top (`aim.ts`).
  */
 
+import { beaconToGltf, gltfToBeacon, rotationMatrix } from '@beacon/core';
+import type { Mat3 } from '@beacon/core';
+
 export type Vec3Tuple = readonly [number, number, number];
-/** 3x3 matrix, row-major. */
-export type Mat3 = readonly [
-  number,
-  number,
-  number,
-  number,
-  number,
-  number,
-  number,
-  number,
-  number,
-];
+/** 3x3 matrix, row-major (the type of `@beacon/core`'s `rotationMatrix`). */
+export type { Mat3 };
 
-/** Venue (x right, y upstage, z up) to three.js (x right, y up, z toward the audience). */
+/**
+ * Venue (x right, y upstage, z up) to three.js (x right, y up, z toward the audience): core's
+ * `beaconToGltf`, as a tuple so hot paths allocate nothing extra.
+ */
 export function venueToThree(x: number, y: number, z: number): [number, number, number] {
-  return [x, z, -y];
+  const v = beaconToGltf({ x, y, z });
+  return [v.x, v.y, v.z];
 }
 
-/** The inverse of {@link venueToThree}. */
+/** The inverse of {@link venueToThree} (core's `gltfToBeacon`). */
 export function threeToVenue(x: number, y: number, z: number): [number, number, number] {
-  return [x, -z, y];
+  const v = gltfToBeacon({ x, y, z });
+  return [v.x, v.y, v.z];
 }
-
-const RAD = Math.PI / 180;
 
 export const IDENTITY: Mat3 = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 
@@ -59,15 +55,12 @@ function mul(a: Mat3, b: Mat3): Mat3 {
   return out as unknown as Mat3;
 }
 
-/** `Rz(z) * Ry(y) * Rx(x)` of the fixture rotation in degrees, in venue axes. */
+/**
+ * `Rz(z) * Ry(y) * Rx(x)` of the fixture rotation in degrees, in venue axes: core's
+ * `rotationMatrix` (SPEC 4.3), so the web view and the server agree on every pose.
+ */
 export function fixtureRotation(rotationDeg: { x: number; y: number; z: number }): Mat3 {
-  const [cx, sx] = [Math.cos(rotationDeg.x * RAD), Math.sin(rotationDeg.x * RAD)];
-  const [cy, sy] = [Math.cos(rotationDeg.y * RAD), Math.sin(rotationDeg.y * RAD)];
-  const [cz, sz] = [Math.cos(rotationDeg.z * RAD), Math.sin(rotationDeg.z * RAD)];
-  const rx: Mat3 = [1, 0, 0, 0, cx, -sx, 0, sx, cx];
-  const ry: Mat3 = [cy, 0, sy, 0, 1, 0, -sy, 0, cy];
-  const rz: Mat3 = [cz, -sz, 0, sz, cz, 0, 0, 0, 1];
-  return mul(rz, mul(ry, rx));
+  return rotationMatrix(rotationDeg);
 }
 
 /** Venue to three.js axes: `[[1,0,0],[0,0,1],[0,-1,0]]` (see {@link venueToThree}). */

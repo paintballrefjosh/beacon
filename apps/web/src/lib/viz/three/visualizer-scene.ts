@@ -21,7 +21,9 @@ import { FixtureLayer } from './fixture-layer.js';
 import type { AppliedFixture } from './fixture-layer.js';
 import type { FrameInfo, SceneContext, SceneLayer } from './layer.js';
 import { STAGE_COLORS, StageLayer } from './stage-layer.js';
-import type { StageLabels, StagePlan, TextureSource } from './stage-layer.js';
+import type { StageFloor, StageLabels, StagePlan, TextureSource } from './stage-layer.js';
+import { RoomLayer } from './room-layer.js';
+import type { ModelSource, RoomPlacement } from './room-layer.js';
 
 /** The part of `WebGLRenderer` the scene uses; tests inject a fake. */
 export interface RendererLike {
@@ -40,6 +42,8 @@ export interface VisualizerSceneOptions {
   clock: FrameClock;
   /** Texture loading for the floor image (default: the browser's `TextureLoader`). */
   loadTexture?: TextureSource;
+  /** Loader of room model files (default: GLTFLoader). */
+  loadModel?: ModelSource;
   /** Disable the orbit controls (tests without a DOM canvas). */
   controls?: boolean;
 }
@@ -75,6 +79,7 @@ export class VisualizerScene {
   readonly scene = new Scene();
   readonly camera = new PerspectiveCamera(CAMERA_FOV_DEG, 1, 0.1, 600);
   readonly stage: StageLayer;
+  readonly room: RoomLayer;
   readonly fixtures: FixtureLayer;
   readonly #renderer: RendererLike;
   readonly #clock: FrameClock;
@@ -118,8 +123,10 @@ export class VisualizerScene {
       requestRender: () => this.requestRender(),
     };
     this.stage = new StageLayer(options.loadTexture);
+    this.room = new RoomLayer(options.loadModel);
     this.fixtures = new FixtureLayer();
     this.addLayer(this.stage);
+    this.addLayer(this.room);
     this.addLayer(this.fixtures);
 
     if (options.controls !== false) {
@@ -172,6 +179,15 @@ export class VisualizerScene {
   setPlan(plan: StagePlan, backgroundUrl: string | null): void {
     this.stage.setPlan(plan, backgroundUrl);
     this.#reframe();
+  }
+
+  /** The venue's floor and room model (`GET /venue/scene`); no model clears it. */
+  setVenueScene(
+    scene: { model?: RoomPlacement | undefined; floor: StageFloor },
+    modelUrl: (modelId: string) => string,
+  ): void {
+    this.stage.setFloor(scene.floor);
+    this.room.setModel(scene.model ?? null, scene.model ? modelUrl(scene.model.modelId) : null);
   }
 
   setStageLabels(labels: StageLabels): void {

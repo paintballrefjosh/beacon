@@ -31,6 +31,13 @@ export interface StageLabels {
   audience: string;
 }
 
+/** The floor drawn under the stage (`venueSceneSchema.floor`). */
+export interface StageFloor {
+  visible: boolean;
+  /** `#rrggbb` deck colour; unset keeps the default dark deck. */
+  color?: string | undefined;
+}
+
 export type TextureSource = (url: string) => Promise<Texture>;
 
 const defaultTextureSource: TextureSource = (url) =>
@@ -66,6 +73,7 @@ export class StageLayer implements SceneLayer {
   #context: SceneContext | null = null;
   #plan: StagePlan | null = null;
   #labels: StageLabels = { upstage: '', audience: '' };
+  #floor: StageFloor = { visible: true };
   #backgroundKey = '';
   #disposed = false;
   readonly #content = new Group();
@@ -85,6 +93,13 @@ export class StageLayer implements SceneLayer {
 
   get size(): { widthM: number; depthM: number } {
     return { widthM: this.#plan?.widthM ?? 20, depthM: this.#plan?.depthM ?? 12 };
+  }
+
+  /** Show or hide the house floor and deck, and recolour the deck. */
+  setFloor(floor: StageFloor): void {
+    if (floor.visible === this.#floor.visible && floor.color === this.#floor.color) return;
+    this.#floor = { visible: floor.visible, color: floor.color };
+    this.#rebuild();
   }
 
   setLabels(labels: StageLabels): void {
@@ -123,6 +138,7 @@ export class StageLayer implements SceneLayer {
     // Floors.
     const house = res.track(new PlaneGeometry(span * 6, span * 6));
     house.rotateX(-Math.PI / 2);
+    const floor = this.#floor;
     const houseMesh = new Mesh(
       house,
       res.track(new MeshBasicMaterial({ color: STAGE_COLORS.house })),
@@ -133,11 +149,11 @@ export class StageLayer implements SceneLayer {
     deck.rotateX(-Math.PI / 2);
     const deckMesh = new Mesh(
       deck,
-      res.track(new MeshBasicMaterial({ color: STAGE_COLORS.stage })),
+      res.track(new MeshBasicMaterial({ color: floor.color ?? STAGE_COLORS.stage })),
     );
     deckMesh.position.set(...venueToThree(0, depthM / 2, 0.0));
     deckMesh.name = 'stage-deck';
-    content.add(houseMesh, deckMesh);
+    if (floor.visible) content.add(houseMesh, deckMesh);
 
     // Grid over the deck (a coarser step when the plan grid is very fine).
     let step = gridM;
