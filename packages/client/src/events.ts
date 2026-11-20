@@ -5,6 +5,7 @@ import {
   mastersEventSchema,
   playbackEventSchema,
   programmerEventSchema,
+  proPresenterEventPayloadSchema,
   rdmEventSchema,
   showChangeEventSchema,
   surfaceEventSchema,
@@ -17,6 +18,7 @@ import type {
   MastersEvent,
   PlaybackEvent,
   ProgrammerBuffer,
+  ProPresenterEventPayload,
   RdmEvent,
   ShowChangeEvent,
   SurfaceEvent,
@@ -91,6 +93,8 @@ export interface TopicEventMap {
   rdm: RdmEvent;
   /** Control surface status (`status`, `learning`), learn results (`learned`) and the activity monitor (`input`, at most 20 Hz per surface). */
   surfaces: SurfaceEvent;
+  /** ProPresenter connection `status`, `slide` changes and `fired` triggers (`show.view`); the current status of every connection arrives right after subscribing. */
+  propresenter: ProPresenterEventPayload;
 }
 
 export type KnownTopic = keyof TopicEventMap;
@@ -115,6 +119,7 @@ const TOPIC_SCHEMAS: Readonly<Record<string, z.ZodType>> = {
   'cue.events': cueEventSchema,
   rdm: rdmEventSchema,
   surfaces: surfaceEventSchema,
+  propresenter: proPresenterEventPayloadSchema,
 };
 
 /** The schema that validates events of `topic`, if the topic has a fixed payload. */

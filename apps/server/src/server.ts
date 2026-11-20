@@ -50,6 +50,9 @@ import { programRoutes } from './http/routes-program.js';
 import { resourceRoutes } from './http/routes-resources.js';
 import { rigRoutes } from './http/routes-rig.js';
 import { surfaceRoutes } from './http/routes-surfaces.js';
+import { ProPresenterManager } from './integrations/propresenter/manager.js';
+import type { ProPresenterManagerOptions } from './integrations/propresenter/manager.js';
+import { propresenterRoutes } from './integrations/propresenter/routes.js';
 import { registerStaticWeb } from './http/static-web.js';
 import { API_PREFIX, decorateRequests, isSameOrigin, mountRoutes } from './http/route.js';
 import type { RouteDef } from './http/route.js';
@@ -134,6 +137,8 @@ export interface ServerOptions {
       | 'monotonicNow'
     >;
   };
+  /** ProPresenter link timing (tests shorten the polling interval and the reconnect backoff). */
+  propresenter?: { timing?: ProPresenterManagerOptions['timing'] };
 }
 
 export interface HardwareOptions {
@@ -305,6 +310,18 @@ export function createServer(options: ServerOptions): BeaconServer {
     },
     ...options.surfaces?.manager,
   });
+  const propresenter = new ProPresenterManager({
+    system,
+    catalog,
+    bus,
+    program,
+    permissionsForRole: (role) => auth.permissionsForRole(role),
+    // Late-bound like the surfaces: the registry is created below and needs the services.
+    run: (actor, name, input) => registry.run(name, input, createContext(services, actor)),
+    now,
+    logger: app.log,
+    ...(options.propresenter?.timing ? { timing: options.propresenter.timing } : {}),
+  });
   const services: Services = {
     dataDir: options.dataDir,
     system,
@@ -333,6 +350,7 @@ export function createServer(options: ServerOptions): BeaconServer {
     serial: hardware.serial ?? (() => listSerialDevices()),
     surfaces,
     pco: new PcoService({ db: system.db, logger: app.log, now, ...options.pco }),
+    propresenter,
     logger: app.log,
     now,
   };
@@ -388,6 +406,7 @@ export function createServer(options: ServerOptions): BeaconServer {
     ...playbackRoutes(deps),
     ...surfaceRoutes(deps),
     ...pcoRoutes(deps),
+    ...propresenterRoutes(deps),
     ...outputRoutes(deps),
     ...planRoutes(deps),
     ...libraryRoutes(deps),
@@ -475,9 +494,20 @@ export function createServer(options: ServerOptions): BeaconServer {
     } catch (error) {
       app.log.error({ err: error }, 'control surfaces failed to start');
     }
+    // ProPresenter links connect in the background; failures are their status, never thrown.
+    try {
+      propresenter.start();
+    } catch (error) {
+      app.log.error({ err: error }, 'ProPresenter integration failed to start');
+    }
   });
 
   app.addHook('onClose', async () => {
+    try {
+      await propresenter.stop();
+    } catch (error) {
+      app.log.error({ err: error }, 'ProPresenter integration did not stop cleanly');
+    }
     // Blank the surfaces' LEDs and release their ports before anything else goes away.
     try {
       surfaces.stop();

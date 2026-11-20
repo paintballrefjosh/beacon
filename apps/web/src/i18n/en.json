@@ -557,6 +557,8 @@
     "user": "user",
     "token": "API token",
     "surface": "control surface",
+    "propresenter": "ProPresenter connection",
+    "propresenterTrigger": "ProPresenter trigger",
     "snapshot": "snapshot",
     "settings": "settings",
     "plan": "2D plan"

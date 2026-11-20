@@ -152,6 +152,13 @@ const REGISTERED = [
   'pco.test',
   'pco.importPlan',
   'pco.syncPlan',
+  'propresenter.create',
+  'propresenter.update',
+  'propresenter.delete',
+  'propresenterTrigger.create',
+  'propresenterTrigger.update',
+  'propresenterTrigger.delete',
+  'propresenterTrigger.reorder',
 ];
 
 describe('command registry', () => {

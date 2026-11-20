@@ -11,6 +11,7 @@ import type { SerialLister } from './hardware/serial.js';
 import type { LibraryService } from './library/library-service.js';
 import type { ChangeEmitter, EventBus } from './events/bus.js';
 import type { PlaybackService } from './playback/playback-service.js';
+import type { ProPresenterManager } from './integrations/propresenter/manager.js';
 import type { SurfaceManager } from './surfaces/surface-manager.js';
 import type { ProgramService } from './playback/program-service.js';
 import type { ProgrammerService } from './playback/programmer-service.js';
@@ -64,6 +65,8 @@ export interface Services {
   surfaces: SurfaceManager;
   /** Planning Center Services connection and read API (SPEC §12.2). */
   pco: PcoService;
+  /** ProPresenter connections and slide triggers (SPEC §12.2). */
+  propresenter: ProPresenterManager;
   logger: FastifyBaseLogger;
   now: () => number;
 }
