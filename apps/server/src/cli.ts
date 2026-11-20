@@ -21,6 +21,7 @@ Options:
   --host <address>    Bind address (env BEACON_HOST; default: the network.host setting, 127.0.0.1)
   --port <number>     Port (env BEACON_PORT; default: the network.port setting, 8080)
   --log-level <lvl>   trace|debug|info|warn|error|silent (env BEACON_LOG_LEVEL)
+  (env BEACON_SIM_RDM=<n>: simulate one RDM line on universe 1 with n devices, for development)
   --pin / --password  Credential for create-admin (or env BEACON_ADMIN_PIN / BEACON_ADMIN_PASSWORD)
   -h, --help          Show this help
 `;

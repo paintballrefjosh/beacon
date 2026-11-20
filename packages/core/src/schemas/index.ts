@@ -10,6 +10,7 @@ export * from './cuelist.js';
 export * from './venue.js';
 export * from './user.js';
 export * from './output.js';
+export * from './hardware.js';
 export * from './layout.js';
 export * from './surface.js';
 export * from './settings.js';

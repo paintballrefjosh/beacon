@@ -5,6 +5,7 @@ import {
   mastersEventSchema,
   playbackEventSchema,
   programmerEventSchema,
+  rdmEventSchema,
   showChangeEventSchema,
   tempoEventSchema,
 } from '@beacon/core';
@@ -15,6 +16,7 @@ import type {
   MastersEvent,
   PlaybackEvent,
   ProgrammerBuffer,
+  RdmEvent,
   ShowChangeEvent,
   TempoEvent,
 } from '@beacon/core';
@@ -83,6 +85,8 @@ export interface TopicEventMap {
   /** Per-fixture visual state: full on subscribe / program change / periodically, else deltas. */
   'state:fixtures': FixtureStateEvent;
   'cue.events': CueEvent;
+  /** RDM discovery progress and device changes (`rdm.view`). */
+  rdm: RdmEvent;
 }
 
 export type KnownTopic = keyof TopicEventMap;
@@ -105,6 +109,7 @@ const TOPIC_SCHEMAS: Readonly<Record<string, z.ZodType>> = {
   programmer: programmerEventSchema,
   'state:fixtures': fixtureStateEventSchema,
   'cue.events': cueEventSchema,
+  rdm: rdmEventSchema,
 };
 
 /** The schema that validates events of `topic`, if the topic has a fixed payload. */

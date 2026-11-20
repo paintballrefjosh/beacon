@@ -99,7 +99,7 @@ export function outputRoutes(deps: RouteDeps): RouteDef[] {
         'engine starts the new outputs before it stops the old ones, so DMX does not drop out; ' +
         'for a moment both send the same values. If the new outputs cannot be opened (for ' +
         'example the network interface is gone) the previous configuration keeps running and ' +
-        'nothing is saved (409). Enttec USB outputs are not supported yet.',
+        'nothing is saved (409). Enttec USB outputs run when the widget is plugged in; a missing widget is reported in `GET /outputs/status`, not as an error here.',
       tags: ['Output'],
       auth: { permission: 'output.configure' },
       body: outputConfigSchema,

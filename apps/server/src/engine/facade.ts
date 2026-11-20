@@ -1,6 +1,7 @@
 import type {
   CuelistRuntimeState,
   EngineEvent,
+  EnttecOutputStatus,
   OutputConfig,
   PlaybackProgram,
   ProgramEffect,
@@ -48,6 +49,34 @@ export interface SlotSnapshot {
   /** Normalized 0..1, indexed like `PlaybackProgram.slots`; live (the engine keeps writing). */
   values: Float32Array;
   programVersion: number;
+}
+
+/** How an external DMX source merges into Beacon's output (the engine's input layer). */
+export interface EngineInputOptions {
+  mode: 'htp' | 'ltp' | 'priority';
+  /** 0..200, compared with Beacon's own priority in `priority` mode. Default 100. */
+  priority?: number;
+  /** Silence after which the source is released, ms. */
+  timeoutMs?: number;
+  applyMasters?: 'none' | 'intensity' | 'all';
+}
+
+/** A live external source (one `(sourceId, universe)` pair), for monitors. */
+export interface EngineInputInfo {
+  sourceId: string;
+  universe: number;
+  mode: EngineInputOptions['mode'];
+  priority: number;
+  length: number;
+  ageMs: number;
+}
+
+/** An Enttec widget's input, read by the engine's sink and merged into `universe`. */
+export interface EnttecInputBinding {
+  /** The Enttec output (widget) the input is read from. */
+  outputId: string;
+  /** The Beacon universe its DMX input feeds. */
+  universe: number;
 }
 
 /**
@@ -109,6 +138,36 @@ export interface EngineFacade {
   onPlayback(listener: (event: EnginePlaybackEvent) => void): () => void;
   /** Subscribe to cue started/completed/released events. */
   onCueEvent(listener: (event: EngineCueEvent) => void): () => void;
+
+  // ---- external input and USB hardware (SPEC §8.2, §8.3) ----------------------------------
+
+  /**
+   * Feed one frame of an external source (a `(sourceId, universe)` pair) into the input merge
+   * layer (`data` is 1..512 slots, copied). Call for every received frame; a source that stops is
+   * released after `opts.timeoutMs`.
+   */
+  setInput(sourceId: string, universe: number, data: Uint8Array, opts: EngineInputOptions): void;
+  /** Remove a source now (all its universes, or just `universe`). */
+  clearInput(sourceId: string, universe?: number): void;
+  /** The latest 512 slots a source delivered for a universe (a copy), or null when it is gone. */
+  getInputUniverse(sourceId: string, universe: number): Uint8Array | null;
+  listInputs(): EngineInputInfo[];
+  /**
+   * Which Enttec widgets also read DMX input (merged into the given universes). Stored and
+   * applied to the sinks the next time they are built: when the engine runs and the list
+   * changed, the outputs are reconfigured (make-before-break) so a widget starts or stops
+   * reading. Resolves when applied.
+   */
+  setEnttecInputs(inputs: readonly EnttecInputBinding[]): Promise<void>;
+  /** Connection status of the configured Enttec outputs. */
+  enttecStatus(): EnttecOutputStatus[];
+  /** Send an opaque command to the output sinks (RDM on an Enttec widget). */
+  sendSinkCommand(payload: unknown): void;
+  /**
+   * Subscribe to the payloads the sinks post (`enttec-status`, `enttec-input`,
+   * `enttec-rdm-reply`, `output-stats`). Returns an unsubscribe function.
+   */
+  onSinkMessage(listener: (payload: unknown) => void): () => void;
 
   // ---- lifecycle (optional: the server calls these when present) ----------------------------
 

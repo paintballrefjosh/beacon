@@ -4,7 +4,7 @@ import { libraryEntrySchema } from '@beacon/fixtures';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { importFixtureFile, MAX_IMPORT_BYTES } from '../library/import-file.js';
-import { LIBRARY_HINT, LibraryService } from '../library/library-service.js';
+import { LIBRARY_HINT } from '../library/library-service.js';
 import { audited } from './deps.js';
 import type { RouteDeps } from './deps.js';
 import { defineRoute } from './route.js';
@@ -92,15 +92,9 @@ function baseName(name: string | undefined): string | undefined {
 }
 
 /** Fixture library: bundled OFL snapshot, file import preview and the user library (SPEC §7). */
-export function libraryRoutes(
-  deps: RouteDeps,
-  options: { libraryDir?: string | false } = {},
-): RouteDef[] {
+export function libraryRoutes(deps: RouteDeps): RouteDef[] {
   const { services } = deps;
-  const library = new LibraryService({
-    dataDir: services.dataDir,
-    ...(options.libraryDir !== undefined ? { libraryDir: options.libraryDir } : {}),
-  });
+  const library = services.library;
 
   return [
     defineRoute({

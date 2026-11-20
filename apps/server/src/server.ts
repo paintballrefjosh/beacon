@@ -4,6 +4,7 @@ import type { CommandRegistry } from '@beacon/core';
 import fastifyCookie from '@fastify/cookie';
 import fastifyWebsocket from '@fastify/websocket';
 import { discoverArtNetNodes, listIPv4Interfaces } from '@beacon/protocols';
+import type { ArtnetRdmOptions, ArtnetRdmSocket, RdmControllerOptions } from '@beacon/protocols';
 import Fastify from 'fastify';
 import type { FastifyInstance } from 'fastify';
 import { AuthService } from './auth/auth-service.js';
@@ -17,6 +18,13 @@ import { undoMiddleware } from './undo/middleware.js';
 import type { RateLimitOptions } from './commands/rate-limit.js';
 import type { EngineFacade } from './engine/facade.js';
 import { FakeEngine } from './engine/fake-engine.js';
+import { ArtnetHub } from './hardware/artnet-hub.js';
+import { InputService } from './hardware/inputs.js';
+import { RdmService } from './hardware/rdm-service.js';
+import { listSerialDevices } from './hardware/serial.js';
+import type { SerialLister } from './hardware/serial.js';
+import { simulatedProfiles } from './hardware/sim-rdm.js';
+import { LibraryService } from './library/library-service.js';
 import { ChangeEmitter, EventBus } from './events/bus.js';
 import { registerMcp } from './mcp/gateway.js';
 import type { McpGateway, McpGatewayOptions } from './mcp/gateway.js';
@@ -31,6 +39,7 @@ import { layoutRoutes } from './http/routes-layouts.js';
 import { authRoutes } from './http/routes-auth.js';
 import { commandRoutes, docsHtml } from './http/routes-commands.js';
 import { libraryRoutes, registerLibraryBodyParsers } from './http/routes-library.js';
+import { hardwareRoutes } from './http/routes-hardware.js';
 import { outputRoutes } from './http/routes-outputs.js';
 import { planRoutes, registerImageBodies } from './http/routes-plan.js';
 import { playbackRoutes } from './http/routes-playback.js';
@@ -40,6 +49,7 @@ import { rigRoutes } from './http/routes-rig.js';
 import { registerStaticWeb } from './http/static-web.js';
 import { API_PREFIX, decorateRequests, isSameOrigin, mountRoutes } from './http/route.js';
 import type { RouteDef } from './http/route.js';
+import { createContext } from './services.js';
 import type { NetworkServices, ServerContext, Services } from './services.js';
 import { SystemDb } from './system/system-db.js';
 import { ENGINE_EVENTS_TOPIC, WsHub } from './ws/hub.js';
@@ -88,6 +98,37 @@ export interface ServerOptions {
   libraryDir?: string | false;
   /** MCP server tuning (tests). */
   mcp?: Omit<McpGatewayOptions, 'version'>;
+  /** USB DMX, DMX input and RDM (SPEC §8.2, §8.3). Everything is optional; tests inject seams. */
+  hardware?: HardwareOptions;
+}
+
+export interface HardwareOptions {
+  /** Serial port listing (default: the real ports). */
+  serial?: SerialLister;
+  /**
+   * Run a simulated RDM line on universe 1 with this many devices (0 = off). Default: the
+   * `BEACON_SIM_RDM` environment variable.
+   */
+  simulatedRdm?: number;
+  /** Art-Net receive port shared by input and RDM (default 6454). */
+  artnetPort?: number;
+  /** Art-Net socket factory (tests use a fake UDP network). */
+  artnetSocket?: () => ArtnetRdmSocket;
+  /** sACN input port (default 5568) and NIC (default: all). */
+  sacn?: { port?: number; interfaceAddress?: string };
+  /** RDM controller tuning (retries, timeouts). */
+  rdmController?: RdmControllerOptions;
+  /** Art-Net RDM tuning (timeouts). */
+  artnetRdm?: ArtnetRdmOptions;
+  /** How long an ArtPoll result is reused (ms) and how long it listens (ms). */
+  nodePollTtlMs?: number;
+  nodePollTimeoutMs?: number;
+}
+
+/** `BEACON_SIM_RDM=<n>`: a positive integer, else off. */
+function simulatedRdmFromEnv(): number {
+  const n = Number(process.env['BEACON_SIM_RDM']);
+  return Number.isInteger(n) && n > 0 && n <= 64 ? n : 0;
 }
 
 export interface BeaconServer {
@@ -157,18 +198,62 @@ export function createServer(options: ServerOptions): BeaconServer {
     now,
     ...options.program,
   });
+  const hardware = options.hardware ?? {};
+  const simulated = hardware.simulatedRdm ?? simulatedRdmFromEnv();
+  const library = new LibraryService({
+    dataDir: options.dataDir,
+    ...(options.libraryDir !== undefined ? { libraryDir: options.libraryDir } : {}),
+    ...(simulated > 0
+      ? {
+          extraProfiles: simulatedProfiles().map((profile) => ({
+            key: `sim/${profile.rdm?.modelId ?? 0}`,
+            profile,
+          })),
+        }
+      : {}),
+  });
+  const network = options.network ?? { listInterfaces: listIPv4Interfaces, discoverArtNetNodes };
+  const artnetHub = new ArtnetHub({
+    ...(hardware.artnetPort !== undefined ? { port: hardware.artnetPort } : {}),
+    ...(hardware.artnetSocket ? { createSocket: hardware.artnetSocket } : {}),
+  });
+  const changes = new ChangeEmitter(bus, now);
+  const inputs = new InputService({
+    engine: engineFacade,
+    settings: system.settings,
+    changes,
+    artnet: artnetHub,
+    logger: app.log,
+    now,
+    ...(hardware.sacn ? { sacn: hardware.sacn } : {}),
+  });
+  const rdm = new RdmService({
+    engine: engineFacade,
+    settings: system.settings,
+    catalog,
+    library,
+    network,
+    artnet: artnetHub,
+    bus,
+    logger: app.log,
+    simulated,
+    ...(hardware.rdmController ? { controller: hardware.rdmController } : {}),
+    ...(hardware.artnetRdm ? { artnetRdm: hardware.artnetRdm } : {}),
+    ...(hardware.nodePollTtlMs !== undefined ? { nodePollTtlMs: hardware.nodePollTtlMs } : {}),
+    ...(hardware.nodePollTimeoutMs !== undefined
+      ? { nodePollTimeoutMs: hardware.nodePollTimeoutMs }
+      : {}),
+    now,
+  });
   const services: Services = {
     dataDir: options.dataDir,
     system,
     catalog,
     auth: new AuthService(system, { now, ...options.auth }),
     engine: engineFacade,
-    network: options.network ?? {
-      listInterfaces: listIPv4Interfaces,
-      discoverArtNetNodes,
-    },
+    network,
     bus,
-    changes: new ChangeEmitter(bus, now),
+    changes,
     undo: new UndoService({
       now,
       resolveDb: (scope, id) =>
@@ -178,6 +263,10 @@ export function createServer(options: ServerOptions): BeaconServer {
     program,
     programmer: new ProgrammerService({ engine: engineFacade, program, bus }),
     playback: new PlaybackService({ engine: engineFacade, program, bus, live, catalog, now }),
+    library,
+    inputs,
+    rdm,
+    serial: hardware.serial ?? (() => listSerialDevices()),
     logger: app.log,
     now,
   };
@@ -206,6 +295,10 @@ export function createServer(options: ServerOptions): BeaconServer {
   app.log.debug({ missing }, 'commands without a handler yet');
 
   const deps: RouteDeps = { services, registry };
+  // Input triggers run registry commands as their own surface actor (see `inputActor`).
+  inputs.setExecutor((actor, name, input) =>
+    registry.execute(name, input, createContext(services, actor)),
+  );
   const hub = new WsHub(deps, options.ws);
 
   decorateRequests(app);
@@ -229,7 +322,8 @@ export function createServer(options: ServerOptions): BeaconServer {
     ...playbackRoutes(deps),
     ...outputRoutes(deps),
     ...planRoutes(deps),
-    ...libraryRoutes(deps, { libraryDir: options.libraryDir }),
+    ...libraryRoutes(deps),
+    ...hardwareRoutes(deps),
     ...commandRoutes(deps, () => routes, SERVER_VERSION),
   );
   registerImageBodies(app);
@@ -288,6 +382,8 @@ export function createServer(options: ServerOptions): BeaconServer {
   });
   app.addHook('onReady', async () => {
     try {
+      // Which Enttec widgets also read input is part of the sinks' configuration.
+      await engine.setEnttecInputs(inputs.enttecBindings());
       await engine.start?.(system.settings.outputs);
       const { running, universeCount, frameRateHz } = engine.stats();
       if (running) {
@@ -301,10 +397,14 @@ export function createServer(options: ServerOptions): BeaconServer {
     services.playback.start();
     services.programmer.start();
     services.program.start();
+    // External input starts listening once the engine is up (a failure is the input's status).
+    await inputs.start();
   });
 
   app.addHook('onClose', async () => {
     hub.close();
+    await inputs.stop();
+    await rdm.close();
     services.program.stop();
     services.programmer.stop();
     services.playback.stop();

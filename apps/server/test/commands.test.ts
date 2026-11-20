@@ -63,6 +63,9 @@ const REGISTERED = [
   'snapshot.restore',
   'group.create',
   'group.update',
+  'input.create',
+  'input.delete',
+  'input.update',
   'group.delete',
   'group.record',
   'preset.record',
@@ -92,6 +95,13 @@ const REGISTERED = [
   'programmer.clear',
   'programmer.setMode',
   'programmer.setTarget',
+  'rdm.discover',
+  'rdm.identify',
+  'rdm.patch',
+  'rdm.refresh',
+  'rdm.setAddress',
+  'rdm.setLabel',
+  'rdm.setPersonality',
   'programmer.commitBlind',
   'fixture.park',
   'fixture.unpark',
@@ -637,6 +647,7 @@ describe('REST convenience routes and resource reads', () => {
       showLockedBy: null,
       currentShowId: null,
       outputs: DEFAULT_OUTPUT_CONFIG,
+      inputs: [],
     });
 
     const updated = await api<Record<string, unknown>>(server, 'PUT', v1('/settings'), {

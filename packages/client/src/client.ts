@@ -5,8 +5,15 @@ import {
   auditEntrySchema,
   commandDescriptorSchema,
   errorShapeSchema,
+  enttecOutputStatusSchema,
   fixtureValuesSchema,
   getCommandDefinition,
+  inputSourceSchema,
+  inputValuesSchema,
+  inputViewSchema,
+  rdmDeviceViewSchema,
+  rdmLineSchema,
+  serialDevicesSchema,
   outputConfigSchema,
   playbackStateSchema,
   programDiagnosticsSchema,
@@ -85,6 +92,8 @@ export const settingsSchema = z.looseObject({
   showLockedBy: showLockInfoSchema.nullable(),
   currentShowId: showIdSchema.nullable(),
   outputs: outputConfigSchema,
+  /** DMX input sources (`input.*` commands). */
+  inputs: z.array(inputSourceSchema).default([]),
 });
 export type ServerSettings = z.infer<typeof settingsSchema>;
 export type SettingsPatch = Partial<
@@ -622,6 +631,46 @@ export class BeaconClient implements RawCommandRunner {
       query: { timeoutMs: options.timeoutMs, interface: options.interface },
       timeoutMs: (options.timeoutMs ?? 1500) + 15_000,
       schema: z.array(artNetNodeSchema),
+    });
+  }
+
+  /** USB DMX serial devices on the server machine (`output.configure`). */
+  hardwareSerial() {
+    return this.request('GET', '/hardware/serial', { schema: serialDevicesSchema });
+  }
+
+  /** Connection state of the Enttec USB outputs. */
+  outputStatus() {
+    return this.request('GET', '/outputs/status', {
+      schema: z.object({ enttec: z.array(enttecOutputStatusSchema) }),
+    });
+  }
+
+  /** DMX input sources with live status; change them with `input.*` commands. */
+  inputs() {
+    return this.request('GET', '/inputs', { schema: z.array(inputViewSchema) });
+  }
+
+  /** The 512 values an input source delivers (`universe` is the source universe). */
+  inputValues(id: string, universe?: number) {
+    return this.request('GET', `/inputs/${encodeURIComponent(id)}/values`, {
+      query: { universe },
+      schema: inputValuesSchema,
+    });
+  }
+
+  /** RDM lines; `refresh` polls Art-Net nodes again (about a second). */
+  rdmLines(options: { refresh?: boolean } = {}) {
+    return this.request('GET', '/rdm/lines', {
+      query: { refresh: options.refresh ? 'true' : undefined },
+      schema: z.array(rdmLineSchema),
+    });
+  }
+
+  /** The devices found on an RDM line so far. */
+  rdmDevices(lineId: string) {
+    return this.request('GET', `/rdm/lines/${encodeURIComponent(lineId)}/devices`, {
+      schema: z.array(rdmDeviceViewSchema),
     });
   }
 

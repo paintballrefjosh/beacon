@@ -58,8 +58,22 @@ export interface ArtNetPlan {
 
 export type TransportPlan = SacnPlan | ArtNetPlan;
 
+/** One Enttec USB DMX widget and the universe it sends (port 1). */
+export interface EnttecPlan {
+  /** The output's `id`, or `enttec-<universe>` (`-2`, `-3` for more on the same universe). */
+  id: string;
+  universe: number;
+  serialNumber: string | undefined;
+  path: string | undefined;
+  breakUs: number | undefined;
+  mabUs: number | undefined;
+  rateHz: number | undefined;
+}
+
 export interface OutputPlan {
   transports: TransportPlan[];
+  /** Enttec widgets (each is its own sink, see `sinks.ts`). */
+  enttec: EnttecPlan[];
   /** Why the configuration cannot run. Empty means it can. */
   problems: string[];
 }
@@ -149,8 +163,10 @@ export function planOutputs(
   const sacn = new Map<string, Group<SacnPlan>[]>();
   const artnet = new Map<string, Group<ArtNetPlan>[]>();
   const order: Group<TransportPlan>[] = [];
+  const enttec: EnttecPlan[] = [];
 
   for (const entry of config.universes) {
+    let enttecOnUniverse = 0;
     if (!entry.enabled) continue;
     const where = `universe ${entry.universe}`;
     if (entry.universe > universeCount) {
@@ -159,7 +175,24 @@ export function planOutputs(
     }
     for (const output of entry.outputs) {
       if (output.protocol === 'enttec') {
-        problems.push(`${where}: Enttec USB DMX outputs are not supported yet`);
+        enttecOnUniverse++;
+        if (output.port !== 1) {
+          problems.push(`${where}: only port 1 of an Enttec widget is driven`);
+          continue;
+        }
+        enttec.push({
+          id:
+            output.id ??
+            (enttecOnUniverse === 1
+              ? `enttec-${entry.universe}`
+              : `enttec-${entry.universe}-${enttecOnUniverse}`),
+          universe: entry.universe,
+          serialNumber: output.serialNumber,
+          path: output.path ?? (output.devicePath === '' ? undefined : output.devicePath),
+          breakUs: output.breakUs,
+          mabUs: output.mabUs,
+          rateHz: output.rateHz,
+        });
         continue;
       }
 
@@ -260,7 +293,31 @@ export function planOutputs(
       problems.push(`a ${plan.protocol} unicast output has no destination address`);
     }
   }
-  return { transports: order.map((g) => g.plan), problems };
+  problems.push(...enttecProblems(enttec));
+  return { transports: order.map((g) => g.plan), enttec, problems };
+}
+
+/** Two outputs cannot share an id or a widget; with no selector only one widget can be meant. */
+function enttecProblems(plans: readonly EnttecPlan[]): string[] {
+  const problems: string[] = [];
+  const ids = new Set<string>();
+  const devices = new Set<string>();
+  let unselected = 0;
+  for (const plan of plans) {
+    if (ids.has(plan.id)) problems.push(`Enttec output id "${plan.id}" is used twice`);
+    ids.add(plan.id);
+    const device = plan.serialNumber ?? plan.path;
+    if (device === undefined) {
+      unselected++;
+      continue;
+    }
+    if (devices.has(device)) problems.push(`Enttec widget "${device}" is used by two outputs`);
+    devices.add(device);
+  }
+  if (unselected > 1) {
+    problems.push('Several Enttec outputs need a serial number or device path to tell them apart');
+  }
+  return problems;
 }
 
 /** Problems that make `config` unusable (empty when it can run). */
