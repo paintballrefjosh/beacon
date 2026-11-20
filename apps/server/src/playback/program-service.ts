@@ -7,6 +7,7 @@ import type {
   PlaybackProgram,
   ProgramContext,
   ProgramDiagnostics,
+  ProgramTimecodeCuelist,
   ShowChangeEvent,
   ShowId,
   VenueId,
@@ -36,6 +37,8 @@ export interface CompiledShow {
   /** The venue's parked values (`fixture.park`). */
   parked: FixtureValues;
   diagnostics: Diagnostic[];
+  /** Cuelists with timecode enabled and their timecode-triggered cues (timecode service). */
+  timecode: ProgramTimecodeCuelist[];
   compiledAt: number;
   compileMs: number;
   /** Set when the latest compile attempt failed (this is then the previous program). */
@@ -248,6 +251,7 @@ export class ProgramService {
       visual: buildVisualLayoutFromContext(ctx),
       parked: {},
       diagnostics: [],
+      timecode: [],
       compiledAt: this.#options.now(),
       compileMs: 0,
       error,
@@ -289,7 +293,7 @@ export class ProgramService {
         snapAt: settings.get('playback.snapAt'),
       },
     };
-    const { program, diagnostics } = compileProgram(input);
+    const { program, diagnostics, timecode } = compileProgram(input);
     const { ctx } = createProgramContext(input);
     return {
       showId,
@@ -300,6 +304,7 @@ export class ProgramService {
       visual: buildVisualLayoutFromContext(ctx),
       parked: venue.settings.parked,
       diagnostics,
+      timecode,
       compiledAt: 0,
       compileMs: 0,
       error: null,

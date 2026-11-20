@@ -147,6 +147,9 @@ const REGISTERED = [
   'effect.delete',
   'tempo.set',
   'tempo.tap',
+  'timecode.internal.locate',
+  'timecode.internal.start',
+  'timecode.internal.stop',
 ];
 
 describe('command registry', () => {

@@ -7,6 +7,7 @@ import {
   cuelistWithCuesSchema,
   secondsSchema,
 } from '../../schemas/cuelist.js';
+import { cuelistTimecodeSchema } from '../../schemas/timecode.js';
 
 // Cuelist data commands (the playback commands are in `playback.ts`). They edit the open show,
 // need `program.edit`, and are undoable. Cuelist numbers are unique per show.
@@ -57,8 +58,12 @@ export const cuelistUpdate = defineCommand({
   title: 'Update cuelist',
   description:
     'Change a cuelist: name, number, priority, intensity merge (HTP/LTP), what happens to ' +
-    'fixtures a cue does not record (release/hold), release time, wrap and master level. Only ' +
-    'the given fields change. Cues are untouched.',
+    'fixtures a cue does not record (release/hold), release time, wrap, master level and ' +
+    'timecode settings. Only the given fields change (`timecode: null` turns timecode off). ' +
+    '`timecode` is { enabled, source (a MIDI surface id with mtcIn, or "internal"), rate? (24, ' +
+    '25, 29.97 drop-frame or 30; default: the source rate), offsetFrames? (added to incoming ' +
+    'timecode), followMode (chase | trigger) }; cues with a timecode trigger then fire from ' +
+    'it. Cues are untouched.',
   input: z.object({
     cuelistId: cuelistIdSchema,
     name: nameSchema.optional(),
@@ -69,6 +74,7 @@ export const cuelistUpdate = defineCommand({
     releaseTimeSec: settingsShape.releaseTimeSec.optional(),
     wrap: settingsShape.wrap.optional(),
     masterLevel: settingsShape.masterLevel.optional(),
+    timecode: cuelistTimecodeSchema.nullable().optional(),
   }),
   output: cuelistRecordSchema,
 });

@@ -3,6 +3,7 @@ import type {
   AttributeValues,
   Cue,
   Cuelist,
+  CuelistTimecode,
   Fixture,
   FixtureProfile,
   FixtureValues,
@@ -22,6 +23,7 @@ import type {
   ProgramTrigger,
   SlotValues,
 } from './types.js';
+import { checkTimecode, parseTimecodeFrames } from './timecode.js';
 import { createProgramContext, resolveFixtureInto } from './values.js';
 import type { ProgramContext, ValueSink } from './values.js';
 
@@ -38,9 +40,33 @@ export interface CompileInput {
   settings: ProgramSettings;
 }
 
+/** A cue that fires from timecode (see {@link ProgramTimecodeCuelist}). */
+export interface ProgramTimecodeCue {
+  cueId: string;
+  cueNumber: string;
+  /** The cue's `trigger.frame` label as written. */
+  frame: string;
+}
+
+/**
+ * A cuelist with timecode enabled and its timecode-triggered cues, in cue order. Not part of
+ * the engine's program (the engine never fires these): the server's timecode service drives
+ * them with `cuelist.jump`. Cues whose frame is invalid for the cuelist's rate are left out
+ * (a diagnostic says so).
+ */
+export interface ProgramTimecodeCuelist {
+  cuelistId: string;
+  cuelistNumber: number;
+  name: string;
+  timecode: CuelistTimecode;
+  cues: ProgramTimecodeCue[];
+}
+
 export interface CompileResult {
   program: PlaybackProgram;
   diagnostics: Diagnostic[];
+  /** Cuelists with timecode enabled (see {@link ProgramTimecodeCuelist}). */
+  timecode: ProgramTimecodeCuelist[];
 }
 
 /**
@@ -129,7 +155,10 @@ function compileTiming(timing: Cue['timing']): ProgramTiming {
  *   (resolved) values come first, with id `presetId:effectId`, then the cue's own. See
  *   `compileEffect` for how an effect becomes slots and phases. Effects that track unchanged
  *   compile once and share the same `ProgramEffect` object across cues.
- * - `trigger: timecode` is compiled as `go` with a warning. A `link` to a cue that is not in
+ * - `trigger: timecode` is compiled as `go` (it stays manually GO-able; the engine never fires
+ *   it): when the cuelist has timecode enabled the cue goes into `CompileResult.timecode` for
+ *   the server's timecode service (invalid frames and cues sharing a frame are diagnosed),
+ *   otherwise it gets a warning that nothing will fire it. A `link` to a cue that is not in
  *   the same cuelist compiles to `null` with a warning.
  * - Never throws on bad data; problems become diagnostics (duplicates are collapsed).
  */
@@ -140,6 +169,7 @@ export function compileProgram(input: CompileInput): CompileResult {
   const sink = new ScratchSink(ctx.slots.length);
   const fxCache = new EffectCompileCache();
 
+  const timecode: ProgramTimecodeCuelist[] = [];
   const cuelists: ProgramCuelist[] = input.cuelists.map((cuelist) => {
     const cues = isSorted(cuelist.cues)
       ? cuelist.cues
@@ -148,6 +178,9 @@ export function compileProgram(input: CompileInput): CompileResult {
     const fxLooks = resolveCuelistEffects({ ...cuelist, cues });
     const indexById = new Map(cues.map((c, i) => [c.id as string, i]));
 
+    const tc = cuelist.timecode;
+    const tcCues: ProgramTimecodeCue[] = [];
+    const tcFrames = new Map<number, string>();
     const programCues: ProgramCue[] = cues.map((cue, i) => {
       const ref = { cuelistId: cuelist.id, cueId: cue.id };
       const look = looks[i] ?? {};
@@ -173,11 +206,36 @@ export function compileProgram(input: CompileInput): CompileResult {
 
       let trigger: ProgramTrigger;
       if (cue.trigger.kind === 'timecode') {
-        report({
-          level: 'warning',
-          message: `Cue ${cue.number}: timecode triggers are not supported yet; compiled as GO`,
-          ref,
-        });
+        if (!tc?.enabled) {
+          report({
+            level: 'warning',
+            message: `Cue ${cue.number}: timecode trigger, but timecode is off for this cuelist; it only runs on a manual GO`,
+            ref,
+          });
+        } else {
+          const label = cue.trigger.frame;
+          const problem = checkTimecode(label, tc.rate).message;
+          if (problem) {
+            report({
+              level: 'warning',
+              message: `Cue ${cue.number}: invalid timecode "${label}" (${problem}); it will not fire from timecode`,
+              ref,
+            });
+          } else {
+            const rate = tc.rate ?? (label.includes(';') ? 29.97 : 30);
+            const frames = parseTimecodeFrames(label, rate) as number;
+            const clash = tcFrames.get(frames);
+            if (clash !== undefined) {
+              report({
+                level: 'warning',
+                message: `Cue ${cue.number} shares timecode ${label} with cue ${clash}; only the later cue fires`,
+                ref,
+              });
+            }
+            tcFrames.set(frames, cue.number);
+            tcCues.push({ cueId: cue.id, cueNumber: cue.number, frame: label });
+          }
+        }
         trigger = { kind: 'go' };
       } else if (cue.trigger.kind === 'go') {
         trigger = { kind: 'go' };
@@ -213,6 +271,16 @@ export function compileProgram(input: CompileInput): CompileResult {
       };
     });
 
+    if (tc?.enabled) {
+      timecode.push({
+        cuelistId: cuelist.id,
+        cuelistNumber: cuelist.number,
+        name: cuelist.name,
+        timecode: tc,
+        cues: tcCues,
+      });
+    }
+
     return {
       id: cuelist.id,
       number: cuelist.number,
@@ -230,6 +298,7 @@ export function compileProgram(input: CompileInput): CompileResult {
   return {
     program: { version: input.version, slots: ctx.slots, cuelists, settings: input.settings },
     diagnostics,
+    timecode,
   };
 }
 

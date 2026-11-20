@@ -3,6 +3,7 @@ import { actorSummarySchema } from '../commands/actor.js';
 import { cuelistIdSchema, cueIdSchema, showIdSchema, venueIdSchema } from '../ids.js';
 import { jsonValueSchema, normalizedSchema, timestampSchema } from '../schemas/common.js';
 import { surfaceEventSchema } from '../schemas/surface.js';
+import { timecodeEventSchema } from '../schemas/timecode.js';
 import { fixtureStateEventSchema, programmerEventSchema, tempoStateSchema } from './state.js';
 
 /** RFC 6902 JSON Patch operation. */
@@ -125,10 +126,11 @@ export type PlaybackTopicEvent = z.infer<typeof playbackTopicEventSchema>;
  * own programmer buffer), `rdm`, `audit`, `engine.stats` (about 1 Hz engine counters),
  * `engine.events` (engine errors and restarts), `cue.events` (cue started / completed /
  * released notifications), `surfaces` (control surface status, MIDI learn results and the input
- * activity monitor; see `surfaceEventSchema`) and `output:N[-M]` (raw DMX).
+ * activity monitor; see `surfaceEventSchema`), `timecode` (timecode source status; see
+ * `timecodeEventSchema`) and `output:N[-M]` (raw DMX).
  */
 export const TOPIC_PATTERN =
-  /^(?:playback|show\.changes|state:fixtures|programmer|rdm|audit|engine\.stats|engine\.events|cue\.events|surfaces|output:[1-9]\d*(?:-[1-9]\d*)?)$/;
+  /^(?:playback|show\.changes|state:fixtures|programmer|rdm|audit|engine\.stats|engine\.events|cue\.events|surfaces|timecode|output:[1-9]\d*(?:-[1-9]\d*)?)$/;
 
 export const topicSchema = z.string().regex(TOPIC_PATTERN, 'unknown topic');
 export type Topic = z.infer<typeof topicSchema>;
@@ -145,7 +147,8 @@ export type ParsedTopic =
         | 'engine.stats'
         | 'engine.events'
         | 'cue.events'
-        | 'surfaces';
+        | 'surfaces'
+        | 'timecode';
     }
   | { kind: 'output'; from: number; to: number };
 
@@ -197,6 +200,7 @@ export const EVENT_DATA_SCHEMAS = {
   'engine.events': engineEventSchema,
   'cue.events': cueEventSchema,
   surfaces: surfaceEventSchema,
+  timecode: timecodeEventSchema,
   'state:fixtures': fixtureStateEventSchema,
   programmer: programmerEventSchema,
 } as const;

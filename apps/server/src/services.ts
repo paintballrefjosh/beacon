@@ -11,6 +11,7 @@ import type { LibraryService } from './library/library-service.js';
 import type { ChangeEmitter, EventBus } from './events/bus.js';
 import type { PlaybackService } from './playback/playback-service.js';
 import type { SurfaceManager } from './surfaces/surface-manager.js';
+import type { TimecodeService } from './timecode/timecode-service.js';
 import type { ProgramService } from './playback/program-service.js';
 import type { ProgrammerService } from './playback/programmer-service.js';
 import type { SystemDb } from './system/system-db.js';
@@ -61,6 +62,8 @@ export interface Services {
   serial: SerialLister;
   /** Control surface runtime: MIDI/OSC input, feedback, learn (SPEC §12). */
   surfaces: SurfaceManager;
+  /** Timecode sources (MTC, internal generator) and timecode-triggered cues (M8). */
+  timecode: TimecodeService;
   logger: FastifyBaseLogger;
   now: () => number;
 }

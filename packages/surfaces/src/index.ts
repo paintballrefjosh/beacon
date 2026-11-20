@@ -1,6 +1,7 @@
 export * from './midi.js';
 export * from './msc.js';
 export * from './midi-clock.js';
+export * from './mtc.js';
 export * from './osc.js';
 export * from './input-event.js';
 export * from './args.js';

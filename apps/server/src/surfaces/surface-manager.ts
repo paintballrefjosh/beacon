@@ -20,6 +20,7 @@ import {
   FeedbackEngine,
   MidiClockEstimator,
   MidiParser,
+  isMtcFullFrame,
   midiToInputEvent,
   mscToDispatches,
   oscToInputEvent,
@@ -27,6 +28,7 @@ import {
   resolveCuelistArgs,
 } from '@beacon/surfaces';
 import type {
+  MidiMessage,
   BindingDispatch,
   FeedbackOutput,
   FeedbackState,
@@ -81,6 +83,14 @@ export interface SurfaceManagerOptions {
   oscBindHost?: () => string;
   /** Monotonic milliseconds for MIDI clock timing. Default `performance.now`. */
   monotonicNow?: () => number;
+  /**
+   * Receives the `timeCode` / SysEx messages of surfaces with `mtcIn` (with the monotonic
+   * arrival time) and is told when such a surface's input port (re)opens: the timecode service.
+   */
+  timecode?: {
+    handleMidi(surface: Pick<Surface, 'id' | 'name'>, message: MidiMessage, monoMs: number): void;
+    resetMidi(surfaceId: string): void;
+  };
   /** Learn mode gives up after this long. Default 60 s. */
   learnTimeoutMs?: number;
   /** Minimum time between feedback flushes (≤ 50 Hz). Default 20 ms. */
@@ -498,6 +508,7 @@ export class SurfaceManager {
         try {
           rt.parser.reset();
           rt.clock.reset();
+          this.#o.timecode?.resetMidi(rt.surface.id);
           rt.midiIn = this.#o.driver.openInput(midi.inputName, (bytes) =>
             this.#onMidiBytes(rt, bytes),
           );
@@ -601,7 +612,24 @@ export class SurfaceManager {
             if (change) this.#runCommand(rt.actor, 'tempo.set', { bpm: change.bpm });
             break;
           }
+          case 'timeCode':
+            if (rt.surface.mtcIn) {
+              this.#o.timecode?.handleMidi(
+                rt.surface,
+                message,
+                this.#o.monotonicNow?.() ?? performance.now(),
+              );
+            }
+            break;
           case 'sysex': {
+            if (rt.surface.mtcIn && isMtcFullFrame(message.data)) {
+              this.#o.timecode?.handleMidi(
+                rt.surface,
+                message,
+                this.#o.monotonicNow?.() ?? performance.now(),
+              );
+              break;
+            }
             if (rt.surface.mscDeviceId === undefined) break;
             const msc = parseMsc(message.data);
             if (!msc) break;

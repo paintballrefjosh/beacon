@@ -162,6 +162,62 @@ describe('compileProgram', () => {
     expect(diagnostics[0]?.message).toMatch(/timecode/);
   });
 
+  it('timecode enabled: no warning, cues indexed for the timecode service, still GO', () => {
+    const c1 = cue(1, {}, { trigger: { kind: 'timecode', frame: '00:00:01:00' } });
+    const c2 = cue(2, {}, { trigger: { kind: 'timecode', frame: '00:00:02:00' } });
+    const c3 = cue(3);
+    const timecode = { enabled: true, source: 'internal', followMode: 'chase' as const };
+    const {
+      program,
+      diagnostics,
+      timecode: index,
+    } = compileProgram(compileInput({ cuelists: [cuelist([c1, c2, c3], { timecode })] }));
+    expect(diagnostics).toEqual([]);
+    expect(program.cuelists[0]!.cues.map((c) => c.trigger)).toEqual([
+      { kind: 'go' },
+      { kind: 'go' },
+      { kind: 'go' },
+    ]);
+    expect(index).toHaveLength(1);
+    expect(index[0]).toMatchObject({ cuelistNumber: 1, timecode });
+    expect(index[0]!.cues.map((c) => [c.cueNumber, c.frame])).toEqual([
+      ['1', '00:00:01:00'],
+      ['2', '00:00:02:00'],
+    ]);
+  });
+
+  it('timecode enabled: invalid frames and shared frames are diagnosed', () => {
+    const c1 = cue(1, {}, { trigger: { kind: 'timecode', frame: '00:00:00:25' } });
+    const c2 = cue(2, {}, { trigger: { kind: 'timecode', frame: '00:00:01:00' } });
+    const c3 = cue(3, {}, { trigger: { kind: 'timecode', frame: '00:00:01:00' } });
+    const { diagnostics, timecode } = compileProgram(
+      compileInput({
+        cuelists: [
+          cuelist([c1, c2, c3], {
+            timecode: { enabled: true, source: 'internal', rate: 24, followMode: 'trigger' },
+          }),
+        ],
+      }),
+    );
+    expect(diagnostics.map((d) => d.message)).toEqual([
+      expect.stringMatching(/Cue 1: invalid timecode "00:00:00:25"/),
+      expect.stringMatching(/Cue 3 shares timecode 00:00:01:00 with cue 2/),
+    ]);
+    expect(timecode[0]!.cues.map((c) => c.cueNumber)).toEqual(['2', '3']);
+  });
+
+  it('timecode disabled: the cuelist is not indexed', () => {
+    const c1 = cue(1, {}, { trigger: { kind: 'timecode', frame: '00:00:01:00' } });
+    const { timecode } = compileProgram(
+      compileInput({
+        cuelists: [
+          cuelist([c1], { timecode: { enabled: false, source: 'internal', followMode: 'chase' } }),
+        ],
+      }),
+    );
+    expect(timecode).toEqual([]);
+  });
+
   it('collects diagnostics: dangling preset, unknown fixture, missing profile (deduped)', () => {
     const orphan = fixture(5, profile([ch(0, 'Dimmer')]));
     const list = cuelist([

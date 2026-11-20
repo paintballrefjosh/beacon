@@ -7,6 +7,7 @@ export * from './group.js';
 export * from './effect.js';
 export * from './preset.js';
 export * from './cuelist.js';
+export * from './timecode.js';
 export * from './venue.js';
 export * from './user.js';
 export * from './output.js';
