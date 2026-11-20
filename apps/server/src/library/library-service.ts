@@ -10,8 +10,15 @@ import {
   exportNative,
   importNative,
   libraryEntryFor,
+  matchRdmDevice,
 } from '@beacon/fixtures';
-import type { LibraryIndexEntry, ManufacturerInfo, SearchOptions } from '@beacon/fixtures';
+import type {
+  LibraryIndexEntry,
+  ManufacturerInfo,
+  RdmDeviceDescriptor,
+  RdmProfileMatch,
+  SearchOptions,
+} from '@beacon/fixtures';
 import { loadLibraryFromDir } from '@beacon/fixtures/node';
 
 /**
@@ -99,12 +106,19 @@ interface Snapshot {
 export class LibraryService {
   private readonly libraryDir: string | null;
   private readonly userDir: string;
+  private readonly extra: Map<string, FixtureProfile>;
   private ofl: Promise<FixtureLibrary | null> | undefined;
   private snapshot: Promise<Snapshot> | undefined;
 
-  constructor(options: { dataDir: string; libraryDir?: string | false }) {
+  constructor(options: {
+    dataDir: string;
+    libraryDir?: string | false;
+    /** Built-in profiles offered under the keys `sim/<model>` (the RDM simulator's fixtures). */
+    extraProfiles?: readonly { key: string; profile: FixtureProfile }[];
+  }) {
     this.libraryDir = resolveLibraryDir(options.libraryDir);
     this.userDir = join(options.dataDir, 'library', 'user');
+    this.extra = new Map((options.extraProfiles ?? []).map((e) => [e.key, e.profile]));
   }
 
   private loadOfl(): Promise<FixtureLibrary | null> {
@@ -152,6 +166,8 @@ export class LibraryService {
       const ofl = await this.loadOfl();
       const user = await this.userEntries();
       const loader = async (entry: LibraryIndexEntry): Promise<unknown> => {
+        const builtIn = this.extra.get(entry.key);
+        if (builtIn) return builtIn;
         if (entry.key.startsWith('user/')) {
           const parsed = USER_KEY.exec(entry.key);
           if (!parsed) throw new ImportError(`unknown library key "${entry.key}"`);
@@ -164,7 +180,16 @@ export class LibraryService {
         if (!ofl) throw new ImportError(`unknown library key "${entry.key}"`);
         return ofl.get(entry.key);
       };
-      const entries = [...user.values(), ...(ofl?.entries() ?? [])];
+      const builtIn = [...this.extra].map(([key, profile]) => ({
+        ...libraryEntryFor(
+          key,
+          profile,
+          [],
+          undefined,
+          profile.modes.map((_, i) => i + 1),
+        ),
+      }));
+      const entries = [...builtIn, ...user.values(), ...(ofl?.entries() ?? [])];
       return {
         library: new FixtureLibrary(entries, loader),
         oflCount: ofl?.size ?? 0,
@@ -191,6 +216,26 @@ export class LibraryService {
 
   async search(query: string, options: SearchOptions): Promise<LibraryIndexEntry[]> {
     return (await this.build()).library.search(query, options);
+  }
+
+  /**
+   * Auto-match discovered RDM devices (SPEC §8.3): profiles already in the venue that name the
+   * device's RDM ids come first, then the library (RDM ids, then a text search of the labels).
+   * A venue match has the key `venue/<profile id>`.
+   */
+  async matchRdm(
+    devices: readonly RdmDeviceDescriptor[],
+    venueProfiles: readonly FixtureProfile[],
+  ): Promise<(RdmProfileMatch | null)[]> {
+    const { library } = await this.build();
+    const venue = new FixtureLibrary(
+      venueProfiles.map((p) => libraryEntryFor(`venue/${p.id}`, p, [])),
+      () => Promise.reject(new ImportError('venue profiles are not loaded through the library')),
+    );
+    return devices.map((device) => {
+      const inVenue = matchRdmDevice(device, venue).filter((m) => m.matchedBy === 'rdm-id');
+      return inVenue[0] ?? matchRdmDevice(device, library)[0] ?? null;
+    });
   }
 
   async manufacturers(): Promise<ManufacturerInfo[]> {

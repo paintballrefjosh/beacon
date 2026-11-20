@@ -4,6 +4,10 @@ import type { FastifyBaseLogger } from 'fastify';
 import type { AuthService } from './auth/auth-service.js';
 import type { Catalog } from './catalog/catalog.js';
 import type { EngineFacade } from './engine/facade.js';
+import type { InputService } from './hardware/inputs.js';
+import type { RdmService } from './hardware/rdm-service.js';
+import type { SerialLister } from './hardware/serial.js';
+import type { LibraryService } from './library/library-service.js';
 import type { ChangeEmitter, EventBus } from './events/bus.js';
 import type { PlaybackService } from './playback/playback-service.js';
 import type { ProgramService } from './playback/program-service.js';
@@ -46,6 +50,14 @@ export interface Services {
   programmer: ProgrammerService;
   /** Cuelist runtime state and the transport commands' helper. */
   playback: PlaybackService;
+  /** The fixture library (bundled OFL, user library, RDM auto-match). */
+  library: LibraryService;
+  /** External DMX input: sACN / Art-Net / Enttec sources, merge and triggers (SPEC §8.2). */
+  inputs: InputService;
+  /** RDM lines, discovery and device operations (SPEC §8.3). */
+  rdm: RdmService;
+  /** Serial ports that look like USB DMX widgets. */
+  serial: SerialLister;
   logger: FastifyBaseLogger;
   now: () => number;
 }

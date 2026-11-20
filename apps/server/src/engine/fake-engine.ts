@@ -1,5 +1,6 @@
 import type {
   CuelistRuntimeState,
+  EnttecOutputStatus,
   OutputConfig,
   PlaybackProgram,
   ProgramCue,
@@ -12,11 +13,15 @@ import type {
   EngineCueEvent,
   EngineFacade,
   EngineFacadeEvent,
+  EngineInputInfo,
+  EngineInputOptions,
   EnginePlaybackEvent,
   EngineStats,
   EngineTempo,
+  EnttecInputBinding,
   SlotSnapshot,
 } from './facade.js';
+import { planOutputs } from './output-plan.js';
 
 /** Runtime state of one cuelist in the fake engine. */
 interface FakeList {
@@ -77,6 +82,105 @@ export class FakeEngine implements EngineFacade {
   #beatAnchor = Date.now();
   #taps: number[] = [];
   #pendingCueEvents: EngineCueEvent[] = [];
+
+  // External input and USB hardware (recorded for tests).
+
+  /** Latest frame per `sourceId\0universe`, with the options it came with. */
+  readonly inputs = new Map<
+    string,
+    { sourceId: string; universe: number; data: Uint8Array; opts: EngineInputOptions }
+  >();
+  /** Every `setInput` call in order (for tests). */
+  readonly inputCalls: { sourceId: string; universe: number; opts: EngineInputOptions }[] = [];
+  /** Every `clearInput` call, `sourceId` or `sourceId:universe` (for tests). */
+  readonly clearInputCalls: string[] = [];
+  /** Every `setEnttecInputs` call, in order (for tests). */
+  readonly enttecInputCalls: EnttecInputBinding[][] = [];
+  /** Every payload passed to `sendSinkCommand` (for tests). */
+  readonly sinkCommands: unknown[] = [];
+  /**
+   * Answers sink commands like an engine worker with hardware would: called for each
+   * `sendSinkCommand`; it may call `emitSinkMessage` (synchronously or later).
+   */
+  sinkCommandHandler: ((payload: unknown) => void) | undefined;
+  /** Connection states by Enttec output id (default: connected). */
+  readonly enttecOverrides = new Map<string, Partial<EnttecOutputStatus>>();
+  readonly #sinkListeners = new Set<(payload: unknown) => void>();
+
+  setInput(sourceId: string, universe: number, data: Uint8Array, opts: EngineInputOptions): void {
+    this.inputCalls.push({ sourceId, universe, opts });
+    this.inputs.set(`${sourceId}\0${universe}`, {
+      sourceId,
+      universe,
+      data: data.slice(),
+      opts,
+    });
+    this.#changes++;
+  }
+
+  clearInput(sourceId: string, universe?: number): void {
+    this.clearInputCalls.push(universe === undefined ? sourceId : `${sourceId}:${universe}`);
+    for (const [key, input] of this.inputs) {
+      if (input.sourceId === sourceId && (universe === undefined || input.universe === universe)) {
+        this.inputs.delete(key);
+      }
+    }
+  }
+
+  getInputUniverse(sourceId: string, universe: number): Uint8Array | null {
+    const input = this.inputs.get(`${sourceId}\0${universe}`);
+    if (!input) return null;
+    const frame = new Uint8Array(DMX_CHANNELS);
+    frame.set(input.data);
+    return frame;
+  }
+
+  listInputs(): EngineInputInfo[] {
+    return [...this.inputs.values()].map((i) => ({
+      sourceId: i.sourceId,
+      universe: i.universe,
+      mode: i.opts.mode,
+      priority: i.opts.priority ?? 100,
+      length: i.data.length,
+      ageMs: 0,
+    }));
+  }
+
+  setEnttecInputs(inputs: readonly EnttecInputBinding[]): Promise<void> {
+    this.enttecInputCalls.push(inputs.map((i) => ({ ...i })));
+    return Promise.resolve();
+  }
+
+  enttecStatus(): EnttecOutputStatus[] {
+    const config = this.appliedConfigs[this.appliedConfigs.length - 1];
+    if (!config) return [];
+    return planOutputs(config).enttec.map((plan) => ({
+      id: plan.id,
+      universe: plan.universe,
+      connected: true,
+      path: plan.path ?? '/dev/fake-enttec',
+      serialNumber: plan.serialNumber ?? null,
+      error: null,
+      ...this.enttecOverrides.get(plan.id),
+    }));
+  }
+
+  sendSinkCommand(payload: unknown): void {
+    this.sinkCommands.push(payload);
+    this.sinkCommandHandler?.(payload);
+  }
+
+  onSinkMessage(listener: (payload: unknown) => void): () => void {
+    this.#sinkListeners.add(listener);
+    return () => {
+      this.#sinkListeners.delete(listener);
+    };
+  }
+
+  /** Deliver a sink message to the server (for tests): `enttec-input`, `enttec-rdm-reply`, ... */
+  emitSinkMessage(payload: unknown): void {
+    for (const listener of [...this.#sinkListeners]) listener(payload);
+  }
 
   /** Programs passed to `loadProgram`, in order (for tests). */
   readonly loadedPrograms: PlaybackProgram[] = [];

@@ -1,9 +1,26 @@
 import { outputConfigSchema } from '@beacon/core';
 import type { OutputSink, SinkContext } from '@beacon/engine';
-import { ArtNetTransport, SacnTransport, listIPv4Interfaces } from '@beacon/protocols';
-import type { OutputTransport } from '@beacon/protocols';
+import {
+  ArtNetTransport,
+  SacnTransport,
+  createEnttecSink,
+  listIPv4Interfaces,
+} from '@beacon/protocols';
+import type {
+  EnttecSink,
+  EnttecSinkConfig,
+  EnttecSinkDeps,
+  EnttecSinkMessage,
+  OutputTransport,
+} from '@beacon/protocols';
 import { planOutputs } from './output-plan.js';
-import type { ArtNetPlan, InterfaceInfo, SacnPlan, TransportPlan } from './output-plan.js';
+import type {
+  ArtNetPlan,
+  EnttecPlan,
+  InterfaceInfo,
+  SacnPlan,
+  TransportPlan,
+} from './output-plan.js';
 
 /**
  * Engine sink module: this file is loaded by the engine **worker** (`EngineConfig.sinkModule`)
@@ -98,6 +115,94 @@ export class TransportSink implements OutputSink {
   }
 }
 
+/** A message of an Enttec sink, tagged with the output it came from. */
+export type TaggedEnttecMessage = EnttecSinkMessage & { outputId: string };
+
+/** Microseconds per DMX USB Pro timing unit (break and mark-after-break). */
+const ENTTEC_UNIT_US = 10.67;
+
+const clampInt = (value: number, min: number, max: number): number =>
+  Math.min(max, Math.max(min, Math.round(value)));
+
+/** The `@beacon/protocols` sink configuration for a planned Enttec output. */
+export function enttecSinkConfig(
+  plan: EnttecPlan,
+  input: { universe: number } | undefined,
+): EnttecSinkConfig {
+  const config: EnttecSinkConfig = { universe: plan.universe };
+  if (plan.serialNumber !== undefined) config.serialNumber = plan.serialNumber;
+  if (plan.path !== undefined) config.path = plan.path;
+  const params: NonNullable<EnttecSinkConfig['params']> = {};
+  if (plan.breakUs !== undefined)
+    params.breakUnits = clampInt(plan.breakUs / ENTTEC_UNIT_US, 9, 127);
+  if (plan.mabUs !== undefined) params.mabUnits = clampInt(plan.mabUs / ENTTEC_UNIT_US, 1, 127);
+  if (plan.rateHz !== undefined) {
+    params.refreshRate = plan.rateHz;
+    config.maxRateHz = plan.rateHz;
+  }
+  if (Object.keys(params).length > 0) config.params = params;
+  if (input) config.input = { universe: input.universe };
+  return config;
+}
+
+/**
+ * An Enttec widget as an engine sink: the protocol sink plus the output id. Messages it posts
+ * carry `outputId`, and it only answers sink commands addressed to it (`outputId` on the
+ * command), since the engine hands every command to every sink.
+ */
+export class EnttecOutputSink implements OutputSink {
+  readonly id: string;
+  private readonly sink: EnttecSink;
+
+  constructor(
+    plan: EnttecPlan,
+    options: {
+      input?: { universe: number } | undefined;
+      emit: (message: TaggedEnttecMessage) => void;
+      deps?: Omit<EnttecSinkDeps, 'emit'>;
+    },
+  ) {
+    this.id = plan.id;
+    this.sink = createEnttecSink(enttecSinkConfig(plan, options.input), {
+      ...options.deps,
+      emit: (message) => {
+        options.emit({ ...message, outputId: plan.id });
+      },
+    });
+  }
+
+  open(): Promise<void> {
+    return this.sink.open();
+  }
+
+  send(universe: number, data: Uint8Array): void {
+    this.sink.send(universe, data);
+  }
+
+  onCommand(payload: unknown): void {
+    const target = (payload as { outputId?: unknown } | null)?.outputId;
+    if (target === this.id) this.sink.onCommand(payload);
+  }
+
+  close(): Promise<void> {
+    return this.sink.close();
+  }
+}
+
+/** `config.enttecInputs`: which Enttec outputs also read input, and into which universe. */
+function readEnttecInputs(config: unknown): Map<string, { universe: number }> {
+  const out = new Map<string, { universe: number }>();
+  const list = (config as { enttecInputs?: unknown } | null)?.enttecInputs;
+  if (!Array.isArray(list)) return out;
+  for (const item of list) {
+    const { outputId, universe } = (item ?? {}) as { outputId?: unknown; universe?: unknown };
+    if (typeof outputId === 'string' && typeof universe === 'number') {
+      out.set(outputId, { universe });
+    }
+  }
+  return out;
+}
+
 function sacnTransport(plan: SacnPlan): SacnTransport {
   return new SacnTransport({
     sourceName: plan.sourceName,
@@ -125,6 +230,7 @@ export function buildSinks(
   config: unknown,
   context: Pick<SinkContext, 'universeCount' | 'frameRateHz' | 'emit'>,
   interfaces: readonly InterfaceInfo[] = listIPv4Interfaces(),
+  enttecDeps?: Omit<EnttecSinkDeps, 'emit'>,
 ): OutputSink[] {
   const parsed = outputConfigSchema.parse(config);
   const plan = planOutputs(parsed, { universeCount: context.universeCount, interfaces });
@@ -132,7 +238,18 @@ export function buildSinks(
     throw new Error(`Invalid output configuration: ${plan.problems.join('; ')}`);
   }
   const statsEveryFrames = Math.round(context.frameRateHz);
-  return plan.transports.map((transportPlan, index) => {
+  const enttecInputs = readEnttecInputs(config);
+  const enttecSinks = plan.enttec.map(
+    (enttecPlan) =>
+      new EnttecOutputSink(enttecPlan, {
+        input: enttecInputs.get(enttecPlan.id),
+        emit: (message) => {
+          context.emit(message);
+        },
+        ...(enttecDeps ? { deps: enttecDeps } : {}),
+      }),
+  );
+  const transportSinks = plan.transports.map((transportPlan, index) => {
     const isSacn = transportPlan.protocol === 'sacn';
     const transport = isSacn ? sacnTransport(transportPlan) : artnetTransport(transportPlan);
     return new TransportSink(transport, transportPlan, {
@@ -144,6 +261,7 @@ export function buildSinks(
       },
     });
   });
+  return [...transportSinks, ...enttecSinks];
 }
 
 /** The sink module contract (`SinkFactory`). */

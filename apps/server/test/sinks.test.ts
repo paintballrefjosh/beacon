@@ -2,7 +2,13 @@ import { outputConfigSchema } from '@beacon/core';
 import type { OutputConfig } from '@beacon/core';
 import type { OutputTransport } from '@beacon/protocols';
 import { describe, expect, it } from 'vitest';
-import { buildSinks, TransportSink } from '../src/engine/sinks.js';
+import {
+  EnttecOutputSink,
+  buildSinks,
+  enttecSinkConfig,
+  TransportSink,
+} from '../src/engine/sinks.js';
+import { planOutputs, validateOutputConfig } from '../src/engine/output-plan.js';
 import type { OutputStatsMessage } from '../src/engine/sinks.js';
 
 class FakeTransport implements OutputTransport {
@@ -150,7 +156,7 @@ describe('buildSinks', () => {
   it('throws for configurations the output layer cannot run', () => {
     expect(() =>
       buildSinks(
-        parse([{ universe: 1, outputs: [{ protocol: 'enttec', devicePath: 'COM3' }] }]),
+        parse([{ universe: 1, outputs: [{ protocol: 'enttec', port: 2 }] }]),
         context(),
         [],
       ),
@@ -163,5 +169,122 @@ describe('buildSinks', () => {
         [],
       ),
     ).toThrow(/nic9/);
+  });
+});
+
+describe('Enttec outputs', () => {
+  const parse = (universes: unknown[]): OutputConfig => outputConfigSchema.parse({ universes });
+
+  it('plans one output per Enttec entry, with ids, timing and selectors', () => {
+    const plan = planOutputs(
+      parse([
+        {
+          universe: 1,
+          outputs: [
+            { protocol: 'enttec', serialNumber: 'EN1', breakUs: 120, mabUs: 16, rateHz: 30 },
+            { protocol: 'enttec', id: 'wash', path: 'COM4' },
+          ],
+        },
+        { universe: 2, enabled: false, outputs: [{ protocol: 'enttec' }] },
+      ]),
+    );
+    expect(plan.problems).toEqual([]);
+    expect(plan.transports).toEqual([]);
+    expect(plan.enttec).toEqual([
+      {
+        id: 'enttec-1',
+        universe: 1,
+        serialNumber: 'EN1',
+        path: undefined,
+        breakUs: 120,
+        mabUs: 16,
+        rateHz: 30,
+      },
+      {
+        id: 'wash',
+        universe: 1,
+        serialNumber: undefined,
+        path: 'COM4',
+        breakUs: undefined,
+        mabUs: undefined,
+        rateHz: undefined,
+      },
+    ]);
+  });
+
+  it('rejects what a widget cannot do or what is ambiguous', () => {
+    const problems = (outputs: unknown[]) =>
+      validateOutputConfig(parse([{ universe: 1, outputs }]));
+    expect(problems([{ protocol: 'enttec', port: 2 }])[0]).toMatch(/only port 1 of an Enttec/);
+    expect(problems([{ protocol: 'enttec' }, { protocol: 'enttec' }]).join()).toMatch(
+      /serial number or device path/,
+    );
+    expect(
+      problems([
+        { protocol: 'enttec', id: 'a', serialNumber: 'X' },
+        { protocol: 'enttec', id: 'a', serialNumber: 'Y' },
+      ]).join(),
+    ).toMatch(/used twice/);
+    expect(
+      problems([
+        { protocol: 'enttec', serialNumber: 'X' },
+        { protocol: 'enttec', serialNumber: 'X' },
+      ]).join(),
+    ).toMatch(/used by two outputs/);
+    expect(
+      outputConfigSchema.safeParse({
+        universes: [{ universe: 1, outputs: [{ protocol: 'enttec', breakUs: 50 }] }],
+      }).success,
+    ).toBe(false);
+    expect(
+      outputConfigSchema.safeParse({
+        universes: [{ universe: 1, outputs: [{ protocol: 'enttec', rateHz: 41 }] }],
+      }).success,
+    ).toBe(false);
+  });
+
+  it('converts timing to widget units and adds the input binding', () => {
+    const base = { id: 'e', universe: 2, serialNumber: 'S', path: undefined } as const;
+    expect(
+      enttecSinkConfig({ ...base, breakUs: 120, mabUs: 16, rateHz: 30 }, { universe: 5 }),
+    ).toEqual({
+      universe: 2,
+      serialNumber: 'S',
+      maxRateHz: 30,
+      params: { breakUnits: 11, mabUnits: 1, refreshRate: 30 },
+      input: { universe: 5 },
+    });
+    expect(
+      enttecSinkConfig(
+        { ...base, breakUs: undefined, mabUs: undefined, rateHz: undefined },
+        undefined,
+      ),
+    ).toEqual({ universe: 2, serialNumber: 'S' });
+  });
+
+  it('builds a sink per output whose messages carry the output id', async () => {
+    const messages: unknown[] = [];
+    const sinks = buildSinks(
+      parse([{ universe: 1, outputs: [{ protocol: 'enttec', serialNumber: 'EN1' }] }]),
+      { universeCount: 16, frameRateHz: 44, emit: (m) => messages.push(m) },
+      [],
+      { list: () => Promise.resolve([]) },
+    );
+    expect(sinks).toHaveLength(1);
+    expect(sinks[0]).toBeInstanceOf(EnttecOutputSink);
+    await sinks[0]?.open();
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    } finally {
+      await sinks[0]?.close();
+    }
+    const status = messages.find((m) => (m as { kind?: string }).kind === 'enttec-status');
+    expect(status).toMatchObject({
+      kind: 'enttec-status',
+      outputId: 'enttec-1',
+      connected: false,
+      serialNumber: 'EN1',
+    });
+    expect((status as { error: string }).error).toEqual(expect.any(String));
   });
 });

@@ -25,6 +25,7 @@ import { seedShowHouseLook } from '../catalog/house-look.js';
 import type { ServerContext } from '../services.js';
 import { registerAdminHandlers } from './handlers-admin.js';
 import { registerCueHandlers } from './handlers-cues.js';
+import { registerHardwareHandlers } from './handlers-hardware.js';
 import { registerLayoutHandlers } from './handlers-layout.js';
 import { registerPlanHandlers } from './handlers-plan.js';
 import { registerPlaybackHandlers } from './handlers-playback.js';
@@ -52,6 +53,7 @@ export function registerHandlers(registry: CommandRegistry<ServerContext>): void
   registerUndoHandlers(registry);
   registerAdminHandlers(registry);
   registerLayoutHandlers(registry);
+  registerHardwareHandlers(registry);
 
   // ---- venues ------------------------------------------------------------------------------
 

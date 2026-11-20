@@ -1,6 +1,7 @@
 import { BeaconError } from '@beacon/core';
 import type {
   CuelistRuntimeState,
+  EnttecOutputStatus,
   OutputConfig,
   PlaybackProgram,
   ProgramEffect,
@@ -13,13 +14,16 @@ import type {
   EngineCueEvent,
   EngineFacade,
   EngineFacadeEvent,
+  EngineInputInfo,
+  EngineInputOptions,
   EnginePlaybackEvent,
   EngineStats,
   EngineTempo,
+  EnttecInputBinding,
   SlotSnapshot,
 } from './facade.js';
-import { outputUniverseCount } from './output-plan.js';
-import type { OutputStatsMessage } from './sinks.js';
+import { outputUniverseCount, planOutputs } from './output-plan.js';
+import type { OutputStatsMessage, TaggedEnttecMessage } from './sinks.js';
 
 /**
  * The sink module the engine worker loads: `sinks.ts` next to this file in source mode (Vitest,
@@ -48,7 +52,32 @@ interface Running {
   outputs: Map<number, OutputStatsMessage>;
   /** Program version of this host's current slot buffer (from its `slotBuffer` event). */
   slotVersion: number;
+  /** Latest `enttec-status` per Enttec output id, reported by this host's sinks. */
+  enttec: Map<string, TaggedEnttecMessage & { kind: 'enttec-status' }>;
   detach(): void;
+}
+
+/** The latest frame of one external source universe, kept to replay into a replacement host. */
+interface InputMirror {
+  sourceId: string;
+  universe: number;
+  data: Uint8Array;
+  opts: EngineInputOptions;
+  /** `Date.now()` of the frame. */
+  at: number;
+}
+
+const DEFAULT_INPUT_TIMEOUT_MS = 5000;
+
+function isEnttecStatus(
+  payload: unknown,
+): payload is TaggedEnttecMessage & { kind: 'enttec-status' } {
+  return (
+    typeof payload === 'object' &&
+    payload !== null &&
+    (payload as { kind?: unknown }).kind === 'enttec-status' &&
+    typeof (payload as { outputId?: unknown }).outputId === 'string'
+  );
 }
 
 function isOutputStats(payload: unknown): payload is OutputStatsMessage {
@@ -79,6 +108,7 @@ export class RealEngine implements EngineFacade {
   readonly #listeners = new Set<(event: EngineFacadeEvent) => void>();
   readonly #playbackListeners = new Set<(event: EnginePlaybackEvent) => void>();
   readonly #cueListeners = new Set<(event: EngineCueEvent) => void>();
+  readonly #sinkListeners = new Set<(payload: unknown) => void>();
 
   // Mirrored control state.
   readonly #channels = new Map<number, number>();
@@ -95,6 +125,10 @@ export class RealEngine implements EngineFacade {
   #tempo: EngineTempo = { bpm: 120, beatPhase: 0 };
   /** Last cuelist states the current host reported (handed to a replacement host). */
   #states: CuelistRuntimeState[] = [];
+  /** External input frames by `sourceId\0universe` (replayed into a replacement host). */
+  readonly #inputs = new Map<string, InputMirror>();
+  /** Which Enttec widgets also read input (handed to the sinks as part of their config). */
+  #enttecInputs: EnttecInputBinding[] = [];
 
   #running: Running | null = null;
   #config: OutputConfig | null = null;
@@ -181,6 +215,90 @@ export class RealEngine implements EngineFacade {
   setBlackout(on: boolean): void {
     this.#blackout = on;
     this.#running?.host.setBlackout(on);
+  }
+
+  // ---- external input and USB hardware ----------------------------------------------------
+
+  setInput(sourceId: string, universe: number, data: Uint8Array, opts: EngineInputOptions): void {
+    const running = this.#running;
+    if (!running || universe > running.universeCount) {
+      throw BeaconError.validation(
+        `Universe ${universe} is not available: the engine runs universes 1 to ${this.#universeCount()}`,
+      );
+    }
+    const copy = data.slice();
+    this.#inputs.set(`${sourceId}\0${universe}`, {
+      sourceId,
+      universe,
+      data: copy,
+      opts,
+      at: Date.now(),
+    });
+    running.host.setInput(sourceId, universe, copy, opts);
+  }
+
+  clearInput(sourceId: string, universe?: number): void {
+    for (const [key, mirror] of this.#inputs) {
+      if (
+        mirror.sourceId === sourceId &&
+        (universe === undefined || mirror.universe === universe)
+      ) {
+        this.#inputs.delete(key);
+      }
+    }
+    this.#running?.host.clearInput(sourceId, universe);
+  }
+
+  getInputUniverse(sourceId: string, universe: number): Uint8Array | null {
+    const view = this.#running?.host.getInputUniverse(sourceId, universe);
+    return view ? view.slice() : null;
+  }
+
+  listInputs(): EngineInputInfo[] {
+    return this.#running?.host.listInputs() ?? [];
+  }
+
+  setEnttecInputs(inputs: readonly EnttecInputBinding[]): Promise<void> {
+    return this.#enqueue(async () => {
+      const next = inputs.map((i) => ({ outputId: i.outputId, universe: i.universe }));
+      const same = JSON.stringify(next) === JSON.stringify(this.#enttecInputs);
+      this.#enttecInputs = next;
+      if (same || !this.#started || !this.#config) return;
+      // The widgets are owned by the engine worker: a new host starts them with the new config.
+      try {
+        await this.#switchTo(this.#config);
+      } catch (error) {
+        throw BeaconError.conflict(`Could not apply the Enttec inputs: ${errorText(error)}`);
+      }
+    });
+  }
+
+  enttecStatus(): EnttecOutputStatus[] {
+    const config = this.#config;
+    if (!config) return [];
+    const reported = this.#running?.enttec;
+    return planOutputs(config, { universeCount: this.#universeCount() }).enttec.map((plan) => {
+      const message = reported?.get(plan.id);
+      return {
+        id: plan.id,
+        universe: plan.universe,
+        connected: message?.connected ?? false,
+        path: message?.path ?? null,
+        serialNumber: message?.serialNumber ?? plan.serialNumber ?? null,
+        error: message?.error ?? null,
+      };
+    });
+  }
+
+  sendSinkCommand(payload: unknown): void {
+    this.#running?.host.sendSinkCommand(payload);
+  }
+
+  onSinkMessage(listener: (payload: unknown) => void): () => void {
+    this.#sinkListeners.add(listener);
+    return () => {
+      this.#sinkListeners.delete(listener);
+    };
   }
 
   // ---- playback ----------------------------------------------------------------------------
@@ -352,6 +470,7 @@ export class RealEngine implements EngineFacade {
       packetsSent,
       sendErrors,
       lastSendError,
+      ...enttecStats(this.enttecStatus()),
     };
   }
 
@@ -410,7 +529,7 @@ export class RealEngine implements EngineFacade {
       universeCount,
       frameRateHz: config.frameRateHz,
       sinkModule: this.#sinkModule,
-      sinkConfig: config,
+      sinkConfig: { ...config, enttecInputs: this.#enttecInputs },
     });
     // Replay the mirrored control state before the worker starts.
     for (const [key, value] of this.#channels) {
@@ -439,11 +558,21 @@ export class RealEngine implements EngineFacade {
       host.seedCuelistStates(this.#states);
     }
 
+    // External input: replay the frames that are still fresh so a reconfiguration does not drop
+    // a console that sends rarely.
+    const now = Date.now();
+    for (const mirror of this.#inputs.values()) {
+      if (mirror.universe > universeCount) continue;
+      if (now - mirror.at >= (mirror.opts.timeoutMs ?? DEFAULT_INPUT_TIMEOUT_MS)) continue;
+      host.setInput(mirror.sourceId, mirror.universe, mirror.data, mirror.opts);
+    }
+
     const outputs = new Map<number, OutputStatsMessage>();
     const running: Running = {
       host,
       universeCount,
       outputs,
+      enttec: new Map(),
       slotVersion: 0,
       detach() {
         for (const off of offs) off();
@@ -481,10 +610,29 @@ export class RealEngine implements EngineFacade {
       }),
       host.on('sink', ({ payload }) => {
         if (isOutputStats(payload)) outputs.set(payload.index, payload);
+        else if (isEnttecStatus(payload)) running.enttec.set(payload.outputId, payload);
+        for (const listener of [...this.#sinkListeners]) {
+          try {
+            listener(payload);
+          } catch {
+            // A faulty listener must not disturb the engine.
+          }
+        }
       }),
     ];
     return running;
   }
+}
+
+/** Flat counters for `engine.stats`: the Enttec outputs configured, connected, and the last error. */
+export function enttecStats(
+  status: readonly EnttecOutputStatus[],
+): Record<string, number | string | null> {
+  return {
+    enttecOutputs: status.length,
+    enttecConnected: status.filter((s) => s.connected).length,
+    enttecError: status.find((s) => !s.connected && s.error !== null)?.error ?? null,
+  };
 }
 
 function errorText(error: unknown): string {

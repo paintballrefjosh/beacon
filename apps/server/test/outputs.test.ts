@@ -148,7 +148,7 @@ describe('output configuration API', () => {
 
     // Valid shape, but the output layer cannot run it.
     const enttec = await put({
-      universes: [{ universe: 1, outputs: [{ protocol: 'enttec', devicePath: '/dev/ttyUSB0' }] }],
+      universes: [{ universe: 1, outputs: [{ protocol: 'enttec', port: 2 }] }],
     });
     expect(enttec.status).toBe(400);
     expect(enttec.body.error.issues?.[0]?.message).toMatch(/Enttec/);

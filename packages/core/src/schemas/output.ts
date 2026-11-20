@@ -55,11 +55,29 @@ export type ArtnetOutput = z.infer<typeof artnetOutputSchema>;
 /** Enttec DMX USB Pro / Pro Mk2 / protocol-compatible output. */
 export const enttecOutputSchema = z.object({
   protocol: z.literal('enttec'),
-  /** Serial device path, e.g. `COM3` or `/dev/tty.usbserial-EN123456`. */
-  devicePath: z.string().min(1),
+  /**
+   * Stable id of this output (RDM line ids, status). Default `enttec-<universe>` (a second
+   * Enttec output on the same universe entry gets `-2`, `-3`, ...).
+   */
+  id: z.string().min(1).max(64).optional(),
+  /**
+   * Which widget: the USB serial number (survives unplugging and replugging into another port;
+   * preferred), or a serial device path, e.g. `COM3` or `/dev/ttyUSB0`. With neither the first
+   * Enttec/DMXking widget found is used.
+   */
+  serialNumber: z.string().min(1).max(64).optional(),
+  path: z.string().min(1).max(260).optional(),
+  /** Legacy name of `path` (earlier configurations); `path` wins when both are given. */
+  devicePath: z.string().max(260).default(''),
   model: z.enum(['pro', 'pro-mk2', 'ultra-dmx']).default('pro'),
-  /** Output port on multi-port interfaces (Pro Mk2 has 1 and 2). */
+  /** Output port on multi-port interfaces (Pro Mk2 has 1 and 2). Only port 1 is driven. */
   port: z.union([z.literal(1), z.literal(2)]).default(1),
+  /** DMX break length in microseconds (widget limits 96-1355). Default: the widget's. */
+  breakUs: z.number().int().min(96).max(1355).optional(),
+  /** DMX mark-after-break in microseconds (widget limits 12-1355). Default: the widget's. */
+  mabUs: z.number().int().min(12).max(1355).optional(),
+  /** Frames per second written to the widget (1-40). Default 40. */
+  rateHz: z.number().int().min(1).max(40).optional(),
 });
 export type EnttecOutput = z.infer<typeof enttecOutputSchema>;
 
