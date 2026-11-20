@@ -14,6 +14,7 @@ import {
 import type { ChangeEntity, JsonValue } from '@beacon/core';
 import type { Database as Db } from 'better-sqlite3';
 import { planDocSchema } from '../catalog/plan.js';
+import { sceneDocSchema } from '../catalog/scene.js';
 import { deepEqual, toJsonDoc } from './doc-json.js';
 import type { ChangeRecorder, ChangeScope } from './recorder.js';
 
@@ -152,6 +153,14 @@ registerDocTable({
   entity: 'plan',
   parse: (doc) => toJsonDoc(planDocSchema.parse(doc)),
   label: () => '2D plan',
+});
+
+registerDocTable({
+  scope: 'venue',
+  table: 'scene',
+  entity: 'scene',
+  parse: (doc) => toJsonDoc(sceneDocSchema.parse(doc)),
+  label: () => '3D scene',
 });
 
 // Machine-level tables in `system.sqlite` (control surfaces, SPEC §12.1).

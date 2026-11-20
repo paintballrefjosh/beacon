@@ -24,6 +24,7 @@ import type {
   Vec3,
 } from '@beacon/core';
 import { findMode } from '../catalog/rig.js';
+import { ProfileResources } from '../catalog/scene.js';
 import type { ServerContext } from '../services.js';
 import { deepEqual, toJsonDoc } from '../undo/doc-json.js';
 import {
@@ -138,7 +139,22 @@ export function registerRigHandlers(registry: CommandRegistry<ServerContext>): v
         { path: ['modes'], message: `duplicate mode id ${dupes.join(', ')}` },
       ]);
     }
-    s.db.transaction(() => s.writer.put('profiles', input, null))();
+    // Pictures (gobo images) that came with the GDTF this profile was previewed from.
+    const pictures = ctx.services.uploads.profileResources.get(input.id);
+    s.db.transaction(() => {
+      s.writer.put('profiles', input, null);
+      if (pictures) {
+        const resources = new ProfileResources(s.db);
+        for (const file of pictures) {
+          resources.put(input.id, {
+            name: file.name,
+            mime: file.mime,
+            bytes: Buffer.from(file.bytes),
+          });
+        }
+      }
+    })();
+    if (pictures) ctx.services.uploads.profileResources.delete(input.id);
     ctx.recorder.summary = `Added profile ${input.manufacturer} ${input.model}`;
     return { profile: input, created: true };
   });

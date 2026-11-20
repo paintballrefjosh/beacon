@@ -1,7 +1,9 @@
 import { z } from 'zod';
 import { defineCommand } from '../define.js';
 import { venueIdSchema } from '../../ids.js';
-import { nameSchema } from '../../schemas/common.js';
+import { hexColorSchema, nameSchema } from '../../schemas/common.js';
+import { mvrImportOptionsSchema, mvrImportResultSchema } from '../../schemas/mvr.js';
+import { sceneUnitSchema, venueSceneSchema } from '../../schemas/scene.js';
 import {
   houseLookTargetSchema,
   planLabelModeSchema,
@@ -113,10 +115,99 @@ export const venueSetPlan = defineCommand({
   output: venuePlanSchema,
 });
 
+const partialVec3 = z.object({
+  x: z.number().min(-100_000).max(100_000).optional(),
+  y: z.number().min(-100_000).max(100_000).optional(),
+  z: z.number().min(-100_000).max(100_000).optional(),
+});
+
+/** Room model fields of a `venue.scene.update` call (no defaults: omitted means unchanged). */
+export const sceneModelChangesSchema = z.object({
+  /** A model uploaded with `POST /venue/scene/model`. Required when there is no model yet. */
+  modelId: z.uuid().optional(),
+  name: nameSchema.optional(),
+  position: partialVec3.optional(),
+  rotationDeg: partialVec3.optional(),
+  scale: z.number().positive().max(10_000).optional(),
+  units: sceneUnitSchema.optional(),
+  upAxis: z.enum(['y', 'z']).optional(),
+  visible: z.boolean().optional(),
+});
+
+/** Scene fields a `venue.scene.update` call may change. */
+export const sceneChangesSchema = z.object({
+  model: sceneModelChangesSchema.optional(),
+  haze: z
+    .object({ enabled: z.boolean().optional(), density: z.number().min(0).max(1).optional() })
+    .optional(),
+  floor: z
+    .object({
+      visible: z.boolean().optional(),
+      /** `null` clears the colour. */
+      color: hexColorSchema.nullable().optional(),
+    })
+    .optional(),
+});
+export type SceneChanges = z.infer<typeof sceneChangesSchema>;
+
+export const venueSceneUpdate = defineCommand({
+  name: 'venue.scene.update',
+  idempotent: true,
+  title: 'Update 3D scene',
+  description:
+    "Change the open show's venue 3D scene: the room model's placement and visibility, haze " +
+    'and the floor. Only the given fields change; vectors are partial. The model file itself ' +
+    'is uploaded with `POST /venue/scene/model` (which also places it). Model placement: ' +
+    '`p = position + R(rotationDeg) * (scale * unitMeters * A(upAxis) * v)`, in Beacon ' +
+    'coordinates (meters, z up; origin downstage centre, x audience-right, y upstage).',
+  category: 'venue',
+  permission: 'patch.edit',
+  undoable: true,
+  mcp: false,
+  input: sceneChangesSchema,
+  output: venueSceneSchema,
+});
+
+export const venueSceneRemoveModel = defineCommand({
+  name: 'venue.scene.removeModel',
+  idempotent: true,
+  title: 'Remove room model',
+  description:
+    'Remove the room model from the 3D scene. Haze and floor settings stay. Succeeds when ' +
+    'there is no model. The stored file is kept for a day so undo can bring it back.',
+  category: 'venue',
+  permission: 'patch.edit',
+  undoable: true,
+  mcp: false,
+  input: z.object({}),
+  output: venueSceneSchema,
+});
+
+export const venueImportMvr = defineCommand({
+  name: 'venue.importMvr',
+  title: 'Import MVR',
+  description:
+    "Import a My Virtual Rig (MVR) file into the open show's venue: fixtures (with their GDTF " +
+    'profiles, patch, positions and rotations) and, optionally, the room geometry. Upload the ' +
+    'file with `POST /venue/import/mvr` first and pass the returned `uploadId`. Use `dryRun` ' +
+    'to preview: nothing changes and the result lists every fixture, the profile it resolves ' +
+    'to, its patch and any conflict. Applying is one undo step. Fixtures whose patch overlaps ' +
+    'another or does not fit are imported unpatched and reported.',
+  category: 'venue',
+  permission: 'patch.edit',
+  undoable: true,
+  mcp: false,
+  input: mvrImportOptionsSchema.extend({ uploadId: z.uuid() }),
+  output: mvrImportResultSchema,
+});
+
 export const venueCommands = [
   venueCreate,
   venueRename,
   venueDelete,
   venueSetPlan,
   venueSetHouseLook,
+  venueSceneUpdate,
+  venueSceneRemoveModel,
+  venueImportMvr,
 ] as const;

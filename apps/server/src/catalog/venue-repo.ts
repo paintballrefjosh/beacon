@@ -4,6 +4,7 @@ import type { Database as Db } from 'better-sqlite3';
 import { VENUE_MIGRATIONS } from '../db/migrations.js';
 import { HOUSE_LOOK_DEFAULT, createHouseLightsPreset } from './house-look.js';
 import { readPlan } from './plan.js';
+import { hasScene, readScene } from './scene.js';
 import { nowIso } from '../system/util.js';
 import { FileRepo } from './file-repo.js';
 import type { FileRepoOptions } from './file-repo.js';
@@ -31,6 +32,7 @@ function readVenue(db: Db): Venue {
     ...(row.notes ? { notes: row.notes } : {}),
     settings: venueSettingsSchema.parse(JSON.parse(row.settings)),
     ...(hasPlan(db, row.id) ? { plan: readPlan(db, row.id as VenueId) } : {}),
+    ...(hasScene(db, row.id) ? { scene: readScene(db, row.id as VenueId) } : {}),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   });

@@ -4,6 +4,7 @@ import { libraryEntrySchema } from '@beacon/fixtures';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { importFixtureFile, MAX_IMPORT_BYTES } from '../library/import-file.js';
+import { keepProfileImages } from '../mvr/plan.js';
 import { LIBRARY_HINT } from '../library/library-service.js';
 import { audited } from './deps.js';
 import type { RouteDeps } from './deps.js';
@@ -174,17 +175,31 @@ export function libraryRoutes(deps: RouteDeps): RouteDef[] {
         'The format is detected from the content. Returns the converted profile and any ' +
         'warnings **without saving anything**: show the preview, then call `profile.add` (venue) ' +
         'and/or `POST /library/user`. Pass `?filename=` for clearer errors and `?manufacturer=` ' +
-        'for OFL files, which do not name their maker.',
+        'for OFL files, which do not name their maker. For a GDTF the wheel pictures (gobo ' +
+        'images, `WheelSlot.image`) are kept for 30 minutes and stored with the profile when ' +
+        '`profile.add` adds it.',
       tags: ['Library'],
       auth: { permission: 'library.edit' },
       query: importQuery,
       rawBody: ['application/octet-stream', 'application/json'],
       response: importResultSchema,
-      handler: ({ query, request }) =>
-        importFixtureFile(bodyBytes(request.body), {
+      handler: ({ query, request }) => {
+        const { imageFiles, ...imported } = importFixtureFile(bodyBytes(request.body), {
           filename: baseName(query.filename),
           manufacturer: query.manufacturer,
-        }),
+        });
+        if (!imageFiles) return imported;
+        // Keep the wheel pictures for `profile.add`, which stores them with the profile.
+        const { profile, images } = keepProfileImages(imported.profile, imageFiles);
+        if (images.length > 0) {
+          services.uploads.profileResources.put(
+            images,
+            images.reduce((sum, i) => sum + i.bytes.length, 0),
+            profile.id,
+          );
+        }
+        return { ...imported, profile };
+      },
     }),
     defineRoute({
       method: 'POST',

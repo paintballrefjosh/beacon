@@ -1,6 +1,6 @@
 import { fixtureProfileSchema } from '@beacon/core';
 import type { ChannelDef, FixtureMode } from '@beacon/core';
-import { strToU8, zipSync } from 'fflate';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { ImportError, cieToHex, importGdtf, importGdtfXml, parseGdtfDmx } from '../src/index.js';
 import { readBytes } from './helpers.js';
@@ -120,8 +120,8 @@ describe('GDTF importer: moving head with wheels (hand-authored GDTF 1.2)', () =
         kind: 'gobo',
         slots: [
           { name: 'Open' },
-          { name: 'Dots', mediaRef: 'wheels/gobo_dots.png' },
-          { name: 'Star', mediaRef: 'wheels/gobo_star.png' },
+          { name: 'Dots', mediaRef: 'wheels/gobo_dots.png', image: 'wheels/gobo_dots.png' },
+          { name: 'Star', mediaRef: 'wheels/gobo_star.png', image: 'wheels/gobo_star.png' },
         ],
       },
     ]);
@@ -172,11 +172,26 @@ describe('GDTF importer: moving head with wheels (hand-authored GDTF 1.2)', () =
   });
 
   it('lists archive resources that have no profile field', () => {
-    expect(result.resources).toEqual({
+    const { imageFiles, ...rest } = result.resources;
+    expect(rest).toEqual({
       thumbnail: 'thumb',
       wheelImages: ['wheels/gobo_dots.png', 'wheels/gobo_star.png'],
       models: ['models/3ds/Base.3ds'],
     });
+    // The wheel images themselves are kept, for the profile's stored resources.
+    expect(Object.keys(imageFiles ?? {}).sort()).toEqual([
+      'wheels/gobo_dots.png',
+      'wheels/gobo_star.png',
+    ]);
+  });
+
+  it('keeps no image for a bare description.xml (no archive to take it from)', () => {
+    const xml = strFromU8(
+      unzipSync(readBytes('gdtf', 'beacon-test-spot.gdtf'))['description.xml']!,
+    );
+    const bare = importGdtfXml(xml);
+    expect(JSON.stringify(bare.profile.wheels)).not.toContain('"image"');
+    expect(bare.profile.wheels?.[1]?.slots[1]?.mediaRef).toBe('wheels/gobo_dots.png');
   });
 });
 
@@ -308,5 +323,38 @@ describe('GDTF helpers', () => {
     expect(cieToHex(0.3127, 0.329)).toBe('#ffffff');
     expect(cieToHex(0.64, 0.33)).toBe('#ff0000');
     expect(cieToHex(0.15, 0.06)).toBe('#0000ff');
+  });
+});
+
+describe('GDTF importer: wheel images', () => {
+  const description = (media: string): string => `<?xml version="1.0"?>
+<GDTF DataVersion="1.1"><FixtureType Name="Gobo Spot" Manufacturer="Acme" FixtureTypeID="00000000-0000-0000-0000-000000000001">
+  <Wheels><Wheel Name="Gobo1"><Slot Name="Open"/><Slot Name="Rings" MediaFileName="${media}"/></Wheel></Wheels>
+  <DMXModes><DMXMode Name="Default" Geometry="Body"><DMXChannels>
+    <DMXChannel Geometry="Body" Offset="1"><LogicalChannel Attribute="Dimmer"><ChannelFunction Attribute="Dimmer" Name="Dimmer" DMXFrom="0/1"/></LogicalChannel></DMXChannel>
+    <DMXChannel Geometry="Body" Offset="2"><LogicalChannel Attribute="Gobo1"><ChannelFunction Attribute="Gobo1" Name="Gobo1" DMXFrom="0/1" Wheel="Gobo1"><ChannelSet Name="Open" DMXFrom="0/1" WheelSlotIndex="1"/><ChannelSet Name="Rings" DMXFrom="10/1" WheelSlotIndex="2"/></ChannelFunction></LogicalChannel></DMXChannel>
+  </DMXChannels></DMXMode></DMXModes>
+  <Geometries><Geometry Name="Body"/></Geometries>
+</FixtureType></GDTF>`;
+
+  it('keeps svg images, matches names case-insensitively and skips oversized files', () => {
+    const svg = strToU8('<svg xmlns="http://www.w3.org/2000/svg"/>');
+    const zip = zipSync({
+      'description.xml': strToU8(description('RINGS')),
+      'wheels/rings.svg': svg,
+      'wheels/huge.png': new Uint8Array(2 * 1024 * 1024),
+    });
+    const result = importGdtf(zip, { idSeed: 'x' });
+    expect(Object.keys(result.resources.imageFiles ?? {})).toEqual(['wheels/rings.svg']);
+    expect(result.profile.wheels?.[0]?.slots[1]?.image).toBe('wheels/rings.svg');
+    const oversized = importGdtf(
+      zipSync({
+        'description.xml': strToU8(description('huge')),
+        'wheels/huge.png': new Uint8Array(2 * 1024 * 1024),
+      }),
+      { idSeed: 'x' },
+    );
+    expect(oversized.resources.imageFiles).toBeUndefined();
+    expect(oversized.profile.wheels?.[0]?.slots[1]?.image).toBeUndefined();
   });
 });

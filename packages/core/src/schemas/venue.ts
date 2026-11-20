@@ -3,6 +3,7 @@ import { showIdSchema, snapshotIdSchema, venueIdSchema } from '../ids.js';
 import { nameSchema, timestampSchema } from './common.js';
 import { fixtureValuesSchema } from './attribute-value.js';
 import { cueNumberSchema } from './cuelist.js';
+import { venueSceneSchema } from './scene.js';
 
 /**
  * Which cuelist/cue counts as the venue's "house look" (SPEC §4.1, §10.3). Cuelists live in
@@ -92,6 +93,8 @@ export const venueSchema = z.object({
   notes: z.string().max(5000).optional(),
   settings: venueSettingsSchema.default({ createHouseLook: true, houseLook: null, parked: {} }),
   plan: venuePlanSchema.optional(),
+  /** 3D scene settings (room model, haze, floor); present once they were changed. */
+  scene: venueSceneSchema.optional(),
   createdAt: timestampSchema,
   updatedAt: timestampSchema,
 });

@@ -272,6 +272,33 @@ export const VENUE_MIGRATIONS: readonly Migration[] = [
       `);
     },
   },
+  {
+    version: 5,
+    name: '3D scene settings, room models and profile resources',
+    up(db) {
+      // `scene` is a one-row `(id, data JSON)` document table (id = the venue id), like `plan`,
+      // so scene edits take part in undo and `show.changes`. Room model files (glTF/GLB) and
+      // profile pictures (gobo images) are BLOBs in the venue's own file, so they travel with the
+      // venue in backups and snapshots (same reasoning as `plan_images`).
+      db.exec(`
+        CREATE TABLE scene (id TEXT PRIMARY KEY, data TEXT NOT NULL);
+        CREATE TABLE scene_models (
+          id         TEXT PRIMARY KEY,
+          name       TEXT NOT NULL,
+          format     TEXT NOT NULL,
+          bytes      BLOB NOT NULL,
+          created_at TEXT NOT NULL
+        );
+        CREATE TABLE profile_resources (
+          profile_id TEXT NOT NULL,
+          name       TEXT NOT NULL,
+          mime       TEXT NOT NULL,
+          bytes      BLOB NOT NULL,
+          PRIMARY KEY (profile_id, name)
+        );
+      `);
+    },
+  },
 ];
 
 /** Show database (`shows/<id>.sqlite`): show metadata plus empty programming tables. */
