@@ -147,6 +147,13 @@ const REGISTERED = [
   'effect.delete',
   'tempo.set',
   'tempo.tap',
+  'propresenter.create',
+  'propresenter.update',
+  'propresenter.delete',
+  'propresenterTrigger.create',
+  'propresenterTrigger.update',
+  'propresenterTrigger.delete',
+  'propresenterTrigger.reorder',
 ];
 
 describe('command registry', () => {

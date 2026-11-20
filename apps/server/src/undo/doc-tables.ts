@@ -8,6 +8,8 @@ import {
   fixtureSchema,
   groupSchema,
   presetSchema,
+  proPresenterConnectionSchema,
+  proPresenterTriggerSchema,
 } from '@beacon/core';
 import type { ChangeEntity, JsonValue } from '@beacon/core';
 import type { Database as Db } from 'better-sqlite3';
@@ -175,6 +177,26 @@ registerDocTable({
   update: (db, id, json) => {
     db.prepare('UPDATE bindings SET data = ? WHERE id = ?').run(json, id);
   },
+});
+
+// ProPresenter integration (SPEC §12.2): connections are machine-level, triggers belong to a show.
+registerDocTable({
+  scope: 'system',
+  table: 'propresenter_connections',
+  entity: 'propresenter',
+  parse: (doc) => toJsonDoc(proPresenterConnectionSchema.parse(doc)),
+  label: (doc) => `ProPresenter connection "${str(field(doc, 'name'))}"`,
+  update: (db, id, json) => {
+    db.prepare('UPDATE propresenter_connections SET data = ? WHERE id = ?').run(json, id);
+  },
+});
+
+registerDocTable({
+  scope: 'show',
+  table: 'propresenter_triggers',
+  entity: 'propresenterTrigger',
+  parse: (doc) => toJsonDoc(proPresenterTriggerSchema.parse(doc)),
+  label: (doc) => `ProPresenter trigger "${str(field(doc, 'name')) || 'unnamed'}"`,
 });
 
 export interface WriteItem {

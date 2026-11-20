@@ -174,6 +174,15 @@ export const SYSTEM_MIGRATIONS: readonly Migration[] = [
       `);
     },
   },
+  {
+    version: 6,
+    name: 'ProPresenter connections',
+    up(db) {
+      // ProPresenter machines Beacon follows (SPEC §12.2): machine-level like control surfaces,
+      // `(id, data JSON)` documents validated with `proPresenterConnectionSchema`.
+      db.exec(`CREATE TABLE propresenter_connections (id TEXT PRIMARY KEY, data TEXT NOT NULL);`);
+    },
+  },
 ];
 
 /**
@@ -329,6 +338,15 @@ export const SHOW_MIGRATIONS: readonly Migration[] = [
           GENERATED ALWAYS AS (json_extract(data, '$.name')) VIRTUAL;
         CREATE INDEX effects_name ON effects(name COLLATE NOCASE);
       `);
+    },
+  },
+  {
+    version: 4,
+    name: 'ProPresenter triggers',
+    up(db) {
+      // Show-level trigger rules (SPEC §12.2): `(id, data JSON)` documents validated with
+      // `proPresenterTriggerSchema`; they refer to cuelists by number and travel with the show.
+      db.exec(`CREATE TABLE propresenter_triggers (id TEXT PRIMARY KEY, data TEXT NOT NULL);`);
     },
   },
 ];

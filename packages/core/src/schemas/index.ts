@@ -13,5 +13,6 @@ export * from './output.js';
 export * from './hardware.js';
 export * from './layout.js';
 export * from './surface.js';
+export * from './propresenter.js';
 export * from './settings.js';
 export * from './audit.js';

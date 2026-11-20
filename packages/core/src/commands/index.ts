@@ -18,6 +18,7 @@ import { layoutCommands } from './definitions/layout.js';
 import { surfaceCommands } from './definitions/surface.js';
 import { inputCommands } from './definitions/input.js';
 import { rdmCommands } from './definitions/rdm.js';
+import { propresenterCommands } from './definitions/propresenter.js';
 import type { AnyCommandDefinition } from './define.js';
 
 export * from './actor.js';
@@ -45,6 +46,7 @@ export * from './definitions/layout.js';
 export * from './definitions/surface.js';
 export * from './definitions/input.js';
 export * from './definitions/rdm.js';
+export * from './definitions/propresenter.js';
 export * from './cue-numbering.js';
 export * from './values-patch.js';
 
@@ -70,6 +72,7 @@ export const ALL_COMMAND_DEFINITIONS = [
   ...surfaceCommands,
   ...inputCommands,
   ...rdmCommands,
+  ...propresenterCommands,
 ] as const;
 
 export type CommandName = (typeof ALL_COMMAND_DEFINITIONS)[number]['name'];

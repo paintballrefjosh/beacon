@@ -30,6 +30,9 @@ import {
   snapshotSchema,
   statePreviewSchema,
   bindingSchema,
+  proPresenterConnectionViewSchema,
+  proPresenterPresentationViewSchema,
+  proPresenterTriggerSchema,
   surfacePortsSchema,
   surfaceViewSchema,
   userSchema,
@@ -701,6 +704,29 @@ export class BeaconClient implements RawCommandRunner {
   /** Built-in hardware templates (controls, LED styles, presets). */
   surfaceTemplates() {
     return this.request('GET', '/surfaces/templates', { schema: z.array(surfaceTemplateSchema) });
+  }
+
+  // ---- ProPresenter -------------------------------------------------------------------------
+
+  /** ProPresenter connections with their live status. Edit with the `propresenter.*` commands. */
+  listProPresenter() {
+    return this.request('GET', '/integrations/propresenter', {
+      schema: z.array(proPresenterConnectionViewSchema),
+    });
+  }
+
+  /** The open show's ProPresenter trigger rules, in evaluation order. Edit with `propresenterTrigger.*`. */
+  proPresenterTriggers() {
+    return this.request('GET', '/integrations/propresenter/triggers', {
+      schema: z.array(proPresenterTriggerSchema),
+    });
+  }
+
+  /** The presentation active on a connection, with its slides (index, label, group, text). */
+  proPresenterPresentation(connectionId: string) {
+    return this.request('GET', `/integrations/propresenter/${connectionId}/presentation`, {
+      schema: proPresenterPresentationViewSchema,
+    });
   }
 
   /** The command registry as the server sees it (`GET /commands`). */

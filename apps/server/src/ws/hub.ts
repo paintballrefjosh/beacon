@@ -13,6 +13,7 @@ import { AUTH_CHANGED_TOPIC } from '../events/bus.js';
 import type { BusEvent } from '../events/bus.js';
 import type { RouteDeps } from '../http/deps.js';
 import { FixtureStateSource } from '../playback/state-stream.js';
+import { PROPRESENTER_TOPIC } from '../integrations/propresenter/manager.js';
 import { createContext } from '../services.js';
 
 /** About 1 Hz engine counters (polled from the engine facade). */
@@ -313,6 +314,11 @@ export class WsHub {
             learning: status.learning,
           },
         });
+      }
+    }
+    if (topics.includes(PROPRESENTER_TOPIC)) {
+      for (const data of services.propresenter.statusEvents()) {
+        this.#send(session, { type: 'event', topic: PROPRESENTER_TOPIC, data });
       }
     }
     if (topics.includes(FIXTURE_STATE_TOPIC)) {
