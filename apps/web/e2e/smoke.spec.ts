@@ -19,19 +19,19 @@ async function signIn(page: Page, name: string, pin: string): Promise<void> {
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
 }
 
-test('admin signs in, opens the 3D placeholder and creates a show', async ({ page }) => {
+test('admin signs in, opens the 3D visualizer and creates a show', async ({ page }) => {
   await signIn(page, 'Admin', '1234');
 
   // Workspace: top bar, panels and the live status bar.
   await expect(page.getByRole('button', { name: 'Add panel' })).toBeVisible();
   await expect(page.getByText('Connected')).toBeVisible();
 
-  // Add panel -> 3D Visualizer shows the "Coming soon" placeholder.
+  // Add panel -> 3D Visualizer: it asks for a show first.
   await page.getByRole('button', { name: 'Add panel' }).click();
   await page.getByRole('menuitem', { name: /3D Visualizer/ }).click();
-  const placeholder = page.getByTestId('visualizer3d-placeholder');
-  await expect(placeholder).toBeVisible();
-  await expect(placeholder.getByText('Coming soon')).toBeVisible();
+  await expect(
+    page.getByRole('tabpanel', { name: '3D Visualizer' }).getByText(/No show is open/),
+  ).toBeVisible();
 
   // A mutating command through the same origin: create a show with a new venue.
   await page.getByRole('button', { name: 'New show' }).click();
@@ -39,6 +39,12 @@ test('admin signs in, opens the 3D placeholder and creates a show', async ({ pag
   await page.getByLabel('New venue name').fill('Main Sanctuary');
   await page.getByRole('button', { name: 'Create show' }).click();
   await expect(page.getByTestId('show-row-Sunday Service')).toBeVisible();
+  await page.getByTestId('show-row-Sunday Service').getByRole('button', { name: 'Open' }).click();
+  // With a show open the visualizer loads (lazily) and shows its toolbar and canvas.
+  const visualizer = page.getByTestId('visualizer3d');
+  await expect(visualizer).toBeVisible();
+  await expect(visualizer.getByLabel('3D view of the stage')).toBeVisible();
+  await expect(visualizer.getByRole('button', { name: 'Live' })).toBeVisible();
   await shot(page, 'workspace-admin');
 
   // The output monitor shows a live 512-channel grid for the selected universe.

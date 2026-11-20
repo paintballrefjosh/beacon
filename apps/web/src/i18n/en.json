@@ -599,7 +599,7 @@
   "panels": {
     "visualizer3d": {
       "title": "3D Visualizer",
-      "description": "Preview the rig in 3D (coming soon)"
+      "description": "The rig in 3D: beams, colour and movement, in Live and Preview"
     },
     "shows": {
       "title": "Shows",
@@ -627,9 +627,32 @@
     }
   },
   "visualizer3d": {
-    "heading": "3D Visualizer",
-    "comingSoon": "Coming soon",
-    "description": "A live 3D view of your room with beams, colour and movement for every fixture, in Live and Preview. It arrives in a later release; until then use the Output Monitor to see what Beacon sends."
+    "canvasLabel": "3D view of the stage",
+    "loading": "Loading the 3D view…",
+    "unavailable": {
+      "title": "3D view unavailable",
+      "body": "This browser or device cannot show 3D graphics (WebGL is off or missing). Everything else in Beacon still works: use the 2D Plan and the Output Monitor to see the rig."
+    },
+    "summary_one": "{{count}} fixture, {{lit}} on",
+    "summary_other": "{{count}} fixtures, {{lit}} on",
+    "noFixtures": "Nothing to draw yet. Add fixtures in the Patch panel, then place them in the 2D Plan.",
+    "hint": "Drag to orbit. Right-drag or two fingers to pan, scroll or pinch to zoom. Click a fixture to select it.",
+    "labels": "Labels",
+    "beams": "Beams",
+    "camera": {
+      "label": "Camera",
+      "foh": "FOH",
+      "top": "Top",
+      "stageLeft": "Stage left",
+      "stageRight": "Stage right",
+      "reset": "Reset",
+      "frame": "Frame rig"
+    },
+    "quality": {
+      "label": "Quality",
+      "low": "Low",
+      "high": "High"
+    }
   },
   "plan": {
     "canvasLabel": "2D plan of the stage",

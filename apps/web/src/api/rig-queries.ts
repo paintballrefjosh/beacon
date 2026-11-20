@@ -41,6 +41,16 @@ export function usePlan() {
   });
 }
 
+/** The venue's 3D scene settings: room model, haze and floor (defaults when never set). */
+export function useVenueScene() {
+  const client = useClient();
+  return useQuery({
+    queryKey: rigKeys.scene,
+    queryFn: () => client.venueScene(),
+    retry,
+  });
+}
+
 export function profileMap(profiles: readonly FixtureProfile[] | undefined) {
   return new Map((profiles ?? []).map((profile) => [profile.id, profile]));
 }

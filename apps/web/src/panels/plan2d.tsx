@@ -4,11 +4,6 @@ import type { PlanChanges } from '@beacon/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useFixtureStateStream } from '../api/fixture-state.js';
-import { usePlanPreview } from '../api/plan-preview.js';
-import { useTempoClock } from '../api/tempo.js';
-import type { PreviewSource } from '../api/plan-preview.js';
-import { useCuelist } from '../api/program.js';
 import {
   planImageUrl,
   profileMap,
@@ -17,6 +12,7 @@ import {
   usePlan,
   useProfiles,
 } from '../api/rig-queries.js';
+import { usePlanLooks, usePreviewLabel } from '../api/plan-looks.js';
 import { useCan, useClient } from '../api/session.js';
 import { errorMessage } from '../lib/errors.js';
 import { arrangeGrid, calibrateBackground } from '../lib/plan/edit.js';
@@ -25,11 +21,7 @@ import type { PlanTool } from '../lib/plan/controller.js';
 import type { Vec2 } from '../lib/plan/geometry.js';
 import { isUnplaced } from '../lib/plan/glyph.js';
 import type { MoveEntry } from '../lib/plan/move-sender.js';
-import { browserFrameClock } from '../lib/frame-clock.js';
-import { animatedEffects, FxPreviewAnimator } from '../lib/plan/fx-preview.js';
-import { FixtureLookStore } from '../lib/plan/look-store.js';
 import { applyMovesToFixtures, rigKeys } from '../lib/rig-cache.js';
-import { useCueFocus } from '../state/cue-focus.js';
 import { usePlanPreviewRequest } from '../state/plan-preview-request.js';
 import { fixtureSelection, useFixtureSelection } from '../state/selection.js';
 import { Button } from '../ui/button.js';
@@ -89,47 +81,8 @@ function Plan2dPanel() {
     setMode('preview');
   }, []);
   usePlanPreviewRequest(showPreview);
-  const looks = useMemo(() => new FixtureLookStore(), []);
-  const focus = useCueFocus();
-  const focusedList = useCuelist(previewing ? focus.cuelistId : null);
-  const source = useMemo<PreviewSource | null>(() => {
-    if (!previewing) return null;
-    if (showProgrammer) return { kind: 'programmer' };
-    return focus.cuelistId && focus.cueId
-      ? { kind: 'cue', cuelistId: focus.cuelistId, cueId: focus.cueId }
-      : null;
-  }, [previewing, showProgrammer, focus.cuelistId, focus.cueId]);
-  useFixtureStateStream(looks, !previewing);
-  const preview = usePlanPreview({ enabled: previewing, source, mergeLive });
-  const previewData = preview.data;
-  useEffect(() => {
-    if (!previewing) return;
-    return () => looks.clear();
-  }, [looks, previewing]);
-  // A preview that has effects is animated here, on the tempo of the output (no React state).
-  const tempo = useTempoClock();
-  const animator = useMemo(
-    () => new FxPreviewAnimator(looks, tempo.clock, browserFrameClock),
-    [looks, tempo.clock],
-  );
-  useEffect(() => () => animator.stop(), [animator]);
-  useEffect(() => {
-    if (!previewing) {
-      animator.stop();
-      return;
-    }
-    if (!source) {
-      animator.stop();
-      looks.clear();
-    } else if (previewData) {
-      looks.replaceAll(previewData.fixtures, previewData.programVersion);
-      animator.load(
-        previewData.fixtures,
-        previewData.slotValues,
-        animatedEffects(previewData.programEffects ?? []),
-      );
-    }
-  }, [looks, animator, previewing, source, previewData]);
+  const lookState = usePlanLooks({ previewing, mergeLive, showProgrammer });
+  const { looks } = lookState;
 
   const profilesById = useMemo(() => profileMap(profiles.data), [profiles.data]);
   const all = fixtures.data;
@@ -264,27 +217,7 @@ function Plan2dPanel() {
     void canvas.current?.commitPositions(points);
   };
 
-  const focusedCue = focusedList.data?.cues.find((cue) => cue.id === focus.cueId);
-  const previewLabel = !previewing
-    ? ''
-    : preview.isError
-      ? t('plan.preview.error')
-      : showProgrammer
-        ? t('plan.preview.programmer')
-        : !focus.cuelistId
-          ? t('plan.preview.none')
-          : !focus.cueId || !focusedCue
-            ? t('plan.preview.noCue', { cuelist: focusedList.data?.name ?? '…' })
-            : focusedCue.name
-              ? t('plan.preview.cueNamed', {
-                  cuelist: focusedList.data?.name ?? '…',
-                  number: focusedCue.number,
-                  name: focusedCue.name,
-                })
-              : t('plan.preview.cue', {
-                  cuelist: focusedList.data?.name ?? '…',
-                  number: focusedCue.number,
-                });
+  const previewLabel = usePreviewLabel(lookState, previewing, showProgrammer);
 
   if (plan.isError || fixtures.isError) {
     const error = plan.error ?? fixtures.error;
