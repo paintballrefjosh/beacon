@@ -77,3 +77,10 @@ export function formatTime(value: Date | string | number): string {
   if (Number.isNaN(date.getTime())) return '';
   return new Intl.DateTimeFormat(intlLocale(), { timeStyle: 'short' }).format(date);
 }
+
+/** A time of day with seconds ("9:30:05 AM"), for events that happen many times a minute. */
+export function formatTimeSeconds(value: Date | string | number): string {
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return new Intl.DateTimeFormat(intlLocale(), { timeStyle: 'medium' }).format(date);
+}

@@ -33,6 +33,10 @@ export const queryKeys = {
   cuelistsWithCues: ['cuelists', 'all-with-cues'] as const,
   /** Pending AI changes (`GET /reviews`). */
   reviews: ['reviews'] as const,
+  /** ProPresenter connections (with live status) and the open show's trigger rules. */
+  proPresenter: ['propresenter'] as const,
+  proPresenterConnections: ['propresenter', 'connections'] as const,
+  proPresenterTriggers: ['propresenter', 'triggers'] as const,
 };
 
 /** Query key of one cuelist with its cues. */
@@ -211,6 +215,7 @@ export function staleQueryKeys(event: ShowChangeEvent): (readonly string[])[] {
             queryKeys.presets,
             queryKeys.cuelists,
             queryKeys.reviews,
+            queryKeys.proPresenterTriggers,
           ]
         : [queryKeys.status, queryKeys.shows, queryKeys.settings];
     // Bulk edits send a "refetch" hint (`patch: []`, many ids); refetching whole lists is
@@ -225,6 +230,10 @@ export function staleQueryKeys(event: ShowChangeEvent): (readonly string[])[] {
       return [queryKeys.presets, queryKeys.history];
     case 'effect':
       return [queryKeys.effects, queryKeys.history];
+    case 'propresenter':
+      return [queryKeys.proPresenterConnections];
+    case 'propresenterTrigger':
+      return [queryKeys.proPresenterTriggers, queryKeys.history];
     case 'cuelist':
       return [queryKeys.cuelists, queryKeys.history, queryKeys.reviews];
     case 'cue':

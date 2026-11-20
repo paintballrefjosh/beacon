@@ -20,6 +20,7 @@ import { PanelOpenerContext } from '../panels/open-panel.js';
 import { changeWatch } from '../state/change-watch.js';
 import { useToast } from '../ui/toast.js';
 import type { CuelistListItem, CuelistListWithCues } from './program.js';
+import { useProPresenterRecorder } from './propresenter.js';
 import { useAuth, useCan, useMe, useTopic } from './session.js';
 
 const AI_TOAST_WINDOW_MS = 4000;
@@ -84,6 +85,7 @@ export function LiveSync() {
   const openPanel = useContext(PanelOpenerContext);
 
   const { socket, refreshMe } = useAuth();
+  useProPresenterRecorder();
   useTopic('show.changes', (event) => {
     // An Admin changed this account (role, layout lock) or the role permissions: follow at once.
     if (

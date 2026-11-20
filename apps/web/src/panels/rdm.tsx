@@ -535,168 +535,187 @@ function RdmPanel() {
       ) : null}
 
       {devices.length > 0 ? (
-        <div className={styles.tableWrap}>
-          <table className={panel.table} aria-label={t('rdm.table')}>
-            <thead>
-              <tr>
-                <th scope="col">
-                  <input
-                    type="checkbox"
-                    aria-label={t('rdm.selectAll')}
-                    checked={allSelected}
-                    onChange={(event) =>
-                      setSelected(
-                        event.target.checked ? new Set(devices.map((d) => d.uid)) : new Set(),
-                      )
-                    }
-                  />
-                </th>
-                <th scope="col">{t('rdm.col.uid')}</th>
-                <th scope="col">{t('rdm.col.device')}</th>
-                <th scope="col">{t('rdm.col.label')}</th>
-                <th scope="col">{t('rdm.col.address')}</th>
-                <th scope="col">{t('rdm.col.footprint')}</th>
-                <th scope="col">{t('rdm.col.personality')}</th>
-                <th scope="col">{t('rdm.col.profile')}</th>
-                <th scope="col">{t('rdm.col.patch')}</th>
-                <th scope="col">
-                  <span className="sr-only">{t('common.actions')}</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {devices.map((device) => {
-                const open = expanded.has(device.uid);
-                const on = identifying.has(device.uid);
-                const clash = device.conflict || overlapping.has(device.uid);
-                const patched = fixtureName(device.fixtureId);
-                const busy = busyUid(device.uid);
-                return (
-                  <Fragment key={device.uid}>
-                    <tr
-                      data-testid={`rdm-row-${device.uid}`}
-                      data-selected={selected.has(device.uid)}
-                    >
-                      <td>
-                        <input
-                          type="checkbox"
-                          aria-label={t('rdm.select', { uid: device.uid })}
-                          checked={selected.has(device.uid)}
-                          onChange={() => setSelected(toggle(selected, device.uid))}
-                        />
-                      </td>
-                      <td className={styles.mono}>{device.uid}</td>
-                      <td>{deviceName(device)}</td>
-                      <td>
-                        {device.label ?? <span className={styles.muted}>{t('rdm.noLabel')}</span>}
-                      </td>
-                      <td className={styles.mono} data-testid={`address-${device.uid}`}>
-                        {device.startAddress}–{deviceEnd(device)}
-                      </td>
-                      <td>{device.footprint}</td>
-                      <td>
-                        {device.personality.count > 1 ? (
-                          <select
-                            className={styles.compactSelect}
-                            aria-label={t('rdm.personalityOf', { uid: device.uid })}
-                            value={device.personality.current}
-                            disabled={busy}
-                            onChange={(event) =>
-                              line &&
-                              setPersonality.mutate({
-                                lineId: line.id,
-                                uid: device.uid,
-                                personality: Number(event.target.value),
-                              })
-                            }
-                          >
-                            {Array.from({ length: device.personality.count }, (_, i) => i + 1).map(
-                              (n) => (
+        <div className={styles.tableBox}>
+          <div className={styles.tableWrap}>
+            <table className={panel.table} aria-label={t('rdm.table')}>
+              <thead>
+                <tr>
+                  <th scope="col">
+                    <input
+                      type="checkbox"
+                      aria-label={t('rdm.selectAll')}
+                      checked={allSelected}
+                      onChange={(event) =>
+                        setSelected(
+                          event.target.checked ? new Set(devices.map((d) => d.uid)) : new Set(),
+                        )
+                      }
+                    />
+                  </th>
+                  <th scope="col" className={styles.wideOnly}>
+                    {t('rdm.col.uid')}
+                  </th>
+                  <th scope="col">{t('rdm.col.device')}</th>
+                  <th scope="col" className={styles.wideOnly}>
+                    {t('rdm.col.label')}
+                  </th>
+                  <th scope="col">{t('rdm.col.address')}</th>
+                  <th scope="col" className={styles.wideOnly}>
+                    {t('rdm.col.footprint')}
+                  </th>
+                  <th scope="col">{t('rdm.col.personality')}</th>
+                  <th scope="col">{t('rdm.col.profile')}</th>
+                  <th scope="col">{t('rdm.col.patch')}</th>
+                  <th scope="col">
+                    <span className="sr-only">{t('common.actions')}</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {devices.map((device) => {
+                  const open = expanded.has(device.uid);
+                  const on = identifying.has(device.uid);
+                  const clash = device.conflict || overlapping.has(device.uid);
+                  const patched = fixtureName(device.fixtureId);
+                  const busy = busyUid(device.uid);
+                  return (
+                    <Fragment key={device.uid}>
+                      <tr
+                        data-testid={`rdm-row-${device.uid}`}
+                        data-selected={selected.has(device.uid)}
+                      >
+                        <td>
+                          <input
+                            type="checkbox"
+                            aria-label={t('rdm.select', { uid: device.uid })}
+                            checked={selected.has(device.uid)}
+                            onChange={() => setSelected(toggle(selected, device.uid))}
+                          />
+                        </td>
+                        <td className={`${styles.mono} ${styles.wideOnly}`}>{device.uid}</td>
+                        <td>
+                          {deviceName(device)}
+                          {/* In a narrow panel the UID and label columns fold into this cell. */}
+                          <span className={`${styles.mono} ${styles.narrowOnly}`}>
+                            {device.uid}
+                            {device.label ? ` · ${device.label}` : ''}
+                          </span>
+                        </td>
+                        <td className={styles.wideOnly}>
+                          {device.label ?? <span className={styles.muted}>{t('rdm.noLabel')}</span>}
+                        </td>
+                        <td className={styles.mono} data-testid={`address-${device.uid}`}>
+                          {device.startAddress}–{deviceEnd(device)}
+                        </td>
+                        <td className={styles.wideOnly}>{device.footprint}</td>
+                        <td>
+                          {device.personality.count > 1 ? (
+                            <select
+                              className={styles.compactSelect}
+                              aria-label={t('rdm.personalityOf', { uid: device.uid })}
+                              value={device.personality.current}
+                              disabled={busy}
+                              onChange={(event) =>
+                                line &&
+                                setPersonality.mutate({
+                                  lineId: line.id,
+                                  uid: device.uid,
+                                  personality: Number(event.target.value),
+                                })
+                              }
+                            >
+                              {Array.from(
+                                { length: device.personality.count },
+                                (_, i) => i + 1,
+                              ).map((n) => (
                                 <option key={n} value={n}>
                                   {personalityLabel(device, n)}
                                 </option>
-                              ),
-                            )}
-                          </select>
-                        ) : (
-                          personalityLabel(device, device.personality.current)
-                        )}
-                      </td>
-                      <td>
-                        {device.match ? (
-                          <span>
-                            {device.match.name}{' '}
-                            <span className={`${controls.badge} ${controls.badgeAccent}`}>
-                              {confidenceLabel(t, device.match.confidence)}
+                              ))}
+                            </select>
+                          ) : (
+                            personalityLabel(device, device.personality.current)
+                          )}
+                        </td>
+                        <td>
+                          {device.match ? (
+                            <span>
+                              {device.match.name}{' '}
+                              <span className={`${controls.badge} ${controls.badgeAccent}`}>
+                                {confidenceLabel(t, device.match.confidence)}
+                              </span>
                             </span>
-                          </span>
-                        ) : (
-                          <span className={styles.muted}>{t('rdm.noMatch')}</span>
-                        )}
-                      </td>
-                      <td>
-                        <div className={styles.badges}>
-                          {device.fixtureId ? (
-                            <span className={`${controls.badge} ${styles.okBadge}`}>
-                              {patched ? t('rdm.patchedAs', { name: patched }) : t('rdm.patched')}
-                            </span>
-                          ) : null}
-                          {clash ? (
-                            <span className={`${controls.badge} ${styles.badBadge}`}>
-                              {t('rdm.conflict')}
-                            </span>
-                          ) : null}
-                        </div>
-                      </td>
-                      <td>
-                        <div className={styles.actions}>
-                          <Button
-                            aria-pressed={on}
-                            variant={on ? 'primary' : 'default'}
-                            disabled={busy}
-                            onClick={() =>
-                              line &&
-                              identify.mutate(
-                                { lineId: line.id, uid: device.uid, on: !on },
-                                {
-                                  onSuccess: () => setIdentifying(toggle(identifying, device.uid)),
-                                },
-                              )
-                            }
-                          >
-                            {t('rdm.identify')}
-                          </Button>
-                          <Button onClick={() => setAddressFor(device)}>
-                            {t('rdm.editAddress')}
-                          </Button>
-                          <Button onClick={() => setLabelFor(device)}>{t('rdm.editLabel')}</Button>
-                          <Button
-                            aria-expanded={open}
-                            onClick={() => setExpanded(toggle(expanded, device.uid))}
-                          >
-                            {t('rdm.details.toggle')}
-                          </Button>
-                        </div>
-                      </td>
-                    </tr>
-                    {open ? (
-                      <tr className={styles.detailRow}>
-                        <td colSpan={10}>
-                          <Details
-                            device={device}
-                            busy={busy}
-                            onRefresh={() =>
-                              line && refresh.mutate({ lineId: line.id, uid: device.uid })
-                            }
-                          />
+                          ) : (
+                            <span className={styles.muted}>{t('rdm.noMatch')}</span>
+                          )}
+                        </td>
+                        <td>
+                          <div className={styles.badges}>
+                            {device.fixtureId ? (
+                              <span className={`${controls.badge} ${styles.okBadge}`}>
+                                {patched ? t('rdm.patchedAs', { name: patched }) : t('rdm.patched')}
+                              </span>
+                            ) : null}
+                            {clash ? (
+                              <span className={`${controls.badge} ${styles.badBadge}`}>
+                                {t('rdm.conflict')}
+                              </span>
+                            ) : null}
+                          </div>
+                        </td>
+                        <td>
+                          <div className={styles.actions}>
+                            <Button
+                              aria-pressed={on}
+                              variant={on ? 'primary' : 'default'}
+                              disabled={busy}
+                              onClick={() =>
+                                line &&
+                                identify.mutate(
+                                  { lineId: line.id, uid: device.uid, on: !on },
+                                  {
+                                    onSuccess: () =>
+                                      setIdentifying(toggle(identifying, device.uid)),
+                                  },
+                                )
+                              }
+                            >
+                              {t('rdm.identify')}
+                            </Button>
+                            <Button onClick={() => setAddressFor(device)}>
+                              {t('rdm.editAddress')}
+                            </Button>
+                            <Button onClick={() => setLabelFor(device)}>
+                              {t('rdm.editLabel')}
+                            </Button>
+                            <Button
+                              aria-expanded={open}
+                              onClick={() => setExpanded(toggle(expanded, device.uid))}
+                            >
+                              {t('rdm.details.toggle')}
+                            </Button>
+                          </div>
                         </td>
                       </tr>
-                    ) : null}
-                  </Fragment>
-                );
-              })}
-            </tbody>
-          </table>
+                      {open ? (
+                        <tr className={styles.detailRow}>
+                          <td colSpan={10}>
+                            <Details
+                              device={device}
+                              busy={busy}
+                              onRefresh={() =>
+                                line && refresh.mutate({ lineId: line.id, uid: device.uid })
+                              }
+                            />
+                          </td>
+                        </tr>
+                      ) : null}
+                    </Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
       ) : null}
 
