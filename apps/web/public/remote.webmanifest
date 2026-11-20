@@ -1,0 +1,12 @@
+{
+  "name": "Beacon Remote",
+  "short_name": "Beacon",
+  "description": "Phone and tablet remote for Beacon lighting control",
+  "start_url": "/remote",
+  "scope": "/remote",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0f1216",
+  "theme_color": "#0f1216",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

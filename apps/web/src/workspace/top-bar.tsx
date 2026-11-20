@@ -23,6 +23,8 @@ import {
   UnlockIcon,
   UserIcon,
 } from '../ui/icons.js';
+import { PhoneIcon } from '../remote/remote-icons.js';
+import { PhoneRemoteDialog } from './phone-remote-dialog.js';
 import { THEMES } from './theme.js';
 import type { Theme } from './theme.js';
 import styles from './workspace.module.css';
@@ -146,6 +148,7 @@ export function TopBar(props: TopBarProps) {
   const languages = availableLanguages();
   const locked = props.layoutLocked === true || props.layoutReady === false;
   const [connectOpen, setConnectOpen] = useState(false);
+  const [remoteOpen, setRemoteOpen] = useState(false);
 
   return (
     <header className={styles.topBar}>
@@ -293,6 +296,12 @@ export function TopBar(props: TopBarProps) {
           <KeyboardIcon />
           {t('shortcuts.open')}
         </Menu.Item>
+        {can('program.edit') ? (
+          <Menu.Item className={menu.item} onSelect={() => setRemoteOpen(true)}>
+            <PhoneIcon />
+            {t('remote.share.menu')}
+          </Menu.Item>
+        ) : null}
         {can('integrations.manage') ? (
           <Menu.Item className={menu.item} onSelect={() => setConnectOpen(true)}>
             <SparkleIcon />
@@ -325,6 +334,7 @@ export function TopBar(props: TopBarProps) {
         </Menu.Item>
       </MenuButton>
       <ConnectAiDialog open={connectOpen} onOpenChange={setConnectOpen} />
+      <PhoneRemoteDialog open={remoteOpen} onOpenChange={setRemoteOpen} />
     </header>
   );
 }
