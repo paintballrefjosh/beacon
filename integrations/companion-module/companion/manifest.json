@@ -1,0 +1,23 @@
+{
+  "$schema": "../node_modules/@companion-module/base/assets/manifest.schema.json",
+  "type": "connection",
+  "id": "beacon-dmx",
+  "name": "beacon-dmx",
+  "shortname": "beacon",
+  "description": "Control Beacon, the open-source web-based DMX lighting app: cuelists, masters, blackout and tempo",
+  "version": "0.0.0",
+  "license": "GPL-3.0-only",
+  "repository": "https://github.com/beacon-dmx/beacon",
+  "bugs": "https://github.com/beacon-dmx/beacon/issues",
+  "maintainers": [{ "name": "Beacon contributors" }],
+  "legacyIds": [],
+  "runtime": {
+    "type": "node22",
+    "api": "nodejs-ipc",
+    "apiVersion": "2.2.2",
+    "entrypoint": "../main.js"
+  },
+  "manufacturer": "Beacon",
+  "products": ["Beacon"],
+  "keywords": ["lighting", "dmx", "church", "cuelist", "sacn", "art-net"]
+}
