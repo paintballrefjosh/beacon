@@ -22,12 +22,15 @@ import { Button } from '../ui/button.js';
 import panel from '../ui/panel.module.css';
 import { CueEditorIcon } from '../ui/program-icons.js';
 import { CloseIcon } from '../ui/icons.js';
+import { ClockIcon } from '../ui/m8-icons.js';
 import { CueEffects } from './cue-effects.js';
 import { useCellEditor } from './cell-editor.js';
 import styles from './cue-editor.module.css';
 import grid from './grid.module.css';
 import { definePanel } from './panel-definition.js';
 import { AiBadge, ReviewButtons } from './review-ui.js';
+import { TimecodeTriggerDialog } from './timecode-trigger-dialog.js';
+import tcStyles from './timecode.module.css';
 
 type Unit = 'percent' | 'dmx';
 
@@ -94,6 +97,7 @@ function CueEditorPanel() {
   const [unit, setUnit] = useState<Unit>('percent');
   const [problem, setProblem] = useState<string | null>(null);
   const [showPrevious, setShowPrevious] = useState(false);
+  const [editingTimecode, setEditingTimecode] = useState(false);
   const previewCue = usePreviewCue();
   const scroller = useRef<HTMLDivElement>(null);
   useWatchChanges({ entity: 'cue', cuelistId: focus.cuelistId });
@@ -445,6 +449,19 @@ function CueEditorPanel() {
     <div className={`${panel.root} ${styles.root}`} onKeyDown={history.onKeyDown}>
       <div className={panel.toolbar} role="toolbar" aria-label={t('cueEditor.toolbar')}>
         <h2 className={styles.heading}>{heading}</h2>
+        {cue && cue.trigger.kind === 'timecode' ? (
+          <button
+            type="button"
+            className={tcStyles.tcChip}
+            disabled={!mayEdit}
+            title={t('cueEditor.timecodeTitle')}
+            aria-label={t('cueEditor.timecodeChip', { frame: cue.trigger.frame })}
+            onClick={() => setEditingTimecode(true)}
+          >
+            <ClockIcon size={12} />
+            {cue.trigger.frame}
+          </button>
+        ) : null}
         <span className={panel.spacer} />
         {mayEdit && cue ? <HistoryButtons history={history} /> : null}
       </div>
@@ -545,6 +562,21 @@ function CueEditorPanel() {
         </>
       ) : null}
       {body}
+      {mayEdit && cue && cuelist.data ? (
+        <TimecodeTriggerDialog
+          target={
+            editingTimecode
+              ? {
+                  cueId: cue.id,
+                  cueNumber: cue.number,
+                  frame: cue.trigger.kind === 'timecode' ? cue.trigger.frame : '',
+                  cuelist: { id: cuelist.data.id, timecode: cuelist.data.timecode },
+                }
+              : null
+          }
+          onClose={() => setEditingTimecode(false)}
+        />
+      ) : null}
     </div>
   );
 }

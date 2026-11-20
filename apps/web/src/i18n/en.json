@@ -1114,7 +1114,8 @@
       "mark": "M",
       "notes": "Notes",
       "review": "AI review",
-      "fx": "FX"
+      "fx": "FX",
+      "timecode": "Timecode"
     },
     "markTitle": "Mark: set non-intensity changes in the dark, before the cue goes",
     "mode": {
@@ -1155,7 +1156,10 @@
       "stopsTitle_one": "Stops {{count}} tracked effect",
       "stopsTitle_other": "Stops {{count}} tracked effects"
     },
-    "fxTitle": "Effects the cue records and tracked effects it stops"
+    "fxTitle": "Effects the cue records and tracked effects it stops",
+    "timecodeTitle": "The time at which the cuelist timecode fires this cue",
+    "timecodeOf": "Timecode of cue {{number}}: {{frame}}. Press to change.",
+    "timecodeEdit": "Change the timecode trigger"
   },
   "cueEditor": {
     "panelTitle": "Cue Editor",
@@ -1234,7 +1238,9 @@
       "resumeShort": "Resume",
       "removeShort": "Remove",
       "stopShort": "Stop"
-    }
+    },
+    "timecodeTitle": "Timecode trigger: press to change",
+    "timecodeChip": "Timecode trigger {{frame}}. Press to change."
   },
   "programmer": {
     "panelTitle": "Programmer",
@@ -1428,6 +1434,271 @@
     "followIn": "Follow in {{time}}",
     "releasing": "Releasing…",
     "shortcutsShort": "{{go}} = GO · {{back}} = Back"
+  },
+  "pco": {
+    "connection": {
+      "title": "Planning Center",
+      "intro": "Connect Planning Center Services to turn an order of service into a cuelist. Beacon only reads your plans: it never changes anything in Planning Center.",
+      "notConnected": "Not connected to Planning Center.",
+      "configuredAs": "Configured as {{appId}}",
+      "testOk": "Test passed.",
+      "testFailed": "Test failed.",
+      "neverTested": "Not tested yet.",
+      "test": "Test connection",
+      "testing": "Testing…",
+      "replace": "Replace token",
+      "disconnect": "Disconnect",
+      "connect": "Connect",
+      "connecting": "Connecting…",
+      "appId": "Application ID",
+      "secret": "Secret",
+      "secretHint": "Shown only here, never again.",
+      "helpTitle": "How to get an Application ID and Secret",
+      "helpStep1": "Open the Planning Center personal access tokens page and sign in:",
+      "helpLink": "api.planningcenteronline.com/personal_access_tokens",
+      "helpStep2": "Choose \"New Personal Access Token\" and name it \"Beacon\".",
+      "helpStep3": "Copy the Application ID and the Secret into the fields above. Planning Center shows the Secret only once.",
+      "helpPrivacy": "Beacon keeps the Secret on this server and never shows it again. Disconnect removes it.",
+      "disconnectTitle": "Disconnect Planning Center?",
+      "disconnectMessage": "Beacon forgets the token. Cuelists you already imported keep their cues, but they cannot be synced until you connect again.",
+      "disconnected": "Planning Center disconnected."
+    },
+    "error": {
+      "tokenRejected": "Planning Center rejected the token. It may have been revoked or mistyped.",
+      "notConfigured": "Planning Center is not connected yet.",
+      "openSettings": "Open Planning Center settings",
+      "askAdmin": "Ask an Admin to check the Planning Center connection in the Integrations panel.",
+      "rateLimited": "Planning Center says there were too many requests. Wait a moment and try again.",
+      "rateLimitedIn": "Planning Center says there were too many requests. Try again in {{seconds}} s."
+    },
+    "import": {
+      "button": "Import from Planning Center",
+      "buttonTitle": "Turn a Planning Center order of service into a cuelist"
+    },
+    "wizard": {
+      "title": "Import from Planning Center",
+      "stepsLabel": "Import steps",
+      "step": {
+        "plan": "Plan",
+        "options": "Items and options",
+        "target": "Cuelist"
+      },
+      "back": "Back",
+      "next": "Next",
+      "import_one": "Import {{count}} cue",
+      "import_other": "Import {{count}} cues",
+      "importing": "Importing…",
+      "loadingTypes": "Loading service types…",
+      "noTypes": "Planning Center has no service types for this account.",
+      "serviceType": "Service type",
+      "pastPlans": "Show past plans instead of upcoming ones",
+      "loadingPlans": "Loading plans…",
+      "noUpcoming": "No upcoming plans for this service type.",
+      "noPlans": "No plans for this service type.",
+      "plansLabel": "Plans",
+      "untitled": "(untitled plan)",
+      "itemCount_one": "{{count}} item",
+      "itemCount_other": "{{count}} items",
+      "loadingItems": "Loading the plan…",
+      "defaultName": "Service",
+      "options": {
+        "label": "Import options",
+        "headers": "Include section headers (as — Worship —)",
+        "prePost": "Include pre-service and post-service items",
+        "songKey": "Add the key to song names (Amazing Grace (G))",
+        "notes": "Cue notes from",
+        "notesBoth": "Description and item notes",
+        "notesDescription": "Description only",
+        "notesNotes": "Item notes only",
+        "notesNone": "No notes",
+        "categories": "Note categories",
+        "categoriesHint": "Tick the categories to keep, for example Lighting. None ticked keeps them all.",
+        "start": "First cue number",
+        "step": "Step",
+        "numberInvalid": "Use a number from 0.01, with at most two decimals.",
+        "numberingHint": "When you add to a cuelist that already has cues, numbering continues after its last cue.",
+        "mode": "Cue type",
+        "modeTracking": "Tracking",
+        "recommended": "Recommended",
+        "modeTrackingHint": "A cue you have not programmed yet keeps the previous look on stage, so a half-finished service never goes dark. When you record a cue, only the changes are stored.",
+        "modeBlocked": "Blocked",
+        "modeBlockedHint": "Every cue is a complete look of its own. Until you record something into it, GO on that cue takes the stage to an empty look."
+      },
+      "preview": {
+        "title_one": "{{count}} cue will be created",
+        "title_other": "{{count}} cues will be created",
+        "skipped": "Left out: {{headers}} headers, {{prePost}} pre or post-service items.",
+        "empty": "Nothing would be imported with these options.",
+        "label": "Cues that will be created"
+      },
+      "type": {
+        "song": "Song",
+        "header": "Section header",
+        "media": "Media",
+        "item": "Item"
+      },
+      "position": {
+        "pre": "pre-service",
+        "post": "post-service"
+      },
+      "target": {
+        "label": "Where the cues go",
+        "new": "A new cuelist",
+        "name": "Name",
+        "nameHint": "Defaults to the plan title.",
+        "existing": "An existing cuelist",
+        "pick": "Cuelist",
+        "choose": "Choose a cuelist",
+        "alreadyHasPlan": "This cuelist already has this plan. Use Sync to update it instead.",
+        "linkedElsewhere": "This cuelist is linked to another plan. The new cues are added, but Sync keeps following the other plan.",
+        "appendNote": "The new cues are added after the last cue.",
+        "willCreate_one": "{{count}} cue will be created. They have no looks yet: record them in the Cue Sheet.",
+        "willCreate_other": "{{count}} cues will be created. They have no looks yet: record them in the Cue Sheet."
+      },
+      "done": {
+        "created_one": "Created cuelist {{number}} \"{{name}}\" with {{count}} cue.",
+        "created_other": "Created cuelist {{number}} \"{{name}}\" with {{count}} cues.",
+        "added_one": "Added {{count}} cue to cuelist {{number}} \"{{name}}\".",
+        "added_other": "Added {{count}} cues to cuelist {{number}} \"{{name}}\".",
+        "plan": "From the plan \"{{title}}\" ({{date}}).",
+        "skippedHeaders_one": "{{count}} section header was left out.",
+        "skippedHeaders_other": "{{count}} section headers were left out.",
+        "skippedPrePost_one": "{{count}} pre or post-service item was left out.",
+        "skippedPrePost_other": "{{count}} pre or post-service items were left out.",
+        "notLinked": "This cuelist stays linked to its earlier plan, so Sync will not follow this one.",
+        "next": "Open the Cue Sheet to record the looks. Use Sync with Planning Center later to pick up changes to names and notes. You can undo the import.",
+        "open": "Open in Cue Sheet"
+      }
+    },
+    "badge": {
+      "label": "PCO",
+      "title": "Linked to a Planning Center plan. Last imported or synced {{time}}."
+    },
+    "sync": {
+      "button": "Sync",
+      "open": "Sync {{name}} with Planning Center",
+      "openTitle": "Sync with Planning Center: bring names and notes up to date",
+      "title": "Sync {{name}} with Planning Center",
+      "intro": "Beacon compared this cuelist with its plan. Nothing changes until you apply.",
+      "checking": "Comparing with Planning Center…",
+      "comparedWith": "Plan: {{plan}}",
+      "unchanged_one": "{{count}} cue already matches",
+      "unchanged_other": "{{count}} cues already match",
+      "upToDate": "This cuelist is up to date with its plan.",
+      "added_one": "{{count}} new cue",
+      "added_other": "{{count}} new cues",
+      "updated_one": "{{count}} cue renamed or with new notes",
+      "updated_other": "{{count}} cues renamed or with new notes",
+      "removed_one": "{{count}} cue no longer in the plan",
+      "removed_other": "{{count}} cues no longer in the plan",
+      "skipped_one": "{{count}} item skipped",
+      "skipped_other": "{{count}} items skipped",
+      "renamed": "Name:",
+      "notesChanged": "Notes:",
+      "noNotes": "(none)",
+      "deleted": "Deleted",
+      "flagged": "Kept and marked",
+      "deletedHint": "It has no programming, so it is deleted.",
+      "flaggedHint": "It has programming, so it is kept and its name gets \"(removed)\".",
+      "skippedHint": "No free cue number at that position. Renumber the cuelist, then sync again.",
+      "keeps": "Cue numbers, looks, timing and triggers are never changed by a sync, and cues are not reordered.",
+      "apply": "Apply changes",
+      "applying": "Applying…",
+      "done": "Synced: {{added}} added, {{updated}} updated, {{removed}} removed."
+    },
+    "cue": {
+      "linked": "Linked to a Planning Center item",
+      "removed": "Removed"
+    }
+  },
+  "timecode": {
+    "state": {
+      "running": "Running",
+      "stopped": "Stopped",
+      "waiting": "No signal",
+      "missing": "Source not found"
+    },
+    "readout": {
+      "label": "Timecode of {{name}}",
+      "sourceAt": "Source {{time}}"
+    },
+    "kind": {
+      "internal": "Built-in generator",
+      "mtc": "MIDI timecode (MTC)"
+    },
+    "error": {
+      "format": "Use HH:MM:SS:FF, for example 00:01:30:00. Put ; before the frames for drop-frame.",
+      "dropFrameRate": "Drop-frame (;) does not apply at {{rate}} fps.",
+      "hours": "Hours must be 0 to 23.",
+      "minutes": "Minutes must be 0 to 59.",
+      "seconds": "Seconds must be 0 to 59.",
+      "frames": "Frames must be 0 to {{max}} at this frame rate.",
+      "dropped": "{{label}} does not exist in drop-frame: frames 00 and 01 are skipped at the start of most minutes."
+    },
+    "internal": {
+      "transport": "Internal generator controls",
+      "position": "Position",
+      "rate": "Frame rate",
+      "start": "Start",
+      "stop": "Stop",
+      "locate": "Go to",
+      "locateHint": "Jump to the position now. Cuelists in chase mode follow.",
+      "reset": "Reset to zero"
+    },
+    "panel": {
+      "title": "Timecode",
+      "description": "Timecode sources, their position, and the built-in generator",
+      "sourcesLabel": "Timecode sources",
+      "rate": "{{rate}} fps",
+      "backward": "Running backward",
+      "lastInput": "Last input {{time}}",
+      "noPermission": "You can watch the timecode but not run the generator.",
+      "intro": "Cuelists follow a timecode source and fire their timecode cues. Set that up with the Timecode button in the Cuelists panel.",
+      "noMtc": "To follow a MIDI timecode device, turn on \"Receive MIDI timecode (MTC)\" for it in the Control Surfaces panel."
+    },
+    "cuelist": {
+      "title": "Timecode of {{name}}",
+      "intro": "Fire cues from timecode: cues with a Timecode trigger fire when the source reaches their time.",
+      "enable": "Follow timecode",
+      "source": "Source",
+      "sourceHint": "The built-in generator, or a MIDI device that sends MTC.",
+      "unknownSource": "{{id}} (not found)",
+      "rate": "Frame rate of the cue times",
+      "rateHint": "The rate your cue times are written in.",
+      "rateSource": "Same as the source",
+      "offset": "Offset",
+      "offsetHint": "Added to the incoming timecode. If the source starts at 01:00:00:00 and your cue times start at 00:00:00:00, use -01:00:00:00. Type a timecode or a number of frames.",
+      "offsetInvalid": "Type a timecode like -01:00:00:00 or a whole number of frames.",
+      "preview": "Cue time right now",
+      "noPosition": "No timecode yet",
+      "follow": "When the timecode jumps",
+      "chase": "Chase",
+      "chaseHint": "After a jump, a start in the middle of the show or a rewind, move to the last cue at or before the timecode. Cues passed while running fire too. Best for rehearsal and for rejoining a show.",
+      "trigger": "Trigger only",
+      "triggerHint": "Fire only the cues the timecode crosses while it runs forward. A jump or a rewind fires nothing. Best when timecode must never cause a surprise change.",
+      "remove": "Remove timecode",
+      "open": "Timecode settings of {{name}}",
+      "openTitle": "Follow a timecode source and fire timecode cues",
+      "button": "Timecode",
+      "badge": "TC",
+      "badgeTitle": "Follows timecode from {{source}}"
+    },
+    "trigger": {
+      "title": "Timecode trigger of cue {{number}}",
+      "intro": "The cue fires when the cuelist timecode reaches this time.",
+      "frame": "Time (HH:MM:SS:FF)",
+      "rateHint": "Frame rate {{rate}}. Type the digits, the colons appear.",
+      "anyRateHint": "Type the digits, the colons appear. Put ; before the frames for drop-frame.",
+      "useCurrent": "Use current timecode",
+      "noPosition": "The timecode source has no position yet.",
+      "current": "The timecode is at {{time}} right now.",
+      "disabled": "Timecode is off for this cuelist, so this cue will not fire until you turn it on.",
+      "notSetUp": "This cuelist does not follow timecode yet. Use the Timecode button in the Cuelists panel to set it up."
+    }
+  },
+  "integrations": {
+    "panelTitle": "Integrations",
+    "panelDescription": "Connections to outside services such as Planning Center"
   },
   "shortcuts": {
     "help": "Keyboard: GO, Back and Clear selection have keys (see Keyboard shortcuts in the user menu). Shortcuts are off while typing, in dialogs, and when a button or slider has focus.",
@@ -2243,7 +2514,9 @@
       "unverified": "This template has not been tested on real hardware yet. Check it before a service.",
       "name": "Name",
       "nameRequired": "Enter a name.",
-      "add": "Add surface"
+      "add": "Add surface",
+      "mtcIn": "Receive MIDI timecode (MTC)",
+      "mtcInHint": "Use this device as a timecode source: cuelists can follow it and fire timecode cues."
     },
     "preset": {
       "open": "Apply preset…",
@@ -2314,7 +2587,8 @@
       "title": "Delete control surface",
       "message_one": "Delete {{name}} and its {{count}} mapping?",
       "message_other": "Delete {{name}} and its {{count}} mappings?"
-    }
+    },
+    "mtcBadge": "MTC"
   },
   "rdm": {
     "panelTitle": "RDM",

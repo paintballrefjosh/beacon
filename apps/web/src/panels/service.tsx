@@ -34,6 +34,7 @@ import { BackIcon, PlayIcon, StopIcon } from '../ui/program-icons.js';
 import { definePanel } from './panel-definition.js';
 import styles from './service.module.css';
 import { TempoControls } from './tempo-controls.js';
+import { TimecodeReadout } from './timecode-readout.js';
 
 /** How long Restore House Look has to be held (SPEC §10.3: guarded against accidental taps). */
 export const HOUSE_HOLD_MS = 1000;
@@ -316,6 +317,11 @@ function ServicePanel() {
           >
             <div className={styles.progressFill} style={{ width: `${progress * 100}%` }} />
           </div>
+          {selected?.timecode?.enabled ? (
+            <div className={styles.timecode}>
+              <TimecodeReadout settings={selected.timecode} size="large" />
+            </div>
+          ) : null}
           {state?.pendingTriggerSec != null ? (
             <p className={styles.follow} data-role="pending">
               {t('service.followIn', { time: formatSeconds(state.pendingTriggerSec) })}

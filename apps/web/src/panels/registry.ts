@@ -12,6 +12,7 @@ import { cuelistsPanel } from './cuelists.js';
 import { effectsPanel } from './effects.js';
 import { fixtureInspectorPanel } from './fixture-inspector.js';
 import { groupsPanel } from './groups.js';
+import { integrationsPanel } from './integrations.js';
 import { libraryPanel } from './library.js';
 import { outputMonitorPanel } from './output-monitor.js';
 import { outputSettingsPanel } from './output-settings.js';
@@ -26,6 +27,7 @@ import type { PanelDefinition } from './panel-definition.js';
 import { servicePanel } from './service.js';
 import { showsPanel } from './shows.js';
 import { surfacesPanel } from './surfaces.js';
+import { timecodePanel } from './timecode.js';
 import { visualizer3dPanel } from './visualizer3d.js';
 
 /**
@@ -59,7 +61,9 @@ export const PANELS: readonly PanelDefinition[] = [
   adminTokensPanel,
   adminSettingsPanel,
   adminAuditPanel,
+  integrationsPanel,
   surfacesPanel,
+  timecodePanel,
   rdmPanel,
 ];
 

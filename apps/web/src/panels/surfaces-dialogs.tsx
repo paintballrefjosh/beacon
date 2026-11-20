@@ -13,6 +13,7 @@ import {
 } from '../api/surfaces-contract.js';
 import type { Surface, SurfacePorts, SurfaceView } from '../api/surfaces-contract.js';
 import { surfaceKeys } from '../api/surfaces.js';
+import { timecodeKeys } from '../api/timecode.js';
 import { useCommand } from '../api/use-command.js';
 import { controlKey, describeGroup, groupPreview } from '../lib/surfaces.js';
 import { Button } from '../ui/button.js';
@@ -81,6 +82,7 @@ export function SurfaceDialog(props: SurfaceDialogProps) {
   const [feedbackPort, setFeedbackPort] = useState(
     surface?.osc?.feedbackPort !== undefined ? String(surface.osc.feedbackPort) : '',
   );
+  const [mtcIn, setMtcIn] = useState(surface?.mtcIn ?? false);
   const [submitted, setSubmitted] = useState(false);
 
   // Fall back to OSC when the ports arrive and MIDI turns out to be unusable.
@@ -92,8 +94,10 @@ export function SurfaceDialog(props: SurfaceDialogProps) {
     onSaved(saved, !editing);
     onClose();
   };
-  const create = useCommand(surfaceCreate, { invalidate: [surfaceKeys.list], onSuccess: done });
-  const update = useCommand(surfaceUpdate, { invalidate: [surfaceKeys.list], onSuccess: done });
+  // A surface that starts or stops sending MTC adds or removes a timecode source.
+  const invalidate = [surfaceKeys.list, timecodeKeys.sources];
+  const create = useCommand(surfaceCreate, { invalidate, onSuccess: done });
+  const update = useCommand(surfaceUpdate, { invalidate, onSuccess: done });
 
   const pickInput = (portName: string) => {
     setInput(portName);
@@ -138,7 +142,7 @@ export function SurfaceDialog(props: SurfaceDialogProps) {
         surfaceId: surface.id,
         name: name.trim(),
         templateId: templateId === '' ? null : templateId,
-        ...(midi ? { midi } : {}),
+        ...(midi ? { midi, mtcIn } : {}),
         ...(osc ? { osc } : {}),
       });
     } else {
@@ -146,7 +150,7 @@ export function SurfaceDialog(props: SurfaceDialogProps) {
         name: name.trim(),
         kind,
         ...(templateId ? { templateId } : {}),
-        ...(midi ? { midi } : {}),
+        ...(midi ? { midi, ...(mtcIn ? { mtcIn: true } : {}) } : {}),
         ...(osc ? { osc } : {}),
         enabled: true,
       });
@@ -218,6 +222,17 @@ export function SurfaceDialog(props: SurfaceDialogProps) {
                 {t('surfaces.dialog.detected', { name: detected.name })}
               </p>
             ) : null}
+            <div>
+              <label className={controls.checkbox}>
+                <input
+                  type="checkbox"
+                  checked={mtcIn}
+                  onChange={(event) => setMtcIn(event.target.checked)}
+                />
+                {t('surfaces.dialog.mtcIn')}
+              </label>
+              <p className={styles.note}>{t('surfaces.dialog.mtcInHint')}</p>
+            </div>
             <Field label={t('surfaces.dialog.output')} hint={t('surfaces.dialog.outputHint')}>
               <select
                 className={controls.select}

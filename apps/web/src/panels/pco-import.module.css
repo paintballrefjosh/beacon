@@ -1,0 +1,444 @@
+/* The Planning Center import wizard, the sync dialog and the PCO badges. */
+
+.steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.stepItem {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-faint);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.stepItem[data-state='current'] {
+  color: var(--text);
+}
+
+.stepItem[data-state='done'] {
+  color: var(--text-muted);
+}
+
+.stepNumber {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid var(--border-strong);
+  font-size: var(--text-xs);
+}
+
+.stepItem[data-state='current'] .stepNumber {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-contrast);
+}
+
+.step {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+
+.grow {
+  flex: 1 1 240px;
+}
+
+.label {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.singleType {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  flex: 1 1 240px;
+}
+
+.note {
+  display: block;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.warning {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  background: var(--warn-bg);
+  border: 1px solid var(--warn);
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+}
+
+.errorText {
+  margin: 0 0 var(--space-2);
+}
+
+/* ---- plans ------------------------------------------------------------------------------- */
+
+.plans {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-height: 46vh;
+  overflow: auto;
+}
+
+.plan {
+  display: grid;
+  grid-template-columns: minmax(110px, 0.8fr) minmax(140px, 1.6fr) minmax(80px, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--touch-min);
+  padding: var(--space-2) var(--space-3);
+  background: var(--bg-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  color: var(--text);
+  text-align: left;
+}
+
+.plan:hover {
+  background: var(--bg-hover);
+}
+
+.plan[aria-checked='true'] {
+  border-color: var(--accent);
+  box-shadow: inset 4px 0 0 var(--accent);
+  background: var(--accent-soft);
+}
+
+.planDate {
+  font-weight: 700;
+}
+
+.planTitle {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.planSeries,
+.planMeta {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.planMeta {
+  white-space: nowrap;
+  text-align: right;
+}
+
+@media (max-width: 640px) {
+  .plan {
+    grid-template-columns: 1fr;
+    gap: var(--space-1);
+  }
+
+  .planMeta {
+    text-align: left;
+  }
+}
+
+/* ---- options and preview ----------------------------------------------------------------- */
+
+.optionsLayout {
+  display: grid;
+  grid-template-columns: minmax(240px, 320px) minmax(0, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+@media (max-width: 760px) {
+  .optionsLayout {
+    grid-template-columns: 1fr;
+  }
+}
+
+.options {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.categories,
+.modes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.categories legend,
+.modes legend {
+  padding: 0 var(--space-1);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.numbering {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-3);
+}
+
+.modeChoice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-1) 0;
+}
+
+.modeChoice input {
+  margin-top: 4px;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+}
+
+.modeChoice .note {
+  margin-top: 2px;
+}
+
+.badge {
+  display: inline-flex;
+  margin-left: var(--space-2);
+  padding: 0 var(--space-2);
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.previewTitle {
+  font-size: var(--text-md);
+}
+
+.previewList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 52vh;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-sunken);
+}
+
+.previewRow {
+  display: grid;
+  grid-template-columns: 4ch 20px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--text-sm);
+}
+
+.previewRow[data-type='header'] {
+  background: var(--bg-raised);
+  font-weight: 700;
+}
+
+.previewNumber {
+  font-family: var(--font-mono);
+  color: var(--text-muted);
+  text-align: right;
+}
+
+.previewIcon {
+  display: inline-flex;
+  color: var(--text-muted);
+  padding-top: 2px;
+}
+
+.previewText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.previewName {
+  overflow-wrap: anywhere;
+}
+
+.previewNotes {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 4.2em;
+  overflow: hidden;
+}
+
+.previewLength {
+  font-family: var(--font-mono);
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  padding-top: 2px;
+}
+
+/* ---- target and result ------------------------------------------------------------------- */
+
+.targets {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.doneHead {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 700;
+}
+
+.doneList {
+  margin: 0;
+  padding-left: var(--space-5);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+/* ---- sync dialog ------------------------------------------------------------------------- */
+
+.diffSection {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.diffTitle {
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.diffList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  max-height: 32vh;
+  overflow: auto;
+}
+
+.diffRow {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--text-sm);
+}
+
+.diffRow:last-child {
+  border-bottom: 0;
+}
+
+.diffHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.diffNumber {
+  font-family: var(--font-mono);
+  font-weight: 700;
+}
+
+.change {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.from {
+  text-decoration: line-through;
+  overflow-wrap: anywhere;
+}
+
+.to {
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.chip {
+  display: inline-flex;
+  padding: 0 var(--space-2);
+  border-radius: 999px;
+  font-size: var(--text-xs);
+  font-weight: 600;
+  background: var(--bg-active);
+}
+
+.chip[data-action='deleted'] {
+  background: var(--danger-bg);
+}
+
+.chip[data-action='flagged'] {
+  background: var(--warn-bg);
+}
+
+.syncSummary {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+/* ---- the PCO badge ----------------------------------------------------------------------- */
+
+.pcoBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--info);
+  border-radius: 999px;
+  color: var(--info);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  line-height: 1.6;
+  white-space: nowrap;
+}

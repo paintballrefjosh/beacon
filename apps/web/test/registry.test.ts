@@ -67,6 +67,8 @@ describe('panel registry', () => {
         'adminAudit',
         'surfaces',
         'rdm',
+        'integrations',
+        'timecode',
       ].sort(),
     );
   });
@@ -84,6 +86,7 @@ describe('panel registry', () => {
       'cuelists',
       'playback',
       'library',
+      'timecode',
     ]);
     expect(ids('programmer')).toEqual([
       'service',
@@ -105,6 +108,7 @@ describe('panel registry', () => {
       'library',
       'profileEditor',
       'surfaces',
+      'timecode',
     ]);
     expect(ids('admin')).toEqual([
       'service',
@@ -132,7 +136,9 @@ describe('panel registry', () => {
       'adminTokens',
       'adminSettings',
       'adminAudit',
+      'integrations',
       'surfaces',
+      'timecode',
       'rdm',
     ]);
   });
