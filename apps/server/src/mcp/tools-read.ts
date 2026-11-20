@@ -73,6 +73,8 @@ const describeRig = defineTool({
     venue: z.object({
       name: z.string(),
       stage: z.object({ widthM: z.number(), depthM: z.number() }),
+      /** Whether the venue's 3D view has a room model (glTF/MVR import). */
+      hasRoomModel: z.boolean(),
     }),
     show: z.object({ name: z.string() }),
     coordinateSystem: z.string(),
@@ -123,6 +125,9 @@ const describeRig = defineTool({
         `- ${name}: ${plural(t.entries.length, 'fixture')} (${rangeText(t.entries.map((e) => e.fixture.number))}). ${t.entries[0]?.capabilities.join(', ') || 'no controllable attributes'}.`,
       );
     }
+    if (rig.venue.scene?.model) {
+      lines.push(`The 3D view has a room model ("${rig.venue.scene.model.name}").`);
+    }
     if (groups.length > 0) {
       lines.push('Groups:');
       for (const { group, members } of groups) {
@@ -149,6 +154,7 @@ const describeRig = defineTool({
         venue: {
           name: rig.venue.name,
           stage: { widthM: rig.plan.widthM, depthM: rig.plan.depthM },
+          hasRoomModel: rig.venue.scene?.model !== undefined,
         },
         show: { name: rig.show.name },
         coordinateSystem: COORDINATES,

@@ -40,6 +40,9 @@ const REGISTERED = [
   'venue.create',
   'venue.rename',
   'venue.setPlan',
+  'venue.scene.update',
+  'venue.scene.removeModel',
+  'venue.importMvr',
   'venue.delete',
   'snapshot.create',
   'show.lock',
@@ -750,6 +753,12 @@ describe('permission matrix', () => {
       allowed: ['admin'],
     },
     { command: 'venue.setPlan', input: () => ({ gridM: 1 }), allowed: ['admin'] },
+    {
+      command: 'venue.scene.update',
+      input: () => ({ haze: { enabled: true } }),
+      allowed: ['admin'],
+    },
+    { command: 'venue.scene.removeModel', input: () => ({}), allowed: ['admin'] },
     {
       command: 'output.setChannelTest',
       input: () => ({ universe: 1, channel: 1, value: 5 }),

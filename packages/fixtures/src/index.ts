@@ -6,3 +6,4 @@ export * from './importers/ofl.js';
 export * from './library/index.js';
 export * from './importers/qlcplus.js';
 export * from './importers/gdtf.js';
+export * from './importers/mvr.js';

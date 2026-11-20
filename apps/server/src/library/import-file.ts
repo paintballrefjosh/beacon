@@ -9,7 +9,7 @@ import {
   importOfl,
   importQlcPlus,
 } from '@beacon/fixtures';
-import type { ImportResult } from '@beacon/fixtures';
+import type { GdtfImportResult, ImportResult } from '@beacon/fixtures';
 import { slug } from './library-service.js';
 
 export type ImportFormat = 'gdtf' | 'qlcplus' | 'ofl' | 'native';
@@ -19,6 +19,8 @@ export interface ImportedFile {
   warnings: string[];
   format: ImportFormat;
   categories: string[];
+  /** Wheel pictures found in a GDTF archive, by archive path (not yet checked). */
+  imageFiles?: Record<string, Uint8Array>;
 }
 
 export interface ImportHints {
@@ -65,7 +67,12 @@ function done(result: ImportResult, format: ImportFormat): ImportedFile {
 export function importFixtureFile(bytes: Uint8Array, hints: ImportHints = {}): ImportedFile {
   if (bytes.length === 0) fail('The file is empty', hints.filename);
   try {
-    if (isZip(bytes)) return done(importGdtf(bytes), 'gdtf');
+    if (isZip(bytes)) {
+      const result: GdtfImportResult = importGdtf(bytes);
+      const imported = done(result, 'gdtf');
+      if (result.resources.imageFiles) imported.imageFiles = result.resources.imageFiles;
+      return imported;
+    }
 
     const text = decode(bytes).trim();
     if (text.startsWith('<')) {

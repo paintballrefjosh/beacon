@@ -17,6 +17,7 @@ import type { TimecodeService } from './timecode/timecode-service.js';
 import type { ProgramService } from './playback/program-service.js';
 import type { ProgrammerService } from './playback/programmer-service.js';
 import type { SystemDb } from './system/system-db.js';
+import type { Uploads } from './uploads.js';
 import { ChangeRecorder } from './undo/recorder.js';
 import type { UndoService } from './undo/undo-service.js';
 
@@ -70,6 +71,10 @@ export interface Services {
   propresenter: ProPresenterManager;
   /** Timecode sources (MTC, internal generator) and timecode-triggered cues (M8). */
   timecode: TimecodeService;
+  /** Files uploaded ahead of the command that uses them (MVR files, GDTF pictures). */
+  uploads: Uploads;
+  /** Largest room model (glTF/GLB) accepted, in bytes. */
+  maxModelBytes: number;
   logger: FastifyBaseLogger;
   now: () => number;
 }

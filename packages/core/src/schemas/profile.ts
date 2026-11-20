@@ -18,6 +18,12 @@ export const wheelSlotSchema = z.object({
   color: hexColorSchema.optional(),
   /** Reference to an image/media asset embedded in the profile bundle. */
   mediaRef: z.string().optional(),
+  /**
+   * Name of the slot's picture (a gobo, say) among the profile's stored resources, e.g.
+   * `wheels/Gobo1.png`. Only set when the picture was kept (PNG or SVG, size-capped); fetch it
+   * from `GET /profiles/{profileId}/resources/{name}` (URL-encode the name).
+   */
+  image: z.string().max(260).optional(),
 });
 export type WheelSlot = z.infer<typeof wheelSlotSchema>;
 

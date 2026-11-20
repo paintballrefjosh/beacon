@@ -21,9 +21,23 @@ import type { XmlNode } from '../xml.js';
 
 export type GdtfImportOptions = ImportOptions;
 
+/** Largest wheel image kept from a GDTF archive (bytes). */
+export const MAX_GDTF_IMAGE_BYTES = 1024 * 1024;
+/** Most wheel images, and most bytes of them, kept from one GDTF archive. */
+export const MAX_GDTF_IMAGES = 128;
+export const MAX_GDTF_IMAGE_TOTAL_BYTES = 12 * 1024 * 1024;
+
+const IMAGE_FILE = /^wheels\/[^/]+\.(png|svg)$/i;
+
 /** Files in the archive that a UI may want to keep next to the profile (not part of `FixtureProfile`). */
 export interface GdtfResources {
   thumbnail?: string;
+  /**
+   * The wheel images kept from the archive, by archive path (`wheels/Gobo1.png`): PNG or SVG
+   * files within the size limits ({@link MAX_GDTF_IMAGE_BYTES}). Their names are also what
+   * `WheelSlot.image` refers to. Not checked for content: callers validate what they store.
+   */
+  imageFiles?: Record<string, Uint8Array>;
   /** Wheel slot images (`wheels/<name>.png`), the target of `WheelSlot.mediaRef`. */
   wheelImages: string[];
   /** 3D model files (`models/...`); also stored in `profile.resources`. */
@@ -237,6 +251,17 @@ function capabilityKind(
   return 'generic';
 }
 
+/** The kept image file for a slot's `MediaFileName` (GDTF omits the extension: `.png` or `.svg`). */
+function findWheelImage(media: string, kept: ReadonlySet<string> | undefined): string | undefined {
+  if (!kept) return undefined;
+  const base = media.replace(/\.(png|svg)$/i, '');
+  const wanted = [`wheels/${media}`, `wheels/${base}.png`, `wheels/${base}.svg`].map((n) =>
+    n.toLowerCase(),
+  );
+  for (const name of kept) if (wanted.includes(name.toLowerCase())) return name;
+  return undefined;
+}
+
 /**
  * Convert the `description.xml` of a GDTF file (GDTF 1.0 to 1.2) to a Beacon profile.
  * Use {@link importGdtf} for a whole `.gdtf` archive.
@@ -244,7 +269,7 @@ function capabilityKind(
 export function importGdtfXml(
   xml: string,
   options: GdtfImportOptions = {},
-  archive: { files: string[] } = { files: [] },
+  archive: { files: string[]; images?: ReadonlySet<string> } = { files: [] },
 ): GdtfImportResult {
   const root = parseXml(xml, 'GDTF');
   const ft = child(root, 'FixtureType');
@@ -313,6 +338,8 @@ export function importGdtfXml(
         slot.mediaRef = `wheels/${media}.png`;
         wheelImages.add(`wheels/${media}.png`);
         draft.hasMedia = true;
+        const kept = findWheelImage(media, archive.images);
+        if (kept) slot.image = kept;
       }
       if (children(s, 'Facet').length > 0) draft.hasFacets = true;
       draft.slots.push(slot);
@@ -935,9 +962,25 @@ export function importGdtfXml(
 export function importGdtf(zip: Uint8Array, options: GdtfImportOptions = {}): GdtfImportResult {
   let files: Record<string, Uint8Array>;
   try {
+    let imageCount = 0;
+    let imageBytes = 0;
     files = unzipSync(zip, {
-      // Only description.xml is read; everything else (models, images) is just listed by name.
-      filter: (f) => f.name === 'description.xml',
+      // description.xml is read; wheel images (small PNG/SVG files) are kept for the 3D view;
+      // everything else (models, thumbnails) is just listed by name.
+      filter: (f) => {
+        if (f.name === 'description.xml') return true;
+        if (!IMAGE_FILE.test(f.name) || f.originalSize === 0) return false;
+        if (f.originalSize > MAX_GDTF_IMAGE_BYTES) return false;
+        if (
+          imageCount >= MAX_GDTF_IMAGES ||
+          imageBytes + f.originalSize > MAX_GDTF_IMAGE_TOTAL_BYTES
+        ) {
+          return false;
+        }
+        imageCount += 1;
+        imageBytes += f.originalSize;
+        return true;
+      },
     });
   } catch {
     throw new ImportError('not a valid GDTF (zip) file');
@@ -956,5 +999,14 @@ export function importGdtf(zip: Uint8Array, options: GdtfImportOptions = {}): Gd
   } catch {
     // listing is best effort
   }
-  return importGdtfXml(strFromU8(description), options, { files: names });
+  const imageFiles: Record<string, Uint8Array> = {};
+  for (const [name, bytes] of Object.entries(files)) {
+    if (name !== 'description.xml') imageFiles[name] = bytes;
+  }
+  const result = importGdtfXml(strFromU8(description), options, {
+    files: names,
+    images: new Set(Object.keys(imageFiles)),
+  });
+  if (Object.keys(imageFiles).length > 0) result.resources.imageFiles = imageFiles;
+  return result;
 }

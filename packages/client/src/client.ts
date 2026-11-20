@@ -41,7 +41,10 @@ import {
   surfaceViewSchema,
   timecodeSourceStatusSchema,
   userSchema,
+  mvrUploadSchema,
+  storedModelSchema,
   venueIdSchema,
+  venueSceneSchema,
   venueSchema,
 } from '@beacon/core';
 import type {
@@ -53,6 +56,7 @@ import type {
   CommandOutput,
   CommandRawInput,
   OutputConfig,
+  SceneUnit,
   ShowId,
   VenueId,
   cueIdSchema,
@@ -68,6 +72,26 @@ import type { BeaconSocketOptions } from './socket.js';
 
 export const API_PREFIX = '/api/v1';
 export const SESSION_COOKIE = 'beacon_session';
+
+/** The content type for a room model upload: from the file name, else from the first bytes. */
+function modelContentType(file: Blob | ArrayBuffer | Uint8Array, name: string): string {
+  if (/\.glb$/i.test(name)) return 'model/gltf-binary';
+  if (/\.gltf$/i.test(name)) return 'model/gltf+json';
+  if (file instanceof Blob && file.type) return file.type;
+  const head =
+    file instanceof Uint8Array
+      ? file
+      : file instanceof ArrayBuffer
+        ? new Uint8Array(file)
+        : undefined;
+  if (head && head.length >= 4) {
+    if (head[0] === 0x67 && head[1] === 0x6c && head[2] === 0x54 && head[3] === 0x46) {
+      return 'model/gltf-binary';
+    }
+    if (head[0] === 0x7b) return 'model/gltf+json';
+  }
+  return 'application/octet-stream';
+}
 
 export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
@@ -716,6 +740,87 @@ export class BeaconClient implements RawCommandRunner {
   /** Built-in hardware templates (controls, LED styles, presets). */
   surfaceTemplates() {
     return this.request('GET', '/surfaces/templates', { schema: z.array(surfaceTemplateSchema) });
+  }
+
+  // ---- 3D scene: room model, MVR import, profile pictures (M9) --------------------------------
+
+  /** The venue's 3D scene settings: room model placement, haze and floor (`show.view`). */
+  venueScene() {
+    return this.request('GET', '/venue/scene', { schema: venueSceneSchema });
+  }
+
+  /** Change the scene (`venue.scene.update`); only the given fields change. */
+  updateScene(changes: InputFor<'venue.scene.update'>) {
+    return this.commandByName('venue.scene.update', changes);
+  }
+
+  /**
+   * Upload the room model (a GLB, or a glTF with embedded buffers) and make it the venue's room
+   * model. `name` is the display name (usually the file name). Pass `units` / `upAxis` when the
+   * file is not in meters / y-up. The content type is taken from `options.contentType`, else
+   * from the extension of `name`, else from the file's first bytes.
+   */
+  uploadRoomModel(
+    file: Blob | ArrayBuffer | Uint8Array,
+    name: string,
+    options: {
+      units?: SceneUnit;
+      upAxis?: 'y' | 'z';
+      contentType?: string;
+      signal?: AbortSignal;
+    } = {},
+  ) {
+    return this.request('POST', '/venue/scene/model', {
+      rawBody: file,
+      contentType: options.contentType ?? modelContentType(file, name),
+      query: { name, units: options.units, upAxis: options.upAxis },
+      schema: z.object({ scene: venueSceneSchema, model: storedModelSchema }),
+      timeoutMs: 0,
+      ...(options.signal ? { signal: options.signal } : {}),
+    });
+  }
+
+  /** Remove the room model (`venue.scene.removeModel`). */
+  removeRoomModel() {
+    return this.commandByName('venue.scene.removeModel', {});
+  }
+
+  /**
+   * Where a stored room model can be downloaded (`GET /venue/scene/model/{modelId}`): a URL for
+   * a glTF loader. It is same-origin in the browser and carries the session cookie; from Node
+   * add the `Authorization` header yourself.
+   */
+  roomModelUrl(modelId: string): string {
+    return `${this.baseUrl}${API_PREFIX}/venue/scene/model/${encodeURIComponent(modelId)}`;
+  }
+
+  /**
+   * Upload an MVR file. Returns the `uploadId` to pass to `venue.importMvr` and a preview with
+   * the default options (nothing is changed yet).
+   */
+  uploadMvr(file: Blob | ArrayBuffer | Uint8Array, name?: string, signal?: AbortSignal) {
+    return this.request('POST', '/venue/import/mvr', {
+      rawBody: file,
+      contentType: 'application/x-mvr',
+      query: { name },
+      schema: mvrUploadSchema,
+      timeoutMs: 0,
+      ...(signal ? { signal } : {}),
+    });
+  }
+
+  /** Run `venue.importMvr` for an uploaded file (see {@link uploadMvr}); `dryRun` previews. */
+  importMvr(input: InputFor<'venue.importMvr'>) {
+    return this.commandByName('venue.importMvr', input);
+  }
+
+  /**
+   * Where a picture stored with a profile (a gobo image, `WheelSlot.image`) can be downloaded:
+   * `GET /profiles/{profileId}/resources/{name}`. Same-origin / cookie notes as
+   * {@link roomModelUrl}.
+   */
+  profileResourceUrl(profileId: string, name: string): string {
+    return `${this.baseUrl}${API_PREFIX}/profiles/${encodeURIComponent(profileId)}/resources/${encodeURIComponent(name)}`;
   }
 
   // ---- Planning Center ----------------------------------------------------------------------
