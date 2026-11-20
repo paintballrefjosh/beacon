@@ -140,6 +140,8 @@ export class FakeProgram {
   tokens: unknown[] = [];
   rolePermissions: unknown = { overrides: {}, defaults: {}, effective: {} };
   adminSettings: Record<string, unknown> = {};
+  /** `GET /outputs/interfaces` (the Phone remote dialog's LAN addresses). */
+  interfaces: unknown[] = [];
   /** `GET /audit`: pages by cursor; every call is recorded in `auditQueries`. */
   auditPages: { entries: unknown[]; nextCursor: string | null }[] = [];
   readonly auditQueries: Record<string, unknown>[] = [];
@@ -274,6 +276,7 @@ export class FakeProgram {
       listTokens: () => Promise.resolve(structuredClone(this.tokens)),
       getRolePermissions: () => Promise.resolve(structuredClone(this.rolePermissions)),
       getSettings: () => Promise.resolve(structuredClone(this.adminSettings)),
+      outputInterfaces: () => Promise.resolve(structuredClone(this.interfaces)),
       listAudit: (query: Record<string, unknown> = {}) => {
         this.auditQueries.push(query);
         const index = query['before']

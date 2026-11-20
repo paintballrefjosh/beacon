@@ -2432,5 +2432,120 @@
       "readdressedToast_one": "{{count}} device re-addressed",
       "readdressedToast_other": "{{count}} devices re-addressed"
     }
+  },
+  "remote": {
+    "title": "Beacon Remote",
+    "tabs": "Remote sections",
+    "menu": "Remote menu",
+    "fullApp": "Open the full app",
+    "needsSetup": "Beacon has not been set up yet. Finish the setup on the main computer, then reload this page.",
+    "tab": {
+      "focus": "Focus",
+      "playback": "Playback"
+    },
+    "badge": {
+      "live": "LIVE",
+      "blind": "BLIND",
+      "liveHint": "Your changes go straight to the lights",
+      "blindHint": "Your changes are staged and do not reach the lights"
+    },
+    "offline": {
+      "title": "Connection lost",
+      "closed": "The remote cannot reach Beacon. Check the Wi-Fi.",
+      "reconnecting": "Reconnecting. Controls are off until it is back."
+    },
+    "wake": {
+      "active": "Screen stays on",
+      "off": "Screen may turn off (needs a secure connection)"
+    },
+    "noAccess": {
+      "title": "Ask an admin for programmer access",
+      "body": "Your account cannot use the programmer, so the focus remote is off. An administrator can give you the Programmer role. You can still use the Playback tab."
+    },
+    "picker": {
+      "title": "Fixture",
+      "prev": "Previous fixture",
+      "next": "Next fixture",
+      "none": "No fixture selected",
+      "fixtureNumber": "Fixture {{number}}",
+      "manySelected": "{{count}} fixtures",
+      "groups": "Groups",
+      "allFixtures": "All",
+      "byNumber": "Fixture number",
+      "wholeGroup": "All of {{name}}",
+      "typed": "Typed fixture number",
+      "select": "Select fixture",
+      "noSuchFixture": "There is no fixture {{number}} in this show."
+    },
+    "highlight": "Highlight",
+    "flash": "Flash",
+    "clear": "Clear",
+    "release": "Release",
+    "pickFirst": "Pick a fixture to start.",
+    "zoom": "Zoom",
+    "focus": "Focus",
+    "blind": {
+      "title": "Your programmer is in blind mode",
+      "body": "Changes are staged and do not reach the lights.",
+      "goLive": "Go live",
+      "noLive": "You do not have permission to go live."
+    },
+    "intensity": {
+      "title": "Intensity",
+      "fader": "Intensity",
+      "value": "Intensity level",
+      "full": "Full",
+      "half": "50%",
+      "zero": "0"
+    },
+    "color": {
+      "title": "Colour",
+      "swatches": "Colour swatches",
+      "wheel": "Colour wheel",
+      "brightness": "Colour brightness",
+      "slots": "{{attribute}} slots"
+    },
+    "position": {
+      "title": "Position",
+      "pad": "Pan and tilt pad",
+      "readout": "Pan and tilt",
+      "value": "Pan {{pan}}% / Tilt {{tilt}}%",
+      "fine": "Fine",
+      "fineHint": "Move a tenth as far for precise aiming",
+      "centre": "Centre"
+    },
+    "playback": {
+      "title": "Cuelist",
+      "noAccessTitle": "No playback access",
+      "noAccess": "Your account cannot run playback.",
+      "lockedHint": "The show is locked: nothing can be edited.",
+      "cuelist": "Cuelist",
+      "noCuelist": "No cuelist to run.",
+      "now": "On stage",
+      "next": "Next",
+      "idle": "Not running",
+      "endOfList": "End of list",
+      "go": "GO",
+      "back": "Back",
+      "releaseHold": "Hold to release"
+    },
+    "share": {
+      "menu": "Phone remote",
+      "title": "Phone remote",
+      "intro": "Open this address on a phone or tablet on the same network, then sign in. Scan the code to open it.",
+      "urlLabel": "Remote address",
+      "qrLabel": "QR code for {{url}}",
+      "copy": "Copy",
+      "copied": "Address copied",
+      "copyFailed": "Could not copy. Select the address and copy it by hand.",
+      "thisBrowser": "The address this browser uses",
+      "lanOff": "LAN access is off. Beacon only answers on this computer, so phones cannot reach it.",
+      "lanOffAdmin": "To allow phones and tablets, set the network host to 0.0.0.0 in Settings and restart Beacon.",
+      "lanOffOther": "Ask an administrator to turn on LAN access.",
+      "loopback": "This page was opened as {{host}}, which only works on this computer. Open Beacon by one of the addresses below on a phone.",
+      "noAddresses": "No network address was found. Connect this computer to the network.",
+      "addresses": "Network addresses",
+      "open": "Open"
+    }
   }
 }
