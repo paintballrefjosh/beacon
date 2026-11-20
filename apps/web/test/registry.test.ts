@@ -65,6 +65,8 @@ describe('panel registry', () => {
         'adminTokens',
         'adminSettings',
         'adminAudit',
+        'surfaces',
+        'rdm',
       ].sort(),
     );
   });
@@ -102,6 +104,7 @@ describe('panel registry', () => {
       'playback',
       'library',
       'profileEditor',
+      'surfaces',
     ]);
     expect(ids('admin')).toEqual([
       'service',
@@ -129,6 +132,8 @@ describe('panel registry', () => {
       'adminTokens',
       'adminSettings',
       'adminAudit',
+      'surfaces',
+      'rdm',
     ]);
   });
 

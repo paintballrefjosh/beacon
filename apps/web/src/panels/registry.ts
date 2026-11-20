@@ -19,11 +19,13 @@ import { patchPanel } from './patch.js';
 import { plan2dPanel } from './plan2d.js';
 import { playbackPanel } from './playback.js';
 import { presetsPanel } from './presets.js';
+import { rdmPanel } from './rdm.js';
 import { programmerPanel } from './programmer.js';
 import { profileEditorPanel } from './profile-editor.js';
 import type { PanelDefinition } from './panel-definition.js';
 import { servicePanel } from './service.js';
 import { showsPanel } from './shows.js';
+import { surfacesPanel } from './surfaces.js';
 import { visualizer3dPanel } from './visualizer3d.js';
 
 /**
@@ -57,6 +59,8 @@ export const PANELS: readonly PanelDefinition[] = [
   adminTokensPanel,
   adminSettingsPanel,
   adminAuditPanel,
+  surfacesPanel,
+  rdmPanel,
 ];
 
 const BY_ID: ReadonlyMap<string, PanelDefinition> = new Map(

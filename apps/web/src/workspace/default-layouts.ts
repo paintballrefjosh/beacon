@@ -51,6 +51,8 @@ export const ROLE_LAYOUTS: Readonly<Record<Role, LayoutSpec>> = {
     { panel: 'aiReview', reference: 'outputMonitor', direction: 'within', inactive: true },
     { panel: 'programmer', reference: 'outputMonitor', direction: 'within', inactive: true },
     { panel: 'playback', reference: 'cuelists', direction: 'within', inactive: true },
+    { panel: 'surfaces', reference: 'outputSettings', direction: 'within', inactive: true },
+    { panel: 'rdm', reference: 'outputSettings', direction: 'within', inactive: true },
   ],
 };
 
