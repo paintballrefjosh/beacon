@@ -113,6 +113,22 @@ describe('BeaconSocket', () => {
     expect(refused).toEqual(['audit:FORBIDDEN']);
   });
 
+  it('reads timecode sources and receives timecode events', async () => {
+    const harness = await startServer();
+    const { admin, socket } = await connected(harness);
+    const seen: { id: string; running: boolean }[] = [];
+    socket.subscribe('timecode', (status) => seen.push(status));
+    await waitFor(() => seen.some((s) => s.id === 'internal'), 3000, 'initial timecode status');
+    expect(await admin.timecodeSources()).toMatchObject([{ id: 'internal', running: false }]);
+    const started = await admin.commandByName('timecode.internal.start', {
+      frame: '00:00:05:00',
+      rate: 25,
+    });
+    expect(started).toMatchObject({ running: true, rate: 25 });
+    await waitFor(() => seen.some((s) => s.running), 3000, 'running timecode event');
+    await admin.commandByName('timecode.internal.stop', {});
+  });
+
   it('reconnects with backoff and re-subscribes its topics', async () => {
     const harness = await startServer();
     const { socket, states } = await connected(harness);

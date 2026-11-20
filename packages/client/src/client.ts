@@ -39,6 +39,7 @@ import {
   proPresenterTriggerSchema,
   surfacePortsSchema,
   surfaceViewSchema,
+  timecodeSourceStatusSchema,
   userSchema,
   venueIdSchema,
   venueSchema,
@@ -683,6 +684,13 @@ export class BeaconClient implements RawCommandRunner {
     return this.request('GET', `/rdm/lines/${encodeURIComponent(lineId)}/devices`, {
       schema: z.array(rdmDeviceViewSchema),
     });
+  }
+
+  // ---- timecode -----------------------------------------------------------------------------
+
+  /** Timecode sources (the internal generator and MIDI surfaces with `mtcIn`) with their live position. Drive the generator with `timecode.internal.*` commands. */
+  timecodeSources() {
+    return this.request('GET', '/timecode', { schema: z.array(timecodeSourceStatusSchema) });
   }
 
   // ---- control surfaces ---------------------------------------------------------------------

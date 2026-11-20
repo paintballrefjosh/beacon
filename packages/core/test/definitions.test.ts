@@ -67,7 +67,7 @@ describe('ALL_COMMAND_DEFINITIONS', () => {
 
   it('playback commands need playback.run, are live and not undoable', () => {
     const playback = ALL_COMMAND_DEFINITIONS.filter((d) => d.category === 'playback');
-    expect(playback.length).toBe(11); // + playback.restoreHouseLook
+    expect(playback.length).toBe(14); // + playback.restoreHouseLook, timecode.internal.*
     for (const def of playback) {
       expect(def.permission, def.name).toBe('playback.run');
       expect(def.liveOutput, def.name).toBe(true);

@@ -6,6 +6,7 @@ import { ACTOR_KINDS } from '../commands/actor.js';
 import { nameSchema, normalizedSchema, timestampSchema } from './common.js';
 import { effectInstanceSchema } from './effect.js';
 import { cueExternalRefSchema, cuelistExternalRefSchema } from './external-ref.js';
+import { cuelistTimecodeSchema } from './timecode.js';
 
 // ---------------------------------------------------------------------------
 // Cue numbers
@@ -89,7 +90,10 @@ export const cueTriggerSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('follow'), waitSec: secondsSchema }),
   /** Fires `waitSec` after the previous cue starts. */
   z.object({ kind: z.literal('wait'), waitSec: secondsSchema }),
-  /** Later milestone. */
+  /**
+   * Fires when the cuelist's timecode source reaches `frame` (`HH:MM:SS:FF`, `;` before FF for
+   * drop-frame), see `Cuelist.timecode`. Always manually GO-able too.
+   */
   z.object({ kind: z.literal('timecode'), frame: z.string().min(1).max(32) }),
 ]);
 export type CueTrigger = z.infer<typeof cueTriggerSchema>;
@@ -187,6 +191,8 @@ export const cuelistRecordSchema = z.object({
   masterLevel: normalizedSchema.default(1),
   /** The outside plan this cuelist was imported from (Planning Center), if any. */
   externalRef: cuelistExternalRefSchema.optional(),
+  /** Timecode-triggered cues: source, rate, offset and follow mode (M8). Absent = off. */
+  timecode: cuelistTimecodeSchema.optional(),
 });
 export type CuelistRecord = z.infer<typeof cuelistRecordSchema>;
 

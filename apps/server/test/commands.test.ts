@@ -159,6 +159,9 @@ const REGISTERED = [
   'propresenterTrigger.update',
   'propresenterTrigger.delete',
   'propresenterTrigger.reorder',
+  'timecode.internal.locate',
+  'timecode.internal.start',
+  'timecode.internal.stop',
 ];
 
 describe('command registry', () => {

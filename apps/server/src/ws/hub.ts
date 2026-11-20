@@ -14,6 +14,7 @@ import type { BusEvent } from '../events/bus.js';
 import type { RouteDeps } from '../http/deps.js';
 import { FixtureStateSource } from '../playback/state-stream.js';
 import { PROPRESENTER_TOPIC } from '../integrations/propresenter/manager.js';
+import { TIMECODE_TOPIC } from '../timecode/timecode-service.js';
 import { createContext } from '../services.js';
 
 /** About 1 Hz engine counters (polled from the engine facade). */
@@ -319,6 +320,11 @@ export class WsHub {
     if (topics.includes(PROPRESENTER_TOPIC)) {
       for (const data of services.propresenter.statusEvents()) {
         this.#send(session, { type: 'event', topic: PROPRESENTER_TOPIC, data });
+      }
+    }
+    if (topics.includes(TIMECODE_TOPIC)) {
+      for (const data of services.timecode.sources()) {
+        this.#send(session, { type: 'event', topic: TIMECODE_TOPIC, data });
       }
     }
     if (topics.includes(FIXTURE_STATE_TOPIC)) {

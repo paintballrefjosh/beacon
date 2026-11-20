@@ -41,6 +41,9 @@ const PLAYBACK = new Set([
   'master.blackout.toggle',
   'tempo.tap',
   'tempo.set',
+  'timecode.internal.start',
+  'timecode.internal.stop',
+  'timecode.internal.locate',
 ]);
 
 type Via = (typeof ACTOR_VIA)[number];

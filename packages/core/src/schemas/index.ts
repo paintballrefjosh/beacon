@@ -9,6 +9,7 @@ export * from './preset.js';
 export * from './cuelist.js';
 export * from './external-ref.js';
 export * from './pco.js';
+export * from './timecode.js';
 export * from './venue.js';
 export * from './user.js';
 export * from './output.js';

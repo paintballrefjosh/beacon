@@ -52,6 +52,12 @@ export const surfaceShape = {
    * (`tempo.set`) from it, but only while clock is arriving. Default off. MIDI surfaces only.
    */
   clockIn: z.boolean().optional(),
+  /**
+   * Read MIDI Time Code (quarter frames and full-frame SysEx) on this surface's input as a
+   * timecode source for timecode-triggered cues (the source id is the surface id). Default off.
+   * MIDI surfaces only.
+   */
+  mtcIn: z.boolean().optional(),
   enabled: z.boolean(),
 } as const;
 

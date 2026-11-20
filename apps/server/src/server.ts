@@ -53,6 +53,7 @@ import { surfaceRoutes } from './http/routes-surfaces.js';
 import { ProPresenterManager } from './integrations/propresenter/manager.js';
 import type { ProPresenterManagerOptions } from './integrations/propresenter/manager.js';
 import { propresenterRoutes } from './integrations/propresenter/routes.js';
+import { timecodeRoutes } from './http/routes-timecode.js';
 import { registerStaticWeb } from './http/static-web.js';
 import { API_PREFIX, decorateRequests, isSameOrigin, mountRoutes } from './http/route.js';
 import type { RouteDef } from './http/route.js';
@@ -61,6 +62,8 @@ import type { NetworkServices, ServerContext, Services } from './services.js';
 import { SystemDb } from './system/system-db.js';
 import { RealMidiDriver } from './surfaces/real-midi-driver.js';
 import { SurfaceManager } from './surfaces/surface-manager.js';
+import { TimecodeService } from './timecode/timecode-service.js';
+import type { TimecodeServiceOptions } from './timecode/timecode-service.js';
 import type { SurfaceManagerOptions } from './surfaces/surface-manager.js';
 import type { MidiDriver } from './surfaces/midi-driver.js';
 import { ENGINE_EVENTS_TOPIC, WsHub } from './ws/hub.js';
@@ -123,6 +126,11 @@ export interface ServerOptions {
    * Control surfaces. `midiDriver` replaces the real MIDI driver (tests pass a `FakeMidiDriver`;
    * `beacon-server` passes one when `BEACON_FAKE_MIDI` is set). `manager` tunes timings (tests).
    */
+  /** Timecode service tuning (tests): fake monotonic clock, poll and dropout timings. */
+  timecode?: Pick<
+    TimecodeServiceOptions,
+    'monotonicNow' | 'pollMs' | 'dropoutMs' | 'publishIntervalMs'
+  >;
   surfaces?: {
     midiDriver?: MidiDriver;
     /** Interface OSC surfaces bind to. Default: loopback while the server is loopback-only. */
@@ -288,6 +296,16 @@ export function createServer(options: ServerOptions): BeaconServer {
   const programmer = new ProgrammerService({ engine: engineFacade, program, bus });
   const playback = new PlaybackService({ engine: engineFacade, program, bus, live, catalog, now });
   const midiDriver = options.surfaces?.midiDriver ?? new RealMidiDriver();
+  const timecode = new TimecodeService({
+    system,
+    bus,
+    program,
+    playback,
+    run: (actor, name, input) => registry.run(name, input, createContext(services, actor)),
+    now,
+    logger: app.log,
+    ...options.timecode,
+  });
   const surfaces = new SurfaceManager({
     system,
     bus,
@@ -303,12 +321,17 @@ export function createServer(options: ServerOptions): BeaconServer {
     driver: midiDriver,
     now,
     logger: app.log,
+    timecode,
     oscBindHost: () => {
       if (options.surfaces?.oscBindHost) return options.surfaces.oscBindHost;
       const host = options.host ?? system.settings.get('network.host');
       return ['127.0.0.1', 'localhost', '::1'].includes(host) ? '127.0.0.1' : '0.0.0.0';
     },
     ...options.surfaces?.manager,
+    // MTC arrival times share the timecode service's clock (a fake one in tests).
+    ...(options.surfaces?.manager?.monotonicNow === undefined && options.timecode?.monotonicNow
+      ? { monotonicNow: options.timecode.monotonicNow }
+      : {}),
   });
   const propresenter = new ProPresenterManager({
     system,
@@ -351,6 +374,7 @@ export function createServer(options: ServerOptions): BeaconServer {
     surfaces,
     pco: new PcoService({ db: system.db, logger: app.log, now, ...options.pco }),
     propresenter,
+    timecode,
     logger: app.log,
     now,
   };
@@ -407,6 +431,7 @@ export function createServer(options: ServerOptions): BeaconServer {
     ...surfaceRoutes(deps),
     ...pcoRoutes(deps),
     ...propresenterRoutes(deps),
+    ...timecodeRoutes(deps),
     ...outputRoutes(deps),
     ...planRoutes(deps),
     ...libraryRoutes(deps),
@@ -484,6 +509,7 @@ export function createServer(options: ServerOptions): BeaconServer {
     services.playback.start();
     services.programmer.start();
     services.program.start();
+    services.timecode.start();
     // External input starts listening once the engine is up (a failure is the input's status).
     await inputs.start();
     // Surfaces last: they read the compiled program and never block start-up (a missing MIDI
@@ -514,6 +540,7 @@ export function createServer(options: ServerOptions): BeaconServer {
     } catch (error) {
       app.log.error({ err: error }, 'control surfaces did not stop cleanly');
     }
+    services.timecode.stop();
     hub.close();
     await inputs.stop();
     await rdm.close();

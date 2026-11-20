@@ -21,6 +21,7 @@ import {
   patchFixtureValues,
   sequenceCueNumbers,
   suggestCueNumber,
+  validateCueTimecode,
 } from '@beacon/core';
 import type {
   CommandRegistry,
@@ -28,6 +29,7 @@ import type {
   CueLink,
   CueRecord,
   CueTiming,
+  CueTrigger,
   CueTimingPatch,
   CuelistId,
   CuelistRecord,
@@ -106,6 +108,20 @@ export function applyTimingPatch(current: CueTiming, patch: CueTimingPatch): Cue
   return cueTimingSchema.parse(draft);
 }
 
+/**
+ * A timecode trigger's frame must be a valid timecode for the cuelist's rate (when the cuelist
+ * fixes one; otherwise any rate is possible and only the syntax is checked).
+ */
+function assertTriggerValid(list: CuelistRecord, trigger: CueTrigger): void {
+  if (trigger.kind !== 'timecode') return;
+  const problem = validateCueTimecode(trigger.frame, list.timecode?.rate);
+  if (problem) {
+    throw BeaconError.validation(`Invalid timecode trigger "${trigger.frame}": ${problem}`, [
+      { path: ['trigger', 'frame'], message: problem },
+    ]);
+  }
+}
+
 /** Bind the cuelist and cue data commands (no playback, no programmer recording). */
 export function registerCueHandlers(registry: CommandRegistry<ServerContext>): void {
   // ---- cuelists ----------------------------------------------------------------------------
@@ -134,9 +150,11 @@ export function registerCueHandlers(registry: CommandRegistry<ServerContext>): v
     const s = openProgramSession(ctx);
     const current = requireCuelist(s, input.cuelistId);
     if (input.number !== undefined) assertCuelistNumberFree(s, input.number, current.id);
-    const { cuelistId: _id, ...changes } = input;
+    const { cuelistId: _id, timecode, ...changes } = input;
     const draft: Record<string, unknown> = { ...current };
     for (const [key, value] of Object.entries(changes)) if (value !== undefined) draft[key] = value;
+    if (timecode === null) delete draft['timecode'];
+    else if (timecode !== undefined) draft['timecode'] = timecode;
     const next = cuelistRecordSchema.parse(draft);
     s.atomic(() => s.showWriter.put('cuelists', next, current));
     ctx.recorder.summary = `Updated ${cuelistLabel(next)}`;
@@ -230,6 +248,7 @@ export function registerCueHandlers(registry: CommandRegistry<ServerContext>): v
     }
 
     assertValuesValid(s, input.values);
+    assertTriggerValid(list, input.trigger);
     const id = newId<CueId>();
     if (input.link) assertLinkValid(s, list.id, input.link);
     const cue = cueRecordSchema.parse({
@@ -283,7 +302,10 @@ export function registerCueHandlers(registry: CommandRegistry<ServerContext>): v
     else if (input.stopEffects !== undefined) draft['stopEffects'] = input.stopEffects;
     if (input.timing !== undefined)
       draft['timing'] = applyTimingPatch(current.timing, input.timing);
-    if (input.trigger !== undefined) draft['trigger'] = input.trigger;
+    if (input.trigger !== undefined) {
+      assertTriggerValid(requireCuelist(s, current.cuelistId), input.trigger);
+      draft['trigger'] = input.trigger;
+    }
     if (input.link === null) delete draft['link'];
     else if (input.link !== undefined) {
       assertLinkValid(s, current.cuelistId, input.link);
@@ -358,6 +380,7 @@ export function registerCueHandlers(registry: CommandRegistry<ServerContext>): v
   registry.register(cueSetTiming, (input, ctx) => {
     const s = openProgramSession(ctx);
     const current = requireCue(s, input.cueId);
+    if (input.trigger) assertTriggerValid(requireCuelist(s, current.cuelistId), input.trigger);
     const changed = cueRecordSchema.parse({
       ...current,
       ...(input.timing ? { timing: applyTimingPatch(current.timing, input.timing) } : {}),

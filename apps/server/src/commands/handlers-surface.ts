@@ -46,8 +46,11 @@ function validated<T>(
 }
 
 function assertSurfaceShape(surface: Omit<Surface, 'id'>): void {
-  if (surface.kind === 'osc' && (surface.mscDeviceId !== undefined || surface.clockIn)) {
-    throw BeaconError.validation('MSC and MIDI clock input only apply to MIDI surfaces');
+  if (
+    surface.kind === 'osc' &&
+    (surface.mscDeviceId !== undefined || surface.clockIn || surface.mtcIn)
+  ) {
+    throw BeaconError.validation('MSC, MIDI clock and MTC input only apply to MIDI surfaces');
   }
   if (surface.templateId !== undefined && !getTemplate(surface.templateId)) {
     throw BeaconError.validation(`Unknown surface template "${surface.templateId}"`, [

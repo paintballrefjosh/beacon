@@ -9,6 +9,7 @@ import {
   rdmEventSchema,
   showChangeEventSchema,
   surfaceEventSchema,
+  timecodeEventSchema,
   tempoEventSchema,
 } from '@beacon/core';
 import type {
@@ -23,6 +24,7 @@ import type {
   ShowChangeEvent,
   SurfaceEvent,
   TempoEvent,
+  TimecodeEvent,
 } from '@beacon/core';
 import { z } from 'zod';
 
@@ -95,6 +97,8 @@ export interface TopicEventMap {
   surfaces: SurfaceEvent;
   /** ProPresenter connection `status`, `slide` changes and `fired` triggers (`show.view`); the current status of every connection arrives right after subscribing. */
   propresenter: ProPresenterEventPayload;
+  /** Timecode source status (`TimecodeSourceStatus`): at most 10 Hz per source while running, and at once on start / stop / locate. */
+  timecode: TimecodeEvent;
 }
 
 export type KnownTopic = keyof TopicEventMap;
@@ -120,6 +124,7 @@ const TOPIC_SCHEMAS: Readonly<Record<string, z.ZodType>> = {
   rdm: rdmEventSchema,
   surfaces: surfaceEventSchema,
   propresenter: proPresenterEventPayloadSchema,
+  timecode: timecodeEventSchema,
 };
 
 /** The schema that validates events of `topic`, if the topic has a fixed payload. */

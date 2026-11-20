@@ -26,7 +26,7 @@ API-first, and AI-ready through a built-in MCP server.
 - The 3D visualizer (the page exists with a "Coming soon" placeholder; it is the last milestone).
 - Importing Vista (or other proprietary) fixture libraries or show files.
 - Media servers, video playback, video-source pixel mapping.
-- LTC (audio) timecode. MTC (MIDI timecode) is in scope later.
+- LTC (audio) timecode. MTC (MIDI timecode) is supported (M8): a MIDI surface with `mtcIn`, or the internal generator, drives `trigger: timecode` cues of cuelists with `timecode` enabled (chase or trigger follow mode).
 - Multi-server tracking backup / redundancy.
 - Cloud hosting or accounts. Beacon runs locally.
 
@@ -331,7 +331,7 @@ Cue {
     | { kind: 'go' }                                  // manual
     | { kind: 'follow', waitSec: number }             // after previous cue completes
     | { kind: 'wait',   waitSec: number }             // after previous cue starts
-    | { kind: 'timecode', frame: string },            // later milestone
+    | { kind: 'timecode', frame: string },            // HH:MM:SS:FF (`;` = drop-frame); see Cuelist.timecode (MTC / internal generator)
   link?: { cueId: string, loopCount?: number },       // jump after completion
   markEnabled: boolean,                               // move-in-black (default true)
 }

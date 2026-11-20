@@ -45,7 +45,7 @@ export const surfaceCreate = defineCommand({
     'port and optional feedback target) as a control surface. `templateId` records which ' +
     'built-in template it uses (APC mini mk2, Launchpad, ...). `mscDeviceId` makes a MIDI ' +
     'surface answer MIDI Show Control (GO/GO_OFF/ALL_OFF) as that device id; `clockIn` makes it ' +
-    'follow incoming MIDI clock for the tempo. Machine-level: not part of any show.',
+    'follow incoming MIDI clock for the tempo; `mtcIn` reads MIDI Time Code as a timecode source (id = the surface id) for timecode-triggered cues. Machine-level: not part of any show.',
   input: surfaceDraftSchema,
   output: surfaceSchema,
 });
@@ -57,7 +57,7 @@ export const surfaceUpdate = defineCommand({
   title: 'Update control surface',
   description:
     'Change a control surface: name, template, MIDI ports, OSC ports, MSC device id, MIDI ' +
-    'clock input or enabled. Only the given fields change (`templateId: null` and ' +
+    'clock input, MTC input or enabled. Only the given fields change (`templateId: null` and ' +
     '`mscDeviceId: null` clear them).',
   input: z.object({
     surfaceId: surfaceIdSchema,
@@ -67,6 +67,7 @@ export const surfaceUpdate = defineCommand({
     osc: surfaceShape.osc,
     mscDeviceId: surfaceShape.mscDeviceId.nullable(),
     clockIn: surfaceShape.clockIn,
+    mtcIn: surfaceShape.mtcIn,
     enabled: surfaceShape.enabled.optional(),
   }),
   output: surfaceSchema,

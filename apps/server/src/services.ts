@@ -13,6 +13,7 @@ import type { ChangeEmitter, EventBus } from './events/bus.js';
 import type { PlaybackService } from './playback/playback-service.js';
 import type { ProPresenterManager } from './integrations/propresenter/manager.js';
 import type { SurfaceManager } from './surfaces/surface-manager.js';
+import type { TimecodeService } from './timecode/timecode-service.js';
 import type { ProgramService } from './playback/program-service.js';
 import type { ProgrammerService } from './playback/programmer-service.js';
 import type { SystemDb } from './system/system-db.js';
@@ -67,6 +68,8 @@ export interface Services {
   pco: PcoService;
   /** ProPresenter connections and slide triggers (SPEC §12.2). */
   propresenter: ProPresenterManager;
+  /** Timecode sources (MTC, internal generator) and timecode-triggered cues (M8). */
+  timecode: TimecodeService;
   logger: FastifyBaseLogger;
   now: () => number;
 }
