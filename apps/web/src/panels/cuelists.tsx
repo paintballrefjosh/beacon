@@ -26,19 +26,27 @@ import controls from '../ui/controls.module.css';
 import { ConfirmDialog, Modal } from '../ui/dialog.js';
 import dialogStyles from '../ui/dialog.module.css';
 import { Field } from '../ui/field.js';
-import { PlusIcon } from '../ui/icons.js';
+import { PlusIcon, RefreshIcon } from '../ui/icons.js';
+import { ClockIcon, ImportIcon } from '../ui/m8-icons.js';
 import panel from '../ui/panel.module.css';
 import { BackIcon, PlayIcon, StopIcon } from '../ui/program-icons.js';
 import { TrashIcon } from '../ui/rig-icons.js';
 import { useToast } from '../ui/toast.js';
+import { CuelistTimecodeDialog } from './cuelist-timecode-dialog.js';
+import { PcoImportWizard } from './pco-import-wizard.js';
+import { PcoBadge, PcoSyncDialog } from './pco-sync.js';
 import { PendingCountBadge } from './review-ui.js';
 import styles from './cuelists.module.css';
+import tcStyles from './timecode.module.css';
 import { definePanel } from './panel-definition.js';
 
 type DialogState =
   | { kind: 'create' }
   | { kind: 'edit'; cuelist: CuelistListItem }
   | { kind: 'delete'; cuelist: CuelistListItem }
+  | { kind: 'timecode'; cuelist: CuelistListItem }
+  | { kind: 'sync'; cuelist: CuelistListItem }
+  | { kind: 'import' }
   | null;
 
 interface RowProps {
@@ -54,6 +62,8 @@ interface RowProps {
   onEdit: () => void;
   onDuplicate: () => void;
   onDelete: () => void;
+  onTimecode: () => void;
+  onSync: () => void;
 }
 
 function CuelistRow(props: RowProps) {
@@ -89,6 +99,21 @@ function CuelistRow(props: RowProps) {
           </span>
         </span>
         <span className={styles.status}>
+          {cuelist.externalRef || cuelist.timecode?.enabled ? (
+            <span className={styles.badges}>
+              {cuelist.externalRef ? <PcoBadge externalRef={cuelist.externalRef} /> : null}
+              {cuelist.timecode?.enabled ? (
+                <span
+                  className={tcStyles.tcBadge}
+                  data-testid="timecode-badge"
+                  title={t('timecode.cuelist.badgeTitle', { source: cuelist.timecode.source })}
+                >
+                  <ClockIcon size={12} />
+                  {t('timecode.cuelist.badge')}
+                </span>
+              ) : null}
+            </span>
+          ) : null}
           {props.pending > 0 ? <PendingCountBadge count={props.pending} /> : null}
           {active ? (
             <span className={styles.live} data-role="current">
@@ -167,6 +192,26 @@ function CuelistRow(props: RowProps) {
           >
             {t('cuelists.duplicate')}
           </Button>
+          <Button
+            disabled={busy}
+            aria-label={t('timecode.cuelist.open', { name: cuelist.name })}
+            title={t('timecode.cuelist.openTitle')}
+            onClick={props.onTimecode}
+          >
+            <ClockIcon size={16} />
+            {t('timecode.cuelist.button')}
+          </Button>
+          {cuelist.externalRef ? (
+            <Button
+              disabled={busy}
+              aria-label={t('pco.sync.open', { name: cuelist.name })}
+              title={t('pco.sync.openTitle')}
+              onClick={props.onSync}
+            >
+              <RefreshIcon size={16} />
+              {t('pco.sync.button')}
+            </Button>
+          ) : null}
           <Button
             variant="danger"
             disabled={busy}
@@ -259,9 +304,15 @@ function CuelistsPanel() {
       <div className={panel.empty}>
         <p>{canEdit ? t('cuelists.emptyEdit') : t('cuelists.emptyView')}</p>
         {canEdit ? (
-          <Button variant="primary" size="touch" onClick={() => setDialog({ kind: 'create' })}>
-            {t('cuelists.create')}
-          </Button>
+          <div className={styles.emptyActions}>
+            <Button variant="primary" size="touch" onClick={() => setDialog({ kind: 'create' })}>
+              {t('cuelists.create')}
+            </Button>
+            <Button size="touch" onClick={() => setDialog({ kind: 'import' })}>
+              <ImportIcon size={16} />
+              {t('pco.import.button')}
+            </Button>
+          </div>
         ) : null}
       </div>
     );
@@ -282,6 +333,8 @@ function CuelistsPanel() {
             onEdit={() => setDialog({ kind: 'edit', cuelist })}
             onDuplicate={() => void duplicate(cuelist)}
             onDelete={() => setDialog({ kind: 'delete', cuelist })}
+            onTimecode={() => setDialog({ kind: 'timecode', cuelist })}
+            onSync={() => setDialog({ kind: 'sync', cuelist })}
           />
         ))}
       </ul>
@@ -297,6 +350,14 @@ function CuelistsPanel() {
               <PlusIcon size={16} />
               {t('cuelists.create')}
             </Button>
+            <Button
+              size="touch"
+              title={t('pco.import.buttonTitle')}
+              onClick={() => setDialog({ kind: 'import' })}
+            >
+              <ImportIcon size={16} />
+              {t('pco.import.button')}
+            </Button>
             <HistoryButtons history={history} />
           </>
         ) : null}
@@ -311,6 +372,20 @@ function CuelistsPanel() {
         <>
           <CuelistDialog
             state={dialog?.kind === 'create' || dialog?.kind === 'edit' ? dialog : null}
+            onClose={() => setDialog(null)}
+          />
+          <PcoImportWizard
+            open={dialog?.kind === 'import'}
+            onOpenChange={(open) => {
+              if (!open) setDialog(null);
+            }}
+          />
+          <PcoSyncDialog
+            cuelist={dialog?.kind === 'sync' ? dialog.cuelist : null}
+            onClose={() => setDialog(null)}
+          />
+          <CuelistTimecodeDialog
+            cuelist={dialog?.kind === 'timecode' ? dialog.cuelist : null}
             onClose={() => setDialog(null)}
           />
           <ConfirmDialog

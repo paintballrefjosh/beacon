@@ -27,7 +27,8 @@ import controls from '../ui/controls.module.css';
 import { ConfirmDialog, Modal } from '../ui/dialog.js';
 import dialogStyles from '../ui/dialog.module.css';
 import { Field } from '../ui/field.js';
-import { PlusIcon } from '../ui/icons.js';
+import { PlusIcon, RefreshIcon } from '../ui/icons.js';
+import { ClockIcon, ImportIcon, LinkIcon } from '../ui/m8-icons.js';
 import panel from '../ui/panel.module.css';
 import { ListIcon } from '../ui/program-icons.js';
 import { TrashIcon } from '../ui/rig-icons.js';
@@ -35,8 +36,13 @@ import { useCellEditor } from './cell-editor.js';
 import type { CellRef } from './cell-editor.js';
 import grid from './grid.module.css';
 import { definePanel } from './panel-definition.js';
+import { PcoImportWizard } from './pco-import-wizard.js';
+import { PcoBadge, PcoSyncDialog, isRemovedCue } from './pco-sync.js';
 import { AiBadge, ReviewButtons } from './review-ui.js';
+import { TimecodeTriggerDialog } from './timecode-trigger-dialog.js';
+import type { TimecodeTriggerTarget } from './timecode-trigger-dialog.js';
 import styles from './cue-sheet.module.css';
+import tcStyles from './timecode.module.css';
 
 type Col = 'number' | 'name' | 'fadeIn' | 'fadeOut' | 'delayIn' | 'delayOut' | 'wait' | 'notes';
 const COLS: readonly Col[] = [
@@ -57,7 +63,7 @@ const TIMING_FIELD = {
   delayOut: 'delayOutSec',
 } as const;
 
-type TriggerKind = 'go' | 'follow' | 'wait';
+type TriggerKind = 'go' | 'follow' | 'wait' | 'timecode';
 
 function textOf(cue: CueRecord, col: Col): string | null {
   switch (col) {
@@ -88,7 +94,8 @@ function CueSheetPanel() {
   const cuelist = useCuelist(focus.cuelistId);
   const active = useActiveCue(focus.cuelistId);
   const [selection, setSelection] = useState<readonly string[]>([]);
-  const [dialog, setDialog] = useState<'delete' | 'renumber' | null>(null);
+  const [dialog, setDialog] = useState<'delete' | 'renumber' | 'import' | 'sync' | null>(null);
+  const [timecodeTarget, setTimecodeTarget] = useState<TimecodeTriggerTarget | null>(null);
   const [busy, setBusy] = useState(false);
   // Errors of toolbar and toggle actions have no cell to sit next to: show them as a banner.
   const [problem, setProblem] = useState<string | null>(null);
@@ -113,6 +120,13 @@ function CueSheetPanel() {
   const orderedIds = useMemo<string[]>(() => cues.map((c) => c.id), [cues]);
   // The review column (Approve / Reject) only takes room while an AI change waits.
   const hasPending = useMemo(() => cues.some((c) => reviewOf(c)?.status === 'pending'), [cues]);
+  // The timecode column only takes room when the cuelist follows timecode or a cue has a time.
+  const hasTimecode = useMemo(
+    () =>
+      cuelist.data?.timecode?.enabled === true || cues.some((c) => c.trigger.kind === 'timecode'),
+    [cuelist.data, cues],
+  );
+  const pcoRef = cuelist.data?.externalRef;
 
   useEffect(() => {
     if (cuelist.data) {
@@ -238,9 +252,24 @@ function CueSheetPanel() {
       await run(cueUpdate, { cueId: cue.id, markEnabled: !cue.markEnabled });
     });
 
+  const editTimecode = (cue: CueRecord) => {
+    if (!cuelist.data) return;
+    setProblem(null);
+    setTimecodeTarget({
+      cueId: cue.id,
+      cueNumber: cue.number,
+      frame: cue.trigger.kind === 'timecode' ? cue.trigger.frame : '',
+      cuelist: { id: cuelist.data.id, timecode: cuelist.data.timecode },
+    });
+  };
+
   const setTriggerKind = (cue: CueRecord, kind: TriggerKind) =>
     guarded(async () => {
       setProblem(null);
+      if (kind === 'timecode') {
+        editTimecode(cue);
+        return;
+      }
       const trigger: CueTrigger =
         kind === 'go' ? { kind: 'go' } : { kind, waitSec: triggerWait(cue.trigger) ?? 0 };
       await run(cueSetTiming, { cueId: cue.id, trigger });
@@ -361,9 +390,15 @@ function CueSheetPanel() {
       <div className={panel.empty}>
         <p>{canEdit ? t('cueSheet.emptyEdit') : t('cueSheet.emptyView')}</p>
         {canEdit ? (
-          <Button variant="primary" size="touch" disabled={busy} onClick={() => void addCue()}>
-            {t('cueSheet.addCue')}
-          </Button>
+          <div className={styles.emptyActions}>
+            <Button variant="primary" size="touch" disabled={busy} onClick={() => void addCue()}>
+              {t('cueSheet.addCue')}
+            </Button>
+            <Button size="touch" disabled={busy} onClick={() => setDialog('import')}>
+              <ImportIcon size={16} />
+              {t('pco.import.button')}
+            </Button>
+          </div>
         ) : null}
       </div>
     );
@@ -380,7 +415,9 @@ function CueSheetPanel() {
         tabIndex={0}
         onKeyDown={onGridKeyDown}
       >
-        <div className={`${grid.grid} ${styles.grid} ${hasPending ? styles.gridReview : ''}`}>
+        <div
+          className={`${grid.grid} ${styles.grid} ${hasPending ? styles.gridReview : ''} ${hasTimecode ? styles.gridTimecode : ''}`}
+        >
           <div className={`${grid.row} ${grid.head}`} role="row" aria-rowindex={1}>
             <div role="columnheader">{t('cueSheet.column.number')}</div>
             <div role="columnheader">{t('cueSheet.column.name')}</div>
@@ -402,6 +439,11 @@ function CueSheetPanel() {
               {t('cueSheet.column.delayOut')}
             </div>
             <div role="columnheader">{t('cueSheet.column.trigger')}</div>
+            {hasTimecode ? (
+              <div role="columnheader" title={t('cueSheet.timecodeTitle')}>
+                {t('cueSheet.column.timecode')}
+              </div>
+            ) : null}
             <div role="columnheader" className={grid.right}>
               {t('cueSheet.column.wait')}
             </div>
@@ -425,6 +467,7 @@ function CueSheetPanel() {
             const modeLabel = t(`cueSheet.mode.${cue.mode}`);
             const review = reviewOf(cue);
             const pending = review?.status === 'pending' ? review : null;
+            const removed = cue.externalRef !== undefined && isRemovedCue(cue.name);
             const cell = (col: Col, content: ReactNode, className = '') => (
               <div
                 role="gridcell"
@@ -449,7 +492,7 @@ function CueSheetPanel() {
             return (
               <div
                 key={cue.id}
-                className={`${grid.row} ${isSelected ? grid.selected : ''} ${isLive ? styles.live : ''} ${isNext ? styles.next : ''}`}
+                className={`${grid.row} ${isSelected ? grid.selected : ''} ${isLive ? styles.live : ''} ${isNext ? styles.next : ''} ${removed ? styles.removed : ''}`}
                 role="row"
                 aria-rowindex={index + 2}
                 aria-selected={isSelected}
@@ -457,6 +500,7 @@ function CueSheetPanel() {
                 data-live={isLive ? 'true' : undefined}
                 data-next={isNext ? 'true' : undefined}
                 data-pending={pending ? 'true' : undefined}
+                data-removed={removed ? 'true' : undefined}
                 data-fading={fading ? 'true' : undefined}
                 title={
                   isLive ? t('cueSheet.liveTitle') : isNext ? t('cueSheet.nextTitle') : undefined
@@ -471,6 +515,20 @@ function CueSheetPanel() {
                   'name',
                   <>
                     {pending ? <AiBadge review={pending} /> : null}
+                    {cue.externalRef ? (
+                      <span
+                        className={styles.pcoLink}
+                        data-testid="cue-pco-link"
+                        title={t('pco.cue.linked')}
+                        role="img"
+                        aria-label={t('pco.cue.linked')}
+                      >
+                        <LinkIcon size={13} />
+                      </span>
+                    ) : null}
+                    {removed ? (
+                      <span className={styles.removedTag}>{t('pco.cue.removed')}</span>
+                    ) : null}
                     {cue.name}
                   </>,
                 )}
@@ -546,25 +604,47 @@ function CueSheetPanel() {
                   `${grid.mono} ${grid.right}`,
                 )}
                 <div role="gridcell">
-                  {cue.trigger.kind === 'timecode' ? (
-                    <span className={grid.muted}>{t('cueSheet.trigger.timecode')}</span>
-                  ) : (
-                    <select
-                      className={grid.cellSelect}
-                      value={cue.trigger.kind}
-                      disabled={!canEdit || busy}
-                      aria-label={t('cueSheet.triggerOf', { number: cue.number })}
-                      onClick={(event) => event.stopPropagation()}
-                      onChange={(event) =>
-                        void setTriggerKind(cue, event.target.value as TriggerKind)
-                      }
-                    >
-                      <option value="go">{t('cueSheet.trigger.go')}</option>
-                      <option value="follow">{t('cueSheet.trigger.follow')}</option>
-                      <option value="wait">{t('cueSheet.trigger.wait')}</option>
-                    </select>
-                  )}
+                  <select
+                    className={grid.cellSelect}
+                    value={cue.trigger.kind}
+                    disabled={!canEdit || busy}
+                    aria-label={t('cueSheet.triggerOf', { number: cue.number })}
+                    onClick={(event) => event.stopPropagation()}
+                    onChange={(event) =>
+                      void setTriggerKind(cue, event.target.value as TriggerKind)
+                    }
+                  >
+                    <option value="go">{t('cueSheet.trigger.go')}</option>
+                    <option value="follow">{t('cueSheet.trigger.follow')}</option>
+                    <option value="wait">{t('cueSheet.trigger.wait')}</option>
+                    <option value="timecode">{t('cueSheet.trigger.timecode')}</option>
+                  </select>
                 </div>
+                {hasTimecode ? (
+                  <div role="gridcell" data-col="timecode">
+                    {cue.trigger.kind === 'timecode' ? (
+                      <button
+                        type="button"
+                        className={tcStyles.tcChip}
+                        disabled={!canEdit || busy}
+                        aria-label={t('cueSheet.timecodeOf', {
+                          number: cue.number,
+                          frame: cue.trigger.frame,
+                        })}
+                        title={t('cueSheet.timecodeEdit')}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          editTimecode(cue);
+                        }}
+                      >
+                        <ClockIcon size={12} />
+                        {cue.trigger.frame}
+                      </button>
+                    ) : (
+                      <span className={grid.muted}>—</span>
+                    )}
+                  </div>
+                ) : null}
                 {cell(
                   'wait',
                   wait === null ? '—' : `${formatSeconds(wait)} s`,
@@ -663,6 +743,21 @@ function CueSheetPanel() {
           </>
         ) : null}
         <span className={panel.spacer} />
+        {ready && pcoRef ? (
+          <>
+            <PcoBadge externalRef={pcoRef} />
+            {canEdit ? (
+              <Button
+                disabled={busy}
+                title={t('pco.sync.openTitle')}
+                onClick={() => setDialog('sync')}
+              >
+                <RefreshIcon size={16} />
+                {t('pco.sync.button')}
+              </Button>
+            ) : null}
+          </>
+        ) : null}
         {ready ? (
           <span className={panel.muted} aria-live="polite">
             {t('cueSheet.summary', { count: cues.length, selected: selectedCues.length })}
@@ -698,6 +793,16 @@ function CueSheetPanel() {
             busy={busy}
             onConfirm={() => void deleteSelected()}
           />
+          <PcoImportWizard
+            open={dialog === 'import'}
+            onOpenChange={(open) => setDialog(open ? 'import' : null)}
+            initialCuelistId={focus.cuelistId}
+          />
+          <PcoSyncDialog
+            cuelist={dialog === 'sync' && cuelist.data ? cuelist.data : null}
+            onClose={() => setDialog(null)}
+          />
+          <TimecodeTriggerDialog target={timecodeTarget} onClose={() => setTimecodeTarget(null)} />
           <RenumberDialog
             open={dialog === 'renumber'}
             onOpenChange={(open) => setDialog(open ? 'renumber' : null)}

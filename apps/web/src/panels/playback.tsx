@@ -31,6 +31,7 @@ import { BackIcon, PlayIcon, StopIcon } from '../ui/program-icons.js';
 import styles from './playback.module.css';
 import { definePanel } from './panel-definition.js';
 import { TempoControls } from './tempo-controls.js';
+import { TimecodeReadout } from './timecode-readout.js';
 
 /** A binding as short text for a hint ("Shift+Space"), or a dash when unbound. */
 function shortcutLabel(binding: string | undefined): string {
@@ -130,6 +131,8 @@ function CuelistStrip({ cuelist, live, withCues, focused, canRun, run }: StripPr
           <span className={styles.cueName}>{nextCue?.name ?? ''}</span>
         </span>
       </div>
+
+      <TimecodeReadout settings={cuelist.timecode} size="compact" />
 
       <div
         className={styles.progress}

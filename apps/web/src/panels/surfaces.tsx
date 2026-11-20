@@ -75,6 +75,7 @@ function SurfaceItem(props: { surface: SurfaceView; selected: boolean; onSelect:
           {surface.kind === 'midi'
             ? (surface.midi?.inputName ?? t('surfaces.kind.midi'))
             : t('surfaces.osc.port', { port: surface.osc?.listenPort ?? 0 })}
+          {surface.mtcIn ? ` · ${t('surfaces.mtcBadge')}` : ''}
         </span>
         <span className={styles.status} data-state={state}>
           {t(`surfaces.status.${state}`)}

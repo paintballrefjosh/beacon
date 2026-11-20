@@ -483,3 +483,10 @@
 .lockState.lockOn {
   border-color: var(--warn);
 }
+
+/* The timecode of a cuelist that follows one, under the current cue. */
+.timecode {
+  container-type: inline-size;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
+}

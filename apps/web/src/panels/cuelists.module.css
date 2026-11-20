@@ -75,6 +75,13 @@
   min-width: 0;
 }
 
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-1);
+}
+
 .next {
   color: var(--text-muted);
   font-family: var(--font-mono);
@@ -133,4 +140,11 @@
   .formGrid {
     grid-template-columns: 1fr;
   }
+}
+
+.emptyActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
 }

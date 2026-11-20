@@ -77,3 +77,10 @@ export function formatTime(value: Date | string | number): string {
   if (Number.isNaN(date.getTime())) return '';
   return new Intl.DateTimeFormat(intlLocale(), { timeStyle: 'short' }).format(date);
 }
+
+/** A date without a time, e.g. a service date ("Nov 29, 2026"). */
+export function formatDate(value: Date | string | number): string {
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return new Intl.DateTimeFormat(intlLocale(), { dateStyle: 'medium' }).format(date);
+}
