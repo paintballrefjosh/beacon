@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { cueSheetPanel } from '../src/panels/cue-sheet.js';
 import { cuelistsPanel } from '../src/panels/cuelists.js';
-import { integrationsPanel } from '../src/panels/integrations.js';
+import { integrationsPanel } from '../src/panels/integrations/integrations-panel.js';
 import type { PanelProps } from '../src/panels/panel-definition.js';
 import { PcoImportWizard } from '../src/panels/pco-import-wizard.js';
 import { cueFocus } from '../src/state/cue-focus.js';
@@ -22,7 +22,7 @@ beforeEach(() => cueFocus.clear());
 describe('Planning Center connection (Integrations panel)', () => {
   it('is an Admin panel', () => {
     expect(integrationsPanel.id).toBe('integrations');
-    expect(integrationsPanel.permission).toBe('integrations.manage');
+    expect(integrationsPanel.permission).toBe('surfaces.configure');
   });
 
   it('connects with an Application ID and Secret and never shows the secret again', async () => {

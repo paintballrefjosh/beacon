@@ -1,5 +1,7 @@
 import type { Permission } from '@beacon/core';
 import { aiReviewPanel } from './ai-review.js';
+import { integrationsPanel } from './integrations/integrations-panel.js';
+import { proPresenterPanel } from './propresenter.js';
 import { adminAuditPanel } from './admin-audit.js';
 import { adminRolesPanel } from './admin-roles.js';
 import { adminSettingsPanel } from './admin-settings.js';
@@ -12,7 +14,6 @@ import { cuelistsPanel } from './cuelists.js';
 import { effectsPanel } from './effects.js';
 import { fixtureInspectorPanel } from './fixture-inspector.js';
 import { groupsPanel } from './groups.js';
-import { integrationsPanel } from './integrations.js';
 import { libraryPanel } from './library.js';
 import { outputMonitorPanel } from './output-monitor.js';
 import { outputSettingsPanel } from './output-settings.js';
@@ -61,10 +62,11 @@ export const PANELS: readonly PanelDefinition[] = [
   adminTokensPanel,
   adminSettingsPanel,
   adminAuditPanel,
-  integrationsPanel,
   surfacesPanel,
   timecodePanel,
   rdmPanel,
+  proPresenterPanel,
+  integrationsPanel,
 ];
 
 const BY_ID: ReadonlyMap<string, PanelDefinition> = new Map(

@@ -69,6 +69,7 @@ describe('panel registry', () => {
         'rdm',
         'integrations',
         'timecode',
+        'propresenter',
       ].sort(),
     );
   });
@@ -109,6 +110,8 @@ describe('panel registry', () => {
       'profileEditor',
       'surfaces',
       'timecode',
+      'propresenter',
+      'integrations',
     ]);
     expect(ids('admin')).toEqual([
       'service',
@@ -136,10 +139,11 @@ describe('panel registry', () => {
       'adminTokens',
       'adminSettings',
       'adminAudit',
-      'integrations',
       'surfaces',
       'timecode',
       'rdm',
+      'propresenter',
+      'integrations',
     ]);
   });
 

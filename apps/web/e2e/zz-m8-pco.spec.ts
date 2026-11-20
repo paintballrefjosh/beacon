@@ -19,7 +19,7 @@ import { MockPco, sundayServiceTypes } from './pco-mock.js';
  */
 
 const SHOTS = process.env['E2E_SHOTS'];
-const PORT = Number(process.env['E2E_PORT'] ?? 18080) + 2;
+const PORT = Number(process.env['E2E_PORT'] ?? 18080) + 4;
 const BASE = `http://127.0.0.1:${PORT}`;
 
 const mock = new MockPco();

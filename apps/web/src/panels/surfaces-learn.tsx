@@ -82,6 +82,12 @@ export interface TargetPickerProps {
   initial?: Pick<LearnTarget, 'command' | 'args' | 'behavior'>;
   /** The chosen target, or `null` while the choice is incomplete. Called when it changes. */
   onChange: (target: LearnTarget | null) => void;
+  /**
+   * Offer only things that need no level (no faders) and hide the "control behavior" choice:
+   * for callers that fire an action from an event instead of a physical control (ProPresenter
+   * triggers). The target's behavior is always `trigger`.
+   */
+  triggerOnly?: boolean;
 }
 
 /**
@@ -89,9 +95,13 @@ export interface TargetPickerProps {
  * cuelist number to fill in, and "Other command" for any registry command with a form for its
  * arguments.
  */
-export function TargetPicker({ initial, onChange }: TargetPickerProps) {
+export function TargetPicker({ initial, onChange, triggerOnly = false }: TargetPickerProps) {
   const { t } = useTranslation();
   const cuelists = useCuelists();
+  const friendlyTargets = useMemo(
+    () => FRIENDLY_TARGETS.filter((entry) => !triggerOnly || entry.behavior === 'trigger'),
+    [triggerOnly],
+  );
   const startFriendly = initial ? friendlyFromTarget(initial) : null;
   const startAdvanced = initial && !startFriendly;
 
@@ -102,7 +112,9 @@ export function TargetPicker({ initial, onChange }: TargetPickerProps) {
     startFriendly?.values ?? { cuelistNumber: '1', cueNumber: '1' },
   );
   const [command, setCommand] = useState(initial?.command ?? 'cuelist.go');
-  const [behavior, setBehavior] = useState<BindingBehavior>(initial?.behavior ?? 'trigger');
+  const [behavior, setBehavior] = useState<BindingBehavior>(
+    triggerOnly ? 'trigger' : (initial?.behavior ?? 'trigger'),
+  );
   const definition = getCommandDefinition(command);
   const form = useMemo(
     () => (definition ? argFields(definition, behavior) : { fields: [], hasExtra: false }),
@@ -125,13 +137,23 @@ export function TargetPicker({ initial, onChange }: TargetPickerProps) {
 
   const target = useMemo((): LearnTarget | null => {
     if (choice !== ADVANCED) {
-      const entry = FRIENDLY_TARGETS.find((candidate) => candidate.id === choice);
+      const entry = friendlyTargets.find((candidate) => candidate.id === choice);
       return entry ? buildFriendlyTarget(entry, friendly) : null;
     }
     if (!definition) return null;
     const composed = composeArgs(definition, behavior, form.fields, values, extra);
     return composed.ok ? { command, args: composed.args, behavior } : null;
-  }, [choice, friendly, definition, behavior, form.fields, values, extra, command]);
+  }, [
+    choice,
+    friendly,
+    friendlyTargets,
+    definition,
+    behavior,
+    form.fields,
+    values,
+    extra,
+    command,
+  ]);
 
   useEffect(() => {
     if (choice !== ADVANCED || !definition) {
@@ -150,7 +172,7 @@ export function TargetPicker({ initial, onChange }: TargetPickerProps) {
     onChange(target);
   }, [target, onChange]);
 
-  const current = FRIENDLY_TARGETS.find((candidate) => candidate.id === choice);
+  const current = friendlyTargets.find((candidate) => candidate.id === choice);
 
   return (
     <div className={styles.picker}>
@@ -160,7 +182,7 @@ export function TargetPicker({ initial, onChange }: TargetPickerProps) {
           value={choice}
           onChange={(event) => setChoice(event.target.value)}
         >
-          {FRIENDLY_TARGETS.map((entry) => (
+          {friendlyTargets.map((entry) => (
             <option key={entry.id} value={entry.id}>
               {t(`surfaces.targets.${entry.id}`)}
             </option>
@@ -218,22 +240,24 @@ export function TargetPicker({ initial, onChange }: TargetPickerProps) {
               ))}
             </select>
           </Field>
-          <Field
-            label={t('surfaces.picker.behavior')}
-            hint={t(`surfaces.behaviorHint.${behavior}`)}
-          >
-            <select
-              className={controls.select}
-              value={behavior}
-              onChange={(event) => setBehavior(event.target.value as BindingBehavior)}
+          {triggerOnly ? null : (
+            <Field
+              label={t('surfaces.picker.behavior')}
+              hint={t(`surfaces.behaviorHint.${behavior}`)}
             >
-              {BINDING_BEHAVIORS.map((candidate) => (
-                <option key={candidate} value={candidate}>
-                  {t(`surfaces.behavior.${candidate}`)}
-                </option>
-              ))}
-            </select>
-          </Field>
+              <select
+                className={controls.select}
+                value={behavior}
+                onChange={(event) => setBehavior(event.target.value as BindingBehavior)}
+              >
+                {BINDING_BEHAVIORS.map((candidate) => (
+                  <option key={candidate} value={candidate}>
+                    {t(`surfaces.behavior.${candidate}`)}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
           {definition ? <p className={styles.note}>{definition.description}</p> : null}
           <div className={styles.argGrid}>
             {form.fields.map((field) => (

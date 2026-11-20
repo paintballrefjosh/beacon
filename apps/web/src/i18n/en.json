@@ -1696,10 +1696,6 @@
       "notSetUp": "This cuelist does not follow timecode yet. Use the Timecode button in the Cuelists panel to set it up."
     }
   },
-  "integrations": {
-    "panelTitle": "Integrations",
-    "panelDescription": "Connections to outside services such as Planning Center"
-  },
   "shortcuts": {
     "help": "Keyboard: GO, Back and Clear selection have keys (see Keyboard shortcuts in the user menu). Shortcuts are off while typing, in dialogs, and when a button or slider has focus.",
     "title": "Keyboard shortcuts",
@@ -2822,6 +2818,198 @@
       "noAddresses": "No network address was found. Connect this computer to the network.",
       "addresses": "Network addresses",
       "open": "Open"
+    }
+  },
+  "integrations": {
+    "panelTitle": "Integrations",
+    "panelDescription": "Connect other software: Planning Center and ProPresenter",
+    "sections": {
+      "label": "Integrations",
+      "pco": "Planning Center",
+      "propresenter": "ProPresenter"
+    }
+  },
+  "propresenter": {
+    "panelTitle": "ProPresenter triggers",
+    "panelDescription": "Run cues when ProPresenter changes slide or song",
+    "status": {
+      "connected": "Connected",
+      "connecting": "Connecting…",
+      "error": "Cannot connect",
+      "disabled": "Turned off",
+      "mode": {
+        "stream": "Live updates",
+        "poll": "Polling"
+      },
+      "version": "ProPresenter {{version}}",
+      "lastEvent": "Last change {{time}}",
+      "noEvents": "No slide changes yet"
+    },
+    "monitor": {
+      "title": "Live ProPresenter",
+      "slide": "slide {{number}}",
+      "nothingActive": "No presentation is active",
+      "noConnections": "No ProPresenter connection yet. Add one in the Integrations panel (ProPresenter).",
+      "createRule": "Create rule from current slide"
+    },
+    "rules": {
+      "title": "Rules",
+      "add": "Add rule",
+      "empty": "No rules yet. Add a rule to run a cue when ProPresenter changes slide.",
+      "orderHint": "Rules run top to bottom; the first one that matches wins unless it continues.",
+      "moveUp": "Move rule up",
+      "moveDown": "Move rule down",
+      "position": "Rule {{n}}",
+      "enabled": "On",
+      "enabledFor": "Rule {{n}} is on",
+      "continue": "Continue",
+      "continueFor": "Rule {{n}} continues to the next rules",
+      "deleteTitle": "Delete rule",
+      "deleteMessage": "Delete this rule? You can undo it from the history."
+    },
+    "fired": {
+      "never": "Has not fired yet",
+      "ok": "Fired {{time}}",
+      "failed": "Failed {{time}}: {{reason}}",
+      "error": {
+        "SHOW_LOCKED": "Show Lock is on, so rules cannot run actions that change the show. Turn Show Lock off or use a playback action.",
+        "FORBIDDEN": "Not allowed: a ProPresenter rule runs like a control surface and may only use playback actions.",
+        "NOT_FOUND": "The cuelist or cue was not found.",
+        "VALIDATION": "The action's settings are not valid.",
+        "CONFLICT": "The action could not run right now.",
+        "other": "The action failed ({{code}})."
+      }
+    },
+    "preview": {
+      "pair": "slide {{slide}} → cue {{cue}}",
+      "none": "slide {{slide}} → no cue",
+      "noneHint": "Slides that map below cue 1 do nothing."
+    },
+    "summary": {
+      "whenSlide": "When {{presentation}} goes to {{slide}}",
+      "whenPresentation": "When {{presentation}} is selected",
+      "anyPresentation": "**any presentation**",
+      "anySlide": "**any slide**",
+      "presName": "**{{name}}**",
+      "presContains": "a presentation containing **{{text}}**",
+      "presUuid": "presentation **{{uuid}}…**",
+      "slideNumber": "**slide {{n}}**",
+      "aSlide": "a slide",
+      "slideIn": "in **{{group}}**",
+      "slideLabelled": "labelled **{{label}}**",
+      "slideContaining": "containing **“{{text}}”**",
+      "and": " and ",
+      "onConnection": " (on **{{connection}}**)",
+      "unknownConnection": "a removed connection",
+      "then": " → ",
+      "follow": "follow the slides in **{{cuelist}}** ({{preview}} …)",
+      "go": "GO the next cue in **{{cuelist}}**",
+      "back": "go Back in **{{cuelist}}**",
+      "release": "Release **{{cuelist}}**",
+      "jump": "GO cue **{{cue}}** in **{{cuelist}}**",
+      "other": "{{action}}",
+      "cuelistN": "cuelist {{n}}",
+      "cuelistUnknown": "a cuelist"
+    },
+    "editor": {
+      "addTitle": "Add ProPresenter rule",
+      "editTitle": "Edit ProPresenter rule",
+      "when": "When",
+      "then": "Then",
+      "options": "Options",
+      "event": "What happens in ProPresenter",
+      "eventSlide": "A slide is shown",
+      "eventPresentation": "A presentation is selected",
+      "connection": "On which ProPresenter",
+      "anyConnection": "Any connection",
+      "unknownConnection": "(removed connection)",
+      "presentation": "Presentation",
+      "presentationMatch": "Match the presentation",
+      "mode": {
+        "any": "Any presentation",
+        "name": "Name is exactly",
+        "contains": "Name contains",
+        "uuid": "Exact file (id)"
+      },
+      "presentationName": "Presentation name",
+      "presentationContains": "Name contains",
+      "presentationUuid": "Presentation id",
+      "presentationUuidHint": "ProPresenter's unique id for the presentation. It survives renaming.",
+      "useCurrent": "Use the current presentation: {{name}}",
+      "noCurrent": "Connect to ProPresenter and show a presentation to pick it here.",
+      "slide": "Slide",
+      "slideHint": "Leave empty to react to every slide. Slides are numbered from 1, as in ProPresenter.",
+      "slideNumber": "Slide number",
+      "slideLabel": "Label is",
+      "slideGroup": "Group is (Verse 1, Chorus…)",
+      "slideText": "Text contains",
+      "pickSlide": "Pick from the current slides",
+      "hideSlides": "Hide the slide list",
+      "slidesUnavailable": "The slides could not be read. Is ProPresenter connected with a presentation open?",
+      "noSlides": "This presentation has no slides.",
+      "slideTable": "Slides of the current presentation",
+      "col": {
+        "number": "#",
+        "group": "Group",
+        "label": "Label",
+        "text": "Text"
+      },
+      "use": "Use",
+      "useSlide": "Use slide {{number}}",
+      "actionKind": "What to do",
+      "actionFollow": "Follow slides → cues",
+      "actionRun": "Run an action",
+      "followHint": "Slide N fires the cue numbered N plus the offset, so the cues of a song follow its slides.",
+      "runHint": "Runs like a control surface button, so playback actions work. Edits to the show are not allowed.",
+      "cuelist": "Cuelist",
+      "chooseCuelist": "Choose a cuelist",
+      "cuelistOption": "{{number}} · {{name}}",
+      "cuelistMissing": "Cuelist {{number}} (not in this show)",
+      "offset": "Offset",
+      "offsetHint": "1 makes slide 1 fire cue 1 (slides count from 0 inside ProPresenter).",
+      "name": "Name (optional)",
+      "nameHint": "A label for the rule list.",
+      "continue": "Also run the rules after this one",
+      "continueHint": "Normally the first matching rule ends the check. Turn this on to let later rules match too.",
+      "enabled": "Rule is on",
+      "add": "Add rule",
+      "errors": {
+        "required": "This is needed.",
+        "integer": "Enter a whole number.",
+        "range": "That number is out of range.",
+        "tooLong": "Too long (300 characters at most)."
+      }
+    },
+    "connections": {
+      "title": "ProPresenter connections",
+      "intro": "Beacon follows the slides of one or more ProPresenter 7 machines over the network.",
+      "empty": "No ProPresenter connections yet.",
+      "add": "Add connection",
+      "addTitle": "Add ProPresenter connection",
+      "editTitle": "Edit ProPresenter connection",
+      "help": "In ProPresenter open Settings → Network, turn on Enable Network and note the port shown there.",
+      "name": "Name",
+      "host": "Host",
+      "hostHint": "The machine's name or IP address, without http://.",
+      "port": "Port",
+      "portHint": "The port from ProPresenter → Settings → Network.",
+      "enabled": "Connection is on",
+      "enabledShort": "On",
+      "enabledFor": "{{name}} is on",
+      "pollFallback": "Poll if live updates are unavailable",
+      "pollFallbackHint": "Older ProPresenter builds have no update stream; Beacon then checks four times a second instead.",
+      "fireOnConnect": "Run the rules for the slide showing when connecting",
+      "fireOnConnectHint": "Off by default: connecting mid-service never fires a cue.",
+      "fireOnConnectWarning": "Careful: every time Beacon connects or reconnects it will run the rules for the slide that is showing, which can jump cues in the middle of a service. Leave this off unless you want that.",
+      "deleteTitle": "Delete ProPresenter connection",
+      "deleteMessage": "Delete the connection “{{name}}”? Rules for it are kept but stop matching.",
+      "errors": {
+        "required": "This is needed.",
+        "scheme": "Enter only the name or IP address, without http://.",
+        "portInHost": "Put the port in the Port field.",
+        "badHost": "Enter a host name or IP address without spaces or slashes.",
+        "port": "The port must be a number from 1 to 65535."
+      }
     }
   }
 }
