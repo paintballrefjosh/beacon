@@ -204,10 +204,12 @@ test('the Beacon lighthouse sits left of the name, and is the favicon', async ({
   const nameBox = (await brand.boundingBox())!;
   expect(logoBox.x + logoBox.width).toBeLessThanOrEqual(nameBox.x + 1);
   expect(logoBox.width).toBeGreaterThanOrEqual(20);
-  await page.screenshot({
-    path: SHOTS ? `${SHOTS}/m10-topbar-dark.png` : '/dev/null',
-    clip: { x: 0, y: 0, width: 700, height: 56 },
-  });
+  if (SHOTS) {
+    await page.screenshot({
+      path: `${SHOTS}/m10-topbar-dark.png`,
+      clip: { x: 0, y: 0, width: 700, height: 56 },
+    });
+  }
 
   // Favicon and PWA icons are the lighthouse too, and are served.
   await expect(page.locator('link[rel="icon"][type="image/svg+xml"]')).toHaveAttribute(
@@ -232,10 +234,12 @@ test('the Beacon lighthouse sits left of the name, and is the favicon', async ({
   // In the light theme the logo is still drawn (theme colors, no dark tile) and still readable.
   await setTheme(page, 'Light');
   await expect(logo).toBeVisible();
-  await page.screenshot({
-    path: SHOTS ? `${SHOTS}/m10-topbar-light.png` : '/dev/null',
-    clip: { x: 0, y: 0, width: 700, height: 56 },
-  });
+  if (SHOTS) {
+    await page.screenshot({
+      path: `${SHOTS}/m10-topbar-light.png`,
+      clip: { x: 0, y: 0, width: 700, height: 56 },
+    });
+  }
 });
 
 test('layout undo and redo: buttons, keys, one step per resize drag', async ({ page }) => {
