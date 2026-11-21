@@ -114,23 +114,93 @@
   color: var(--accent);
 }
 
-/* The running cue (once playback reports it): a left bar and a tinted row. */
+/*
+ * Row states. The selected row gets a yellow border and no background; the running row is green
+ * (a fill that grows over the fade, see cue-fill) and turns a lighter green on hover; a selected
+ * running row has both. The next cue has a blue marker on its left edge.
+ */
+.cueRow {
+  position: relative;
+}
+
+.selected {
+  z-index: 1;
+}
+
+/* The border is drawn over the row (not as an outline, which the progress fill would cover). */
+.selected::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border: 2px solid var(--cue-select);
+  pointer-events: none;
+}
+
 .live {
-  background-color: var(--ok-bg);
-  box-shadow: inset 3px 0 0 var(--ok);
+  --cue-fill: var(--ok-bg);
 }
 
-/* The fade of the running cue as a thin bar along the bottom of its row. */
-.live[data-fading='true'] {
-  background-image: linear-gradient(var(--accent), var(--accent));
-  background-repeat: no-repeat;
-  background-position: left bottom;
-  background-size: calc(var(--progress, 0) * 100%) 3px;
+.live::before,
+.next::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 2;
+  width: 3px;
+  background: var(--ok);
+  pointer-events: none;
 }
 
-/* The cue the next GO will run. */
-.next {
-  box-shadow: inset 3px 0 0 var(--accent);
+.next::before {
+  background: var(--info);
+}
+
+/* Beats the table's grey hover: the running row keeps its green and just gets lighter. */
+.cueRow.live[data-live='true']:hover {
+  --cue-fill: var(--ok-bg-hover);
+  background: var(--ok-bg-hover);
+}
+
+.cueRow.live[data-live='true'][data-fading='true']:hover {
+  background: transparent;
+}
+
+/* A cue fading out after Release: the stripes drain away to the left. */
+.releasing {
+  --cue-fill-out: var(--warn-bg);
+}
+
+/* The Vertical / Horizontal switch of the toolbar. */
+.layoutToggle {
+  display: inline-flex;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+}
+
+.layoutButton {
+  min-height: var(--control-h);
+  padding: 0 var(--space-3);
+  background: var(--bg-surface);
+  border: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.layoutButton + .layoutButton {
+  border-left: 1px solid var(--border-strong);
+}
+
+.layoutButton:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.layoutButton[aria-pressed='true'] {
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 @media (pointer: coarse) {

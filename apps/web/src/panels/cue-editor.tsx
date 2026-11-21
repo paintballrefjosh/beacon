@@ -370,7 +370,15 @@ function CueEditorPanel() {
                               className={styles.valueButton}
                               disabled={!canEdit}
                               aria-label={t('cueEditor.editValue', { name: rowLabel })}
-                              onClick={() => editor.start(id, 'value')}
+                              title={t('cueEditor.editValueHint')}
+                              onDoubleClick={() => editor.start(id, 'value')}
+                              onKeyDown={(event) => {
+                                // Double-click (or Enter / F2) edits; a single click only focuses.
+                                if (event.key === 'Enter' || event.key === 'F2') {
+                                  event.preventDefault();
+                                  editor.start(id, 'value');
+                                }
+                              }}
                             >
                               {unit === 'percent'
                                 ? `${formatPercent(row.value.value)}%`

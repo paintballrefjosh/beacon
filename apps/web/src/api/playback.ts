@@ -1,7 +1,7 @@
 import type { CuelistPlaybackState, PlaybackState } from '@beacon/core';
 import { useQuery } from '@tanstack/react-query';
 import type { QueryClient } from '@tanstack/react-query';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { playbackWithTempoSchema } from './effects-contract.js';
 import type { TempoState } from './effects-contract.js';
 import { liveKeys, useLiveFeeds } from './live-feed.js';
@@ -181,6 +181,40 @@ export function useActiveCue(cuelistId: string | null): ActiveCue | null {
       releasing: live.releasing,
     };
   }, [live]);
+}
+
+/** The cue a cuelist is releasing and how far the release fade has got. */
+export interface ReleasingCue {
+  cueId: string | null;
+  cueNumber: string;
+  /** Progress of the release fade, 0..1 (1 = the cuelist is off). */
+  progress: number;
+}
+
+/**
+ * The cue that is fading out because its cuelist is being released, or `null`. The server reports
+ * no active cue while a release runs (only `releasing` and the fade's `progress`), so this
+ * remembers the cue the cuelist was last running.
+ */
+export function useReleasingCue(cuelistId: string | null): ReleasingCue | null {
+  const live = useCuelistLive(cuelistId);
+  const [last, setLast] = useState<{
+    cuelistId: string;
+    cueId: string | null;
+    cueNumber: string;
+  } | null>(null);
+  if (live && cuelistId !== null && live.activeCueNumber !== null) {
+    if (
+      last?.cuelistId !== cuelistId ||
+      last.cueId !== live.activeCueId ||
+      last.cueNumber !== live.activeCueNumber
+    ) {
+      setLast({ cuelistId, cueId: live.activeCueId, cueNumber: live.activeCueNumber });
+    }
+  }
+  if (!live || !live.releasing || live.activeCueNumber !== null) return null;
+  if (!last || last.cuelistId !== cuelistId) return null;
+  return { cueId: last.cueId, cueNumber: last.cueNumber, progress: live.progress };
 }
 
 /**
