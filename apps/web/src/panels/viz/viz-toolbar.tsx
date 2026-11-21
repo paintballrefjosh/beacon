@@ -23,6 +23,10 @@ export interface VizToolbarProps {
   onReset: () => void;
   onFrame: () => void;
   summary: string;
+  /** Name of the venue's room model, when it has one. */
+  roomName?: string | null;
+  /** Open the room & scene settings (hidden for people who cannot edit the venue). */
+  onOpenScene?: (() => void) | undefined;
   /** Camera and display controls need a scene (WebGL available). */
   disabled: boolean;
 }
@@ -84,6 +88,21 @@ export function VizToolbar(props: VizToolbarProps) {
       <span className={styles.summary} data-testid="visualizer3d-summary" id="visualizer3d-summary">
         {props.summary}
       </span>
+      {props.roomName ? (
+        <span className={styles.roomName} data-testid="viz-room-name" title={props.roomName}>
+          {t('scene.room', { name: props.roomName })}
+        </span>
+      ) : null}
+      {props.onOpenScene ? (
+        <button
+          type="button"
+          className={`${styles.segment} ${styles.toggle}`}
+          data-testid="viz-scene-open"
+          onClick={props.onOpenScene}
+        >
+          {t('scene.open')}
+        </button>
+      ) : null}
       <div className={styles.segmented} role="group" aria-label={t('visualizer3d.camera.label')}>
         {CAMERA_PRESETS.map((preset) => (
           <button

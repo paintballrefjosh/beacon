@@ -9,7 +9,7 @@ import {
   useProfiles,
   useVenueScene,
 } from '../../api/rig-queries.js';
-import { useClient } from '../../api/session.js';
+import { useCan, useClient } from '../../api/session.js';
 import { errorMessage } from '../../lib/errors.js';
 import { browserFrameClock } from '../../lib/frame-clock.js';
 import { isUnplaced } from '../../lib/plan/glyph.js';
@@ -22,8 +22,12 @@ import type { VizPrefs, VizQuality } from '../../lib/viz/prefs.js';
 import type { CameraPreset } from '../../lib/viz/camera.js';
 import { VisualizerScene, createWebGlRenderer } from '../../lib/viz/three/visualizer-scene.js';
 import type { RendererLike } from '../../lib/viz/three/visualizer-scene.js';
+import type { ModelBounds } from '../../lib/scene.js';
 import { fixtureSelection, useFixtureSelection } from '../../state/selection.js';
+import { Button } from '../../ui/button.js';
 import panel from '../../ui/panel.module.css';
+import { MvrImportDialog } from '../mvr/mvr-import-dialog.js';
+import { SceneSettingsDialog } from '../scene/scene-settings-dialog.js';
 import styles from '../visualizer3d.module.css';
 import { VizToolbar } from './viz-toolbar.js';
 
@@ -51,6 +55,10 @@ export function VisualizerView({ panelId = 'default', rendererFactory }: Visuali
   const profiles = useProfiles();
   const selection = useFixtureSelection();
   const profilesById = useMemo(() => profileMap(profiles.data), [profiles.data]);
+  const canEdit = useCan()('patch.edit');
+  const [sceneOpen, setSceneOpen] = useState(false);
+  const [mvrOpen, setMvrOpen] = useState(false);
+  const [roomBounds, setRoomBounds] = useState<ModelBounds | null>(null);
 
   const [prefs, setPrefs] = useState<VizPrefs>(() => loadPrefs(panelId));
   const prefsRef = useRef(prefs);
@@ -187,6 +195,13 @@ export function VisualizerView({ panelId = 'default', rendererFactory }: Visuali
       client.roomModelUrl(modelId),
     );
   }, [scene, sceneData, client]);
+  // The loaded model's box, for "Fit model to stage" in the scene dialog.
+  useEffect(() => {
+    if (!scene) return;
+    setRoomBounds(scene.room.bounds);
+    scene.room.onBounds(setRoomBounds);
+    return () => scene.room.onBounds(null);
+  }, [scene]);
   useEffect(() => scene?.setFixtures(vizFixtures), [scene, vizFixtures]);
   useEffect(() => scene?.bindStore(looks), [scene, looks]);
   useEffect(() => scene?.fixtures.setSelection(selection), [scene, selection]);
@@ -226,6 +241,8 @@ export function VisualizerView({ panelId = 'default', rendererFactory }: Visuali
   // ---- debug / e2e view -----------------------------------------------------------------
   const stateRef = useRef({ mode, prefs, count: vizFixtures.length, lit });
   stateRef.current = { mode, prefs, count: vizFixtures.length, lit };
+  const roomNameRef = useRef<string | null>(null);
+  roomNameRef.current = sceneData?.model?.name ?? null;
   useEffect(() => {
     if (!scene) return;
     return installVizDebug({
@@ -238,6 +255,11 @@ export function VisualizerView({ panelId = 'default', rendererFactory }: Visuali
         beams: stateRef.current.prefs.beams,
         labels: stateRef.current.prefs.labels,
         frames: scene.frames,
+      }),
+      room: () => ({
+        loaded: scene.room.bounds !== null,
+        name: roomNameRef.current,
+        bbox: scene.room.bounds,
       }),
       renderNow: () => scene.renderNow(),
       sampleFloorSpot: (number) => scene.sampleFloorSpot(number),
@@ -323,6 +345,8 @@ export function VisualizerView({ panelId = 'default', rendererFactory }: Visuali
         onFrame={() => scene?.frameRig()}
         summary={summary}
         disabled={scene === null}
+        roomName={sceneData?.model?.name ?? null}
+        onOpenScene={canEdit ? () => setSceneOpen(true) : undefined}
       />
       <div
         ref={host}
@@ -339,11 +363,31 @@ export function VisualizerView({ panelId = 'default', rendererFactory }: Visuali
         />
         <p className={styles.hint}>{t('visualizer3d.hint')}</p>
         {fixtures.data && vizFixtures.length === 0 ? (
-          <p className={styles.empty} data-testid="visualizer3d-empty">
-            {t('visualizer3d.noFixtures')}
-          </p>
+          <div className={styles.empty} data-testid="visualizer3d-empty">
+            <p>{t('visualizer3d.noFixtures')}</p>
+            {canEdit ? (
+              <Button
+                variant="primary"
+                data-testid="viz-import-mvr"
+                onClick={() => setMvrOpen(true)}
+              >
+                {t('mvr.open')}
+              </Button>
+            ) : null}
+          </div>
         ) : null}
       </div>
+      {canEdit ? (
+        <>
+          <SceneSettingsDialog
+            open={sceneOpen}
+            onOpenChange={setSceneOpen}
+            stage={planData ? { widthM: planData.widthM, depthM: planData.depthM } : undefined}
+            bounds={roomBounds}
+          />
+          <MvrImportDialog open={mvrOpen} onOpenChange={setMvrOpen} />
+        </>
+      ) : null}
     </div>
   );
 }

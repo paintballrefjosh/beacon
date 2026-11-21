@@ -18,6 +18,8 @@ export interface PlanSettingsDialogProps {
   onRemoveBackground: () => void;
   /** Close the dialog and let the user pick two points on the background. */
   onCalibrate: () => void;
+  /** Close this dialog and open the 3D room and scene settings (hidden when omitted). */
+  onOpenScene?: () => void;
 }
 
 interface Draft {
@@ -314,6 +316,18 @@ export function PlanSettingsDialog(props: PlanSettingsDialogProps) {
           </>
         ) : null}
       </fieldset>
+
+      {props.onOpenScene ? (
+        <fieldset className={styles.group}>
+          <legend className={styles.legend}>{t('scene.planGroup')}</legend>
+          <p className={styles.hint}>{t('scene.planHint')}</p>
+          <div className={styles.row}>
+            <Button data-testid="plan-open-scene" onClick={props.onOpenScene}>
+              {t('scene.title')}…
+            </Button>
+          </div>
+        </fieldset>
+      ) : null}
     </Modal>
   );
 }

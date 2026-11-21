@@ -34,6 +34,24 @@ describe('Patch panel', () => {
     expect(buttons.length).toBeGreaterThan(0);
   });
 
+  it('offers Import MVR in the toolbar and the empty state, and opens the wizard', async () => {
+    const user = userEvent.setup();
+    const rig = rigWith();
+    renderSignedIn(<PatchPanel {...panelProps} />, { rig });
+    await screen.findByText(/No fixtures yet/);
+    expect(screen.getAllByRole('button', { name: 'Import MVR…' })).toHaveLength(2);
+    await user.click(screen.getByTestId('patch-import-mvr'));
+    expect(await screen.findByRole('dialog', { name: 'Import from MVR' })).toBeInTheDocument();
+    expect(screen.getByTestId('mvr-drop')).toBeInTheDocument();
+  });
+
+  it('hides Import MVR from people who cannot edit the patch', async () => {
+    const rig = rigWith(f101);
+    renderSignedIn(<PatchPanel {...panelProps} />, { rig, role: 'operator' });
+    await screen.findByText('Front 1');
+    expect(screen.queryByRole('button', { name: 'Import MVR…' })).not.toBeInTheDocument();
+  });
+
   it('tells a viewer who cannot edit that an Admin adds fixtures, and hides the tools', async () => {
     const rig = rigWith();
     renderSignedIn(<PatchPanel {...panelProps} />, { rig, role: 'operator' });

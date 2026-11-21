@@ -24,13 +24,14 @@ import panel from '../ui/panel.module.css';
 import { RedoIcon, TableIcon, TrashIcon, UndoIcon } from '../ui/rig-icons.js';
 import { useToast } from '../ui/toast.js';
 import { AddFixturesDialog } from './add-fixtures-dialog.js';
+import { MvrImportDialog } from './mvr/mvr-import-dialog.js';
 import { definePanel } from './panel-definition.js';
 import { PatchSequentialDialog, RenumberDialog } from './patch-dialogs.js';
 import { PatchTable } from './patch-table.js';
 import type { EditField, EditResult } from './patch-table.js';
 import styles from './patch.module.css';
 
-type DialogKind = 'add' | 'patch' | 'renumber' | 'delete' | null;
+type DialogKind = 'add' | 'patch' | 'renumber' | 'delete' | 'mvr' | null;
 
 function isNoShow(error: unknown): boolean {
   return BeaconError.is(error) && error.code === 'CONFLICT';
@@ -199,9 +200,14 @@ function PatchPanel() {
       <div className={panel.empty}>
         <p>{canEdit ? t('patch.emptyEdit') : t('patch.emptyView')}</p>
         {canEdit ? (
-          <Button variant="primary" size="touch" onClick={() => setDialog('add')}>
-            {t('patch.addFixtures')}
-          </Button>
+          <div className={styles.emptyActions}>
+            <Button variant="primary" size="touch" onClick={() => setDialog('add')}>
+              {t('patch.addFixtures')}
+            </Button>
+            <Button size="touch" onClick={() => setDialog('mvr')}>
+              {t('mvr.open')}
+            </Button>
+          </div>
         ) : null}
       </div>
     );
@@ -226,6 +232,9 @@ function PatchPanel() {
           <>
             <Button variant="primary" onClick={() => setDialog('add')}>
               {t('patch.addFixtures')}
+            </Button>
+            <Button data-testid="patch-import-mvr" onClick={() => setDialog('mvr')}>
+              {t('mvr.open')}
             </Button>
             <Button disabled={selectedRows.length === 0 || busy} onClick={() => setDialog('patch')}>
               {t('patch.patchSelected')}
@@ -300,6 +309,10 @@ function PatchPanel() {
           <AddFixturesDialog
             open={dialog === 'add'}
             onOpenChange={(open) => setDialog(open ? 'add' : null)}
+          />
+          <MvrImportDialog
+            open={dialog === 'mvr'}
+            onOpenChange={(open) => setDialog(open ? 'mvr' : null)}
           />
           <PatchSequentialDialog
             open={dialog === 'patch'}

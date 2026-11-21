@@ -15,10 +15,19 @@ export interface VizDebugState {
   frames: number;
 }
 
+/** The room model as the scene holds it: loaded into three.js, and its box in file coordinates. */
+export interface VizDebugRoom {
+  loaded: boolean;
+  name: string | null;
+  bbox: { min: [number, number, number]; max: [number, number, number] } | null;
+}
+
 export interface VizDebugApi {
   /** Per fixture, sorted by number: the values applied to the three.js objects. */
   fixtures(): AppliedFixture[];
   state(): VizDebugState;
+  /** The venue's room model (`loaded` once its glTF is in the scene). */
+  room(): VizDebugRoom;
   /** Draw synchronously. */
   renderNow(): void;
   /**

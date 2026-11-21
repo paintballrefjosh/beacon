@@ -42,6 +42,7 @@ import { PlanLookReadout } from './plan/look-readout.js';
 import { PlanCanvas } from './plan/plan-canvas.js';
 import type { PlanCanvasHandle } from './plan/plan-canvas.js';
 import { PlanSettingsDialog } from './plan/plan-settings.js';
+import { SceneSettingsDialog } from './scene/scene-settings-dialog.js';
 import { PlanToolbar } from './plan/plan-toolbar.js';
 import { UnplacedDrawer } from './plan/unplaced-drawer.js';
 import { definePanel } from './panel-definition.js';
@@ -63,6 +64,7 @@ function Plan2dPanel() {
   const [tool, setTool] = useState<PlanTool>('pan');
   const [drawerOpen, setDrawerOpen] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [sceneOpen, setSceneOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [calibration, setCalibration] = useState<Vec2[] | null>(null);
   const [calibrationAsk, setCalibrationAsk] = useState<Vec2[] | null>(null);
@@ -434,6 +436,15 @@ function Plan2dPanel() {
           setSettingsOpen(false);
           setCalibration([]);
         }}
+        onOpenScene={() => {
+          setSettingsOpen(false);
+          setSceneOpen(true);
+        }}
+      />
+      <SceneSettingsDialog
+        open={sceneOpen}
+        onOpenChange={setSceneOpen}
+        stage={{ widthM: planData.widthM, depthM: planData.depthM }}
       />
 
       <PromptDialog

@@ -1,6 +1,6 @@
 import { sceneModelMatrix } from '@beacon/core';
 import type { SceneModel } from '@beacon/core';
-import { Group, Mesh, Texture } from 'three';
+import { Box3, Group, Mesh, Texture } from 'three';
 import type { Object3D, BufferGeometry, Material } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { SceneContext, SceneLayer } from './layer.js';
@@ -10,6 +10,12 @@ export type ModelSource = (url: string) => Promise<Object3D>;
 
 const defaultModelSource: ModelSource = (url) =>
   new GLTFLoader().loadAsync(url).then((gltf) => gltf.scene);
+
+/** The loaded model's box in the file's own coordinates (its units, its up axis). */
+export interface RoomBounds {
+  min: [number, number, number];
+  max: [number, number, number];
+}
 
 /** What the layer needs of the venue's room model: its placement and which file it is. */
 export type RoomPlacement = Pick<
@@ -33,6 +39,8 @@ export class RoomLayer implements SceneLayer {
   #token = 0;
   #disposed = false;
   #onError: ((error: unknown) => void) | null = null;
+  #onBounds: ((bounds: RoomBounds | null) => void) | null = null;
+  #bounds: RoomBounds | null = null;
 
   constructor(loadModel: ModelSource = defaultModelSource) {
     this.#loadModel = loadModel;
@@ -50,6 +58,24 @@ export class RoomLayer implements SceneLayer {
     this.#onError = listener;
   }
 
+  /**
+   * Called with the loaded model's bounding box (file coordinates) once it is in the scene, and
+   * with `null` when the model is cleared or while another one loads.
+   */
+  onBounds(listener: ((bounds: RoomBounds | null) => void) | null): void {
+    this.#onBounds = listener;
+  }
+
+  /** The loaded model's bounding box (file coordinates), `null` while none is shown. */
+  get bounds(): RoomBounds | null {
+    return this.#bounds;
+  }
+
+  #setBounds(bounds: RoomBounds | null): void {
+    this.#bounds = bounds;
+    this.#onBounds?.(bounds);
+  }
+
   /** The loaded (or loading) model's id, `null` while none is shown. */
   get loaded(): string | null {
     return this.#modelId;
@@ -65,6 +91,7 @@ export class RoomLayer implements SceneLayer {
       this.#token++;
       this.#clear();
       this.#modelId = null;
+      this.#setBounds(null);
       this.#context?.requestRender();
       return;
     }
@@ -78,13 +105,25 @@ export class RoomLayer implements SceneLayer {
     this.#modelId = model.modelId;
     const token = ++this.#token;
     this.#clear();
+    this.#setBounds(null);
     this.#loadModel(url).then(
       (object) => {
         if (this.#disposed || token !== this.#token) {
           disposeObject(object);
           return;
         }
+        // Measured before the placement applies: the box is in the file's own coordinates.
+        object.updateMatrixWorld(true);
+        const box = new Box3().setFromObject(object);
         this.#group.add(object);
+        this.#setBounds(
+          box.isEmpty()
+            ? null
+            : {
+                min: box.min.toArray(),
+                max: box.max.toArray(),
+              },
+        );
         this.#context?.requestRender();
       },
       (error: unknown) => {
@@ -105,6 +144,7 @@ export class RoomLayer implements SceneLayer {
   dispose(): void {
     this.#disposed = true;
     this.#token++;
+    this.#onBounds = null;
     this.#clear();
     this.#group.removeFromParent();
     this.#context = null;
