@@ -278,7 +278,7 @@
     "unknownProfile": "Unknown fixture type",
     "editing": "Edit {{field}} of {{name}}",
     "addressPlaceholder": "1.001",
-    "editHint": "Double-click a cell (or press Enter) to edit. Enter saves, Tab saves and moves on, Esc cancels. Type an address as 2.045 (universe 2, address 45); clear it to unpatch.",
+    "editHint": "Double-click a No., Name or Address cell to edit it in place (or press Enter). Enter saves, Tab saves and moves on, Esc cancels. Type an address as 2.045 (universe 2, address 45); clear it to unpatch. The pencil at the end of a row opens the full editor, with the mode.",
     "overlapsWith": "Overlaps with {{list}}",
     "overflow": "Runs past address 512 (ends at {{end}})",
     "addFixtures": "Add fixtures",
@@ -1753,7 +1753,9 @@
       "redo": "Redo",
       "highlight": "Highlight",
       "blackout": "Toggle blackout",
-      "tapTempo": "Tap tempo"
+      "tapTempo": "Tap tempo",
+      "layoutUndo": "Undo layout change",
+      "layoutRedo": "Redo layout change"
     },
     "hints": {
       "go": "GO on the focused cuelist",
@@ -1764,7 +1766,9 @@
       "redo": "Redo what you undid (in programming panels)",
       "highlight": "Turn Highlight on or off for the selection. No key by default.",
       "blackout": "Turn blackout on or off. No key by default, on purpose.",
-      "tapTempo": "Tap the beat to set the tempo. Press at least twice, in time. Default: T."
+      "tapTempo": "Tap the beat to set the tempo. Press at least twice, in time. Default: T.",
+      "layoutUndo": "Undo your last change to the panel arrangement (add, close, move, resize). Show data keeps Ctrl+Z.",
+      "layoutRedo": "Redo a panel arrangement change you undid"
     },
     "keys": {
       "Space": "Space",
@@ -3207,5 +3211,68 @@
     "openPatch": "Open patch",
     "open3d": "Open 3D view",
     "close": "Close"
+  },
+  "layoutHistory": {
+    "group": "Panel layout history",
+    "undo": "Undo panel change",
+    "redo": "Redo panel change",
+    "undoTitle": "Undo the last change to the panel layout",
+    "redoTitle": "Redo the layout change you undid",
+    "nothingToUndo": "No layout change to undo",
+    "nothingToRedo": "No layout change to redo",
+    "failed": "Could not restore that layout."
+  },
+  "panelGroups": {
+    "run": "Run the show",
+    "program": "Program",
+    "rig": "Rig and fixtures",
+    "output": "Output",
+    "connect": "Connect",
+    "admin": "Administration",
+    "more": "More"
+  },
+  "patchEdit": {
+    "button": "Edit",
+    "selectOne": "Select one fixture to edit it",
+    "column": "Edit",
+    "rowButton": "Edit fixture {{name}}",
+    "rowButtonTip": "Edit this fixture (number, name, mode, address)",
+    "cellTip": "Double-click to edit",
+    "typeTip": "double-click to change the mode",
+    "readOnlyTip": "Only an administrator can edit the patch",
+    "readOnlyHint": "Read only: only an administrator can edit the patch.",
+    "title": "Edit fixture {{name}}",
+    "description": "Change the number, name, mode or DMX address of this fixture. Leave universe and address empty to unpatch it.",
+    "mode": "Mode",
+    "modeOption": "{{name}} ({{count}} channels)",
+    "addressHint": "1 to 512. Empty = not patched.",
+    "preview": "Will use {{range}} ({{count}} channels).",
+    "willUnpatch": "The fixture will not be patched.",
+    "save": "Save changes"
+  },
+  "patchView": {
+    "toggle": "Patch view",
+    "list": "List",
+    "universesView": "Universes",
+    "universes": "Universes",
+    "universeTab": "Universe {{n}}",
+    "tabConflict": "This universe has overlapping fixtures",
+    "goTo": "Go to universe",
+    "mapLabel": "Universe {{n}} patch map",
+    "summary": "Universe {{universe}}: {{used}} of 512 addresses used, {{free}} free",
+    "overlaps_one": "{{count}} overlapping range",
+    "overlaps_other": "{{count}} overlapping ranges",
+    "legend": "Legend",
+    "legendFree": "Free address",
+    "legendFixture": "Fixture (one color per type)",
+    "legendOverlap": "Overlap",
+    "blockRange": "{{range}} ({{count}} channels)",
+    "emptyUniverse": "Nothing is patched in universe {{n}}. All 512 addresses are free.",
+    "overlapListLabel": "Overlapping addresses",
+    "overlapRun": "{{range}} is used by {{names}}",
+    "unpatchedNote_one": "{{count}} fixture is not patched, so it is not on the map.",
+    "unpatchedNote_other": "{{count}} fixtures are not patched, so they are not on the map.",
+    "hintEdit": "Click a block to select the fixture, double-click (or press F2) to edit it, or drag it to a new start address.",
+    "hintView": "Click a block to select the fixture. Only an administrator can change the patch."
   }
 }

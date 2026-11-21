@@ -20,6 +20,8 @@ export const SHORTCUT_ACTIONS = [
   'highlight',
   'blackout',
   'tapTempo',
+  'layoutUndo',
+  'layoutRedo',
 ] as const;
 export type ShortcutAction = (typeof SHORTCUT_ACTIONS)[number];
 
@@ -32,8 +34,10 @@ export interface ShortcutDefinition {
   /**
    * `global`: works anywhere in the workspace. `panel`: only while focus is inside a
    * programming panel (undo/redo), so it never fights the browser's text undo elsewhere.
+   * `workspace`: handled by the workspace shell itself (undo/redo of the panel layout), so the
+   * global playback shortcuts never see it.
    */
-  scope: 'global' | 'panel';
+  scope: 'global' | 'panel' | 'workspace';
 }
 
 /**
@@ -105,6 +109,22 @@ export const SHORTCUT_DEFINITIONS: readonly ShortcutDefinition[] = [
     hintKey: 'shortcuts.hints.tapTempo',
     defaults: ['T'],
     scope: 'global',
+  },
+  // Undo/redo of the panel layout (add, close, move, resize...). Ctrl+Z / Ctrl+Y stay with the
+  // show data (undo of cues, patch edits...), so the layout uses the same keys plus Alt.
+  {
+    action: 'layoutUndo',
+    labelKey: 'shortcuts.actions.layoutUndo',
+    hintKey: 'shortcuts.hints.layoutUndo',
+    defaults: ['Mod+Alt+Z'],
+    scope: 'workspace',
+  },
+  {
+    action: 'layoutRedo',
+    labelKey: 'shortcuts.actions.layoutRedo',
+    hintKey: 'shortcuts.hints.layoutRedo',
+    defaults: ['Mod+Alt+Shift+Z', 'Mod+Alt+Y'],
+    scope: 'workspace',
   },
 ];
 

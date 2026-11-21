@@ -7,7 +7,8 @@ import { LiveSync } from '../api/live-sync.js';
 import { useAuth, useCan, useLayoutLocked, useMe } from '../api/session.js';
 import { errorMessage } from '../lib/errors.js';
 import { SelectionSyncHost } from '../state/selection-sync.js';
-import { GlobalShortcuts } from '../state/shortcuts.js';
+import { GlobalShortcuts, shortcutFor } from '../state/shortcuts.js';
+import { useShortcutBindings } from '../state/shortcut-registry.js';
 import { PanelOpenerContext } from '../panels/open-panel.js';
 import { getPanel, PANELS } from '../panels/registry.js';
 import type { PanelDefinition } from '../panels/panel-definition.js';
@@ -46,6 +47,7 @@ import {
 import { StatusBar } from './status-bar.js';
 import { applyTheme, useTheme } from './theme.js';
 import { TopBar } from './top-bar.js';
+import { useLayoutHistory } from './use-layout-history.js';
 import styles from './workspace.module.css';
 
 const COMPONENTS = buildPanelComponents(PANELS);
@@ -114,6 +116,30 @@ export function Workspace({ layoutStore: provided }: WorkspaceProps) {
     store.setLocked?.(layoutLocked);
   }, [store, layoutLocked]);
   useEffect(() => store.onSaveState?.(setSaveState), [store]);
+
+  // Undo/redo of the panel arrangement: only while the layout can change at all.
+  const layoutHistory = useLayoutHistory(api, layoutReady && !layoutLocked, {
+    onError: () => toast.push({ kind: 'error', message: tRef.current('layoutHistory.failed') }),
+  });
+  const layoutHistoryRef = useRef(layoutHistory);
+  layoutHistoryRef.current = layoutHistory;
+  const bindings = useShortcutBindings(me.actor.id);
+  const bindingsRef = useRef(bindings);
+  bindingsRef.current = bindings;
+  // Ctrl+Alt+Z / Ctrl+Alt+Shift+Z (rebindable). Plain Ctrl+Z stays with the show data.
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (lockedRef.current) return;
+      const action = shortcutFor(event, bindingsRef.current, 'workspace');
+      if (!action) return;
+      event.preventDefault();
+      const history = layoutHistoryRef.current;
+      if (action === 'layoutUndo' && history.canUndo) void history.undo();
+      else if (action === 'layoutRedo' && history.canRedo) void history.redo();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const popoutDocuments = useCallback(
     () => (api ? api.getPopouts().map((popout) => popout.window.document) : []),
@@ -395,6 +421,12 @@ export function Workspace({ layoutStore: provided }: WorkspaceProps) {
           onOpenShortcuts={() => setShortcutsOpen(true)}
           layoutLocked={layoutLocked}
           layoutReady={layoutReady}
+          layoutHistory={{
+            canUndo: layoutHistory.canUndo,
+            canRedo: layoutHistory.canRedo,
+            onUndo: () => void layoutHistory.undo(),
+            onRedo: () => void layoutHistory.redo(),
+          }}
         />
         <main id="workspace-main" className={styles.dockArea} tabIndex={-1}>
           <LayoutLockContext.Provider value={layoutLocked}>

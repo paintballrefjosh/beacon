@@ -39,6 +39,12 @@ export const WarningIcon = makeIcon(
     <path d="M12 10v5M12 18v.5" />
   </>,
 );
+export const EditIcon = makeIcon(
+  <>
+    <path d="M4 20h4L19 9a2.8 2.8 0 00-4-4L4 16v4z" />
+    <path d="M13.5 6.5l4 4" />
+  </>,
+);
 export const UploadIcon = makeIcon(
   <>
     <path d="M12 16V4M7 9l5-5 5 5" />

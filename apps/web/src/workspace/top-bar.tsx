@@ -11,8 +11,11 @@ import { ConnectAiDialog } from '../panels/connect-ai-dialog.js';
 import { useOpenPanel } from '../panels/open-panel.js';
 import { availablePanels } from '../panels/registry.js';
 import type { PanelDefinition } from '../panels/panel-definition.js';
+import { bindingParts, useShortcutBindings } from '../state/shortcut-registry.js';
+import { BeaconLogo } from '../ui/beacon-logo.js';
 import { Button } from '../ui/button.js';
 import { SparkleIcon } from '../ui/program-icons.js';
+import { RedoIcon, UndoIcon } from '../ui/rig-icons.js';
 import {
   KeyboardIcon,
   LayoutIcon,
@@ -24,6 +27,7 @@ import {
   UserIcon,
 } from '../ui/icons.js';
 import { PhoneIcon } from '../remote/remote-icons.js';
+import { PANEL_GROUPS, groupPanels } from './panel-groups.js';
 import { PhoneRemoteDialog } from './phone-remote-dialog.js';
 import { THEMES } from './theme.js';
 import type { Theme } from './theme.js';
@@ -51,16 +55,28 @@ export interface TopBarProps {
   layoutLocked?: boolean;
   /** False while the saved layout is still being loaded: nothing to add panels to yet. */
   layoutReady?: boolean;
+  /**
+   * Undo/redo of the panel layout. Omitted (or a locked layout): no buttons, as nothing in the
+   * layout can change.
+   */
+  layoutHistory?: {
+    canUndo: boolean;
+    canRedo: boolean;
+    onUndo: () => void;
+    onRedo: () => void;
+  };
 }
 
 function MenuButton({
   label,
   icon,
   children,
+  testId,
 }: {
   label: string;
   icon: ReactNode;
   children: ReactNode;
+  testId?: string;
 }) {
   return (
     <Menu.Root>
@@ -71,7 +87,13 @@ function MenuButton({
         </Button>
       </Menu.Trigger>
       <Menu.Portal>
-        <Menu.Content className={menu.content} align="end" sideOffset={6}>
+        <Menu.Content
+          className={menu.content}
+          align="end"
+          sideOffset={6}
+          collisionPadding={8}
+          data-testid={testId}
+        >
           {children}
         </Menu.Content>
       </Menu.Portal>
@@ -149,10 +171,20 @@ export function TopBar(props: TopBarProps) {
   const locked = props.layoutLocked === true || props.layoutReady === false;
   const [connectOpen, setConnectOpen] = useState(false);
   const [remoteOpen, setRemoteOpen] = useState(false);
+  const bindings = useShortcutBindings(me.actor.id);
+  const history = locked ? undefined : props.layoutHistory;
+  const keysOf = (action: 'layoutUndo' | 'layoutRedo') => {
+    const binding = bindings[action][0];
+    return binding ? bindingParts(binding).join('+') : '';
+  };
+  const withKeys = (text: string, keys: string) => (keys ? `${text} (${keys})` : text);
 
   return (
     <header className={styles.topBar}>
-      <span className={styles.brand}>{t('app.name')}</span>
+      <span className={styles.brand}>
+        <BeaconLogo size={28} />
+        <span data-testid="brand-name">{t('app.name')}</span>
+      </span>
       <span className={styles.showName} title={t('topBar.showName')}>
         {currentShow ? currentShow.name : t('topBar.noShow')}
       </span>
@@ -161,26 +193,68 @@ export function TopBar(props: TopBarProps) {
       <AiReviewButton />
       <ShowLockToggle />
 
+      {history ? (
+        <div className={styles.historyButtons} role="group" aria-label={t('layoutHistory.group')}>
+          <Button
+            size="touch"
+            variant="ghost"
+            className={styles.iconButton}
+            disabled={!history.canUndo}
+            aria-label={t('layoutHistory.undo')}
+            title={
+              history.canUndo
+                ? withKeys(t('layoutHistory.undoTitle'), keysOf('layoutUndo'))
+                : t('layoutHistory.nothingToUndo')
+            }
+            data-testid="layout-undo"
+            onClick={history.onUndo}
+          >
+            <UndoIcon size={18} />
+          </Button>
+          <Button
+            size="touch"
+            variant="ghost"
+            className={styles.iconButton}
+            disabled={!history.canRedo}
+            aria-label={t('layoutHistory.redo')}
+            title={
+              history.canRedo
+                ? withKeys(t('layoutHistory.redoTitle'), keysOf('layoutRedo'))
+                : t('layoutHistory.nothingToRedo')
+            }
+            data-testid="layout-redo"
+            onClick={history.onRedo}
+          >
+            <RedoIcon size={18} />
+          </Button>
+        </div>
+      ) : null}
+
       {locked ? null : (
-        <MenuButton label={t('topBar.addPanel')} icon={<PlusIcon />}>
-          {panels.map((definition) => {
-            const Icon = definition.icon;
-            return (
-              <Menu.Item
-                key={definition.id}
-                className={menu.item}
-                onSelect={() => props.onAddPanel(definition)}
-              >
-                <Icon />
-                <span className={menu.itemText}>
-                  {t(definition.titleKey)}
-                  {definition.descriptionKey ? (
-                    <span className={menu.itemHint}>{t(definition.descriptionKey)}</span>
-                  ) : null}
-                </span>
-              </Menu.Item>
-            );
-          })}
+        <MenuButton label={t('topBar.addPanel')} icon={<PlusIcon />} testId="add-panel-menu">
+          {groupPanels(panels).map((group) => (
+            <Menu.Group key={group.id} aria-label={t(PANEL_GROUPS[group.id].labelKey)}>
+              <Menu.Label className={menu.label}>{t(PANEL_GROUPS[group.id].labelKey)}</Menu.Label>
+              {group.panels.map((definition) => {
+                const Icon = definition.icon;
+                return (
+                  <Menu.Item
+                    key={definition.id}
+                    className={menu.item}
+                    onSelect={() => props.onAddPanel(definition)}
+                  >
+                    <Icon />
+                    <span className={menu.itemText}>
+                      {t(definition.titleKey)}
+                      {definition.descriptionKey ? (
+                        <span className={menu.itemHint}>{t(definition.descriptionKey)}</span>
+                      ) : null}
+                    </span>
+                  </Menu.Item>
+                );
+              })}
+            </Menu.Group>
+          ))}
         </MenuButton>
       )}
 

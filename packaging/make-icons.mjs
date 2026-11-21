@@ -1,12 +1,17 @@
 // Generates packaging/windows/beacon.ico (lamp lit: server running) and beacon-off.ico (lamp
-// dark: server stopped) from vector shapes below. No external artwork, no dependencies.
+// dark: server stopped) from vector shapes below. The same shapes also give the web UI its
+// favicon and PWA icons (apps/web/public/favicon.svg, icon-192.png, icon-512.png); the top bar's
+// inline logo (apps/web/src/ui/beacon-logo.tsx) uses the same geometry with theme colors.
+// No external artwork, no dependencies.
 //   node packaging/make-icons.mjs
 import { writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { crc32, deflateSync } from 'node:zlib';
 
-const OUT_DIR = join(dirname(fileURLToPath(import.meta.url)), 'windows');
+const HERE = dirname(fileURLToPath(import.meta.url));
+const OUT_DIR = join(HERE, 'windows');
+const WEB_DIR = join(HERE, '..', 'apps', 'web', 'public');
 const SIZES = [16, 24, 32, 48, 256];
 
 const hex = (h) => [
@@ -236,6 +241,27 @@ function ico(palette) {
   return Buffer.concat([head, dir, ...images.map((i) => i.data)]);
 }
 
+/** The shapes as an SVG document (64x64 design space). */
+function svg(palette) {
+  const num = (n) => String(Math.round(n * 100) / 100);
+  const parts = shapes(palette).map((s) => {
+    const opacity = s.alpha < 1 ? ` fill-opacity="${s.alpha}"` : '';
+    if (s.kind === 'rrect') {
+      return `<rect width="${s.w}" height="${s.h}" rx="${s.r}" fill="${s.color}"${opacity}/>`;
+    }
+    if (s.kind === 'circle') {
+      return `<circle cx="${s.cx}" cy="${s.cy}" r="${s.r}" fill="${s.color}"${opacity}/>`;
+    }
+    const points = s.pts.map(([x, y]) => `${num(x)},${num(y)}`).join(' ');
+    return `<polygon points="${points}" fill="${s.color}"${opacity}/>`;
+  });
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">${parts.join('')}</svg>\n`;
+}
+
 writeFileSync(join(OUT_DIR, 'beacon.ico'), ico(PALETTE.on));
 writeFileSync(join(OUT_DIR, 'beacon-off.ico'), ico(PALETTE.off));
-console.log(`wrote ${join(OUT_DIR, 'beacon.ico')} and beacon-off.ico`);
+writeFileSync(join(WEB_DIR, 'favicon.svg'), svg(PALETTE.on));
+for (const size of [192, 512]) {
+  writeFileSync(join(WEB_DIR, `icon-${size}.png`), png(size, render(size, PALETTE.on)));
+}
+console.log(`wrote ${join(OUT_DIR, 'beacon.ico')}, beacon-off.ico and the web icons in ${WEB_DIR}`);

@@ -16,14 +16,24 @@
   overflow-x: auto;
 }
 
+/* In a narrow window the bar scrolls sideways; its buttons keep their size instead of being
+   squeezed until their labels spill over their neighbours. */
+.topBar > * {
+  flex-shrink: 0;
+}
+
 .brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
   font-weight: 800;
   letter-spacing: 0.04em;
   color: var(--accent);
   font-size: var(--text-lg);
 }
 
-.showName {
+.topBar > .showName {
+  flex-shrink: 1;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -35,6 +45,18 @@
 
 .spacer {
   flex: 1;
+}
+
+.historyButtons {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.iconButton {
+  min-width: var(--touch-min);
+  padding-inline: var(--space-2);
+  justify-content: center;
 }
 
 .menuLabel {
