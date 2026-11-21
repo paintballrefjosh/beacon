@@ -1,0 +1,32 @@
+/*
+ * The progress background of the running cue (Cue Sheet row, strip card). A row or card sets
+ * `--cue-fill` to recolour it, for example on hover.
+ */
+.fill {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: var(--cue-fill, var(--ok-bg));
+  pointer-events: none;
+  transform: scaleX(var(--fill, 1));
+  transform-origin: left center;
+  /* A little longer than the 10 Hz report interval, so the bar never stops between reports. */
+  transition: transform 120ms linear;
+}
+
+/* A release drains the bar, in the warning colour with diagonal stripes so it reads differently. */
+.fill[data-kind='out'] {
+  background:
+    repeating-linear-gradient(
+      135deg,
+      transparent 0 6px,
+      color-mix(in srgb, var(--warn) 22%, transparent) 6px 12px
+    ),
+    var(--cue-fill-out, var(--warn-bg));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fill {
+    transition: none;
+  }
+}

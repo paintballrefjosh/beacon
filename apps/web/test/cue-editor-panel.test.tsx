@@ -112,7 +112,7 @@ describe('Cue Editor panel', () => {
     cueFocus.focusCue(program.cuelists[0]?.id ?? '', cue2?.id ?? '');
     renderProgram(<CueEditorPanel {...panelProps} />, { program });
     await screen.findByRole('grid');
-    await user.click(screen.getByRole('button', { name: 'Edit value of 1 Front 1 Dimmer' }));
+    await user.dblClick(screen.getByRole('button', { name: 'Edit value of 1 Front 1 Dimmer' }));
     const input = await screen.findByRole('textbox', { name: 'Edit 1 Front 1 Dimmer' });
     expect(input).toHaveValue('25');
     await user.clear(input);
@@ -124,13 +124,35 @@ describe('Cue Editor panel', () => {
     });
   });
 
+  it('a single click does not edit a value; Enter and F2 on the focused value do', async () => {
+    const user = userEvent.setup();
+    const { program, cue2 } = setup();
+    cueFocus.focusCue(program.cuelists[0]?.id ?? '', cue2?.id ?? '');
+    renderProgram(<CueEditorPanel {...panelProps} />, { program });
+    await screen.findByRole('grid');
+    const value = screen.getByRole('button', { name: 'Edit value of 1 Front 1 Dimmer' });
+    await user.click(value);
+    expect(
+      screen.queryByRole('textbox', { name: 'Edit 1 Front 1 Dimmer' }),
+    ).not.toBeInTheDocument();
+    await user.keyboard('{Enter}');
+    const input = await screen.findByRole('textbox', { name: 'Edit 1 Front 1 Dimmer' });
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(input).not.toBeInTheDocument());
+    screen.getByRole('button', { name: 'Edit value of 1 Front 1 Dimmer' }).focus();
+    await user.keyboard('{F2}');
+    expect(
+      await screen.findByRole('textbox', { name: 'Edit 1 Front 1 Dimmer' }),
+    ).toBeInTheDocument();
+  });
+
   it('refuses an out of range percentage', async () => {
     const user = userEvent.setup();
     const { program, cue2 } = setup();
     cueFocus.focusCue(program.cuelists[0]?.id ?? '', cue2?.id ?? '');
     renderProgram(<CueEditorPanel {...panelProps} />, { program });
     await screen.findByRole('grid');
-    await user.click(screen.getByRole('button', { name: 'Edit value of 1 Front 1 Dimmer' }));
+    await user.dblClick(screen.getByRole('button', { name: 'Edit value of 1 Front 1 Dimmer' }));
     const input = await screen.findByRole('textbox', { name: 'Edit 1 Front 1 Dimmer' });
     await user.clear(input);
     await user.type(input, '140{Enter}');

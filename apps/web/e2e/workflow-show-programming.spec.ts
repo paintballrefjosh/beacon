@@ -313,7 +313,7 @@ test('programs a cuelist: create, add cues, edit timing and mode, see tracked va
   await shot(page, 'cue-editor');
 
   // Editing a tracked value records it here.
-  await red.getByRole('button', { name: /Edit value of/ }).click();
+  await red.getByRole('button', { name: /Edit value of/ }).dblclick();
   await page.getByRole('textbox', { name: /Edit 1 Front 1 ColorAdd_R/ }).fill('80');
   await page.keyboard.press('Enter');
   await expect(red).toHaveAttribute('data-state', 'recorded');

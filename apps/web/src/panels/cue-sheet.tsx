@@ -9,10 +9,10 @@ import {
 } from '@beacon/core';
 import type { CueRecord, CueTrigger } from '@beacon/core';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { CSSProperties, FormEvent, KeyboardEvent, MouseEvent, ReactNode } from 'react';
+import type { FormEvent, KeyboardEvent, MouseEvent, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HistoryButtons, useProgramHistory } from '../api/history.js';
-import { useActiveCue } from '../api/playback.js';
+import { useActiveCue, useReleasingCue } from '../api/playback.js';
 import { useCuelist, useCuelists, useProgramRun } from '../api/program.js';
 import { stopEffectsOf } from '../api/effects-contract.js';
 import { reviewOf } from '../api/review-model.js';
@@ -27,15 +27,21 @@ import controls from '../ui/controls.module.css';
 import { ConfirmDialog, Modal } from '../ui/dialog.js';
 import dialogStyles from '../ui/dialog.module.css';
 import { Field } from '../ui/field.js';
+import { HelpTip } from '../ui/help-tip.js';
 import { PlusIcon, RefreshIcon } from '../ui/icons.js';
 import { ClockIcon, ImportIcon, LinkIcon } from '../ui/m8-icons.js';
 import panel from '../ui/panel.module.css';
 import { ListIcon } from '../ui/program-icons.js';
 import { TrashIcon } from '../ui/rig-icons.js';
 import { useCellEditor } from './cell-editor.js';
+import { CueFill } from './cue-fill.js';
+import type { CueFillState } from './cue-fill.js';
+import { CueStrip } from './cue-strip.js';
 import type { CellRef } from './cell-editor.js';
 import grid from './grid.module.css';
+import { useOpenPanel } from './open-panel.js';
 import { definePanel } from './panel-definition.js';
+import type { PanelProps } from './panel-definition.js';
 import { PcoImportWizard } from './pco-import-wizard.js';
 import { PcoBadge, PcoSyncDialog, isRemovedCue } from './pco-sync.js';
 import { AiBadge, ReviewButtons } from './review-ui.js';
@@ -63,6 +69,9 @@ const TIMING_FIELD = {
   delayOut: 'delayOutSec',
 } as const;
 
+/** The columns that have help text (`cueSheet.help.*`). */
+type HelpKey = Col | 'review' | 'mode' | 'fx' | 'trigger' | 'timecode' | 'link' | 'mark';
+
 type TriggerKind = 'go' | 'follow' | 'wait' | 'timecode';
 
 function textOf(cue: CueRecord, col: Col): string | null {
@@ -82,8 +91,52 @@ function textOf(cue: CueRecord, col: Col): string | null {
   }
 }
 
-/** Cue Sheet: the cues of one cuelist as a spreadsheet (SPEC §10.2). */
-function CueSheetPanel() {
+type Layout = 'vertical' | 'horizontal';
+const LAYOUT_KEY = 'beacon.cueSheet.layout';
+
+const isLayout = (value: unknown): value is Layout =>
+  value === 'vertical' || value === 'horizontal';
+
+/**
+ * The panel's layout: kept in the panel's own parameters (saved with the workspace layout) and in
+ * local storage, so it also sticks where there is no workspace. Storage may be blocked.
+ */
+function useLayoutChoice(props: PanelProps): [Layout, (layout: Layout) => void] {
+  const [layout, setLayout] = useState<Layout>(() => {
+    const params = props.params as Record<string, unknown> | undefined;
+    const fromParams = params?.['layout'];
+    if (isLayout(fromParams)) return fromParams;
+    try {
+      const stored = window.localStorage.getItem(LAYOUT_KEY);
+      if (isLayout(stored)) return stored;
+    } catch {
+      // Storage is not available: start vertical.
+    }
+    return 'vertical';
+  });
+  const choose = (next: Layout) => {
+    setLayout(next);
+    try {
+      props.api?.updateParameters({ layout: next });
+    } catch {
+      // Not inside a workspace.
+    }
+    try {
+      window.localStorage.setItem(LAYOUT_KEY, next);
+    } catch {
+      // Storage is not available: the choice lasts until the panel closes.
+    }
+  };
+  return [layout, choose];
+}
+
+/** Column header help: the label with an explanation on hover, focus and tap. */
+function Head(props: { label: string; help: string }) {
+  return <HelpTip text={props.help}>{props.label}</HelpTip>;
+}
+
+/** Cue Sheet: the cues of one cuelist as a spreadsheet or a horizontal strip (SPEC §10.2). */
+function CueSheetPanel(props: PanelProps) {
   const { t } = useTranslation();
   const can = useCan();
   const canEdit = can('program.edit');
@@ -93,6 +146,9 @@ function CueSheetPanel() {
   const cuelists = useCuelists();
   const cuelist = useCuelist(focus.cuelistId);
   const active = useActiveCue(focus.cuelistId);
+  const releasing = useReleasingCue(focus.cuelistId);
+  const openPanel = useOpenPanel();
+  const [layout, chooseLayout] = useLayoutChoice(props);
   const [selection, setSelection] = useState<readonly string[]>([]);
   const [dialog, setDialog] = useState<'delete' | 'renumber' | 'import' | 'sync' | null>(null);
   const [timecodeTarget, setTimecodeTarget] = useState<TimecodeTriggerTarget | null>(null);
@@ -101,6 +157,8 @@ function CueSheetPanel() {
   const [problem, setProblem] = useState<string | null>(null);
   const anchor = useRef<string | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
+  /** The column of the cell last clicked: Enter / F2 edits that one. */
+  const editCol = useRef<Col>('name');
 
   useWatchChanges({ entity: 'cue', cuelistId: focus.cuelistId });
   useWatchChanges({ entity: 'cuelist', id: focus.cuelistId });
@@ -295,18 +353,39 @@ function CueSheetPanel() {
     selectRows(result.selection, id);
   };
 
-  /** A click on a cell of the row that is already the only selected one starts editing it. */
-  const onCellClick = (id: string, col: Col) => {
-    if (canEdit && selection.length === 1 && selection[0] === id && focus.cueId === id) {
-      editor.start(id, col);
+  /** Editing starts on a double-click (or Enter / F2): a click only selects the row. */
+  const startEdit = (id: string, col: Col) => {
+    editCol.current = col;
+    editor.start(id, col);
+  };
+
+  /** Enter / F2: edit the cell last clicked, or the name when that cell cannot be edited. */
+  const editSelected = (id: string) => {
+    const cue = cueById.get(id);
+    const col = cue && textOf(cue, editCol.current) !== null ? editCol.current : 'name';
+    editor.start(id, col);
+  };
+
+  const ensureVisible = (id: string, options: ScrollIntoViewOptions = {}) => {
+    const element = scroller.current?.querySelector(`[data-id="${CSS.escape(id)}"]`);
+    if (element && 'scrollIntoView' in element) {
+      (element as HTMLElement).scrollIntoView({ block: 'nearest', inline: 'nearest', ...options });
     }
   };
 
-  const ensureVisible = (id: string) => {
-    const element = scroller.current?.querySelector(`[data-id="${CSS.escape(id)}"]`);
-    if (element && 'scrollIntoView' in element) {
-      (element as HTMLElement).scrollIntoView({ block: 'nearest' });
+  // The strip follows the running cue: bring its card into view whenever the cue changes.
+  const liveCueId = active?.cueId ?? null;
+  useEffect(() => {
+    if (layout === 'horizontal' && liveCueId) {
+      ensureVisible(liveCueId, { inline: 'center', behavior: 'smooth' });
     }
+  }, [layout, liveCueId, cues]);
+
+  /** Double-click (or Enter / F2) on a card: open the cue in the Cue Editor. */
+  const openCue = (id: string) => {
+    selectRows([id]);
+    anchor.current = id;
+    openPanel('cueEditor');
   };
 
   const onGridKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -318,14 +397,19 @@ function CueSheetPanel() {
       return;
     }
     const mod = event.ctrlKey || event.metaKey;
+    const horizontal = layout === 'horizontal';
     switch (event.key) {
       case 'ArrowDown':
-      case 'ArrowUp': {
+      case 'ArrowUp':
+      case 'ArrowRight':
+      case 'ArrowLeft': {
+        // The table moves with up and down; the strip with left and right (and up and down).
+        if (!horizontal && (event.key === 'ArrowRight' || event.key === 'ArrowLeft')) break;
         event.preventDefault();
         const result = selectionAfterArrow(
           selection,
           orderedIds,
-          event.key === 'ArrowDown' ? 1 : -1,
+          event.key === 'ArrowDown' || event.key === 'ArrowRight' ? 1 : -1,
           event.shiftKey,
           anchor.current,
         );
@@ -346,7 +430,8 @@ function CueSheetPanel() {
         const id = selection[selection.length - 1];
         if (canEdit && id !== undefined) {
           event.preventDefault();
-          editor.start(id, 'name');
+          if (horizontal) openCue(id);
+          else editSelected(id);
         }
         break;
       }
@@ -369,6 +454,23 @@ function CueSheetPanel() {
   const loadError = cuelists.error ?? cuelist.error;
   const selectedCues = selection.flatMap((id) => cueById.get(id) ?? []);
   const focusedCue = focus.cueId ? (cueById.get(focus.cueId) ?? null) : null;
+
+  const isLiveCue = (cue: CueRecord) => active?.cueId === cue.id;
+  const isNextCue = (cue: CueRecord) =>
+    active !== null &&
+    !isLiveCue(cue) &&
+    (active.nextCueId !== null ? active.nextCueId === cue.id : active.nextCueNumber === cue.number);
+  /** A GO fills the running cue; a release drains the cue that is fading out. */
+  const fillOf = (cue: CueRecord): CueFillState | null => {
+    if (active && isLiveCue(cue)) return { kind: 'in', progress: active.progress };
+    if (
+      releasing &&
+      (releasing.cueId !== null ? releasing.cueId === cue.id : releasing.cueNumber === cue.number)
+    ) {
+      return { kind: 'out', progress: releasing.progress };
+    }
+    return null;
+  };
 
   let body;
   if (cuelists.isError || (cuelist.isError && focus.cuelistId)) {
@@ -402,8 +504,30 @@ function CueSheetPanel() {
         ) : null}
       </div>
     );
+  } else if (layout === 'horizontal') {
+    body = (
+      <CueStrip
+        cues={cues}
+        selection={selection}
+        scroller={scroller}
+        label={t('cueSheet.strip.label')}
+        isLive={isLiveCue}
+        isNext={isNextCue}
+        isRemoved={(cue) => cue.externalRef !== undefined && isRemovedCue(cue.name)}
+        fillOf={fillOf}
+        onCardClick={onRowClick}
+        onOpen={openCue}
+        onKeyDown={onGridKeyDown}
+      />
+    );
   } else {
     const otherCues = (id: string) => cues.filter((c) => c.id !== id);
+    /** A column header: the label opens a plain-language explanation of the column. */
+    const head = (key: HelpKey, label: string, className = '') => (
+      <div role="columnheader" className={className} data-head={key}>
+        <Head label={label} help={t(`cueSheet.help.${key}`)} />
+      </div>
+    );
     body = (
       <div
         ref={scroller}
@@ -419,50 +543,28 @@ function CueSheetPanel() {
           className={`${grid.grid} ${styles.grid} ${hasPending ? styles.gridReview : ''} ${hasTimecode ? styles.gridTimecode : ''}`}
         >
           <div className={`${grid.row} ${grid.head}`} role="row" aria-rowindex={1}>
-            <div role="columnheader">{t('cueSheet.column.number')}</div>
-            <div role="columnheader">{t('cueSheet.column.name')}</div>
-            {hasPending ? <div role="columnheader">{t('cueSheet.column.review')}</div> : null}
-            <div role="columnheader">{t('cueSheet.column.mode')}</div>
-            <div role="columnheader" title={t('cueSheet.fxTitle')}>
-              {t('cueSheet.column.fx')}
-            </div>
-            <div role="columnheader" className={grid.right}>
-              {t('cueSheet.column.fadeIn')}
-            </div>
-            <div role="columnheader" className={grid.right}>
-              {t('cueSheet.column.fadeOut')}
-            </div>
-            <div role="columnheader" className={grid.right}>
-              {t('cueSheet.column.delayIn')}
-            </div>
-            <div role="columnheader" className={grid.right}>
-              {t('cueSheet.column.delayOut')}
-            </div>
-            <div role="columnheader">{t('cueSheet.column.trigger')}</div>
-            {hasTimecode ? (
-              <div role="columnheader" title={t('cueSheet.timecodeTitle')}>
-                {t('cueSheet.column.timecode')}
-              </div>
-            ) : null}
-            <div role="columnheader" className={grid.right}>
-              {t('cueSheet.column.wait')}
-            </div>
-            <div role="columnheader">{t('cueSheet.column.link')}</div>
-            <div role="columnheader" title={t('cueSheet.markTitle')}>
-              {t('cueSheet.column.mark')}
-            </div>
-            <div role="columnheader">{t('cueSheet.column.notes')}</div>
+            {head('number', t('cueSheet.column.number'))}
+            {head('name', t('cueSheet.column.name'))}
+            {hasPending ? head('review', t('cueSheet.column.review')) : null}
+            {head('mode', t('cueSheet.column.mode'))}
+            {head('fx', t('cueSheet.column.fx'))}
+            {head('fadeIn', t('cueSheet.column.fadeIn'), grid.right)}
+            {head('fadeOut', t('cueSheet.column.fadeOut'), grid.right)}
+            {head('delayIn', t('cueSheet.column.delayIn'), grid.right)}
+            {head('delayOut', t('cueSheet.column.delayOut'), grid.right)}
+            {head('trigger', t('cueSheet.column.trigger'))}
+            {hasTimecode ? head('timecode', t('cueSheet.column.timecode')) : null}
+            {head('wait', t('cueSheet.column.wait'), grid.right)}
+            {head('link', t('cueSheet.column.link'))}
+            {head('mark', t('cueSheet.column.mark'))}
+            {head('notes', t('cueSheet.column.notes'))}
           </div>
           {cues.map((cue, index) => {
             const isSelected = selection.includes(cue.id);
-            const isLive = active?.cueId === cue.id;
-            const isNext =
-              active !== null &&
-              !isLive &&
-              (active.nextCueId !== null
-                ? active.nextCueId === cue.id
-                : active.nextCueNumber === cue.number);
-            const fading = isLive && active.progress < 1;
+            const isLive = isLiveCue(cue);
+            const isNext = isNextCue(cue);
+            const fill = fillOf(cue);
+            const fading = fill !== null && fill.progress < 1;
             const wait = triggerWait(cue.trigger);
             const modeLabel = t(`cueSheet.mode.${cue.mode}`);
             const review = reviewOf(cue);
@@ -474,8 +576,10 @@ function CueSheetPanel() {
                 className={`${canEdit ? grid.editable : ''} ${className}`}
                 data-col={col}
                 data-editing={editor.isEditing(cue.id, col) ? 'true' : undefined}
-                onClick={() => onCellClick(cue.id, col)}
-                onDoubleClick={() => editor.start(cue.id, col)}
+                onClick={() => {
+                  editCol.current = col;
+                }}
+                onDoubleClick={() => startEdit(cue.id, col)}
               >
                 {editor.isEditing(cue.id, col)
                   ? editor.input(cue.id, col, {
@@ -492,7 +596,7 @@ function CueSheetPanel() {
             return (
               <div
                 key={cue.id}
-                className={`${grid.row} ${isSelected ? grid.selected : ''} ${isLive ? styles.live : ''} ${isNext ? styles.next : ''} ${removed ? styles.removed : ''}`}
+                className={`${grid.row} ${styles.cueRow} ${isSelected ? styles.selected : ''} ${isLive ? styles.live : ''} ${isNext ? styles.next : ''} ${fill?.kind === 'out' ? styles.releasing : ''} ${removed ? styles.removed : ''}`}
                 role="row"
                 aria-rowindex={index + 2}
                 aria-selected={isSelected}
@@ -501,15 +605,16 @@ function CueSheetPanel() {
                 data-next={isNext ? 'true' : undefined}
                 data-pending={pending ? 'true' : undefined}
                 data-removed={removed ? 'true' : undefined}
+                data-releasing={fill?.kind === 'out' ? 'true' : undefined}
                 data-fading={fading ? 'true' : undefined}
                 title={
                   isLive ? t('cueSheet.liveTitle') : isNext ? t('cueSheet.nextTitle') : undefined
                 }
-                style={fading ? ({ '--progress': active.progress } as CSSProperties) : undefined}
                 data-id={cue.id}
                 data-number={cue.number}
                 onClick={(event) => onRowClick(event, cue.id)}
               >
+                {fill ? <CueFill fill={fill} /> : null}
                 {cell('number', cue.number, `${grid.mono} ${styles.number}`)}
                 {cell(
                   'name',
@@ -743,6 +848,22 @@ function CueSheetPanel() {
           </>
         ) : null}
         <span className={panel.spacer} />
+        {ready ? (
+          <div className={styles.layoutToggle} role="group" aria-label={t('cueSheet.layout.label')}>
+            {(['vertical', 'horizontal'] as const).map((choice) => (
+              <button
+                key={choice}
+                type="button"
+                className={styles.layoutButton}
+                aria-pressed={layout === choice}
+                title={t(`cueSheet.layout.${choice}Title`)}
+                onClick={() => chooseLayout(choice)}
+              >
+                {t(`cueSheet.layout.${choice}`)}
+              </button>
+            ))}
+          </div>
+        ) : null}
         {ready && pcoRef ? (
           <>
             <PcoBadge externalRef={pcoRef} />
@@ -769,7 +890,11 @@ function CueSheetPanel() {
           {problem}
         </div>
       ) : null}
-      {canEdit && cues.length > 0 ? <p className={styles.hint}>{t('cueSheet.editHint')}</p> : null}
+      {canEdit && cues.length > 0 ? (
+        <p className={styles.hint}>
+          {layout === 'horizontal' ? t('cueSheet.editHintStrip') : t('cueSheet.editHint')}
+        </p>
+      ) : null}
       {body}
 
       {canEdit ? (

@@ -155,7 +155,8 @@ export class PlaybackService {
       activeCueName: activeCue ? activeCue.name : null,
       nextCueId: (nextCue?.id ?? null) as Id<'Cue'> | null,
       nextCueNumber: nextCue?.number ?? null,
-      progress: activeCue ? (st?.progress ?? 1) : 1,
+      // While a cuelist releases it has no active cue, but its progress is the release fade's.
+      progress: activeCue || st?.releasing ? (st?.progress ?? 1) : 1,
       pendingTriggerSec: activeCue ? (st?.pendingTriggerSec ?? null) : null,
       master: st?.master ?? def.masterLevel,
       releasing: st?.releasing ?? false,

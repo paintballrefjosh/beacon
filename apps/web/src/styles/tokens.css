@@ -37,6 +37,8 @@
   --warn-bg: #4a3a10;
   --ok: #4ade80;
   --ok-bg: #12402a;
+  --ok-bg-hover: #1b5c3c;
+  --cue-select: #ffe14d;
   --info: #6cb6ff;
 
   --focus-ring: #6cb6ff;
@@ -74,6 +76,8 @@
   --warn-bg: #352a0c;
   --ok: #46b873;
   --ok-bg: #0e2e1e;
+  --ok-bg-hover: #154530;
+  --cue-select: #e0c43a;
   --info: #5a9bd6;
 
   --focus-ring: #5a9bd6;
@@ -111,6 +115,8 @@
   --warn-bg: #fff1cc;
   --ok: #17603a;
   --ok-bg: #d9f3e3;
+  --ok-bg-hover: #bfe9d0;
+  --cue-select: #a67c00;
   --info: #0b5cad;
 
   --focus-ring: #0b5cad;

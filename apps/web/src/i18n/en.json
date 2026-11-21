@@ -1185,7 +1185,42 @@
     "fxTitle": "Effects the cue records and tracked effects it stops",
     "timecodeTitle": "The time at which the cuelist timecode fires this cue",
     "timecodeOf": "Timecode of cue {{number}}: {{frame}}. Press to change.",
-    "timecodeEdit": "Change the timecode trigger"
+    "timecodeEdit": "Change the timecode trigger",
+    "editHintStrip": "Click a card to select it. Double-click it (or press Enter) to open it in the Cue Editor. Use the arrow keys to move between cues.",
+    "layout": {
+      "label": "Cue sheet layout",
+      "vertical": "Vertical",
+      "horizontal": "Horizontal",
+      "verticalTitle": "A table with one cue per row",
+      "horizontalTitle": "A strip with one card per cue, left to right"
+    },
+    "strip": {
+      "label": "Cues, left to right",
+      "cardLabel": "Cue {{number}} {{name}}",
+      "unnamed": "(no name)",
+      "seconds": "{{time}} s",
+      "live": "Live",
+      "next": "Next",
+      "releasing": "Releasing",
+      "linked": "Link"
+    },
+    "help": {
+      "number": "The cue's number. Cues play in number order. A number with a decimal, like 5.5, puts a cue between 5 and 6.",
+      "name": "A label so you can recognise the cue, for example \"Song 1\". It does not change the lights.",
+      "review": "A change suggested by the AI assistant that waits for you. Approve keeps it, Reject undoes it.",
+      "mode": "Blocked: the cue is a complete look and does not depend on the cues before it. Tracking: the cue stores only what it changes and everything else carries on from the cue before.",
+      "fx": "Effects (moving colours, chases) this cue starts, and effects from earlier cues that it stops.",
+      "fadeIn": "In: how many seconds lights take to come up or change to this cue's look. Lights going up in brightness use this time.",
+      "fadeOut": "Out: how many seconds lights take to go down when this cue replaces the one before. Lights going down in brightness use this time.",
+      "delayIn": "Delay in: seconds to wait before the In fade starts. The lights stay as they are until the delay is over.",
+      "delayOut": "Delay out: seconds to wait before the Out fade starts. The lights going down stay as they are until the delay is over.",
+      "trigger": "What starts the cue. Go: when you press GO. Follow: by itself, as soon as the cue before it has finished fading. Wait: by itself, a set time after the cue before it started. Timecode: at a set time on the timecode clock.",
+      "timecode": "The timecode time at which the cuelist starts this cue by itself.",
+      "wait": "For Follow and Wait cues, how many seconds to wait. Follow counts from when the cue before finishes its fade, Wait from when it starts. Not used for Go cues.",
+      "link": "After this cue, jump straight to the chosen cue instead of the next one in the list. Use it to loop or to skip ahead.",
+      "mark": "Mark (move in black): when a light is off before this cue, its position, colour and beam changes for this cue are set in the dark during the cue before, so you never see it move. Switch it off for this cue to let those lights move when the cue runs.",
+      "notes": "Your own notes about the cue, such as what to watch for. They do not change the lights."
+    }
   },
   "cueEditor": {
     "panelTitle": "Cue Editor",
@@ -1241,6 +1276,7 @@
     "removeValueTitle": "Remove this recorded value",
     "editing": "Edit {{name}}",
     "editValue": "Edit value of {{name}}",
+    "editValueHint": "Double-click (or press Enter) to edit",
     "capabilityOf": "Capability of {{name}}",
     "swatch": "Colour {{color}}",
     "whiteBoost": "+W",
