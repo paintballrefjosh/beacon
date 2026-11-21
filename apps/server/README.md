@@ -19,6 +19,13 @@ pnpm --filter @beacon/server dev create-admin --name Admin --pin 1234
 `beacon-server` stops gracefully on SIGINT/SIGTERM: the engine ends its sACN streams with
 stream-terminated packets and the databases are closed.
 
+**Stopping from another process.** While serving, the server writes `<data dir>/server.run.json`
+(`pid`, `host`, `port`, `url`; removed on a clean exit) and checks every 500 ms for
+`<data dir>/server.stop`. Creating that file starts the same graceful shutdown as SIGTERM, which
+Windows cannot send between processes. The Windows tray app uses it (see `packaging/README.md`).
+It is a file rather than an endpoint so there is no network surface: only a process that can
+write the data directory can stop the server. A leftover stop file is deleted at start.
+
 ### Command line
 
 | Option                 | Environment                                  | Default                                                      |

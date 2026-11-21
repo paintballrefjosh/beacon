@@ -12,6 +12,8 @@ export default tseslint.config(
       '**/*.tsbuildinfo',
       'data/**',
       '.claude/**',
+      'packaging/.cache/**',
+      'dist-packages/**',
     ],
   },
   js.configs.recommended,
@@ -47,6 +49,11 @@ export default tseslint.config(
   {
     files: ['**/*.js', '**/*.mjs', '**/*.cjs'],
     ...tseslint.configs.disableTypeChecked,
+  },
+  {
+    // Packaging scripts run under plain Node.
+    files: ['packaging/**/*.{js,mjs}'],
+    languageOptions: { globals: { ...globals.node } },
   },
   prettier,
 );

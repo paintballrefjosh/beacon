@@ -7,6 +7,7 @@ import { configFromEnv } from './config.js';
 import { RealEngine } from './engine/real-engine.js';
 import { createServer } from './server.js';
 import { FakeMidiDriver, FAKE_DEV_DEVICES } from './surfaces/fake-midi-driver.js';
+import { RunControl } from './system/run-control.js';
 import { SystemDb } from './system/system-db.js';
 
 const USAGE = `Usage: beacon-server [serve] [options]
@@ -177,6 +178,7 @@ export async function runCli(
     );
   }
 
+  let runControl: RunControl | undefined;
   await new Promise<void>((resolve) => {
     const shutdown = (signal: string) => {
       server.app.log.info(`${signal} received, shutting down`);
@@ -188,7 +190,15 @@ export async function runCli(
     const onSigterm = () => shutdown('SIGTERM');
     process.once('SIGINT', onSigint);
     process.once('SIGTERM', onSigterm);
+    // `<data dir>/server.run.json` tells the tray where we are; creating `server.stop` there
+    // asks for the same graceful shutdown as SIGTERM (which Windows cannot send).
+    runControl = new RunControl({
+      dataDir: config.dataDir,
+      onStopRequested: () => shutdown('stop request'),
+    });
+    runControl.start(host, typeof bound === 'object' && bound ? bound.port : 0);
   });
   await server.close();
+  runControl?.stop();
   return 0;
 }

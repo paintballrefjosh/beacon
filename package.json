@@ -14,6 +14,8 @@
     "dev": "pnpm --parallel --filter @beacon/server --filter @beacon/web run dev",
     "typecheck": "pnpm -r typecheck && tsc -p tsconfig.json",
     "bench": "pnpm --filter @beacon/bench bench",
+    "package:win": "node packaging/build.mjs --target win-x64",
+    "package:linux": "node packaging/build.mjs --target linux-x64",
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "node --max-old-space-size=8192 node_modules/eslint/bin/eslint.js .",
