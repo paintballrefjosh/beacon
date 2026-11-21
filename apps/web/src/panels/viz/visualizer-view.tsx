@@ -14,9 +14,8 @@ import { errorMessage } from '../../lib/errors.js';
 import { browserFrameClock } from '../../lib/frame-clock.js';
 import { isUnplaced } from '../../lib/plan/glyph.js';
 import { installVizDebug } from '../../lib/viz/debug.js';
-import { makeVisualEnricher } from '../../lib/viz/extras.js';
 import { toVizFixture } from '../../lib/viz/fixture-model.js';
-import { emits } from '../../lib/viz/beam.js';
+import { emits, hazeLevel } from '../../lib/viz/beam.js';
 import { loadPrefs, savePrefs } from '../../lib/viz/prefs.js';
 import type { VizPrefs, VizQuality } from '../../lib/viz/prefs.js';
 import type { CameraPreset } from '../../lib/viz/camera.js';
@@ -77,11 +76,7 @@ export function VisualizerView({ panelId = 'default', rendererFactory }: Visuali
   const [mergeLive, setMergeLive] = useState(false);
   const [showProgrammer, setShowProgrammer] = useState(false);
   const previewing = mode === 'preview';
-  const enrich = useMemo(
-    () => makeVisualEnricher(fixtures.data ?? [], profilesById),
-    [fixtures.data, profilesById],
-  );
-  const lookState = usePlanLooks({ previewing, mergeLive, showProgrammer, enrich });
+  const lookState = usePlanLooks({ previewing, mergeLive, showProgrammer });
   const { looks } = lookState;
   const previewLabel = usePreviewLabel(lookState, previewing, showProgrammer);
 
@@ -207,6 +202,16 @@ export function VisualizerView({ panelId = 'default', rendererFactory }: Visuali
   useEffect(() => scene?.fixtures.setSelection(selection), [scene, selection]);
   useEffect(() => scene?.fixtures.setLabels(prefs.labels), [scene, prefs.labels]);
   useEffect(() => scene?.fixtures.setBeams(prefs.beams), [scene, prefs.beams]);
+  // Haze: the venue's setting unless this viewer chose otherwise; the venue's density either way.
+  const venueHaze = sceneData?.haze;
+  const hazeOn = prefs.haze ?? venueHaze?.enabled ?? false;
+  const haze = hazeLevel(hazeOn, venueHaze?.density ?? 0.3);
+  useEffect(() => scene?.setHaze(haze), [scene, haze]);
+  useEffect(
+    () =>
+      scene?.fixtures.setGoboUrl((profileId, name) => client.profileResourceUrl(profileId, name)),
+    [scene, client],
+  );
   useEffect(() => scene?.setQuality(prefs.quality), [scene, prefs.quality]);
 
   // Selected fixtures that no longer exist drop out of the shared selection.
@@ -254,6 +259,11 @@ export function VisualizerView({ panelId = 'default', rendererFactory }: Visuali
         quality: stateRef.current.prefs.quality,
         beams: stateRef.current.prefs.beams,
         labels: stateRef.current.prefs.labels,
+        haze: scene.fixtures.haze,
+        gobos: {
+          held: scene.fixtures.goboTextures.keys(),
+          loaded: scene.fixtures.goboTextures.loadedKeys(),
+        },
         frames: scene.frames,
       }),
       room: () => ({
@@ -324,6 +334,7 @@ export function VisualizerView({ panelId = 'default', rendererFactory }: Visuali
       data-quality={quality}
       data-beams={String(prefs.beams)}
       data-labels={String(prefs.labels)}
+      data-haze={String(hazeOn)}
       data-ready={String(scene !== null && planData !== undefined)}
     >
       <VizToolbar
@@ -338,6 +349,10 @@ export function VisualizerView({ panelId = 'default', rendererFactory }: Visuali
         onLabels={(labels) => updatePrefs({ labels })}
         beams={prefs.beams}
         onBeams={(beams) => updatePrefs({ beams })}
+        haze={hazeOn}
+        onHaze={(next) =>
+          updatePrefs({ haze: next === (venueHaze?.enabled ?? false) ? null : next })
+        }
         quality={quality}
         onQuality={(next) => updatePrefs({ quality: next })}
         onPreset={(preset: CameraPreset) => scene?.setPreset(preset)}

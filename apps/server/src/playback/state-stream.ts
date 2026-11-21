@@ -42,8 +42,13 @@ export class FixtureStateSource {
       v.color.b = round3(v.color.b);
       if (v.pan !== undefined) v.pan = round3(v.pan);
       if (v.tilt !== undefined) v.tilt = round3(v.tilt);
+      if (v.zoom !== undefined) v.zoom = round3(v.zoom);
+      if (v.iris !== undefined) v.iris = round3(v.iris);
+      const g = v.gobo;
       keys[i] =
-        `${v.intensity}|${v.color.r}|${v.color.g}|${v.color.b}|${v.pan ?? ''}|${v.tilt ?? ''}`;
+        `${v.intensity}|${v.color.r}|${v.color.g}|${v.color.b}|${v.pan ?? ''}|${v.tilt ?? ''}` +
+        `|${v.zoom ?? ''}|${v.strobeHz ?? ''}|${v.shutterClosed ? 1 : ''}|${v.prism ? 1 : ''}|${v.iris ?? ''}` +
+        (g ? `|${g.wheelId}:${g.slotIndex}:${g.rotationDeg ?? ''}:${g.spinHz ?? ''}` : '');
     }
     return { programVersion: compiled.version, visuals, keys };
   }

@@ -590,7 +590,7 @@ when; the change is pushed as `settings` events (`showLock`, `showLockedBy`).
 ```
 
 - `show.changes` sends JSON patches so every client (other monitors, other users) stays in sync live.
-- `state:fixtures` streams resolved fixture attribute state (≤ 30 Hz) for visualizers.
+- `state:fixtures` streams resolved fixture attribute state (≤ 30 Hz) for visualizers. Per fixture it carries intensity, colour, pan/tilt and, where the profile has the channels, the beam fields `zoom` (0 narrow .. 1 wide), `strobeHz`, `shutterClosed`, `gobo` (`{wheelId, slotIndex, rotationDeg?, spinHz?}`), `prism` and `iris` (closed fraction), all omitted at their defaults. Cue state previews use the same derivation.
 - `output:N` streams raw DMX for the output monitor. `GET /outputs/{universe}/values` returns the
   current 512 values once.
 - The `playback` topic also carries `{ "type": "masters", "grandMaster": 1, "blackout": false }`

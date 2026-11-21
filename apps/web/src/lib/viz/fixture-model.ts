@@ -8,6 +8,13 @@ import type { Mat3 } from './coords.js';
 /** The body the 3D view draws for a fixture. `box` is the fallback (profile unknown). */
 export type VizKind = 'moving' | 'par' | 'bar' | 'box';
 
+/** A gobo wheel slot as the scene needs it: its name and the picture's resource name, if any. */
+export interface VizWheelSlot {
+  name: string;
+  /** Name among the profile's stored resources (`profileResourceUrl(profileId, image)`). */
+  image?: string;
+}
+
 /**
  * Everything the 3D scene needs to know about one fixture, derived once from the patched
  * fixture and its profile (not per frame). A plain object so the scene can be tested without
@@ -32,6 +39,11 @@ export interface VizFixture {
   ranges: AimRanges;
   /** `physical.beamAngleDeg` (`[narrow, wide]`), `null` when the profile does not state it. */
   beamRangeDeg: readonly [number, number] | null;
+  profileId: string;
+  /** The slots of the profile's non-colour wheels by wheel id (gobo lookup for `look.gobo`). */
+  wheels: ReadonlyMap<string, readonly VizWheelSlot[]>;
+  /** Stable text of `wheels`, to compare fixtures cheaply. */
+  wheelsKey: string;
 }
 
 export function toVizFixture(fixture: Fixture, profile: FixtureProfile | undefined): VizFixture {
@@ -45,6 +57,16 @@ export function toVizFixture(fixture: Fixture, profile: FixtureProfile | undefin
     widthM = glyph.widthM;
   }
   const beam = profile?.physical?.beamAngleDeg;
+  const wheels = new Map<string, VizWheelSlot[]>();
+  for (const wheel of profile?.wheels ?? []) {
+    if (wheel.kind === 'color') continue;
+    wheels.set(
+      wheel.id,
+      wheel.slots.map((slot) =>
+        slot.image ? { name: slot.name, image: slot.image } : { name: slot.name },
+      ),
+    );
+  }
   return {
     id: fixture.id,
     number: fixture.number,
@@ -58,6 +80,9 @@ export function toVizFixture(fixture: Fixture, profile: FixtureProfile | undefin
     aim: aimConfigOf(fixture),
     ranges: aimRangesOf(profile),
     beamRangeDeg: beam ? [beam[0], beam[1]] : null,
+    profileId: fixture.profileId,
+    wheels,
+    wheelsKey: JSON.stringify([...wheels]),
   };
 }
 
@@ -83,6 +108,8 @@ export function sameVizFixture(a: VizFixture, b: VizFixture): boolean {
     a.ranges.panRangeDeg === b.ranges.panRangeDeg &&
     a.ranges.tiltRangeDeg === b.ranges.tiltRangeDeg &&
     a.beamRangeDeg?.[0] === b.beamRangeDeg?.[0] &&
-    a.beamRangeDeg?.[1] === b.beamRangeDeg?.[1]
+    a.beamRangeDeg?.[1] === b.beamRangeDeg?.[1] &&
+    a.profileId === b.profileId &&
+    a.wheelsKey === b.wheelsKey
   );
 }

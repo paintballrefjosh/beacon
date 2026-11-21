@@ -24,14 +24,19 @@ import {
   emits,
   floorDistance,
   glowStrength,
+  irisAngle,
+  prismSpreadDeg,
   spotEllipse,
   spotOpacity,
   strobeGain,
 } from '../beam.js';
+import { goboKeyOf } from '../gobo.js';
 import { rotationToThree, venueToThree } from '../coords.js';
 import { sameVizFixture } from '../fixture-model.js';
 import type { VizFixture } from '../fixture-model.js';
 import type { VizQuality } from '../prefs.js';
+import { GoboTextureCache } from './gobo-textures.js';
+import type { GoboLoader } from './gobo-textures.js';
 import type { FrameInfo, SceneContext, SceneLayer } from './layer.js';
 import {
   ResourceBag,
@@ -39,10 +44,12 @@ import {
   createBeamMaterial,
   createGlowTexture,
   createRingTexture,
+  createSharedUniforms,
   createSpotMaterial,
   lightUniforms,
   createTextTexture,
 } from './resources.js';
+import type { LightUniforms, SharedUniforms } from './resources.js';
 
 /** One fixture as actually applied to the three.js objects (the debug / e2e view). */
 export interface AppliedFixture {
@@ -52,7 +59,18 @@ export interface AppliedFixture {
   color: [number, number, number];
   panDeg: number;
   tiltDeg: number;
+  /** The beam angle as drawn (zoom, narrowed by the iris). */
   beamAngleDeg: number;
+  /** Iris closed fraction as drawn. */
+  iris: number;
+  strobeHz: number;
+  /** Texture key of the gobo projected (picture URL or `proc:<pattern>`), `null` for none. */
+  gobo: string | null;
+  /** The gobo's mask is loaded and used by the shaders. */
+  goboLoaded: boolean;
+  goboRotationDeg: number;
+  /** Three beams are drawn. */
+  prism: boolean;
   visible: boolean;
   selected: boolean;
 }
@@ -75,6 +93,7 @@ interface Sample {
   panDeg: number;
   tiltDeg: number;
   angleDeg: number;
+  iris: number;
 }
 
 /** Everything the scene keeps per fixture. */
@@ -97,7 +116,25 @@ class FixtureNode {
   initialised = false;
   strobeHz = 0;
   selected = false;
-  readonly target: Sample = { intensity: 0, r: 1, g: 1, b: 1, panDeg: 0, tiltDeg: 0, angleDeg: 25 };
+  /** Texture key of the gobo this node holds in the cache, `null` for none. */
+  goboKey: string | null = null;
+  goboRad = 0;
+  /** Gobo spin in radians per second. */
+  goboSpin = 0;
+  prism = false;
+  /** The two outer beams of a prism (created the first time a prism shows). */
+  extraBeams: Mesh[] | null = null;
+  extraSpots: Mesh[] | null = null;
+  readonly target: Sample = {
+    intensity: 0,
+    r: 1,
+    g: 1,
+    b: 1,
+    panDeg: 0,
+    tiltDeg: 0,
+    angleDeg: 25,
+    iris: 0,
+  };
   readonly current: Sample = {
     intensity: 0,
     r: 1,
@@ -106,6 +143,7 @@ class FixtureNode {
     panDeg: 0,
     tiltDeg: 0,
     angleDeg: 25,
+    iris: 0,
   };
   /** Beam visible as last applied (debug). */
   visible = false;
@@ -114,6 +152,7 @@ class FixtureNode {
     readonly fixture: VizFixture,
     parts: Parts,
     readonly resources: ResourceBag,
+    shared: SharedUniforms,
   ) {
     const { kind } = fixture;
     const size = fixture.sizeM;
@@ -157,7 +196,7 @@ class FixtureNode {
     }
 
     // Beam cone, parented to the head so it follows pan and tilt without any maths.
-    this.beamMaterial = createBeamMaterial();
+    this.beamMaterial = createBeamMaterial(shared, fixture.number * 1.7);
     this.beam = new Mesh(parts.beam, this.beamMaterial);
     this.beam.position.y = -this.lens;
     this.beam.frustumCulled = false;
@@ -167,7 +206,7 @@ class FixtureNode {
     this.own.add(this.beamMaterial);
 
     // Floor spot (world space: added to the rig by the layer, not to the group).
-    this.spotMaterial = createSpotMaterial();
+    this.spotMaterial = createSpotMaterial(shared);
     this.spot = new Mesh(parts.spot, this.spotMaterial);
     this.spot.frustumCulled = false;
     this.spot.renderOrder = 1;
@@ -261,12 +300,46 @@ interface Parts {
   ringTexture: Texture | null;
 }
 
+/** Each of the three beams of a prism carries this share of the light (opacity). */
+const PRISM_SHARE = 0.7;
+
 const scratchAim: Aim = { panDeg: 0, tiltDeg: 0 };
 const scratchDir = new Float64Array(3);
 
 function at(g: BufferGeometry, x: number, y: number, z: number): BufferGeometry {
   g.translate(x, y, z);
   return g;
+}
+
+function setGoboUniforms(
+  u: LightUniforms,
+  texture: Texture | null,
+  rotationRad: number,
+  spinRadPerSec: number,
+): void {
+  u.uGobo.value = texture;
+  u.uHasGobo.value = texture ? 1 : 0;
+  u.uGoboRot.value = rotationRad;
+  u.uGoboSpin.value = spinRadPerSec;
+}
+
+/** Put a floor spot where a beam of direction (dirX, dirY, dirZ) meets the floor. */
+function placeSpot(
+  spot: Mesh,
+  fixture: VizFixture,
+  lens: number,
+  hit: number,
+  dirX: number,
+  dirY: number,
+  dirZ: number,
+  angleDeg: number,
+): void {
+  const total = lens + hit;
+  const ellipse = spotEllipse(hit, angleDeg, dirZ);
+  spot.position.set(fixture.position.x + dirX * total, 0.012, -(fixture.position.y + dirY * total));
+  // Local +x of the spot plane follows the beam's horizontal direction (three.js axes).
+  spot.rotation.set(0, Math.atan2(dirY, dirX), 0);
+  spot.scale.set(ellipse.major, 1, ellipse.minor);
 }
 
 /**
@@ -293,8 +366,12 @@ export class FixtureLayer implements SceneLayer {
   #selection: ReadonlySet<string> = new Set();
   #beamGeometry: BufferGeometry;
   #timeSec = 0;
+  readonly #shared = createSharedUniforms();
+  readonly #gobos: GoboTextureCache;
+  #goboUrl: (profileId: string, name: string) => string = (_profileId, name) => name;
 
-  constructor() {
+  constructor(options: { loadGobo?: GoboLoader } = {}) {
+    this.#gobos = new GoboTextureCache(options.loadGobo, () => this.#goboLoaded());
     const res = this.#resources;
     this.#rig.name = 'fixtures';
     this.#spots.name = 'floor-spots';
@@ -369,8 +446,7 @@ export class FixtureLayer implements SceneLayer {
       const existing = this.#nodes.get(fixture.id);
       if (existing && sameVizFixture(existing.fixture, fixture)) continue;
       const previous = existing?.look;
-      if (existing) this.#remove(fixture.id);
-      const node = new FixtureNode(fixture, this.#parts, this.#resources);
+      const node = new FixtureNode(fixture, this.#parts, this.#resources, this.#shared);
       node.target.angleDeg = node.current.angleDeg = beamAngleDeg(fixture.beamRangeDeg, null);
       for (const item of node.own) this.#resources.track(item);
       this.#nodes.set(fixture.id, node);
@@ -380,8 +456,10 @@ export class FixtureLayer implements SceneLayer {
       if (node.label) node.label.visible = this.#labels;
       node.selected = this.#selection.has(fixture.id);
       node.selection.visible = node.selected;
-      // A rebuilt fixture keeps what it was showing.
+      // A rebuilt fixture keeps what it was showing (and its gobo texture, which the old node
+      // releases only after the new one holds it).
       if (previous) this.#applyLook(node, previous);
+      if (existing) this.#discard(existing);
     }
     for (const id of [...this.#nodes.keys()]) if (!seen.has(id)) this.#remove(id);
     this.#syncLooks();
@@ -426,12 +504,52 @@ export class FixtureLayer implements SceneLayer {
     const old = this.#beamGeometry;
     this.#beamGeometry = this.#resources.track(createBeamGeometry(SEGMENTS[quality]));
     this.#parts.beam = this.#beamGeometry;
+    this.#shared.uNoise.value = quality === 'high' ? 1 : 0;
     for (const node of this.#nodes.values()) {
       node.beam.geometry = this.#beamGeometry;
+      for (const extra of node.extraBeams ?? []) extra.geometry = this.#beamGeometry;
       this.#apply(node, this.#timeSec);
     }
     this.#resources.release(old);
     this.#context?.requestRender();
+  }
+
+  // ---- haze and gobos --------------------------------------------------------------------
+
+  /** Haze strength 0..1 the beams are drawn with (0 = clear air). */
+  setHaze(level: number): void {
+    const value = level > 0 ? Math.min(1, level) : 0;
+    if (value === this.#shared.uHaze.value) return;
+    this.#shared.uHaze.value = value;
+    for (const node of this.#nodes.values()) this.#apply(node, this.#timeSec);
+    this.#context?.requestRender();
+  }
+
+  get haze(): number {
+    return this.#shared.uHaze.value;
+  }
+
+  /** How a profile resource (a gobo picture) is fetched: `client.profileResourceUrl`. */
+  setGoboUrl(resolve: (profileId: string, name: string) => string): void {
+    this.#goboUrl = resolve;
+  }
+
+  /** Gobo textures held (diagnostics, leak tests). */
+  get goboTextures(): GoboTextureCache {
+    return this.#gobos;
+  }
+
+  #goboLoaded(): void {
+    for (const node of this.#nodes.values()) if (node.goboKey) this.#apply(node, this.#timeSec);
+    this.#context?.requestRender();
+  }
+
+  /** Hold the texture of `key` for a node and let go of the one it had. */
+  #setGobo(node: FixtureNode, key: string | null): void {
+    if (key === node.goboKey) return;
+    if (key) this.#gobos.acquire(key);
+    if (node.goboKey) this.#gobos.release(node.goboKey);
+    node.goboKey = key;
   }
 
   // ---- looks -----------------------------------------------------------------------------
@@ -461,6 +579,10 @@ export class FixtureLayer implements SceneLayer {
     if (!look) {
       target.intensity = 0;
       node.strobeHz = 0;
+      node.prism = false;
+      node.goboRad = 0;
+      node.goboSpin = 0;
+      this.#setGobo(node, null);
     } else {
       const on = emits(look);
       target.intensity = on ? look.intensity : 0;
@@ -474,7 +596,13 @@ export class FixtureLayer implements SceneLayer {
       target.panDeg = scratchAim.panDeg;
       target.tiltDeg = scratchAim.tiltDeg;
       target.angleDeg = beamAngleDeg(fixture.beamRangeDeg, look.zoom);
+      target.iris = look.iris;
       node.strobeHz = on ? look.strobeHz : 0;
+      node.prism = look.prism;
+      const gobo = look.gobo;
+      this.#setGobo(node, goboKeyOf(fixture, gobo, this.#goboUrl));
+      node.goboRad = gobo ? gobo.rotationDeg * RAD : 0;
+      node.goboSpin = gobo ? gobo.spinHz * Math.PI * 2 : 0;
     }
     if (!node.initialised) {
       // The first real look is shown as it is, not eased in from the pose of an idle fixture.
@@ -496,6 +624,7 @@ export class FixtureLayer implements SceneLayer {
 
   update(frame: FrameInfo): boolean {
     this.#timeSec = frame.timeSec;
+    this.#shared.uTime.value = frame.timeSec;
     if (this.#active.size === 0) return false;
     const kLight = 1 - Math.exp(-frame.dt / TAU_LIGHT);
     const kMove = 1 - Math.exp(-frame.dt / TAU_MOVE);
@@ -505,6 +634,16 @@ export class FixtureLayer implements SceneLayer {
       if (settled && node.strobeHz <= 0) this.#active.delete(node);
     }
     return this.#active.size > 0;
+  }
+
+  /** Whether something animates on its own (haze drift, a spinning gobo): 20 fps is enough. */
+  ambient(): boolean {
+    if (!this.#beams) return false;
+    const drift = this.#shared.uHaze.value > 0 && this.#shared.uNoise.value > 0;
+    for (const node of this.#nodes.values()) {
+      if (node.visible && (drift || node.goboSpin !== 0)) return true;
+    }
+    return false;
   }
 
   /** Write the current sample into the three.js objects. */
@@ -518,6 +657,10 @@ export class FixtureLayer implements SceneLayer {
     const gain = strobeGain(node.strobeHz, timeSec);
     const lit = c.intensity >= EPS_LIGHT / 2 && gain > 0;
     const showBeam = lit && this.#beams;
+    const haze = this.#shared.uHaze.value;
+    const angleDeg = irisAngle(c.angleDeg, c.iris);
+    const prism = showBeam && node.prism;
+    const share = prism ? PRISM_SHARE : 1;
 
     // Direction in venue axes (pan/tilt on top of the fixture rotation) for the length and spot.
     beamDirection(scratchDir, fixture.matrix, aimed ? c.panDeg : 0, aimed ? c.tiltDeg : 0);
@@ -528,14 +671,19 @@ export class FixtureLayer implements SceneLayer {
     const originZ = fixture.position.z + dirZ * lens;
     const hit = floorDistance(originZ, dirZ);
     const length = Math.min(hit ?? MAX_BEAM_LENGTH_M, MAX_BEAM_LENGTH_M);
-    const radius = length * Math.tan((c.angleDeg * RAD) / 2);
-    const opacity = beamOpacity(c.intensity * gain, c.angleDeg);
+    const radius = length * Math.tan((angleDeg * RAD) / 2);
+    const opacity = beamOpacity(c.intensity * gain, angleDeg) * share;
 
     node.beam.visible = showBeam;
     node.visible = showBeam;
+    // The gobo's mask, once loaded; the beam and the spot both read it.
+    const goboTexture = node.goboKey ? this.#gobos.texture(node.goboKey) : null;
+    const beamUniforms = lightUniforms(beamMaterial);
+    const spotUniforms = lightUniforms(spotMaterial);
+    setGoboUniforms(beamUniforms, goboTexture, node.goboRad, node.goboSpin);
+    setGoboUniforms(spotUniforms, goboTexture, node.goboRad, node.goboSpin);
     if (showBeam) {
       node.beam.scale.set(radius, length, radius);
-      const beamUniforms = lightUniforms(beamMaterial);
       beamUniforms.uColor.value.set(c.r, c.g, c.b);
       beamUniforms.uOpacity.value = opacity;
     }
@@ -543,27 +691,77 @@ export class FixtureLayer implements SceneLayer {
     const spotVisible = showBeam && hit !== null && lens + hit <= MAX_BEAM_LENGTH_M;
     node.spot.visible = spotVisible;
     if (spotVisible && hit !== null) {
-      const total = lens + hit;
-      const ellipse = spotEllipse(hit, c.angleDeg, dirZ);
-      const px = fixture.position.x + dirX * total;
-      const py = fixture.position.y + dirY * total;
-      node.spot.position.set(px, 0.012, -py);
-      // Local +x of the spot plane follows the beam's horizontal direction (three.js axes).
-      node.spot.rotation.set(0, Math.atan2(dirY, dirX), 0);
-      node.spot.scale.set(ellipse.major, 1, ellipse.minor);
-      const spotUniforms = lightUniforms(spotMaterial);
+      placeSpot(node.spot, fixture, lens, hit, dirX, dirY, dirZ, angleDeg);
       spotUniforms.uColor.value.set(c.r, c.g, c.b);
-      spotUniforms.uOpacity.value = spotOpacity(c.intensity * gain, c.angleDeg);
+      spotUniforms.uOpacity.value = spotOpacity(c.intensity * gain, angleDeg) * share;
     }
 
-    // Lens glow.
+    if (prism || node.extraBeams) this.#applyPrism(node, prism, angleDeg, lens);
+
+    // Lens glow, a little bigger and brighter in haze (the light scatters around the lens).
     const glow = this.#quality === 'high' && lit ? glowStrength(c.intensity) : 0;
     node.glow.visible = glow > 0;
     if (glow > 0) {
-      const size = Math.max(0.25, fixture.sizeM * 1.2) * (0.6 + 0.8 * glow);
+      const size = Math.max(0.25, fixture.sizeM * 1.2) * (0.6 + 0.8 * glow) * (1 + 0.5 * haze);
       node.glow.scale.set(size, size, 1);
       node.glowMaterial.color.setRGB(c.r, c.g, c.b, SRGBColorSpace);
-      node.glowMaterial.opacity = Math.min(1, 0.3 + 0.7 * glow) * gain;
+      node.glowMaterial.opacity = Math.min(1, 0.3 + 0.7 * glow + 0.15 * haze) * gain;
+    }
+  }
+
+  /**
+   * The outer two beams of a prism: the same cone, turned sideways by the spread about the
+   * head's own axis, each with its floor spot. They share the beam and spot materials of the
+   * node, so colour, gobo and haze need nothing more. Created the first time a prism shows.
+   */
+  #applyPrism(node: FixtureNode, on: boolean, angleDeg: number, lens: number): void {
+    if (!node.extraBeams && on) {
+      node.extraBeams = [];
+      node.extraSpots = [];
+      for (let i = 0; i < 2; i++) {
+        const beam = new Mesh(this.#beamGeometry, node.beamMaterial);
+        beam.position.y = -node.lens;
+        beam.frustumCulled = false;
+        beam.renderOrder = 2;
+        node.anchor.add(beam);
+        node.extraBeams.push(beam);
+        const spot = new Mesh(this.#parts.spot, node.spotMaterial);
+        spot.frustumCulled = false;
+        spot.renderOrder = 1;
+        this.#spots.add(spot);
+        node.extraSpots?.push(spot);
+      }
+    }
+    const beams = node.extraBeams;
+    const spots = node.extraSpots;
+    if (!beams || !spots) return;
+    const spread = prismSpreadDeg(angleDeg) * RAD;
+    if (on) {
+      beams[0]?.rotation.set(0, 0, spread);
+      beams[1]?.rotation.set(0, 0, -spread);
+      node.group.updateMatrixWorld(true);
+    }
+    const { fixture } = node;
+    for (let i = 0; i < beams.length; i++) {
+      const beam = beams[i] as Mesh;
+      const spot = spots[i] as Mesh;
+      beam.visible = on;
+      spot.visible = false;
+      if (!on) continue;
+      // The beam's world axis (the -Y column of its matrix), as venue axes.
+      const e = beam.matrixWorld.elements;
+      const norm = Math.hypot(e[4], e[5], e[6]) || 1;
+      const dirX = -e[4] / norm;
+      const dirY = e[6] / norm;
+      const dirZ = -e[5] / norm;
+      const hit = floorDistance(fixture.position.z + dirZ * lens, dirZ);
+      const length = Math.min(hit ?? MAX_BEAM_LENGTH_M, MAX_BEAM_LENGTH_M);
+      const radius = length * Math.tan((angleDeg * RAD) / 2);
+      beam.scale.set(radius, length, radius);
+      if (hit !== null && lens + hit <= MAX_BEAM_LENGTH_M) {
+        spot.visible = true;
+        placeSpot(spot, fixture, lens, hit, dirX, dirY, dirZ, angleDeg);
+      }
     }
   }
 
@@ -605,7 +803,13 @@ export class FixtureLayer implements SceneLayer {
         ],
         panDeg: round(node.current.panDeg, 100),
         tiltDeg: round(node.current.tiltDeg, 100),
-        beamAngleDeg: round(node.current.angleDeg, 100),
+        beamAngleDeg: round(irisAngle(node.current.angleDeg, node.current.iris), 100),
+        iris: round(node.current.iris),
+        strobeHz: node.strobeHz,
+        gobo: node.goboKey,
+        goboLoaded: node.goboKey ? this.#gobos.texture(node.goboKey) !== null : false,
+        goboRotationDeg: round((node.goboRad / RAD) % 360, 10),
+        prism: node.prism && node.visible,
         visible: node.visible,
         selected: node.selected,
       }))
@@ -656,9 +860,16 @@ export class FixtureLayer implements SceneLayer {
     const node = this.#nodes.get(id);
     if (!node) return;
     this.#nodes.delete(id);
+    this.#discard(node);
+  }
+
+  /** Take a node out of the scene and release what it holds (its gobo texture, its GPU items). */
+  #discard(node: FixtureNode): void {
     this.#active.delete(node);
     node.group.removeFromParent();
     node.spot.removeFromParent();
+    for (const spot of node.extraSpots ?? []) spot.removeFromParent();
+    this.#setGobo(node, null);
     node.dispose();
   }
 
@@ -668,6 +879,7 @@ export class FixtureLayer implements SceneLayer {
     for (const id of [...this.#nodes.keys()]) this.#remove(id);
     this.#rig.removeFromParent();
     this.#spots.removeFromParent();
+    this.#gobos.dispose();
     this.#resources.dispose();
     this.#context = null;
   }
@@ -690,7 +902,13 @@ function sameLook(a: FixtureLook, b: FixtureLook): boolean {
     a.tilt === b.tilt &&
     a.zoom === b.zoom &&
     a.strobeHz === b.strobeHz &&
-    a.shutterClosed === b.shutterClosed
+    a.shutterClosed === b.shutterClosed &&
+    a.prism === b.prism &&
+    a.iris === b.iris &&
+    a.gobo?.wheelId === b.gobo?.wheelId &&
+    a.gobo?.slotIndex === b.gobo?.slotIndex &&
+    a.gobo?.rotationDeg === b.gobo?.rotationDeg &&
+    a.gobo?.spinHz === b.gobo?.spinHz
   );
 }
 
@@ -711,5 +929,6 @@ function step(node: FixtureNode, kLight: number, kMove: number): boolean {
   c.panDeg = ease(c.panDeg, t.panDeg, kMove, EPS_DEG);
   c.tiltDeg = ease(c.tiltDeg, t.tiltDeg, kMove, EPS_DEG);
   c.angleDeg = ease(c.angleDeg, t.angleDeg, kMove, EPS_DEG);
+  c.iris = ease(c.iris, t.iris, kMove, EPS_LIGHT);
   return settled;
 }

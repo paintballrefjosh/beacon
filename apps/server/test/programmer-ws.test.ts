@@ -2,7 +2,7 @@ import type { CueRecord, CuelistRecord, FixtureStateEvent, PlaybackEvent } from 
 import { afterEach, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
 import { disposeAll } from './helpers.js';
-import { addFixtures, harness, rgbwPar } from './rig-helpers.js';
+import { addFixtures, harness, movingHead, rgbwPar } from './rig-helpers.js';
 import type { Harness } from './rig-helpers.js';
 
 afterEach(disposeAll);
@@ -151,6 +151,135 @@ describe('state:fixtures', () => {
       return m.topic === 'state:fixtures' && e !== undefined && e.programVersion > version;
     });
     expect((next.data as FixtureStateEvent).full).toBe(true);
+  });
+
+  it('carries zoom, strobe, shutter, gobo, prism and iris, and omits defaults', async () => {
+    const h: Harness = await harness({ server: { port: 0 } });
+    const wheel = {
+      id: 'gobos',
+      name: 'Gobos',
+      kind: 'gobo' as const,
+      slots: [{ name: 'Open' }, { name: 'Star' }],
+    };
+    const base = movingHead();
+    const mode = base.modes[0] as (typeof base.modes)[number];
+    const head = movingHead({
+      wheels: [wheel],
+      physical: { beamAngleDeg: [10, 40] },
+      modes: [
+        {
+          ...mode,
+          channels: [
+            { offset: 0, attribute: 'Dimmer', resolution: 8, default: 0 },
+            { offset: 1, attribute: 'Zoom', resolution: 8, default: 0 },
+            {
+              offset: 2,
+              attribute: 'Shutter1',
+              resolution: 8,
+              default: 0,
+              capabilities: [
+                { id: 'o', name: 'Open', kind: 'open', dmxFrom: 0, dmxTo: 9 },
+                {
+                  id: 's',
+                  name: 'Strobe',
+                  kind: 'strobe',
+                  dmxFrom: 10,
+                  dmxTo: 255,
+                  physicalFrom: 1,
+                  physicalTo: 25,
+                  physicalUnit: 'Hz',
+                },
+              ],
+            },
+            {
+              offset: 3,
+              attribute: 'Gobo1',
+              resolution: 8,
+              default: 0,
+              capabilities: [
+                {
+                  id: 'g0',
+                  name: 'Open',
+                  kind: 'open',
+                  dmxFrom: 0,
+                  dmxTo: 9,
+                  wheelId: 'gobos',
+                  slotIndex: 0,
+                },
+                {
+                  id: 'g1',
+                  name: 'Star',
+                  kind: 'slot',
+                  dmxFrom: 10,
+                  dmxTo: 19,
+                  wheelId: 'gobos',
+                  slotIndex: 1,
+                },
+              ],
+            },
+            {
+              offset: 4,
+              attribute: 'Prism1',
+              resolution: 8,
+              default: 0,
+              capabilities: [
+                { id: 'p0', name: 'Open', kind: 'open', dmxFrom: 0, dmxTo: 9 },
+                { id: 'p1', name: '3-facet', kind: 'slot', dmxFrom: 10, dmxTo: 255 },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    const [fixture] = await addFixtures(h, head, { count: 1, universe: 1, startAddress: 1 });
+    const id = (fixture as { id: string }).id;
+    h.server.services.program.ensureFresh();
+    const url = await h.server.listen();
+    const c = await Client.connect(url, h.admin.cookie);
+    await c.subscribe('state:fixtures');
+    await c.until((m) => m.topic === 'state:fixtures');
+    const first = c.events<FixtureStateEvent>('state:fixtures')[0] as FixtureStateEvent;
+    // Zoom is reported (a Zoom channel exists); everything else is at its default and omitted.
+    expect(first.fixtures[0]).toMatchObject({ fixtureId: id, zoom: 0 });
+    for (const key of ['strobeHz', 'shutterClosed', 'gobo', 'prism', 'iris']) {
+      expect(first.fixtures[0]).not.toHaveProperty(key);
+    }
+
+    await h.ok('selection.set', { fixtureIds: [id] });
+    await h.ok('programmer.setIntensity', { level: 1 });
+    await h.ok('programmer.setAttribute', { fixtureIds: [id], attribute: 'Zoom', value: raw(1) });
+    await h.ok('programmer.setAttribute', {
+      fixtureIds: [id],
+      attribute: 'Shutter1',
+      value: raw(255 / 255),
+    });
+    await h.ok('programmer.setAttribute', {
+      fixtureIds: [id],
+      attribute: 'Gobo1',
+      value: raw(15 / 255),
+    });
+    await h.ok('programmer.setAttribute', {
+      fixtureIds: [id],
+      attribute: 'Prism1',
+      value: raw(100 / 255),
+    });
+    const latest = async () => {
+      await sleep(120);
+      const all = c.events<FixtureStateEvent>('state:fixtures');
+      return all.at(-1)?.fixtures.find((f) => f.fixtureId === id);
+    };
+    for (let i = 0; i < 40; i++) {
+      const v = await latest();
+      if (v?.zoom === 1 && v.gobo && v.prism) break;
+    }
+    const visual = await latest();
+    expect(visual).toMatchObject({
+      zoom: 1,
+      strobeHz: 25,
+      gobo: { wheelId: 'gobos', slotIndex: 1 },
+      prism: true,
+    });
+    expect(visual).not.toHaveProperty('shutterClosed');
   });
 
   it('computes nothing while nobody is subscribed', async () => {

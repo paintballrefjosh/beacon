@@ -12,6 +12,10 @@ export interface VizDebugState {
   quality: 'low' | 'high';
   beams: boolean;
   labels: boolean;
+  /** Haze strength the beams are drawn with (0 = clear air). */
+  haze: number;
+  /** Gobo texture keys held, and those loaded. */
+  gobos: { held: string[]; loaded: string[] };
   frames: number;
 }
 

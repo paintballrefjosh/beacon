@@ -145,6 +145,33 @@ export const fixtureVisualSchema = z.object({
   color: z.object({ r: normalizedSchema, g: normalizedSchema, b: normalizedSchema }),
   pan: normalizedSchema.optional(),
   tilt: normalizedSchema.optional(),
+  /**
+   * Beam fields, derived from the fixture's Zoom / Shutter / Gobo / Prism / Iris channels
+   * (`fixtureVisualState`); every one is omitted at its default, so a plain dimmer carries
+   * none. `zoom`: 0 = narrowest .. 1 = widest of the profile's beam angle range.
+   */
+  zoom: normalizedSchema.optional(),
+  /** Strobe rate in Hz; absent while the shutter does not strobe. */
+  strobeHz: z.number().min(0).optional(),
+  /** Absent unless the shutter is closed (no light leaves the fixture). */
+  shutterClosed: z.boolean().optional(),
+  /**
+   * The selected (non-open) gobo wheel slot: `wheelId` / `slotIndex` index the profile's
+   * `wheels` (the slot's `image` and name). `rotationDeg` is the indexed gobo rotation,
+   * `spinHz` a continuous one (signed).
+   */
+  gobo: z
+    .object({
+      wheelId: z.string(),
+      slotIndex: z.number().int().min(0),
+      rotationDeg: z.number().optional(),
+      spinHz: z.number().optional(),
+    })
+    .optional(),
+  /** A prism is in the beam. */
+  prism: z.boolean().optional(),
+  /** Iris closed fraction 0..1 (absent while open or unknown). */
+  iris: normalizedSchema.optional(),
 });
 
 /**

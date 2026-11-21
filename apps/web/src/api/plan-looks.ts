@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import { browserFrameClock } from '../lib/frame-clock.js';
 import { animatedEffects, FxPreviewAnimator } from '../lib/plan/fx-preview.js';
 import { FixtureLookStore } from '../lib/plan/look-store.js';
-import type { VisualInput } from '../lib/plan/visual.js';
 import { useCueFocus } from '../state/cue-focus.js';
 import { useFixtureStateStream } from './fixture-state.js';
 import { usePlanPreview } from './plan-preview.js';
@@ -18,14 +17,6 @@ export interface PlanLooksOptions {
   mergeLive: boolean;
   /** Preview only: show the caller's blind programmer instead of the focused cue. */
   showProgrammer: boolean;
-  /**
-   * Preview only: add what the visual summary does not carry (zoom, shutter) from the slot
-   * values before the look is stored. Must be a stable function (memoised).
-   */
-  enrich?: (
-    visuals: readonly VisualInput[],
-    slotValues: Readonly<Record<string, number>>,
-  ) => readonly VisualInput[];
 }
 
 /**
@@ -40,7 +31,7 @@ export interface PlanLooksOptions {
  * subscribes to it directly.
  */
 export function usePlanLooks(options: PlanLooksOptions) {
-  const { previewing, mergeLive, showProgrammer, enrich } = options;
+  const { previewing, mergeLive, showProgrammer } = options;
   const looks = useMemo(() => new FixtureLookStore(), []);
   const focus = useCueFocus();
   const focusedList = useCuelist(previewing ? focus.cuelistId : null);
@@ -75,9 +66,7 @@ export function usePlanLooks(options: PlanLooksOptions) {
       animator.stop();
       looks.clear();
     } else if (previewData) {
-      const visuals = enrich
-        ? enrich(previewData.fixtures, previewData.slotValues)
-        : previewData.fixtures;
+      const visuals = previewData.fixtures;
       looks.replaceAll(visuals, previewData.programVersion);
       animator.load(
         visuals,
@@ -85,7 +74,7 @@ export function usePlanLooks(options: PlanLooksOptions) {
         animatedEffects(previewData.programEffects ?? []),
       );
     }
-  }, [looks, animator, previewing, source, previewData, enrich]);
+  }, [looks, animator, previewing, source, previewData]);
 
   return { looks, source, preview, focus, focusedList };
 }

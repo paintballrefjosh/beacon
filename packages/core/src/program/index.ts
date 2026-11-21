@@ -8,6 +8,7 @@ export * from './fx-compile.js';
 export * from './resolve.js';
 export * from './compile.js';
 export * from './visual.js';
+export type { BeamChannelInfo, BeamVisual } from './visual-beam.js';
 export * from './fx-eval.js';
 export * from './serialize.js';
 export * from './timecode.js';
