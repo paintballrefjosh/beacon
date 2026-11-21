@@ -30,6 +30,12 @@ export interface SceneLayer {
   attach(context: SceneContext): void;
   /** Called once per rendered frame. Return `true` while the layer still animates. */
   update?(frame: FrameInfo): boolean;
+  /**
+   * `true` while the layer has an ambient animation (haze drift, a spinning gobo) that a slow
+   * frame rate shows just as well: the host then draws about 20 frames a second instead of one
+   * per display frame. Only read when `update` did not ask for full rate.
+   */
+  ambient?(): boolean;
   setQuality?(quality: VizQuality): void;
   dispose(): void;
 }

@@ -1,4 +1,6 @@
 import { parseAttributeKey } from '../attributes.js';
+import { applyBeam, buildBeamLayout, isBeamAttribute } from './visual-beam.js';
+import type { BeamChannelInfo, BeamLayout, BeamVisual } from './visual-beam.js';
 import type { ProgramContext } from './values.js';
 import type { ProgramSlot } from './types.js';
 
@@ -26,12 +28,16 @@ import type { ProgramSlot } from './types.js';
  *     `wheels`, see {@link visualWheelsFromContext}; without it a wheel fixture shows white);
  *   - fixtures with no colour control are white.
  * - **pan / tilt**: the normalized values of the first `Pan` / `Tilt` slot, when present.
+ * - **beam fields** (`zoom`, `strobeHz`, `shutterClosed`, `gobo`, `prism`, `iris`): see
+ *   `visual-beam.ts`. They need the channel capabilities, so they are only derived for a layout
+ *   built with `buildVisualLayoutFromContext` (or with `beam` given to `buildVisualLayout`);
+ *   defaults are omitted.
  *
  * Slot values are normalized 0..1, as produced by the engine (`getSlotValues()`, after masters
  * and before the virtual dimmer) or by cue resolution.
  */
 
-export interface FixtureVisual {
+export interface FixtureVisual extends BeamVisual {
   fixtureId: string;
   /** 0..1. */
   intensity: number;
@@ -60,6 +66,7 @@ interface FixtureLayout {
   cells: CellLayout[];
   pan: number;
   tilt: number;
+  beam: BeamLayout | null;
 }
 
 /** Precomputed slot lookups per fixture for {@link fixtureVisualState}. */
@@ -94,13 +101,21 @@ const PRIMARIES: Readonly<Record<string, readonly [number, number, number]>> = {
 export function buildVisualLayout(
   slots: readonly ProgramSlot[],
   wheels?: ReadonlyMap<number, WheelColors>,
+  beam?: ReadonlyMap<number, BeamChannelInfo>,
 ): VisualLayout {
   const byFixture = new Map<string, { layout: FixtureLayout; cells: Map<number, CellLayout> }>();
   slots.forEach((slot, index) => {
     let entry = byFixture.get(slot.fixtureId);
     if (!entry) {
       entry = {
-        layout: { fixtureId: slot.fixtureId, intensity: [], cells: [], pan: -1, tilt: -1 },
+        layout: {
+          fixtureId: slot.fixtureId,
+          intensity: [],
+          cells: [],
+          pan: -1,
+          tilt: -1,
+          beam: null,
+        },
         cells: new Map(),
       };
       byFixture.set(slot.fixtureId, entry);
@@ -112,6 +127,12 @@ export function buildVisualLayout(
     }
     if (name === 'Pan' && entry.layout.pan < 0) entry.layout.pan = index;
     else if (name === 'Tilt' && entry.layout.tilt < 0) entry.layout.tilt = index;
+
+    const beamInfo = beam?.get(index);
+    if (beamInfo && cell === undefined && isBeamAttribute(name)) {
+      entry.layout.beam = buildBeamLayout(entry.layout.beam, name, index, beamInfo);
+      return;
+    }
 
     const wheel = wheels?.get(index);
     const primary = PRIMARIES[name];
@@ -213,6 +234,7 @@ function visualOf(values: ArrayLike<number>, f: FixtureLayout): FixtureVisual {
   };
   if (f.pan >= 0) visual.pan = clamp01(values[f.pan] ?? 0);
   if (f.tilt >= 0) visual.tilt = clamp01(values[f.tilt] ?? 0);
+  if (f.beam) applyBeam(values, f.beam, visual);
   return visual;
 }
 
@@ -282,7 +304,36 @@ export function visualWheelsFromContext(
 
 /** {@link buildVisualLayout} for a program context, including colour wheels. */
 export function buildVisualLayoutFromContext(
-  ctx: Pick<ProgramContext, 'index' | 'slots'>,
+  ctx: Pick<ProgramContext, 'index' | 'slots'> &
+    Partial<Pick<ProgramContext, 'fixtures' | 'profiles'>>,
 ): VisualLayout {
-  return buildVisualLayout(ctx.slots, visualWheelsFromContext(ctx));
+  return buildVisualLayout(ctx.slots, visualWheelsFromContext(ctx), beamChannelsFromContext(ctx));
+}
+
+/**
+ * The channels behind the beam attributes (zoom, shutter, gobo, prism, iris) of a program
+ * context, by slot index, for {@link buildVisualLayout}. Empty when the context has no
+ * fixtures / profiles.
+ */
+export function beamChannelsFromContext(
+  ctx: Pick<ProgramContext, 'index' | 'slots'> &
+    Partial<Pick<ProgramContext, 'fixtures' | 'profiles'>>,
+): Map<number, BeamChannelInfo> {
+  const out = new Map<number, BeamChannelInfo>();
+  const { fixtures, profiles } = ctx;
+  if (!fixtures || !profiles) return out;
+  ctx.slots.forEach((slot, index) => {
+    const channel = ctx.index.channelOf(index);
+    if (!channel || channel.cell !== undefined) return;
+    if (!isBeamAttribute(channel.attribute)) return;
+    const fixture = fixtures.get(slot.fixtureId);
+    const profile = fixture ? profiles.get(fixture.profileId) : undefined;
+    if (!profile) return;
+    out.set(index, {
+      channel,
+      wheels: profile.wheels ?? [],
+      beamAngleDeg: profile.physical?.beamAngleDeg,
+    });
+  });
+  return out;
 }

@@ -17,6 +17,9 @@ export interface VizToolbarProps {
   onLabels: (on: boolean) => void;
   beams: boolean;
   onBeams: (on: boolean) => void;
+  /** Haze as drawn (the venue's setting or this viewer's choice). */
+  haze: boolean;
+  onHaze: (on: boolean) => void;
   quality: VizQuality;
   onQuality: (quality: VizQuality) => void;
   onPreset: (preset: CameraPreset) => void;
@@ -135,6 +138,17 @@ export function VizToolbar(props: VizToolbarProps) {
         onClick={() => props.onBeams(!props.beams)}
       >
         {t('visualizer3d.beams')}
+      </button>
+      <button
+        type="button"
+        className={`${styles.segment} ${styles.toggle}`}
+        aria-pressed={props.haze}
+        data-testid="viz-toggle-haze"
+        title={t('visualizer3d.hazeHint')}
+        disabled={disabled}
+        onClick={() => props.onHaze(!props.haze)}
+      >
+        {t('visualizer3d.haze')}
       </button>
       <div className={styles.segmented} role="group" aria-label={t('visualizer3d.quality.label')}>
         {(['low', 'high'] as const).map((quality) => (

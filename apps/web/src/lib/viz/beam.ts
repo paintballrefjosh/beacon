@@ -10,6 +10,10 @@ import { DARK_BELOW } from '../plan/visual.js';
  *   opacity with a gentle gamma, so 10 % is visible and 100 % does not blow out. Wide beams
  *   are thinner (the same light spread over more air), so opacity falls with the angle.
  * - **Shutter**: closed = no light; strobe = a square wave at the strobe rate.
+ * - **Iris** (closed fraction 0..1) narrows the angle, down to 15 % of it ({@link irisAngle}).
+ * - **Prism**: three beams in a fan, the outer two {@link prismSpreadDeg} away from the axis.
+ * - **Haze**: {@link hazeLevel} is 0 in clear air (a very faint cone, the floor spot and the
+ *   lens glow do the work) and the venue's density when haze is on (a volumetric cone).
  */
 
 export const DEFAULT_BEAM_ANGLE_DEG = 25;
@@ -90,4 +94,25 @@ export function spotEllipse(
   const radius = distance * Math.tan((angleDeg * Math.PI) / 360);
   const cosLean = Math.min(1, Math.max(0.2, -dirZ));
   return { minor: radius, major: radius / cosLean };
+}
+
+/** The beam angle with the iris closed by `iris` (0 open .. 1 closed). */
+export function irisAngle(angleDeg: number, iris: number): number {
+  return Math.min(
+    MAX_BEAM_ANGLE_DEG,
+    Math.max(MIN_BEAM_ANGLE_DEG, angleDeg * (1 - 0.85 * clamp01(iris))),
+  );
+}
+
+/** Number of beams a prism makes (a 3-facet prism: the axis and one each side). */
+export const PRISM_BEAMS = 3;
+
+/** Angle in degrees between the axis and each outer beam of a prism. */
+export function prismSpreadDeg(angleDeg: number): number {
+  return Math.min(24, Math.max(7, angleDeg * 1.15));
+}
+
+/** Haze strength 0..1 the beams are drawn with: 0 unless haze is on, then the density. */
+export function hazeLevel(enabled: boolean, density: number): number {
+  return enabled ? clamp01(Number.isFinite(density) ? density : 0) : 0;
 }

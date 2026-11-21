@@ -9,9 +9,17 @@ export interface VizPrefs {
   beams: boolean;
   quality: VizQuality;
   camera: CameraState | null;
+  /** This viewer's haze choice; `null` follows the venue's setting. */
+  haze: boolean | null;
 }
 
-export const DEFAULT_PREFS: VizPrefs = { labels: true, beams: true, quality: 'high', camera: null };
+export const DEFAULT_PREFS: VizPrefs = {
+  labels: true,
+  beams: true,
+  quality: 'high',
+  camera: null,
+  haze: null,
+};
 
 const key = (panelId: string): string => `beacon.visualizer3d.${panelId}`;
 
@@ -26,6 +34,7 @@ export function loadPrefs(panelId: string): VizPrefs {
       beams: typeof value.beams === 'boolean' ? value.beams : DEFAULT_PREFS.beams,
       quality: value.quality === 'low' ? 'low' : 'high',
       camera: parseCameraState(value.camera),
+      haze: typeof value.haze === 'boolean' ? value.haze : null,
     };
   } catch {
     return DEFAULT_PREFS;

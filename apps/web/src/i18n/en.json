@@ -639,6 +639,8 @@
     "hint": "Drag to orbit. Right-drag or two fingers to pan, scroll or pinch to zoom. Click a fixture to select it.",
     "labels": "Labels",
     "beams": "Beams",
+    "haze": "Haze",
+    "hazeHint": "Show the beams in haze. Starts as the venue's setting; your choice applies to this view only.",
     "camera": {
       "label": "Camera",
       "foh": "FOH",

@@ -9,8 +9,12 @@ import {
   MIN_BEAM_ANGLE_DEG,
   beamAngleDeg,
   beamOpacity,
+  PRISM_BEAMS,
   emits,
   floorDistance,
+  hazeLevel,
+  irisAngle,
+  prismSpreadDeg,
   spotEllipse,
   spotOpacity,
   strobeGain,
@@ -30,7 +34,6 @@ import {
   threeToVenue,
   venueToThree,
 } from '../src/lib/viz/coords.js';
-import { makeVisualEnricher, shutterState } from '../src/lib/viz/extras.js';
 import { toVizFixture } from '../src/lib/viz/fixture-model.js';
 import { DEFAULT_PREFS, loadPrefs, savePrefs } from '../src/lib/viz/prefs.js';
 import { lookOf } from '../src/lib/plan/visual.js';
@@ -255,6 +258,31 @@ describe('beam: zoom, intensity, shutter, floor', () => {
   });
 });
 
+describe('iris, prism and haze', () => {
+  it('the iris narrows the beam angle down to 15 % and never widens it', () => {
+    expect(irisAngle(30, 0)).toBe(30);
+    expect(irisAngle(30, 1)).toBeCloseTo(4.5);
+    expect(irisAngle(30, 0.5)).toBeCloseTo(17.25);
+    expect(irisAngle(30, -1)).toBe(30);
+    expect(irisAngle(30, 5)).toBeCloseTo(4.5);
+    expect(irisAngle(2, 1)).toBe(MIN_BEAM_ANGLE_DEG);
+  });
+
+  it('a prism makes three beams whose outer two sit 7..24 degrees off the axis', () => {
+    expect(PRISM_BEAMS).toBe(3);
+    expect(prismSpreadDeg(2)).toBe(7);
+    expect(prismSpreadDeg(10)).toBeCloseTo(11.5);
+    expect(prismSpreadDeg(100)).toBe(24);
+  });
+
+  it('haze is zero unless on, then the density', () => {
+    expect(hazeLevel(false, 0.8)).toBe(0);
+    expect(hazeLevel(true, 0.3)).toBe(0.3);
+    expect(hazeLevel(true, 4)).toBe(1);
+    expect(hazeLevel(true, Number.NaN)).toBe(0);
+  });
+});
+
 describe('profile to scene fixture', () => {
   it('derives body, ranges and beam range, with defaults when the profile is silent', () => {
     const profile = {
@@ -283,70 +311,36 @@ describe('profile to scene fixture', () => {
   });
 });
 
-describe('zoom and shutter from a preview', () => {
-  const shutterChannel = {
-    offset: 2,
-    attribute: 'Shutter1',
-    resolution: 8 as const,
-    default: 0,
-    capabilities: [
-      { id: 'closed', name: 'Closed', kind: 'closed' as const, dmxFrom: 0, dmxTo: 9 },
-      { id: 'open', name: 'Open', kind: 'open' as const, dmxFrom: 10, dmxTo: 99 },
-      {
-        id: 'strobe',
-        name: 'Strobe',
-        kind: 'strobe' as const,
-        dmxFrom: 100,
-        dmxTo: 200,
-        physicalFrom: 1,
-        physicalTo: 11,
-        physicalUnit: 'Hz',
-      },
-    ],
-  };
-  const base = makeProfile(['Dimmer', 'Zoom', 'Shutter1']);
-  const [baseMode] = base.modes;
-  if (!baseMode) throw new Error('no mode');
-  const profile = {
-    ...base,
-    modes: [
-      {
-        ...baseMode,
-        channels: [
-          { offset: 0, attribute: 'Dimmer', resolution: 8 as const, default: 0 },
-          { offset: 1, attribute: 'Zoom', resolution: 8 as const, default: 0 },
-          shutterChannel,
-        ],
-      },
-    ],
-  };
-  const fixture = makeFixture(profile, 1);
-  const enrich = makeVisualEnricher([fixture], new Map([[profile.id, profile]]));
-  const visual = { fixtureId: fixture.id, intensity: 1, color: { r: 1, g: 1, b: 1 } };
+describe('beam fields of the visual summary', () => {
+  const base = { fixtureId: newId<FixtureId>(), intensity: 1, color: { r: 1, g: 1, b: 1 } };
 
-  it('reads the Zoom slot value', () => {
-    const [out] = enrich([visual], { [`${fixture.id}/Zoom`]: 0.8 });
-    expect(out?.zoom).toBe(0.8);
-    expect(lookOf(out ?? visual).zoom).toBe(0.8);
-    expect(lookOf(visual).zoom).toBeNull();
-  });
-
-  it('interprets the shutter capabilities: closed, open and strobe in Hz', () => {
-    const channel = shutterChannel;
-    expect(shutterState(channel, 0)).toEqual({ closed: true, strobeHz: 0 });
-    expect(shutterState(channel, 50 / 255)).toBeNull();
-    expect(shutterState(channel, 150 / 255)).toMatchObject({ closed: false });
-    expect(shutterState(channel, 150 / 255)?.strobeHz).toBeCloseTo(6, 0);
-    const [closed] = enrich([visual], { [`${fixture.id}/Shutter1`]: 0 });
-    expect(lookOf(closed ?? visual).shutterClosed).toBe(true);
-    const [strobing] = enrich([visual], { [`${fixture.id}/Shutter1`]: 200 / 255 });
-    expect(lookOf(strobing ?? visual).strobeHz).toBeCloseTo(11, 0);
-  });
-
-  it('leaves visuals with nothing to add untouched', () => {
-    const other = { fixtureId: newId<FixtureId>(), intensity: 1, color: { r: 1, g: 1, b: 1 } };
-    const [out] = enrich([other], {});
-    expect(out).toBe(other);
+  it('lookOf reads zoom, strobe, shutter, gobo, prism and iris, with defaults when absent', () => {
+    const plain = lookOf(base);
+    expect(plain).toMatchObject({
+      zoom: null,
+      strobeHz: 0,
+      shutterClosed: false,
+      gobo: null,
+      prism: false,
+      iris: 0,
+    });
+    const full = lookOf({
+      ...base,
+      zoom: 0.8,
+      strobeHz: 6,
+      shutterClosed: true,
+      gobo: { wheelId: 'g', slotIndex: 2, rotationDeg: 30 },
+      prism: true,
+      iris: 0.4,
+    });
+    expect(full).toMatchObject({
+      zoom: 0.8,
+      strobeHz: 6,
+      shutterClosed: true,
+      gobo: { wheelId: 'g', slotIndex: 2, rotationDeg: 30, spinHz: 0 },
+      prism: true,
+      iris: 0.4,
+    });
   });
 });
 
@@ -413,13 +407,17 @@ describe('preferences per panel instance', () => {
       beams: true,
       quality: 'low',
       camera: { position: [1, 2, 3], target: [4, 5, 6] },
+      haze: true,
     });
     expect(loadPrefs('a')).toEqual({
       labels: false,
       beams: true,
       quality: 'low',
       camera: { position: [1, 2, 3], target: [4, 5, 6] },
+      haze: true,
     });
+    // A viewer who never chose follows the venue (null).
+    expect(DEFAULT_PREFS.haze).toBeNull();
     expect(loadPrefs('b')).toEqual(DEFAULT_PREFS);
     window.localStorage.setItem('beacon.visualizer3d.c', '{not json');
     expect(loadPrefs('c')).toEqual(DEFAULT_PREFS);

@@ -104,14 +104,23 @@ const previewOf = (cueId: string) => ({
   heldSlotValues: {},
   fixtures: [
     { fixtureId: front.id, intensity: 0.5, color: { r: 0, g: 0, b: 1 } },
-    { fixtureId: head.id, intensity: 1, color: { r: 1, g: 1, b: 1 }, pan: 0.5, tilt: 0.5 },
+    {
+      fixtureId: head.id,
+      intensity: 1,
+      color: { r: 1, g: 1, b: 1 },
+      pan: 0.5,
+      tilt: 0.5,
+      zoom: 1,
+    },
   ],
   diagnostics: [],
 });
 
 type Call = { method: string; path: string; query?: Record<string, unknown> };
 
-function setup(options: { factory?: (canvas: HTMLCanvasElement) => RendererLike } = {}) {
+function setup(
+  options: { factory?: (canvas: HTMLCanvasElement) => RendererLike; scene?: object } = {},
+) {
   const calls: Call[] = [];
   const command = vi.fn(() => Promise.resolve({}));
   const socket = new FakeSocket();
@@ -119,7 +128,7 @@ function setup(options: { factory?: (canvas: HTMLCanvasElement) => RendererLike 
   const client = fakeClient({
     me: () => Promise.resolve(makeMe('admin')),
     command,
-    venueScene: () => Promise.resolve(venueSceneSchema.parse({})),
+    venueScene: () => Promise.resolve(venueSceneSchema.parse(options.scene ?? {})),
     roomModelUrl: (id: string) => `/model/${id}`,
     request: (method: string, path: string, req?: { query?: Record<string, unknown> }) => {
       calls.push({ method, path, ...(req?.query ? { query: req.query } : {}) });
@@ -156,6 +165,80 @@ const applied = (number: number) =>
   debug()
     .fixtures()
     .find((f) => f.number === number);
+
+describe('3D Visualizer panel: beam fields, haze', () => {
+  const emit = (socket: FakeSocket, extra: object) =>
+    act(() =>
+      socket.emit('state:fixtures', {
+        programVersion: 1,
+        full: true,
+        fixtures: [
+          {
+            fixtureId: head.id,
+            intensity: 1,
+            color: { r: 1, g: 1, b: 1 },
+            pan: 0.5,
+            tilt: 0.5,
+            ...extra,
+          },
+        ],
+      }),
+    );
+
+  it('Live uses the zoom, iris, prism and strobe of the stream', async () => {
+    const { socket } = setup();
+    await screen.findByLabelText('3D view of the stage');
+    await waitFor(() => expect(socket.handlers.get('state:fixtures')?.size).toBe(1));
+    await waitFor(() => expect(debug().fixtures()).toHaveLength(2));
+    emit(socket, { zoom: 0 });
+    await waitFor(() => expect(applied(2)?.beamAngleDeg).toBe(10));
+    emit(socket, { zoom: 1 });
+    await waitFor(() => expect(applied(2)?.beamAngleDeg).toBe(50));
+    expect(applied(2)).toMatchObject({ prism: false, iris: 0, strobeHz: 0, gobo: null });
+    emit(socket, { zoom: 1, iris: 1, prism: true });
+    await waitFor(() => expect(applied(2)?.iris).toBe(1));
+    expect(applied(2)?.beamAngleDeg).toBeCloseTo(7.5, 1);
+    expect(applied(2)).toMatchObject({ prism: true, strobeHz: 0 });
+    emit(socket, { zoom: 1, strobeHz: 8 });
+    await waitFor(() => expect(applied(2)?.strobeHz).toBe(8));
+    emit(socket, { shutterClosed: true });
+    await waitFor(() => expect(applied(2)?.visible).toBe(false));
+  });
+
+  it('haze follows the venue until the viewer chooses, and remembers the choice', async () => {
+    setup({ scene: { haze: { enabled: true, density: 0.6 } } });
+    await screen.findByLabelText('3D view of the stage');
+    await waitFor(() => expect(debug().state().haze).toBe(0.6));
+    const toggle = screen.getByTestId('viz-toggle-haze');
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(toggle);
+    await waitFor(() => expect(debug().state().haze).toBe(0));
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    expect(
+      JSON.parse(window.localStorage.getItem('beacon.visualizer3d.test') ?? '{}'),
+    ).toMatchObject({
+      haze: false,
+    });
+    // Choosing what the venue has goes back to following it.
+    fireEvent.click(toggle);
+    await waitFor(() => expect(debug().state().haze).toBe(0.6));
+    const stored = JSON.parse(window.localStorage.getItem('beacon.visualizer3d.test') ?? '{}') as {
+      haze?: boolean | null;
+    };
+    expect(stored.haze).toBeNull();
+  });
+
+  it('haze is off by default (clear venue) and can be turned on with the venue density', async () => {
+    setup();
+    await screen.findByLabelText('3D view of the stage');
+    await waitFor(() => expect(debug().state().haze).toBe(0));
+    const toggle = screen.getByTestId('viz-toggle-haze');
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(toggle);
+    await waitFor(() => expect(debug().state().haze).toBe(0.3));
+    expect(screen.getByTestId('visualizer3d')).toHaveAttribute('data-haze', 'true');
+  });
+});
 
 describe('3D Visualizer panel', () => {
   it('is registered (lazy) for show.view and keeps its id', () => {
@@ -283,7 +366,7 @@ describe('3D Visualizer panel', () => {
     expect(stateCalls()[0]?.path).toBe(`/cuelists/${list.id}/cues/${cue5?.id}/state`);
     expect(stateCalls()[0]?.query).toEqual({ merged: 'none' });
 
-    // The preview's look, with the zoom read from its slot values (wide).
+    // The preview's look, with the zoom the server derived (wide).
     await waitFor(() => expect(applied(1)?.color).toEqual([0, 0, 1]));
     await waitFor(() => expect(applied(1)?.intensity).toBe(0.5));
     await waitFor(() => expect(applied(2)?.beamAngleDeg).toBe(50));

@@ -19,6 +19,7 @@ import type { VizFixture } from '../fixture-model.js';
 import type { VizQuality } from '../prefs.js';
 import { FixtureLayer } from './fixture-layer.js';
 import type { AppliedFixture } from './fixture-layer.js';
+import type { GoboLoader } from './gobo-textures.js';
 import type { FrameInfo, SceneContext, SceneLayer } from './layer.js';
 import { STAGE_COLORS, StageLayer } from './stage-layer.js';
 import type { StageFloor, StageLabels, StagePlan, TextureSource } from './stage-layer.js';
@@ -44,6 +45,8 @@ export interface VisualizerSceneOptions {
   loadTexture?: TextureSource;
   /** Loader of room model files (default: GLTFLoader). */
   loadModel?: ModelSource;
+  /** Loader of gobo mask textures (default: rasterises the picture or draws a built-in one). */
+  loadGobo?: GoboLoader;
   /** Disable the orbit controls (tests without a DOM canvas). */
   controls?: boolean;
 }
@@ -66,6 +69,8 @@ interface CameraTween {
 }
 
 const TWEEN_MS = 280;
+/** While only an ambient animation runs (haze drift, a spinning gobo) draw at most this often. */
+const AMBIENT_FRAME_MS = 50;
 const easeInOut = (t: number): number => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
 
 /**
@@ -91,6 +96,7 @@ export class VisualizerScene {
   #dirty = true;
   #visible = true;
   #last = 0;
+  #lastDraw = 0;
   #startedAt: number;
   #width = 0;
   #height = 0;
@@ -124,7 +130,7 @@ export class VisualizerScene {
     };
     this.stage = new StageLayer(options.loadTexture);
     this.room = new RoomLayer(options.loadModel);
-    this.fixtures = new FixtureLayer();
+    this.fixtures = new FixtureLayer(options.loadGobo ? { loadGobo: options.loadGobo } : {});
     this.addLayer(this.stage);
     this.addLayer(this.room);
     this.addLayer(this.fixtures);
@@ -188,6 +194,11 @@ export class VisualizerScene {
   ): void {
     this.stage.setFloor(scene.floor);
     this.room.setModel(scene.model ?? null, scene.model ? modelUrl(scene.model.modelId) : null);
+  }
+
+  /** Haze strength 0..1 (0 = clear air), see `hazeLevel`. */
+  setHaze(level: number): void {
+    this.fixtures.setHaze(level);
   }
 
   setStageLabels(labels: StageLabels): void {
@@ -434,13 +445,20 @@ export class VisualizerScene {
       this.#dirty = true;
       animating = true;
     }
-    for (const layer of this.#layers) if (layer.update?.(frame)) animating = true;
+    let ambient = false;
+    for (const layer of this.#layers) {
+      if (layer.update?.(frame)) animating = true;
+      if (layer.ambient?.()) ambient = true;
+    }
 
-    if (this.#dirty || animating) {
+    if (this.#dirty || animating || (ambient && now - this.#lastDraw >= AMBIENT_FRAME_MS)) {
       this.#dirty = false;
+      this.#lastDraw = now;
       this.#draw();
     }
-    if (animating && this.#handle === null) this.#handle = this.#clock.request(this.#tick);
+    if ((animating || ambient) && this.#handle === null) {
+      this.#handle = this.#clock.request(this.#tick);
+    }
   }
 
   #draw(): void {
