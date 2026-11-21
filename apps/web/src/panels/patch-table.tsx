@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { formatAddress, selectionAfterArrow, selectionAfterClick } from '../lib/patch-rows.js';
 import type { PatchRow } from '../lib/patch-rows.js';
 import { Button } from '../ui/button.js';
-import { WarningIcon } from '../ui/rig-icons.js';
+import { EditIcon, WarningIcon } from '../ui/rig-icons.js';
 import styles from './patch-table.module.css';
 
 export type EditField = 'name' | 'number' | 'address';
@@ -29,6 +29,8 @@ export interface PatchTableProps {
   onEdit: (row: PatchRow, field: EditField, text: string, force: boolean) => Promise<EditResult>;
   /** Delete key pressed with rows selected. */
   onDeleteKey?: () => void;
+  /** Open the edit dialog for a row: the Edit button of each row and double-click on the type. */
+  onEditRow?: (row: PatchRow) => void;
 }
 
 type Item =
@@ -63,6 +65,7 @@ function cellText(row: PatchRow, field: EditField): string {
  */
 export function PatchTable(props: PatchTableProps) {
   const { patched, unpatched, selection, onSelectionChange, canEdit, onEdit, onDeleteKey } = props;
+  const { onEditRow } = props;
   const { t } = useTranslation();
   const scroller = useRef<HTMLDivElement>(null);
   const anchor = useRef<string | null>(null);
@@ -351,6 +354,12 @@ export function PatchTable(props: PatchTableProps) {
     );
   };
 
+  const showEditColumn = canEdit && onEditRow !== undefined;
+  // Number, name and address can be typed into; everyone else sees why they cannot.
+  const editTip = canEdit ? t('patchEdit.cellTip') : t('patchEdit.readOnlyTip');
+  const cellClass = (...names: (string | undefined)[]) =>
+    [...names, canEdit ? styles.editable : styles.readOnly].filter(Boolean).join(' ');
+
   const visible = items.slice(first, last);
   const padTop = first * ROW_HEIGHT;
   const padBottom = Math.max(0, (items.length - last) * ROW_HEIGHT);
@@ -367,7 +376,7 @@ export function PatchTable(props: PatchTableProps) {
       onKeyDown={onGridKeyDown}
       onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
     >
-      <div className={styles.grid}>
+      <div className={styles.grid} data-actions={showEditColumn ? 'true' : undefined}>
         <div className={`${styles.row} ${styles.head}`} role="row" aria-rowindex={1}>
           <div role="columnheader">{t('patch.column.number')}</div>
           <div role="columnheader">{t('patch.column.name')}</div>
@@ -380,6 +389,11 @@ export function PatchTable(props: PatchTableProps) {
             {t('patch.column.end')}
           </div>
           <div role="columnheader">{t('patch.column.tags')}</div>
+          {showEditColumn ? (
+            <div role="columnheader">
+              <span className="sr-only">{t('patchEdit.column')}</span>
+            </div>
+          ) : null}
         </div>
         <div style={{ height: padTop }} aria-hidden="true" />
         {visible.map((item, offset) => {
@@ -429,7 +443,9 @@ export function PatchTable(props: PatchTableProps) {
             >
               <div
                 role="gridcell"
-                className={styles.mono}
+                className={cellClass(styles.mono)}
+                aria-readonly={canEdit ? undefined : true}
+                title={isEditingCell(row.id, 'number') ? undefined : editTip}
                 data-editing={isEditingCell(row.id, 'number')}
                 onDoubleClick={() => startEdit(row.id, 'number')}
               >
@@ -437,6 +453,9 @@ export function PatchTable(props: PatchTableProps) {
               </div>
               <div
                 role="gridcell"
+                className={cellClass()}
+                aria-readonly={canEdit ? undefined : true}
+                title={isEditingCell(row.id, 'name') ? undefined : editTip}
                 data-editing={isEditingCell(row.id, 'name')}
                 onDoubleClick={() => startEdit(row.id, 'name')}
               >
@@ -445,7 +464,14 @@ export function PatchTable(props: PatchTableProps) {
               <div
                 role="gridcell"
                 className={styles.type}
-                title={`${row.profileLabel} · ${row.modeName}`}
+                title={
+                  showEditColumn
+                    ? `${row.profileLabel} · ${row.modeName} — ${t('patchEdit.typeTip')}`
+                    : `${row.profileLabel} · ${row.modeName}`
+                }
+                onDoubleClick={() => {
+                  if (showEditColumn) onEditRow?.(row);
+                }}
               >
                 {row.profileLabel ? (
                   <>
@@ -458,7 +484,9 @@ export function PatchTable(props: PatchTableProps) {
               </div>
               <div
                 role="gridcell"
-                className={styles.mono}
+                className={cellClass(styles.mono)}
+                aria-readonly={canEdit ? undefined : true}
+                title={isEditingCell(row.id, 'address') ? undefined : editTip}
                 data-editing={isEditingCell(row.id, 'address')}
                 onDoubleClick={() => startEdit(row.id, 'address')}
               >
@@ -491,6 +519,26 @@ export function PatchTable(props: PatchTableProps) {
                   </span>
                 ))}
               </div>
+              {showEditColumn ? (
+                <div role="gridcell" className={styles.actions}>
+                  <button
+                    type="button"
+                    className={styles.editButton}
+                    aria-label={t('patchEdit.rowButton', { name: `${row.number} ${row.name}` })}
+                    title={t('patchEdit.rowButtonTip')}
+                    data-testid={`patch-edit-${row.number}`}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      select([row.id]);
+                      anchor.current = row.id;
+                      onEditRow?.(row);
+                    }}
+                    onDoubleClick={(event) => event.stopPropagation()}
+                  >
+                    <EditIcon size={16} />
+                  </button>
+                </div>
+              ) : null}
             </div>
           );
         })}

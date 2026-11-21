@@ -7,9 +7,25 @@
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
   box-shadow: var(--shadow);
-  /* Long menus (Add panel) scroll instead of running off the screen. */
+  /*
+   * Long menus (Add panel) scroll instead of running off the screen. Radix measures the room
+   * between the trigger and the screen edge (less the collision padding) into this variable, so
+   * the menu ends above the taskbar however far down it opens; the fallbacks cover a content
+   * that is not a Radix menu and browsers without dvh.
+   */
   max-height: calc(100vh - 2 * var(--space-4));
+  max-height: min(
+    var(--radix-dropdown-menu-content-available-height, 100dvh),
+    calc(100dvh - 2 * var(--space-4))
+  );
   overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* The groups of the Add panel menu. */
+.content [role='group'] + [role='group'] {
+  margin-top: var(--space-1);
+  border-top: 1px solid var(--border);
 }
 
 .item {

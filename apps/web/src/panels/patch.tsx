@@ -15,23 +15,37 @@ import { useCan } from '../api/session.js';
 import { useRigRun } from '../api/use-rig-run.js';
 import { describeError } from '../lib/command-errors.js';
 import { errorMessage } from '../lib/errors.js';
-import { buildRows, parseAddressInput } from '../lib/patch-rows.js';
+import { buildRows, formatAddress, parseAddressInput } from '../lib/patch-rows.js';
 import type { PatchRow } from '../lib/patch-rows.js';
 import { fixtureSelection, useFixtureSelection } from '../state/selection.js';
 import { Button } from '../ui/button.js';
 import { ConfirmDialog } from '../ui/dialog.js';
 import panel from '../ui/panel.module.css';
-import { RedoIcon, TableIcon, TrashIcon, UndoIcon } from '../ui/rig-icons.js';
+import { EditIcon, RedoIcon, TableIcon, TrashIcon, UndoIcon } from '../ui/rig-icons.js';
 import { useToast } from '../ui/toast.js';
 import { AddFixturesDialog } from './add-fixtures-dialog.js';
 import { MvrImportDialog } from './mvr/mvr-import-dialog.js';
+import { FixtureEditDialog } from './fixture-edit-dialog.js';
 import { definePanel } from './panel-definition.js';
 import { PatchSequentialDialog, RenumberDialog } from './patch-dialogs.js';
 import { PatchTable } from './patch-table.js';
+import { PatchUniverses } from './patch-universes.js';
 import type { EditField, EditResult } from './patch-table.js';
 import styles from './patch.module.css';
 
 type DialogKind = 'add' | 'patch' | 'renumber' | 'delete' | 'mvr' | null;
+type PatchView = 'list' | 'universes';
+
+const VIEW_KEY = 'beacon.patch.view';
+
+/** The view last used in this browser (the list when there is none or storage is blocked). */
+function readView(): PatchView {
+  try {
+    return globalThis.localStorage.getItem(VIEW_KEY) === 'universes' ? 'universes' : 'list';
+  } catch {
+    return 'list';
+  }
+}
 
 function isNoShow(error: unknown): boolean {
   return BeaconError.is(error) && error.code === 'CONFLICT';
@@ -51,6 +65,17 @@ function PatchPanel() {
   const selection = useFixtureSelection();
   const [dialog, setDialog] = useState<DialogKind>(null);
   const [busy, setBusy] = useState(false);
+  const [view, setViewState] = useState<PatchView>(readView);
+  const [editId, setEditId] = useState<string | null>(null);
+
+  const setView = (next: PatchView) => {
+    setViewState(next);
+    try {
+      globalThis.localStorage.setItem(VIEW_KEY, next);
+    } catch {
+      // the choice lasts until the panel closes
+    }
+  };
 
   const { patched, unpatched } = useMemo(
     () => buildRows(fixtures.data ?? [], profiles.data ?? [], patchMap.data?.conflicts ?? []),
@@ -67,6 +92,15 @@ function PatchPanel() {
     [selection, rowById],
   );
   const selectedPatched = selectedRows.filter((r) => r.universe !== null);
+  const allRows = useMemo(() => [...patched, ...unpatched], [patched, unpatched]);
+  const editRow = editId === null ? null : (rowById.get(editId) ?? null);
+  const editModes = useMemo(
+    () =>
+      (profiles.data ?? [])
+        .find((p) => p.id === editRow?.profileId)
+        ?.modes.map((m) => ({ id: m.id, name: m.name, footprint: m.footprint })) ?? [],
+    [profiles.data, editRow?.profileId],
+  );
   const total = patched.length + unpatched.length;
   const conflictCount = patchMap.data?.conflicts.length ?? 0;
   const undoEntry = history.data?.undo[0];
@@ -118,6 +152,13 @@ function PatchPanel() {
         canForce: field === 'address' && described.overlaps !== null,
       };
     }
+  };
+
+  /** A block dragged to a new start address on the universe map. */
+  const moveFixture = async (row: PatchRow, universe: number, address: number) => {
+    const result = await onEdit(row, 'address', formatAddress(universe, address), false);
+    if (result.ok) return null;
+    return [result.message, ...result.details].join(' ');
   };
 
   const guarded = async (action: () => Promise<void>) => {
@@ -212,17 +253,28 @@ function PatchPanel() {
       </div>
     );
   } else {
-    body = (
-      <PatchTable
-        patched={patched}
-        unpatched={unpatched}
-        selection={selection}
-        onSelectionChange={(ids) => fixtureSelection.set(ids)}
-        canEdit={canEdit}
-        onEdit={onEdit}
-        onDeleteKey={() => setDialog('delete')}
-      />
-    );
+    body =
+      view === 'universes' ? (
+        <PatchUniverses
+          rows={allRows}
+          selection={selection}
+          onSelectionChange={(ids) => fixtureSelection.set(ids)}
+          canEdit={canEdit}
+          onEditRow={(row) => setEditId(row.id)}
+          onMove={moveFixture}
+        />
+      ) : (
+        <PatchTable
+          patched={patched}
+          unpatched={unpatched}
+          selection={selection}
+          onSelectionChange={(ids) => fixtureSelection.set(ids)}
+          canEdit={canEdit}
+          onEdit={onEdit}
+          onDeleteKey={() => setDialog('delete')}
+          {...(canEdit ? { onEditRow: (row: PatchRow) => setEditId(row.id) } : {})}
+        />
+      );
   }
 
   return (
@@ -244,6 +296,15 @@ function PatchPanel() {
               onClick={() => void unpatchSelected()}
             >
               {t('patch.unpatch')}
+            </Button>
+            <Button
+              disabled={selectedRows.length !== 1 || busy}
+              title={selectedRows.length === 1 ? undefined : t('patchEdit.selectOne')}
+              data-testid="patch-edit"
+              onClick={() => setEditId(selectedRows[0]?.id ?? null)}
+            >
+              <EditIcon size={16} />
+              {t('patchEdit.button')}
             </Button>
             <Button
               disabled={selectedRows.length === 0 || busy}
@@ -291,6 +352,27 @@ function PatchPanel() {
           </>
         ) : null}
         <span className={panel.spacer} />
+        {total > 0 && !noShow ? (
+          <div
+            className={styles.viewToggle}
+            role="group"
+            aria-label={t('patchView.toggle')}
+            data-testid="patch-view-toggle"
+          >
+            {(['list', 'universes'] as const).map((kind) => (
+              <button
+                key={kind}
+                type="button"
+                className={`${styles.viewButton} ${view === kind ? styles.viewActive : ''}`}
+                aria-pressed={view === kind}
+                data-view={kind}
+                onClick={() => setView(kind)}
+              >
+                {t(kind === 'list' ? 'patchView.list' : 'patchView.universesView')}
+              </button>
+            ))}
+          </div>
+        ) : null}
         <span className={panel.muted} aria-live="polite">
           {t('patch.summary', { count: total, total, selected: selectedRows.length })}
           {conflictCount > 0 ? (
@@ -301,7 +383,9 @@ function PatchPanel() {
           ) : null}
         </span>
       </div>
-      {canEdit && total > 0 ? <p className={styles.hint}>{t('patch.editHint')}</p> : null}
+      {total > 0 && view === 'list' ? (
+        <p className={styles.hint}>{canEdit ? t('patch.editHint') : t('patchEdit.readOnlyHint')}</p>
+      ) : null}
       {body}
 
       {canEdit ? (
@@ -324,6 +408,13 @@ function PatchPanel() {
             open={dialog === 'renumber'}
             onOpenChange={(open) => setDialog(open ? 'renumber' : null)}
             rows={selectedRows}
+            run={run}
+          />
+          <FixtureEditDialog
+            open={editRow !== null}
+            onOpenChange={(open) => !open && setEditId(null)}
+            row={editRow}
+            modes={editModes}
             run={run}
           />
           <ConfirmDialog

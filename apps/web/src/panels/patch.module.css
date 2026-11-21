@@ -25,3 +25,34 @@
   justify-content: center;
   gap: var(--space-2);
 }
+
+.viewToggle {
+  display: inline-flex;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+.viewButton {
+  min-height: var(--control-h);
+  padding: 0 var(--space-3);
+  background: var(--bg-raised);
+  color: var(--text);
+  border: 0;
+  font-size: var(--text-sm);
+}
+
+.viewButton + .viewButton {
+  border-left: 1px solid var(--border-strong);
+}
+
+.viewButton:hover {
+  background: var(--bg-hover);
+}
+
+.viewActive,
+.viewActive:hover {
+  background: var(--accent);
+  color: var(--accent-contrast);
+  font-weight: 700;
+}
