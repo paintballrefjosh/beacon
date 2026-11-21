@@ -18,3 +18,10 @@
 .conflictCount {
   color: var(--danger);
 }
+
+.emptyActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+}
