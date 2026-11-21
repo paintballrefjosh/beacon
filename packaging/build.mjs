@@ -1,7 +1,7 @@
 // Beacon packaging: assembles a self-contained server (Node runtime + production app + web UI +
 // native modules for ONE target) and writes dist-packages/beacon-<version>-<target>.zip.
 //
-//   node packaging/build.mjs [--target win-x64|linux-x64] [--skip-build] [--version <v>]
+//   node packaging/build.mjs [--target win-x64|linux-x64] [--skip-build] [--no-library] [--version <v>]
 //   pnpm package:win          (= --target win-x64)
 //   pnpm package:linux        (= --target linux-x64; used to test the assembly on a Linux box)
 //
@@ -57,13 +57,14 @@ const { values: args } = parseArgs({
   options: {
     target: { type: 'string', default: 'win-x64' },
     'skip-build': { type: 'boolean', default: false },
+    'no-library': { type: 'boolean', default: false },
     version: { type: 'string' },
     help: { type: 'boolean', short: 'h', default: false },
   },
 });
 if (args.help) {
   console.log(
-    'usage: node packaging/build.mjs [--target win-x64|linux-x64] [--skip-build] [--version <v>]',
+    'usage: node packaging/build.mjs [--target win-x64|linux-x64] [--skip-build] [--no-library] [--version <v>]',
   );
   process.exit(0);
 }
@@ -311,12 +312,19 @@ async function main() {
   const webDir = join(stage, 'web');
   cpSync(join(ROOT, 'apps', 'web', 'dist'), webDir, { recursive: true });
   prune(webDir, (name, _f, isDir) => !isDir && name.endsWith('.map'));
+  // The library is a git-ignored build artifact (the pinned Open Fixture Library snapshot,
+  // converted); generate it on first use unless --no-library is given.
   const libraryDir = join(ROOT, 'packages', 'fixtures', 'library');
-  if (existsSync(join(libraryDir, 'ofl', 'index.json'))) {
+  const libraryIndex = join(libraryDir, 'ofl', 'index.json');
+  if (!existsSync(libraryIndex) && !args['no-library']) {
+    log('building the fixture library (Open Fixture Library, pinned snapshot)');
+    run('pnpm', ['--filter', '@beacon/fixtures', 'library:update-ofl']);
+  }
+  if (existsSync(libraryIndex) && !args['no-library']) {
     cpSync(libraryDir, join(stage, 'library'), { recursive: true });
     log('included the bundled fixture library');
   } else {
-    log('NOTE: packages/fixtures/library is not built; the package has no bundled fixture library');
+    log('NOTE: no bundled fixture library (--no-library)');
   }
 
   // 5. Runtime, licenses, launchers and docs.

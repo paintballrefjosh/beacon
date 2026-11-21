@@ -6,7 +6,7 @@ native modules for one target) and, for Windows, the tray app and a per-user ins
 ```sh
 pnpm package:win        # dist-packages/beacon-<version>-win-x64.zip
 pnpm package:linux      # dist-packages/beacon-<version>-linux-x64.tar.gz (to test the assembly here)
-node packaging/build.mjs --target win-x64 --skip-build     # reuse the last `pnpm build`
+node packaging/build.mjs --target win-x64 --skip-build     # reuse the last `pnpm build` (rebuild after pulling!)
 ```
 
 End users: see [docs/INSTALL-WINDOWS.md](../docs/INSTALL-WINDOWS.md).
@@ -39,9 +39,11 @@ binaries. Downloads go to `packaging/.cache/` (gitignored) and are verified:
 
 4. `app/main.js` (from `packaging/app-main.js`) is the entry point. It points `BEACON_WEB_DIR` at
    `web/` and `BEACON_LIBRARY_DIR` at `library/` (if present) and loads `app/dist/main.js`.
-5. The web UI is copied to `web/` (no source maps). The fixture library is included only if it
-   has been built (`pnpm --filter @beacon/fixtures library:update-ofl`); otherwise the package
-   has none and the server says so in the UI (users can still import fixtures).
+5. The web UI is copied to `web/` (no source maps) and the fixture library to `library/`. The
+   library (the pinned Open Fixture Library snapshot, converted, with its `NOTICE`) is a
+   git-ignored build artifact: if `packages/fixtures/library` is missing, the build first runs
+   `pnpm --filter @beacon/fixtures library:update-ofl` (downloads the pinned OFL archive from
+   GitHub). `--no-library` leaves it out; the server then says so in the UI.
 6. `node.exe` (or `node`), licenses, and for Windows the tray/installer files are added.
 7. Checks, then the archive is written (the zip is produced by `packaging/lib/zip.mjs`, no
    external zip tool).
