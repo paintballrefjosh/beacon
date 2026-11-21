@@ -325,6 +325,13 @@ test('Cue Sheet: double-click edit, layouts, progress, column help and colours',
     );
   };
   await expect.poll(() => inView(card(12)), { timeout: 5000 }).toBe(true);
+  // When the fade has finished, the green fill covers the whole card (not just its edge).
+  const fillRatio = async (target: Locator) => {
+    const fillBox = await target.getByTestId('cue-fill').boundingBox();
+    const cardBox = await target.boundingBox();
+    return fillBox && cardBox ? fillBox.width / cardBox.width : 0;
+  };
+  await expect.poll(() => fillRatio(card(12)), { timeout: 5000 }).toBeGreaterThan(0.95);
   await shot(page, 'horizontal-running');
   // The fade fills the card; a release drains it.
   await client.rawCommand('cuelist.release', { cuelistId: list.id });
@@ -338,7 +345,11 @@ test('Cue Sheet: double-click edit, layouts, progress, column help and colours',
   await expect(card(2)).toHaveAttribute('data-fading', 'true');
   await expect.poll(() => amount(card(2))).toBeGreaterThan(0);
   await expect(card(3)).toHaveAttribute('data-next', 'true');
+  // Mid-fade the visible fill is part of the card and grows towards full.
+  await expect.poll(() => fillRatio(card(2)), { timeout: 5000 }).toBeGreaterThan(0.3);
   await shot(page, 'horizontal-fading');
+  await expect.poll(() => fillRatio(card(2)), { timeout: 10_000 }).toBeGreaterThan(0.95);
+  await shot(page, 'horizontal-faded');
 
   // Double-click opens the Cue Editor for that cue.
   await card(6).dblclick();
