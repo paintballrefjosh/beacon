@@ -235,3 +235,21 @@
   background: var(--danger-bg);
   color: var(--danger);
 }
+
+/* Dragging a cue to reorder: the dragged one fades, a bar shows where it would land. */
+.cueRow[data-dragging='true'] {
+  opacity: 0.45;
+}
+
+.cueRow[data-drop],
+.cueRow[data-drop]:hover {
+  z-index: 4;
+}
+
+.cueRow[data-drop='before'] {
+  box-shadow: 0 -3px 0 var(--accent);
+}
+
+.cueRow[data-drop='after'] {
+  box-shadow: 0 3px 0 var(--accent);
+}

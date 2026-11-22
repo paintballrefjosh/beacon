@@ -4,6 +4,8 @@ import { useTranslation } from 'react-i18next';
 import { stopEffectsOf } from '../api/effects-contract.js';
 import { formatSeconds, triggerWait } from '../lib/cue-format.js';
 import { CueFill } from './cue-fill.js';
+import { interactionProps } from './cue-dnd.js';
+import type { CueInteraction } from './cue-dnd.js';
 import type { CueFillState } from './cue-fill.js';
 import styles from './cue-strip.module.css';
 
@@ -65,6 +67,8 @@ export interface CueStripProps {
   /** Double-click or Enter / F2 on a card: open it in the Cue Editor. */
   onOpen: (id: string) => void;
   onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void;
+  /** Drag and drop to reorder, and the right-click menu. */
+  interaction: CueInteraction;
 }
 
 /**
@@ -122,6 +126,7 @@ export function CueStrip(props: CueStripProps) {
             title={live ? t('cueSheet.liveTitle') : next ? t('cueSheet.nextTitle') : undefined}
             onClick={(event) => props.onCardClick(event, cue.id)}
             onDoubleClick={() => props.onOpen(cue.id)}
+            {...interactionProps(props.interaction, cue.id)}
           >
             {fill ? <CueFill fill={fill} /> : null}
             <div className={styles.head}>

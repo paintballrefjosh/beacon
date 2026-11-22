@@ -237,3 +237,20 @@
     flex-basis: 150px;
   }
 }
+
+/* Dragging a cue to reorder: the dragged one fades, a bar shows where it would land. */
+.card[data-dragging='true'] {
+  opacity: 0.45;
+}
+
+.card[data-drop] {
+  z-index: 4;
+}
+
+.card[data-drop='before'] {
+  box-shadow: -5px 0 0 var(--accent);
+}
+
+.card[data-drop='after'] {
+  box-shadow: 5px 0 0 var(--accent);
+}

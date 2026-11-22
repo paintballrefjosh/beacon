@@ -1149,6 +1149,47 @@
     "effectCount_other": "{{count}} effects",
     "blind": "Blind: staged, not on the lights"
   },
+  "cueMenu": {
+    "label": "Cue actions",
+    "copy": "Copy",
+    "cut": "Cut",
+    "paste": "Paste",
+    "pasteSpecial": "Paste Special…",
+    "delete": "Delete",
+    "insertBefore": "Insert cue before",
+    "insertAfter": "Insert cue after",
+    "duplicate": "Duplicate cue",
+    "noRoomTitle": "No room between these cues",
+    "noRoomMessage": "There is no free cue number between the cues next to that place. Renumber the cuelist 1, 2, 3, … and move the cue there? The cue ids, values and links stay as they are.",
+    "noRoomConfirm": "Renumber and move",
+    "special": {
+      "title": "Paste Special",
+      "onto_one": "Write the parts you pick onto the selected cue. Everything else on it stays as it is.",
+      "onto_other": "Write the parts you pick onto the {{count}} selected cues. Everything else on them stays as it is.",
+      "asNew_one": "No cue is selected: the parts you pick make a new cue with just those parts.",
+      "asNew_other": "No cue is selected: the parts you pick make {{count}} new cues with just those parts.",
+      "selectAll": "Select all",
+      "selectNone": "Select none",
+      "paste": "Paste",
+      "cueGroup": "Cue",
+      "valuesGroup": "Fixture values",
+      "part": {
+        "fade": "Fade time",
+        "trigger": "Trigger, follow and wait",
+        "link": "Link",
+        "mark": "Mark",
+        "mode": "Mode (blocked or tracking)",
+        "text": "Name and notes",
+        "effects": "Effects"
+      },
+      "family": {
+        "intensity": "Intensity",
+        "color": "Color",
+        "position": "Position",
+        "beam": "Beam"
+      }
+    }
+  },
   "cueSheet": {
     "panelTitle": "Cue Sheet",
     "panelDescription": "The cues of a cuelist: timing, triggers, mode and links",

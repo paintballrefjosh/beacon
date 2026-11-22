@@ -762,6 +762,70 @@ describe('cues', () => {
     expect((await cuesOf(h, list.id)).map((x) => x.number)).toEqual(['10', '10.5', '11']);
   });
 
+  it('pastes cues between their neighbours and changes cues, all in one undoable step', async () => {
+    const { h, ids } = await rig();
+    const list = await addCuelist(h);
+    const a = await addCue(h, list.id, { number: '1' });
+    const b = await addCue(h, list.id, { number: '2' });
+    const other = await addCuelist(h);
+    const elsewhere = await addCue(h, other.id, { number: '1', name: 'Other' });
+    const before = await state(h);
+    const out = await h.ok<{ created: CueRecord[]; updated: CueRecord[] }>('cue.paste', {
+      cuelistId: list.id,
+      afterCueId: a.id,
+      insert: [
+        { name: 'P1', values: { [ids[0] as string]: { Dimmer: raw(1) } }, timing: { fadeSec: 5 } },
+        { name: 'P2', notes: 'note' },
+      ],
+      update: [{ cueId: b.id, name: 'Renamed', markEnabled: false }],
+    });
+    expect(out.created.map((c) => [c.name, c.number])).toEqual([
+      ['P1', '1.5'],
+      ['P2', '1.7'],
+    ]);
+    expect(out.created[0]?.timing.fadeSec).toBe(5);
+    expect(out.updated.map((c) => [c.id, c.name, c.markEnabled])).toEqual([
+      [b.id, 'Renamed', false],
+    ]);
+    expect((await cuesOf(h, list.id)).map((c) => c.name)).toEqual(['', 'P1', 'P2', 'Renamed']);
+    // One undo takes all of it back, one redo puts it back.
+    expect((await h.ok<{ applied: number }>('undo')).applied).toBe(1);
+    expect(await state(h)).toEqual(before);
+    await h.ok('redo');
+    expect(await cuesOf(h, list.id)).toHaveLength(4);
+    // A cue of another cuelist cannot be updated through this one; a bad link fails as a whole.
+    expect(
+      (
+        await h.run('cue.paste', {
+          cuelistId: list.id,
+          update: [{ cueId: elsewhere.id, name: 'Nope' }],
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await h.run('cue.paste', {
+          cuelistId: list.id,
+          insert: [{ name: 'ok' }, { name: 'bad', link: { cueId: elsewhere.id } }],
+        })
+      ).status,
+    ).toBe(400);
+    expect(await cuesOf(h, list.id)).toHaveLength(4);
+    expect((await h.run('cue.paste', { cuelistId: list.id })).status).toBe(400);
+    // At the start, and at the end when no position is given.
+    const start = await h.ok<{ created: CueRecord[] }>('cue.paste', {
+      cuelistId: list.id,
+      atStart: true,
+      insert: [{ name: 'First' }],
+    });
+    expect(start.created[0]?.number).toBe('0.5');
+    const end = await h.ok<{ created: CueRecord[] }>('cue.paste', {
+      cuelistId: list.id,
+      insert: [{ name: 'Last' }],
+    });
+    expect(Number(end.created[0]?.number)).toBeGreaterThan(2);
+  });
+
   it('deletes cues in bulk and clears links that pointed at them', async () => {
     const { h } = await rig();
     const list = await addCuelist(h);
@@ -799,6 +863,9 @@ describe('cues', () => {
     await roundTrip(h, () => h.ok('cue.setMode', { cueId: second?.id, mode: 'tracking' }));
     await roundTrip(h, () => h.ok('cue.setTiming', { cueId: second?.id, timing: { fadeSec: 2 } }));
     await roundTrip(h, () => h.ok('cue.renumber', { cuelistId: list.id, start: '10' }));
+    await roundTrip(h, () =>
+      h.ok('cue.paste', { cuelistId: list.id, insert: [{ name: 'P1' }, { name: 'P2' }] }),
+    );
     await h.ok('cue.update', { cueId: second?.id, link: { cueId: first.id } });
     await roundTrip(h, () => h.ok('cue.delete', { cueIds: [first.id] }));
     await roundTrip(h, () => h.ok('cue.delete', { cueIds: [second?.id] }));
@@ -881,6 +948,7 @@ describe('permissions and Show Lock', () => {
     ['cue.setMode', { cueId, mode: 'tracking' }],
     ['cue.setTiming', { cueId, timing: { fadeSec: 1 } }],
     ['cue.renumber', { cuelistId: listId }],
+    ['cue.paste', { cuelistId: listId, insert: [{ name: 'x' }] }],
   ];
 
   it('Operators cannot program; Programmers and Admins can', async () => {

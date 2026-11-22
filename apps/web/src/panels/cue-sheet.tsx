@@ -2,6 +2,7 @@ import {
   cueCreate,
   cueDelete,
   cueMove,
+  cuePaste,
   cueRenumber,
   cueSetMode,
   cueSetTiming,
@@ -11,7 +12,7 @@ import {
   cuelistRelease,
 } from '@beacon/core';
 import type { CueRecord, CueTrigger } from '@beacon/core';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent, KeyboardEvent, MouseEvent, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HistoryButtons, useProgramHistory } from '../api/history.js';
@@ -20,14 +21,20 @@ import { useCuelist, useProgramRun } from '../api/program.js';
 import { useCommand } from '../api/use-command.js';
 import { stopEffectsOf } from '../api/effects-contract.js';
 import { reviewOf } from '../api/review-model.js';
-import { useCan } from '../api/session.js';
+import { useCan, useMe } from '../api/session.js';
+import { useShowLock } from '../api/show-lock.js';
 import { errorMessage } from '../lib/errors.js';
 import { formatSeconds, parseCueNumber, parseSeconds, triggerWait } from '../lib/cue-format.js';
+import { buildPaste, clipFrom, planMove, planStep } from '../lib/cue-clipboard.js';
+import type { PasteParts } from '../lib/cue-clipboard.js';
 import { selectionAfterArrow, selectionAfterClick } from '../lib/patch-rows.js';
 import { useWatchChanges } from '../state/change-watch.js';
+import { cueClipboard, useCueClipboard } from '../state/cue-clipboard.js';
 import { cueFocus, useCueFocus } from '../state/cue-focus.js';
 import { Button } from '../ui/button.js';
 import controls from '../ui/controls.module.css';
+import { ContextMenu } from '../ui/context-menu.js';
+import type { ContextMenuItem } from '../ui/context-menu.js';
 import { ConfirmDialog, Modal } from '../ui/dialog.js';
 import dialogStyles from '../ui/dialog.module.css';
 import { Field } from '../ui/field.js';
@@ -40,10 +47,13 @@ import { TrashIcon } from '../ui/rig-icons.js';
 import { useCellEditor } from './cell-editor.js';
 import { CueFill } from './cue-fill.js';
 import type { CueFillState } from './cue-fill.js';
+import { dropPositionOf, interactionProps } from './cue-dnd.js';
+import type { CueInteraction, DropPosition } from './cue-dnd.js';
 import { CueStrip } from './cue-strip.js';
 import type { CellRef } from './cell-editor.js';
 import grid from './grid.module.css';
 import { useOpenPanel } from './open-panel.js';
+import { PasteSpecialDialog } from './paste-special-dialog.js';
 import { PcoImportWizard } from './pco-import-wizard.js';
 import { PcoBadge, PcoSyncDialog, isRemovedCue } from './pco-sync.js';
 import { AiBadge, ReviewButtons } from './review-ui.js';
@@ -101,6 +111,11 @@ export function CueSheetView(props: CueSheetViewProps) {
   const can = useCan();
   const canEdit = can('program.edit');
   const canRun = can('playback.run');
+  const lock = useShowLock();
+  // Show Lock keeps the programming as it is: nothing below changes a cue while it is on.
+  const editable = canEdit && !lock.locked;
+  const me = useMe();
+  const clip = useCueClipboard(me.actor.id);
   const run = useProgramRun();
   const history = useProgramHistory();
   const focus = useCueFocus();
@@ -117,6 +132,16 @@ export function CueSheetView(props: CueSheetViewProps) {
   const [dialog, setDialog] = useState<'delete' | 'renumber' | 'import' | 'sync' | null>(null);
   const [timecodeTarget, setTimecodeTarget] = useState<TimecodeTriggerTarget | null>(null);
   const [busy, setBusy] = useState(false);
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const [pasteSpecial, setPasteSpecial] = useState(false);
+  const [dragging, setDragging] = useState<string | null>(null);
+  const [over, setOver] = useState<{ id: string; position: DropPosition } | null>(null);
+  /** A move that found no free number between its new neighbours (asks to renumber first). */
+  const [blockedMove, setBlockedMove] = useState<{
+    cueId: string;
+    targetId: string;
+    position: DropPosition;
+  } | null>(null);
   // Errors of toolbar and toggle actions have no cell to sit next to: show them as a banner.
   const [problem, setProblem] = useState<string | null>(null);
   const anchor = useRef<string | null>(null);
@@ -341,6 +366,223 @@ export function CueSheetView(props: CueSheetViewProps) {
     openPanel('cueEditor');
   };
 
+  // ---- copy, cut, paste, duplicate, insert, move ----------------------------------------
+
+  /** The selected cues in cuelist order. */
+  const pickedCues = () => cues.filter((cue) => selection.includes(cue.id));
+
+  const copySelected = () => {
+    const picked = pickedCues();
+    if (picked.length > 0) cueClipboard.set(me.actor.id, clipFrom(picked));
+  };
+
+  /** Cut = copy, then delete (one undo step brings the cues back, and the clipboard keeps them). */
+  const cutSelected = () =>
+    guarded(async () => {
+      const picked = pickedCues();
+      if (!editable || picked.length === 0) return;
+      cueClipboard.set(me.actor.id, clipFrom(picked));
+      await run(cueDelete, { cueIds: picked.map((c) => c.id) });
+      setSelection([]);
+    });
+
+  const selectCreated = (created: readonly CueRecord[]) => {
+    const first = created[0];
+    if (!first) return;
+    selectRows(created.map((c) => c.id));
+    anchor.current = first.id;
+  };
+
+  /** Paste (everything, as new cues after the selection) or Paste Special (some parts). */
+  const pasteClip = (parts: PasteParts | null) =>
+    guarded(async () => {
+      if (!editable || !clip) return;
+      setProblem(null);
+      const picked = pickedCues();
+      const input = buildPaste({
+        cuelistId,
+        clip,
+        parts,
+        targets: parts === null ? [] : picked,
+        afterCueId: picked.at(-1)?.id ?? null,
+      });
+      setPasteSpecial(false);
+      if (!input) return;
+      selectCreated((await run(cuePaste, input)).created);
+    });
+
+  const duplicateSelected = () =>
+    guarded(async () => {
+      const picked = pickedCues();
+      const last = picked.at(-1);
+      if (!editable || !last) return;
+      setProblem(null);
+      const input = buildPaste({
+        cuelistId,
+        clip: clipFrom(picked),
+        parts: null,
+        targets: [],
+        afterCueId: last.id,
+      });
+      if (input) selectCreated((await run(cuePaste, input)).created);
+    });
+
+  const insertCue = (where: 'before' | 'after') =>
+    guarded(async () => {
+      const picked = pickedCues();
+      const anchorCue = where === 'before' ? picked[0] : picked.at(-1);
+      if (!editable || !anchorCue) return;
+      setProblem(null);
+      const before = cues[cues.indexOf(anchorCue) - 1];
+      const created = await run(cueCreate, {
+        cuelistId,
+        ...(where === 'after'
+          ? { afterCueId: anchorCue.id }
+          : before
+            ? { afterCueId: before.id }
+            : { atStart: true }),
+      });
+      selectRows([created.id]);
+      anchor.current = created.id;
+    });
+
+  /** Drop or step a cue between its new neighbours; ask first when there is no number to give. */
+  const moveCue = (cueId: string, targetId: string, position: DropPosition) =>
+    guarded(async () => {
+      if (!editable) return;
+      setProblem(null);
+      const plan = planMove(cues, cueId, targetId, position);
+      if (plan.unchanged) return;
+      if (plan.number === null) {
+        setBlockedMove({ cueId, targetId, position });
+        return;
+      }
+      await run(cueMove, { cueId, number: plan.number });
+      selectRows([cueId]);
+      anchor.current = cueId;
+    });
+
+  const renumberThenMove = () =>
+    guarded(async () => {
+      const move = blockedMove;
+      setBlockedMove(null);
+      if (!move) return;
+      await run(cueRenumber, { cuelistId });
+      const renumbered = cues.map((cue, index) => ({ id: cue.id, number: String(index + 1) }));
+      const plan = planMove(renumbered, move.cueId, move.targetId, move.position);
+      if (plan.number !== null) await run(cueMove, { cueId: move.cueId, number: plan.number });
+      selectRows([move.cueId]);
+    });
+
+  const stepSelected = (direction: -1 | 1) => {
+    const id = selection.at(-1);
+    const step = id === undefined ? null : planStep(cues, id, direction);
+    if (id !== undefined && step) void moveCue(id, step.targetId, step.position);
+  };
+
+  const closeMenu = useCallback(() => {
+    setMenu(null);
+    scroller.current?.focus();
+  }, []);
+
+  const interaction: CueInteraction = {
+    canDrag: editable && editor.editing === null && !busy,
+    dragging,
+    over,
+    onDragStart: (id, event) => {
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', id);
+      setDragging(id);
+    },
+    onDragOver: (id, event) => {
+      if (dragging === null || dragging === id) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'move';
+      const position = dropPositionOf(event, layout === 'horizontal');
+      setOver((current) =>
+        current?.id === id && current.position === position ? current : { id, position },
+      );
+    },
+    onDrop: (id, event) => {
+      event.preventDefault();
+      const moved = dragging;
+      const position =
+        over?.id === id ? over.position : dropPositionOf(event, layout === 'horizontal');
+      setDragging(null);
+      setOver(null);
+      if (moved !== null && moved !== id) void moveCue(moved, id, position);
+    },
+    onDragEnd: () => {
+      setDragging(null);
+      setOver(null);
+    },
+    onContextMenu: (id, event) => {
+      event.preventDefault();
+      if (!selection.includes(id)) {
+        selectRows([id]);
+        anchor.current = id;
+      }
+      setMenu({ x: event.clientX, y: event.clientY });
+    },
+  };
+
+  const menuItems: ContextMenuItem[] = [
+    {
+      id: 'copy',
+      label: t('cueMenu.copy'),
+      shortcut: 'Ctrl+C',
+      disabled: selection.length === 0,
+      onSelect: copySelected,
+    },
+    {
+      id: 'cut',
+      label: t('cueMenu.cut'),
+      shortcut: 'Ctrl+X',
+      disabled: !editable || selection.length === 0,
+      onSelect: () => void cutSelected(),
+    },
+    {
+      id: 'paste',
+      label: t('cueMenu.paste'),
+      shortcut: 'Ctrl+V',
+      disabled: !editable || !clip,
+      onSelect: () => void pasteClip(null),
+    },
+    {
+      id: 'pasteSpecial',
+      label: t('cueMenu.pasteSpecial'),
+      shortcut: 'Ctrl+Shift+V',
+      disabled: !editable || !clip,
+      onSelect: () => setPasteSpecial(true),
+    },
+    {
+      id: 'delete',
+      label: t('cueMenu.delete'),
+      shortcut: 'Del',
+      disabled: !editable || selection.length === 0,
+      onSelect: () => setDialog('delete'),
+    },
+    {
+      id: 'insertBefore',
+      label: t('cueMenu.insertBefore'),
+      separatorBefore: true,
+      disabled: !editable || selection.length === 0,
+      onSelect: () => void insertCue('before'),
+    },
+    {
+      id: 'insertAfter',
+      label: t('cueMenu.insertAfter'),
+      disabled: !editable || selection.length === 0,
+      onSelect: () => void insertCue('after'),
+    },
+    {
+      id: 'duplicate',
+      label: t('cueMenu.duplicate'),
+      disabled: !editable || selection.length === 0,
+      onSelect: () => void duplicateSelected(),
+    },
+  ];
+
   const onGridKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (
       event.target instanceof HTMLInputElement ||
@@ -359,6 +601,12 @@ export function CueSheetView(props: CueSheetViewProps) {
         // The table moves with up and down; the strip with left and right (and up and down).
         if (!horizontal && (event.key === 'ArrowRight' || event.key === 'ArrowLeft')) break;
         event.preventDefault();
+        // Alt + arrow moves the cue itself one place (and renumbers it between its neighbours).
+        if (event.altKey && !mod) {
+          if (editable)
+            stepSelected(event.key === 'ArrowDown' || event.key === 'ArrowRight' ? 1 : -1);
+          break;
+        }
         const result = selectionAfterArrow(
           selection,
           orderedIds,
@@ -378,6 +626,31 @@ export function CueSheetView(props: CueSheetViewProps) {
           selectRows([...orderedIds]);
         }
         break;
+      case 'c':
+      case 'C':
+        if (mod && !event.altKey) {
+          event.preventDefault();
+          copySelected();
+        }
+        break;
+      case 'x':
+      case 'X':
+        if (mod && !event.altKey && editable) {
+          event.preventDefault();
+          void cutSelected();
+        }
+        break;
+      case 'v':
+      case 'V':
+        if (mod && !event.altKey && editable) {
+          event.preventDefault();
+          if (event.shiftKey) {
+            if (clip) setPasteSpecial(true);
+          } else {
+            void pasteClip(null);
+          }
+        }
+        break;
       case 'Enter':
       case 'F2': {
         const id = selection[selection.length - 1];
@@ -389,7 +662,7 @@ export function CueSheetView(props: CueSheetViewProps) {
         break;
       }
       case 'Delete':
-        if (canEdit && selection.length > 0) {
+        if (editable && selection.length > 0) {
           event.preventDefault();
           setDialog('delete');
         }
@@ -467,6 +740,7 @@ export function CueSheetView(props: CueSheetViewProps) {
         onCardClick={onRowClick}
         onOpen={openCue}
         onKeyDown={onGridKeyDown}
+        interaction={interaction}
       />
     );
   } else {
@@ -559,6 +833,7 @@ export function CueSheetView(props: CueSheetViewProps) {
                 data-id={cue.id}
                 data-number={cue.number}
                 onClick={(event) => onRowClick(event, cue.id)}
+                {...interactionProps(interaction, cue.id)}
               >
                 {fill ? <CueFill fill={fill} /> : null}
                 {cell('number', cue.number, `${grid.mono} ${styles.number}`)}
@@ -867,8 +1142,37 @@ export function CueSheetView(props: CueSheetViewProps) {
       ) : null}
       {body}
 
+      {menu ? (
+        <ContextMenu
+          x={menu.x}
+          y={menu.y}
+          label={t('cueMenu.label')}
+          items={menuItems}
+          onClose={closeMenu}
+        />
+      ) : null}
       {canEdit ? (
         <>
+          <PasteSpecialDialog
+            open={pasteSpecial && clip !== null}
+            onOpenChange={setPasteSpecial}
+            copied={clip?.cues.length ?? 0}
+            targets={selectedCues.length}
+            busy={busy}
+            onPaste={(parts) => void pasteClip(parts)}
+            onClosed={() => scroller.current?.focus()}
+          />
+          <ConfirmDialog
+            open={blockedMove !== null}
+            onOpenChange={(open) => {
+              if (!open) setBlockedMove(null);
+            }}
+            title={t('cueMenu.noRoomTitle')}
+            message={t('cueMenu.noRoomMessage')}
+            confirmLabel={t('cueMenu.noRoomConfirm')}
+            busy={busy}
+            onConfirm={() => void renumberThenMove()}
+          />
           <ConfirmDialog
             open={dialog === 'delete'}
             onOpenChange={(open) => setDialog(open ? 'delete' : null)}

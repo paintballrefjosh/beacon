@@ -552,7 +552,7 @@ description (used for OpenAPI, MCP and surface binding).
   `selection.prev`, `programmer.setAttribute`, `programmer.applyPreset`, `programmer.highlight`,
   `programmer.clear`, `programmer.setMode` (live/blind), `programmer.setTarget` (blind cue/preset)
 - **Recording:** `cue.record`, `cue.update`, `cue.insert`, `cue.delete`, `cue.move`, `cue.setMode`,
-  `cue.setTiming`, `preset.record`, `preset.update`, `group.record`, `effect.create`, `effect.update`
+  `cue.setTiming`, `cue.paste` (several cues added and/or changed in one undo step), `preset.record`, `preset.update`, `group.record`, `effect.create`, `effect.update`
 - **Patch:** `fixture.add`, `fixture.patch`, `fixture.unpatch`, `fixture.move`, `fixture.update`,
   `fixture.delete`
 - **RDM:** `rdm.discover`, `rdm.identify`, `rdm.setAddress`, `rdm.setPersonality`, `rdm.setLabel`
@@ -651,8 +651,7 @@ when; the change is pushed as `settings` events (`showLock`, `showLockedBy`).
 | **Programmer** | Attribute controls: intensity, color picker (wheel, RGB, swatches), position pad, beam controls; shows selection |
 | **Groups** | Group pool: tap to select |
 | **Presets** | Preset pools by category: tap to apply, record, update |
-| **Cuelists** | List of cuelists with GO/Back/Release and current/next cue |
-| **Cue Sheet** | Cues of a cuelist with timing, triggers and mode (blocked/tracking); selecting a cue drives Preview |
+| **Cuelists** | One tab per cuelist plus a **Live** tab (the programmer shown like a cue, with Clear, Record and Update cue); each tab has its own settings menu and a running dot. The selected cuelist's cues in a table or a horizontal strip with timing (one Fade time), trigger and mode (blocked/tracking), GO/Back/Release; selecting a cue drives Preview. Right-click a cue for Copy, Cut, Paste, Paste Special (choose fade, trigger, link, mark, mode, notes, effects and the intensity/color/position/beam values), Delete, Insert cue before/after and Duplicate; Ctrl+C/X/V work on the selection, between cuelists too, and every change is one undo step (`cue.paste`). Drag a cue (or press Alt+Up/Down, Alt+Left/Right) to reorder it: it is renumbered between its new neighbours (3 and 4 give 3.5), and if no number fits the panel offers to renumber the cuelist first |
 | **Cue Editor** | Per-fixture values in a cue, with tracked/recorded/released colouring |
 | **Effects** | Effect editor with a live waveform/phase preview |
 | **Playback / Faders** | Cuelist masters, grand master, blackout, tempo/tap |

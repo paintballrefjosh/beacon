@@ -217,8 +217,58 @@ export const cueRenumber = defineCommand({
   output: z.object({ cuelistId: cuelistIdSchema, cues: z.array(cueRecordSchema) }),
 });
 
+/** A cue to add with `cue.paste`: everything `cue.create` takes except where it goes. */
+const {
+  number: _number,
+  afterCueId: _after,
+  atStart: _atStart,
+  ...pasteInsertShape
+} = cueCreateShape;
+/** A cue to change with `cue.paste`: everything `cue.update` takes except its number. */
+const { number: _updateNumber, externalRef: _ref, ...pasteUpdateShape } = cueUpdateShape;
+
+export const cuePaste = defineCommand({
+  ...programming,
+  name: 'cue.paste',
+  title: 'Paste cues',
+  description:
+    'Add cues to a cuelist and/or change cues of it in one step (one undo). `insert` cues are ' +
+    'numbered between their neighbours like `cue.create`: the first goes after `afterCueId` ' +
+    '(or at the start with `atStart`, or after the last cue), each next one after the one ' +
+    'before it. `update` entries are `cue.update` without a number. Nothing changes when ' +
+    'anything fails (for example CONFLICT when there is no free cue number at that position).',
+  input: z
+    .object({
+      cuelistId: cuelistIdSchema,
+      afterCueId: cueIdSchema.optional(),
+      atStart: z.boolean().optional(),
+      insert: z.array(z.object(pasteInsertShape)).max(200).default([]),
+      update: z
+        .array(
+          z
+            .object({ cueId: cueIdSchema, ...pasteUpdateShape })
+            .refine(updateValues, updateValuesIssue),
+        )
+        .max(200)
+        .default([]),
+    })
+    .refine((v) => !(v.afterCueId !== undefined && v.atStart === true), {
+      message: 'give at most one of afterCueId and atStart',
+      path: ['afterCueId'],
+    })
+    .refine((v) => v.insert.length + v.update.length > 0, {
+      message: 'give at least one cue to insert or update',
+      path: ['insert'],
+    }),
+  output: z.object({
+    created: z.array(cueRecordSchema),
+    updated: z.array(cueRecordSchema),
+  }),
+});
+
 export const cueDataCommands = [
   cueCreate,
+  cuePaste,
   cueUpdate,
   cueDelete,
   cueMove,

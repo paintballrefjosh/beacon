@@ -3,6 +3,7 @@ import {
   cueCreate,
   cueDelete,
   cueMove,
+  cuePaste,
   cueRecordSchema,
   cueRenumber,
   cueSetMode,
@@ -34,6 +35,7 @@ import type {
   CuelistId,
   CuelistRecord,
 } from '@beacon/core';
+import type { z } from 'zod';
 import type { ServerContext } from '../services.js';
 import { assertValuesValid, openProgramSession, plural } from './program-support.js';
 import type { ProgramSession } from './program-support.js';
@@ -114,6 +116,114 @@ function assertTriggerValid(list: CuelistRecord, trigger: CueTrigger): void {
       { path: ['trigger', 'frame'], message: problem },
     ]);
   }
+}
+
+/** What `createCueIn` needs: `cue.create` without the cuelist. */
+type CreateCueInput = Omit<z.input<typeof cueCreate.input>, 'cuelistId'>;
+
+/**
+ * Add a cue to a cuelist: the number is the given one, or the free number at the requested
+ * position (after a cue, at the start, or after the last cue). Must run inside `s.atomic`.
+ */
+function createCueIn(s: ProgramSession, list: CuelistRecord, raw: CreateCueInput): CueRecord {
+  const input = cueCreate.input.parse({ ...raw, cuelistId: list.id });
+  const siblings = s.program.cues(list.id);
+
+  let number: string;
+  if (input.number !== undefined) {
+    number = normalizeCueNumber(input.number);
+    assertCueNumberFree(siblings, number);
+  } else {
+    let after: string | null | undefined;
+    if (input.afterCueId !== undefined) {
+      const anchor = siblings.find((c) => c.id === input.afterCueId);
+      if (!anchor) {
+        throw BeaconError.notFound('afterCueId is not a cue of this cuelist', {
+          cueId: input.afterCueId,
+        });
+      }
+      after = anchor.number;
+    } else if (input.atStart) {
+      after = null;
+    }
+    const suggested = suggestCueNumber(
+      siblings.map((c) => c.number),
+      after,
+    );
+    if (suggested === null) {
+      throw BeaconError.conflict(
+        'There is no free cue number at that position. Renumber the cuelist (cue.renumber) or give a number.',
+      );
+    }
+    number = suggested;
+  }
+
+  assertValuesValid(s, input.values);
+  assertTriggerValid(list, input.trigger);
+  const id = newId<CueId>();
+  if (input.link) assertLinkValid(s, list.id, input.link);
+  const cue = cueRecordSchema.parse({
+    id,
+    cuelistId: list.id,
+    number,
+    name: input.name,
+    ...(input.notes !== undefined ? { notes: input.notes } : {}),
+    mode: input.mode,
+    values: input.values,
+    effects: input.effects,
+    ...(input.stopEffects !== undefined ? { stopEffects: input.stopEffects } : {}),
+    timing: cueTimingSchema.parse(input.timing ?? {}),
+    trigger: input.trigger,
+    ...(input.link ? { link: input.link } : {}),
+    markEnabled: input.markEnabled,
+    ...(input.externalRef ? { externalRef: input.externalRef } : {}),
+  });
+  return s.putCue(cue, null);
+}
+
+/** `cue.update` as a function (`cue.paste` runs several in one step). Run inside `s.atomic`. */
+function updateCueIn(s: ProgramSession, input: z.output<typeof cueUpdate.input>): CueRecord {
+  const current = requireCue(s, input.cueId);
+  const draft: Record<string, unknown> = { ...current };
+
+  if (input.number !== undefined) {
+    const number = normalizeCueNumber(input.number);
+    if (number !== current.number) {
+      assertCueNumberFree(s.program.cues(current.cuelistId), number, current.id);
+    }
+    draft['number'] = number;
+  }
+  if (input.name !== undefined) draft['name'] = input.name;
+  if (input.notes === null) delete draft['notes'];
+  else if (input.notes !== undefined) draft['notes'] = input.notes;
+  if (input.mode !== undefined) draft['mode'] = input.mode;
+  if (input.values !== undefined) {
+    assertValuesValid(s, input.values, current.values);
+    draft['values'] = input.values;
+  }
+  if (input.valuesPatch !== undefined) {
+    const values = patchFixtureValues(current.values, input.valuesPatch);
+    assertValuesValid(s, values, current.values);
+    draft['values'] = values;
+  }
+  if (input.effects !== undefined) draft['effects'] = input.effects;
+  if (input.stopEffects === null) delete draft['stopEffects'];
+  else if (input.stopEffects !== undefined) draft['stopEffects'] = input.stopEffects;
+  if (input.timing !== undefined) draft['timing'] = applyTimingPatch(current.timing, input.timing);
+  if (input.trigger !== undefined) {
+    assertTriggerValid(requireCuelist(s, current.cuelistId), input.trigger);
+    draft['trigger'] = input.trigger;
+  }
+  if (input.link === null) delete draft['link'];
+  else if (input.link !== undefined) {
+    assertLinkValid(s, current.cuelistId, input.link);
+    draft['link'] = input.link;
+  }
+  if (input.markEnabled !== undefined) draft['markEnabled'] = input.markEnabled;
+  if (input.externalRef === null) delete draft['externalRef'];
+  else if (input.externalRef !== undefined) draft['externalRef'] = input.externalRef;
+
+  return s.putCue(cueRecordSchema.parse(draft), current);
 }
 
 /** Bind the cuelist and cue data commands (no playback, no programmer recording). */
@@ -210,108 +320,51 @@ export function registerCueHandlers(registry: CommandRegistry<ServerContext>): v
   registry.register(cueCreate, (input, ctx) => {
     const s = openProgramSession(ctx);
     const list = requireCuelist(s, input.cuelistId);
-    const siblings = s.program.cues(list.id);
-
-    let number: string;
-    if (input.number !== undefined) {
-      number = normalizeCueNumber(input.number);
-      assertCueNumberFree(siblings, number);
-    } else {
-      let after: string | null | undefined;
-      if (input.afterCueId !== undefined) {
-        const anchor = siblings.find((c) => c.id === input.afterCueId);
-        if (!anchor) {
-          throw BeaconError.notFound('afterCueId is not a cue of this cuelist', {
-            cueId: input.afterCueId,
-          });
-        }
-        after = anchor.number;
-      } else if (input.atStart) {
-        after = null;
-      }
-      const suggested = suggestCueNumber(
-        siblings.map((c) => c.number),
-        after,
-      );
-      if (suggested === null) {
-        throw BeaconError.conflict(
-          'There is no free cue number at that position. Renumber the cuelist (cue.renumber) or give a number.',
-        );
-      }
-      number = suggested;
-    }
-
-    assertValuesValid(s, input.values);
-    assertTriggerValid(list, input.trigger);
-    const id = newId<CueId>();
-    if (input.link) assertLinkValid(s, list.id, input.link);
-    const cue = cueRecordSchema.parse({
-      id,
-      cuelistId: list.id,
-      number,
-      name: input.name,
-      ...(input.notes !== undefined ? { notes: input.notes } : {}),
-      mode: input.mode,
-      values: input.values,
-      effects: input.effects,
-      ...(input.stopEffects !== undefined ? { stopEffects: input.stopEffects } : {}),
-      timing: cueTimingSchema.parse(input.timing ?? {}),
-      trigger: input.trigger,
-      ...(input.link ? { link: input.link } : {}),
-      markEnabled: input.markEnabled,
-      ...(input.externalRef ? { externalRef: input.externalRef } : {}),
-    });
-    const stored = s.atomic(() => s.putCue(cue, null));
+    const stored = s.atomic(() => createCueIn(s, list, input));
     ctx.recorder.summary = `Created ${cueLabel(stored)} in ${cuelistLabel(list)}`;
     return stored;
   });
 
   registry.register(cueUpdate, (input, ctx) => {
     const s = openProgramSession(ctx);
-    const current = requireCue(s, input.cueId);
-    const draft: Record<string, unknown> = { ...current };
-
-    if (input.number !== undefined) {
-      const number = normalizeCueNumber(input.number);
-      if (number !== current.number) {
-        assertCueNumberFree(s.program.cues(current.cuelistId), number, current.id);
-      }
-      draft['number'] = number;
-    }
-    if (input.name !== undefined) draft['name'] = input.name;
-    if (input.notes === null) delete draft['notes'];
-    else if (input.notes !== undefined) draft['notes'] = input.notes;
-    if (input.mode !== undefined) draft['mode'] = input.mode;
-    if (input.values !== undefined) {
-      assertValuesValid(s, input.values, current.values);
-      draft['values'] = input.values;
-    }
-    if (input.valuesPatch !== undefined) {
-      const values = patchFixtureValues(current.values, input.valuesPatch);
-      assertValuesValid(s, values, current.values);
-      draft['values'] = values;
-    }
-    if (input.effects !== undefined) draft['effects'] = input.effects;
-    if (input.stopEffects === null) delete draft['stopEffects'];
-    else if (input.stopEffects !== undefined) draft['stopEffects'] = input.stopEffects;
-    if (input.timing !== undefined)
-      draft['timing'] = applyTimingPatch(current.timing, input.timing);
-    if (input.trigger !== undefined) {
-      assertTriggerValid(requireCuelist(s, current.cuelistId), input.trigger);
-      draft['trigger'] = input.trigger;
-    }
-    if (input.link === null) delete draft['link'];
-    else if (input.link !== undefined) {
-      assertLinkValid(s, current.cuelistId, input.link);
-      draft['link'] = input.link;
-    }
-    if (input.markEnabled !== undefined) draft['markEnabled'] = input.markEnabled;
-    if (input.externalRef === null) delete draft['externalRef'];
-    else if (input.externalRef !== undefined) draft['externalRef'] = input.externalRef;
-
-    const next = s.atomic(() => s.putCue(cueRecordSchema.parse(draft), current));
+    const next = s.atomic(() => updateCueIn(s, input));
     ctx.recorder.summary = `Updated ${cueLabel(next)}`;
     return next;
+  });
+
+  registry.register(cuePaste, (input, ctx) => {
+    const s = openProgramSession(ctx);
+    const list = requireCuelist(s, input.cuelistId);
+    const { created, updated } = s.atomic(() => {
+      const updated = input.update.map((change) => {
+        if (requireCue(s, change.cueId).cuelistId !== list.id) {
+          throw BeaconError.validation('A cue to change is not in this cuelist', [
+            { path: ['update'], message: `cue ${change.cueId} is in another cuelist` },
+          ]);
+        }
+        return updateCueIn(s, change);
+      });
+      const created: CueRecord[] = [];
+      let after: string | undefined = input.afterCueId;
+      for (const [index, cue] of input.insert.entries()) {
+        const placement =
+          after !== undefined
+            ? { afterCueId: after }
+            : index === 0 && input.atStart === true
+              ? { atStart: true }
+              : {};
+        const stored = createCueIn(s, list, { ...cue, ...placement });
+        created.push(stored);
+        after = stored.id;
+      }
+      return { created, updated };
+    });
+    const parts = [
+      created.length > 0 ? `added ${plural(created.length, 'cue')}` : null,
+      updated.length > 0 ? `changed ${plural(updated.length, 'cue')}` : null,
+    ].filter((part) => part !== null);
+    ctx.recorder.summary = `Pasted: ${parts.join(' and ')} in ${cuelistLabel(list)}`;
+    return { created, updated };
   });
 
   registry.register(cueDelete, (input, ctx) => {

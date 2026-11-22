@@ -36,6 +36,7 @@ const PROGRAM_COMMANDS = [
   'cuelist.delete',
   'cuelist.duplicate',
   'cue.create',
+  'cue.paste',
   'cue.update',
   'cue.delete',
   'cue.move',
