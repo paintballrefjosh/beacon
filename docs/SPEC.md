@@ -409,6 +409,49 @@ Cue {
 - **Blind programmer:** edits target a cue or preset without affecting output. The preview updates in
   real time. This is the default mode for MCP edits.
 
+#### Edit target (editing a cue directly)
+
+Where a colour, intensity, position or beam change goes is the **edit target**. It follows the
+selection in the Cuelists panel, the way a lighting console edits the cue you have opened:
+
+| Cuelists panel | Edit target | What an edit does |
+|---|---|---|
+| **Live** tab, or a cuelist tab with no cue selected | **Live (programmer)** | Sets the user's programmer: live output at the highest priority (§5.1). This is the behaviour of the Programmer before cue editing existed. |
+| A cuelist tab with **exactly one** cue selected | **That cue** | Stores the value **inside the cue** (`cue.setValues`). The output does not change, unless that cue is the running cue of its cuelist (below). |
+| A cuelist tab with **several** cues selected | **None** | The controls are disabled and say "Select one cue to edit it". |
+
+- **Cue modes are respected.** A *blocked* cue is a complete look: an edit changes the given
+  attributes and keeps every other value of the look. A *tracking* cue stores only what was
+  changed; the controls still show the values it tracks from earlier cues, and later tracking
+  cues that do not set the attribute follow the change (that is what tracking means).
+  Setting a colour intent replaces explicit colour channels of the same fixture in that cue, as in
+  the programmer. A fixture that does not have the attribute is skipped.
+- **Releasing a value.** The Programmer sections, the Inspector's "values in the cue" list and the
+  Programmer's release buttons remove a value from the cue (`cue.setValues` with `release`). In a
+  blocked cue the fixture then follows `unrecordedFixtures` (§5.2); in a tracking cue it goes back
+  to what earlier cues give it.
+- **A running cue updates live.** Every cue edit recompiles the program (debounced, §5.5) and the
+  engine keeps the running cue by id and snaps it to the new values, so editing the active cue of
+  a running cuelist shows on the output within a frame or two. The 2D plan and the banner then say
+  **LIVE**. A cue that is not running is never output by an edit.
+- **The plan shows the target.** Selecting a cue switches the 2D plan to **Preview** (§5.4, shown
+  in blue) so the change is visible; going back to Live returns it to Live, unless the user chose
+  Preview themselves. A banner in the 2D plan, the Programmer and the Inspector reads **"Live
+  (programmer)"**, **"Editing Cue 5 · Worship Set (not live)"**, **"Editing Cue 5 · LIVE"** (red) or
+  **"Select one cue to edit it"**, with one click back to Live (**Back to Live** also brings the Live
+  tab forward).
+- **Nothing is lost when the target changes.** Every gesture is committed as it happens (one
+  command per fader move, merged into one undo step, §9.5); switching tab or cue only changes where
+  the *next* gesture goes. The shared state lives in one small store (`state/edit-target.ts`) that
+  the Cuelists panel publishes to and the plan, Programmer, Inspector and Presets pool read.
+- **Permissions.** Editing a cue needs `program.edit` and Show Lock off. Without `program.edit` the
+  plan shows the cue's preview and the banner, but no editing controls. With Show Lock on the
+  controls are disabled and the banner says why.
+- **Not covered by the edit target:** effects (edited in the Effects panel and in the programmer),
+  highlight, Clear and Record (they always act on the programmer), and cue timing, trigger and
+  mode (the Cuelists panel). Applying a preset from the Presets pool follows the target (stored as
+  a reference in the cue).
+
 ### 5.5 Engine Implementation
 - Runs in a dedicated `worker_thread`. Default frame rate 44 Hz (configurable 1–44).
 - All per-frame state lives in **preallocated `Float32Array`s**. The frame loop does not allocate
@@ -552,7 +595,7 @@ description (used for OpenAPI, MCP and surface binding).
   `selection.prev`, `programmer.setAttribute`, `programmer.applyPreset`, `programmer.highlight`,
   `programmer.clear`, `programmer.setMode` (live/blind), `programmer.setTarget` (blind cue/preset)
 - **Recording:** `cue.record`, `cue.update`, `cue.insert`, `cue.delete`, `cue.move`, `cue.setMode`,
-  `cue.setTiming`, `cue.paste` (several cues added and/or changed in one undo step), `preset.record`, `preset.update`, `group.record`, `effect.create`, `effect.update`
+  `cue.setTiming`, `cue.setValues` (set or release attribute values of some fixtures inside one cue; the edit target, §5.4), `cue.paste` (several cues added and/or changed in one undo step), `preset.record`, `preset.update`, `group.record`, `effect.create`, `effect.update`
 - **Patch:** `fixture.add`, `fixture.patch`, `fixture.unpatch`, `fixture.move`, `fixture.update`,
   `fixture.delete`
 - **RDM:** `rdm.discover`, `rdm.identify`, `rdm.setAddress`, `rdm.setPersonality`, `rdm.setLabel`
@@ -609,6 +652,10 @@ when; the change is pushed as `settings` events (`showLock`, `showLockedBy`).
 - Each undoable command stores an inverse patch. If someone else has changed the same data since,
   undo applies the inverse to the current value and warns the user.
 - Playback commands (GO, faders) are not undoable. Data edits are.
+- A command can ask for **coalescing**: consecutive calls by the same actor with the same key within
+  a short window become one undo step. A fader or pad drag that edits a cue (`cue.setValues`, 1 s
+  window, keyed by cue, fixtures and attributes) is therefore one step, and undoing it restores the
+  cue as it was before the drag.
 
 ### 9.6 Concurrent Editing
 - **Last write wins, with live sync.** All sessions receive `show.changes` events and update instantly.
@@ -646,9 +693,9 @@ when; the change is pushed as `settings` events (`showLock`, `showLockedBy`).
 | **Patch** | Spreadsheet-style fixture list; add/patch/repatch; conflict highlighting |
 | **Fixture Library** | Search, import (OFL/GDTF/QLC+), profile details |
 | **Profile Editor** | Create/edit profiles; live channel test |
-| **2D Plan** | Top-down plan of fixture positions; drag to position; background image and scale; lasso selection; Live/Preview toggle; shows intensity, color, beam direction and FX animation |
+| **2D Plan** | Top-down plan of fixture positions; drag to position; background image and scale; lasso selection; Live/Preview toggle (Preview follows the selected cue); a quick intensity fader and colour swatches for the selected fixtures that edit the **edit target** (§5.4), with its banner; shows intensity, color, beam direction and FX animation |
 | **3D Visualizer** | **"Coming soon"** placeholder (last milestone) |
-| **Programmer** | Attribute controls: intensity, color picker (wheel, RGB, swatches), position pad, beam controls; shows selection |
+| **Programmer** | Attribute controls: intensity, color picker (wheel, RGB, swatches), position pad, beam controls; shows selection. The controls edit the **edit target** (§5.4): the programmer, or the one selected cue, with the target banner |
 | **Groups** | Group pool: tap to select |
 | **Presets** | Preset pools by category: tap to apply, record, update |
 | **Cuelists** | One tab per cuelist plus a **Live** tab (the programmer shown like a cue, with Clear, Record and Update cue); each tab has its own settings menu and a running dot. The selected cuelist's cues in a table or a horizontal strip with timing (one Fade time), trigger and mode (blocked/tracking), GO/Back/Release; selecting a cue drives Preview. Right-click a cue for Copy, Cut, Paste, Paste Special (choose fade, trigger, link, mark, mode, notes, effects and the intensity/color/position/beam values), Delete, Insert cue before/after and Duplicate; Ctrl+C/X/V work on the selection, between cuelists too, and every change is one undo step (`cue.paste`). Drag a cue (or press Alt+Up/Down, Alt+Left/Right) to reorder it: it is renumbered between its new neighbours (3 and 4 give 3.5), and if no number fits the panel offers to renumber the cuelist first |

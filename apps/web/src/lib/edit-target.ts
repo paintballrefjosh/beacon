@@ -27,7 +27,7 @@ export function cueEditValues(cuelist: CueSource, cueId: string): FixtureValues 
     for (const [key, entry] of Object.entries(entries)) own[key] = entry.value;
     if (Object.keys(own).length > 0) out[fixtureId] = own;
   }
-  return out as FixtureValues;
+  return out;
 }
 
 /** One `cue.setValues` call (without the cue id). */

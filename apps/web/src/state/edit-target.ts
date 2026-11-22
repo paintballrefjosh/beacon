@@ -71,14 +71,14 @@ export const editTarget = {
   /** How many times "Back to Live" was pressed (the Cuelists panel follows it to its Live tab). */
   liveRequests: (): number => liveRequests,
   /** The Cuelists panel's Live tab is showing (or the panel closed): edits go to the programmer. */
-  setLive(): void {
+  setLive: (): void => {
     if (source.kind === 'live' && !forcedLive) return;
     source = { kind: 'live' };
     forcedLive = false;
     emit();
   },
   /** The cue rows selected in a cuelist tab (an empty list means no cue is selected). */
-  setCues(cuelistId: string, cueIds: readonly string[]): void {
+  setCues: (cuelistId: string, cueIds: readonly string[]): void => {
     const next: EditSource = { kind: 'cues', cuelistId, cueIds: [...cueIds] };
     if (sameSource(source, next)) return;
     source = next;
@@ -87,7 +87,7 @@ export const editTarget = {
     emit();
   },
   /** A cuelist tab went away: forget its selection (a no-op when another one is selected now). */
-  clearCues(cuelistId: string): void {
+  clearCues: (cuelistId: string): void => {
     if (source.kind === 'cues' && source.cuelistId === cuelistId) {
       source = { kind: 'live' };
       forcedLive = false;
@@ -95,19 +95,19 @@ export const editTarget = {
     }
   },
   /** One click back to the programmer, whatever is selected; asks the Cuelists panel to follow. */
-  backToLive(): void {
+  backToLive: (): void => {
     liveRequests += 1;
     forcedLive = true;
     emit();
   },
   /** Back to the start (tests, sign-out). */
-  reset(): void {
+  reset: (): void => {
     source = { kind: 'live' };
     forcedLive = false;
     state = LIVE;
     for (const l of listeners) l();
   },
-  subscribe(listener: Listener): () => void {
+  subscribe: (listener: Listener): (() => void) => {
     listeners.add(listener);
     return () => listeners.delete(listener);
   },

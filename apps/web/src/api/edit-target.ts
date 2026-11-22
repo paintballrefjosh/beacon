@@ -89,7 +89,7 @@ export function useEditTarget(): EditTarget {
     const cueIds = [...new Set(pending.map((p) => p.cueId))];
     for (const cueId of cueIds) {
       const calls = mergeCueEditCalls(pending.filter((p) => p.cueId === cueId).map((p) => p.call));
-      for (const call of calls) await live(cueSetValues, { cueId, ...call } as never);
+      for (const call of calls) await live(cueSetValues, { cueId, ...call });
     }
   }, [live]);
 
@@ -119,7 +119,7 @@ export function useEditTarget(): EditTarget {
         cueId: now.state.cueId,
         fixtureIds: [...fixtureIds],
         release: [...attributes],
-      } as never);
+      });
     },
     [live],
   );
