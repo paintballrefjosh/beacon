@@ -11,6 +11,7 @@ import {
   cueTimingSchema,
   cueTriggerSchema,
   secondsSchema,
+  timingStrictError,
 } from '../../schemas/cuelist.js';
 import { cueExternalRefSchema } from '../../schemas/external-ref.js';
 import { fixtureValuesPatchSchema } from '../values-patch.js';
@@ -26,18 +27,14 @@ const programming = {
   undoable: true,
 } as const;
 
-/**
- * A partial timing change: only the given fields change. `byCategory` replaces the whole
- * per-category map (`null` clears it); `curve: null` clears the curve.
- */
-export const cueTimingPatchSchema = z.object({
-  fadeInSec: secondsSchema.optional(),
-  fadeOutSec: secondsSchema.optional(),
-  delayInSec: secondsSchema.optional(),
-  delayOutSec: secondsSchema.optional(),
-  byCategory: cueTimingSchema.shape.byCategory.nullable().optional(),
-  curve: cueTimingSchema.shape.curve.nullable().optional(),
-});
+/** A partial timing change: only the given fields change; `curve: null` clears the curve. */
+export const cueTimingPatchSchema = z.strictObject(
+  {
+    fadeSec: secondsSchema.optional(),
+    curve: cueTimingSchema.shape.curve.nullable().optional(),
+  },
+  { error: timingStrictError },
+);
 export type CueTimingPatch = z.infer<typeof cueTimingPatchSchema>;
 
 const stopEffectsSchema = z
@@ -189,7 +186,7 @@ export const cueSetTiming = defineCommand({
   idempotent: true,
   title: 'Set cue timing',
   description:
-    'Change the timing of a cue (fade in/out, delay in/out, per-category overrides, curve) and/or ' +
+    'Change the timing of a cue (one fade time in seconds, curve) and/or ' +
     'its trigger (manual GO, follow, wait). Only the given fields change.',
   input: z
     .object({

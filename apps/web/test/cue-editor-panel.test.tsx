@@ -124,6 +124,28 @@ describe('Cue Editor panel', () => {
     });
   });
 
+  it('shows the one fade time of the cue and saves a new one', async () => {
+    const user = userEvent.setup();
+    const { program, cue1 } = setup();
+    cueFocus.focusCue(program.cuelists[0]?.id ?? '', cue1?.id ?? '');
+    renderProgram(<CueEditorPanel {...panelProps} />, { program });
+    const field = await screen.findByRole('textbox', { name: 'Fade time of this cue in seconds' });
+    expect(field).toHaveValue('2');
+    await user.clear(field);
+    await user.type(field, '4.5{Enter}');
+    await waitFor(() => expect(program.callsOf('cue.setTiming')).toHaveLength(1));
+    expect(program.callsOf('cue.setTiming')[0]?.input).toEqual({
+      cueId: cue1?.id,
+      timing: { fadeSec: 4.5 },
+    });
+    // Nothing about split timing is left.
+    expect(screen.queryByText(/Delay/i)).not.toBeInTheDocument();
+    await user.clear(field);
+    await user.type(field, 'soon{Enter}');
+    expect(await screen.findByText(/Enter a time in seconds/)).toBeInTheDocument();
+    expect(program.callsOf('cue.setTiming')).toHaveLength(1);
+  });
+
   it('a single click does not edit a value; Enter and F2 on the focused value do', async () => {
     const user = userEvent.setup();
     const { program, cue2 } = setup();

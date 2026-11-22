@@ -1,4 +1,4 @@
-import { ATTRIBUTE_CATEGORIES, cueUpdate } from '@beacon/core';
+import { ATTRIBUTE_CATEGORIES, cueSetTiming, cueUpdate } from '@beacon/core';
 import type { AttributeCategory, Preset } from '@beacon/core';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -9,7 +9,14 @@ import { reviewOf } from '../api/review-model.js';
 import { useFixtures, useProfiles } from '../api/rig.js';
 import { useCan } from '../api/session.js';
 import { formatDateTime } from '../i18n/format.js';
-import { formatPercent, parseDmx, parsePercent, toDmx } from '../lib/cue-format.js';
+import {
+  formatPercent,
+  formatSeconds,
+  parseDmx,
+  parsePercent,
+  parseSeconds,
+  toDmx,
+} from '../lib/cue-format.js';
 import { buildCueLook, capabilityName } from '../lib/cue-look.js';
 import type { FixtureLookRows, LookRow, ValueState } from '../lib/cue-look.js';
 import { errorMessage } from '../lib/errors.js';
@@ -19,6 +26,7 @@ import { useWatchChanges } from '../state/change-watch.js';
 import { cueFocus, useCueFocus } from '../state/cue-focus.js';
 import { useFixtureSelection } from '../state/selection.js';
 import { Button } from '../ui/button.js';
+import controls from '../ui/controls.module.css';
 import panel from '../ui/panel.module.css';
 import { CueEditorIcon } from '../ui/program-icons.js';
 import { CloseIcon } from '../ui/icons.js';
@@ -75,6 +83,52 @@ function ValueChip(props: { row: LookRow; presets: ReadonlyMap<string, Preset> }
     );
   }
   return null;
+}
+
+/**
+ * The cue's one fade time (every parameter fades over it). Type a time and press Enter or leave
+ * the field to save it; a wrong entry is put back and reported.
+ */
+function FadeField(props: {
+  seconds: number;
+  disabled: boolean;
+  onSave: (seconds: number) => void;
+  onInvalid: () => void;
+}) {
+  const { t } = useTranslation();
+  const [text, setText] = useState(formatSeconds(props.seconds));
+  useEffect(() => setText(formatSeconds(props.seconds)), [props.seconds]);
+  const commit = () => {
+    const seconds = parseSeconds(text);
+    if (seconds === null) {
+      setText(formatSeconds(props.seconds));
+      props.onInvalid();
+    } else if (seconds !== props.seconds) {
+      props.onSave(seconds);
+    }
+  };
+  return (
+    <label className={styles.fade} title={t('cueSheet.help.fade')}>
+      <span>{t('cueEditor.fade')}</span>
+      <input
+        className={`${controls.input} ${styles.fadeInput}`}
+        value={text}
+        inputMode="decimal"
+        disabled={props.disabled}
+        maxLength={8}
+        aria-label={t('cueEditor.fadeLabel')}
+        onChange={(event) => setText(event.target.value)}
+        onBlur={commit}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            event.preventDefault();
+            commit();
+          }
+        }}
+      />
+      <span>{t('cueEditor.seconds')}</span>
+    </label>
+  );
 }
 
 /** Cue Editor: what the focused cue does to each fixture, and where each value comes from. */
@@ -469,6 +523,16 @@ function CueEditorPanel() {
             <ClockIcon size={12} />
             {cue.trigger.frame}
           </button>
+        ) : null}
+        {cue ? (
+          <FadeField
+            seconds={cue.timing.fadeSec}
+            disabled={!canEdit}
+            onSave={(seconds) =>
+              void patch(() => run(cueSetTiming, { cueId: cue.id, timing: { fadeSec: seconds } }))
+            }
+            onInvalid={() => setProblem(t('cueSheet.timeInvalid'))}
+          />
         ) : null}
         <span className={panel.spacer} />
         {mayEdit && cue ? <HistoryButtons history={history} /> : null}

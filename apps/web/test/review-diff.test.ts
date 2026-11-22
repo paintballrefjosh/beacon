@@ -60,15 +60,14 @@ describe('diffCues', () => {
       id: previous.id,
       name: 'Verse 2',
       mode: 'tracking',
-      timing: { fadeInSec: 5, fadeOutSec: 2, delayInSec: 0, delayOutSec: 0 },
+      timing: { fadeSec: 5 },
       trigger: { kind: 'follow', waitSec: 3 },
     });
     const fields = Object.fromEntries(diffCues(previous, current).fields.map((f) => [f.field, f]));
     expect(fields['name']).toEqual({ field: 'name', before: 'Verse', after: 'Verse 2' });
     expect(fields['mode']).toEqual({ field: 'mode', before: 'blocked', after: 'tracking' });
-    expect(fields['fadeIn']).toEqual({ field: 'fadeIn', before: '2', after: '5' });
+    expect(fields['fade']).toEqual({ field: 'fade', before: '2', after: '5' });
     expect(fields['trigger']).toEqual({ field: 'trigger', before: 'go', after: 'follow 3' });
-    expect(fields['fadeOut']).toBeUndefined();
   });
 
   it('is empty when nothing differs', () => {

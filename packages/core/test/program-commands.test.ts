@@ -131,8 +131,8 @@ describe('input schemas', () => {
   });
 
   it('cue.update does not apply defaults to a timing patch', () => {
-    const parsed = cueUpdate.input.parse({ cueId: newId(), timing: { fadeInSec: 5 } });
-    expect(parsed.timing).toEqual({ fadeInSec: 5 });
+    const parsed = cueUpdate.input.parse({ cueId: newId(), timing: { fadeSec: 5 } });
+    expect(parsed.timing).toEqual({ fadeSec: 5 });
   });
 
   it('cue.update rejects values together with valuesPatch', () => {
@@ -242,7 +242,7 @@ describe('cue and cuelist record schemas', () => {
       cuelistId: newId<CuelistId>(),
       number: '1',
     });
-    expect(cue.timing.fadeInSec).toBe(2);
+    expect(cue.timing.fadeSec).toBe(2);
     expect(cue.cuelistId).toBeTypeOf('string');
   });
 

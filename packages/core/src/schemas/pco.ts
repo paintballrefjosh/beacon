@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { cuelistIdSchema, cueIdSchema } from '../ids.js';
 import { nameSchema, timestampSchema } from './common.js';
-import { cueModeSchema, secondsSchema } from './cuelist.js';
+import { cueModeSchema, secondsSchema, timingStrictError } from './cuelist.js';
 import { pcoIdSchema, pcoMappingOptionsSchema } from './external-ref.js';
 
 // Planning Center Services (PCO) integration: connection status, the normalized read model of
@@ -102,14 +102,14 @@ export type PcoPlanItem = z.infer<typeof pcoPlanItemSchema>;
 // ---------------------------------------------------------------------------
 
 /** What `pco.importPlan` sets on every new cue besides name, notes, number and reference. */
-export const pcoCueTemplateSchema = z.object({
-  /** Default `blocked` (a complete look per cue, Beacon's default). */
-  mode: cueModeSchema.default('blocked'),
-  fadeInSec: secondsSchema.optional(),
-  fadeOutSec: secondsSchema.optional(),
-  delayInSec: secondsSchema.optional(),
-  delayOutSec: secondsSchema.optional(),
-});
+export const pcoCueTemplateSchema = z.strictObject(
+  {
+    /** Default `blocked` (a complete look per cue, Beacon's default). */
+    mode: cueModeSchema.default('blocked'),
+    fadeSec: secondsSchema.optional(),
+  },
+  { error: timingStrictError },
+);
 export type PcoCueTemplate = z.infer<typeof pcoCueTemplateSchema>;
 
 const cueNumberStep = z

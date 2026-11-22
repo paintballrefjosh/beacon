@@ -133,15 +133,8 @@ export function buildSlots(universes: number): ProgramSlot[] {
   return slots;
 }
 
-function timing(seconds: number, moveSeconds: number): ProgramTiming {
-  return {
-    fadeInSec: seconds,
-    delayInSec: 0,
-    fadeOutSec: seconds,
-    delayOutSec: 0,
-    byCategory: { Position: { fadeSec: moveSeconds, delaySec: 0 } },
-    curve: 'ease',
-  };
+function timing(seconds: number): ProgramTiming {
+  return { fadeSec: seconds, curve: 'ease' };
 }
 
 function look(
@@ -150,7 +143,6 @@ function look(
   include: (slot: ProgramSlot) => boolean,
   random: () => number,
   fadeSeconds: number,
-  moveSeconds: number,
 ): ProgramCue {
   const indexes: number[] = [];
   const values: number[] = [];
@@ -168,7 +160,7 @@ function look(
     name: id,
     slots: Int32Array.from(indexes),
     values: Float32Array.from(values),
-    timing: timing(fadeSeconds, moveSeconds),
+    timing: timing(fadeSeconds),
     // Every cue follows the previous one immediately: with `wrap` the list loops forever.
     trigger: { kind: 'follow', waitSec: 0 },
     link: null,
@@ -182,7 +174,6 @@ function list(
   slots: ProgramSlot[],
   seed: number,
   fadeSeconds: number,
-  moveSeconds: number,
   options: Partial<ProgramCuelist>,
   include: (slot: ProgramSlot) => boolean = () => true,
 ): ProgramCuelist {
@@ -198,8 +189,8 @@ function list(
     wrap: true,
     masterLevel: 1,
     cues: [
-      look(`${id}1`, slots, include, random, fadeSeconds, moveSeconds),
-      look(`${id}2`, slots, include, random, fadeSeconds, moveSeconds),
+      look(`${id}1`, slots, include, random, fadeSeconds),
+      look(`${id}2`, slots, include, random, fadeSeconds),
     ],
     ...options,
   };
@@ -316,9 +307,9 @@ export function buildPlaybackProgram(
   const headLook = (slot: ProgramSlot): boolean =>
     slot.fixtureId.includes('h') && (slot.category === 'Position' || slot.category === 'Color');
   const cuelists = [
-    list('A', slots, 0xa11ce, 3, 3, {}),
-    list('B', slots, 0xb0b, 4, 6, {}),
-    list('C', slots, 0xc0ffee, 5, 5, { priority: 1, intensityMerge: 'LTP' }, headLook),
+    list('A', slots, 0xa11ce, 3, {}),
+    list('B', slots, 0xb0b, 4, {}),
+    list('C', slots, 0xc0ffee, 5, { priority: 1, intensityMerge: 'LTP' }, headLook),
   ];
   if (options.effects) {
     const effects = buildEffects(slots);

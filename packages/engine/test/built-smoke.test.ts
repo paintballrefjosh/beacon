@@ -61,7 +61,7 @@ describe('built output (plain node)', () => {
           unrecordedFixtures: 'release', releaseTimeSec: 1, wrap: false, masterLevel: 1,
           cues: [{ id: 'c1', number: '1', name: 'c1', slots: new Int32Array([0]),
             values: new Float32Array([1]),
-            timing: { fadeInSec: 0, delayInSec: 0, fadeOutSec: 0, delayOutSec: 0, byCategory: {}, curve: 'linear' },
+            timing: { fadeSec: 0, curve: 'linear' },
             trigger: { kind: 'go' }, link: null, markEnabled: true, effects: [] }] }],
       });
       host.go('L');

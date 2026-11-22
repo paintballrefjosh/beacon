@@ -251,6 +251,33 @@ describe('MCP tools/call: generated tools', () => {
     expect(textOf(refused)).toMatch(/program\.edit/);
   });
 
+  it('rejects the old split-timing fields in record_cue and the generated cue tools, naming fadeSec', async () => {
+    const rig = await mcpRig();
+    const c = await mcpClient(rig);
+    for (const old of ['fadeInSec', 'fadeOutSec', 'delayInSec']) {
+      const result = await callTool(c, 'record_cue', {
+        cuelist: 'Main',
+        createCuelist: true,
+        [old]: 1,
+      });
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toMatch(/VALIDATION/);
+      expect(textOf(result)).toMatch(/fadeSec/);
+    }
+    const generated = await callTool(c, toolNameFor('cue.setTiming'), {
+      cueId: '01a1ec2e-9b93-74c4-a4e2-d5f683e26927',
+      timing: { fadeInSec: 2 },
+    });
+    expect(generated.isError).toBe(true);
+    expect(textOf(generated)).toMatch(/fadeSec/);
+    // The tool description and schema tell the model about the single time.
+    const tools = await c.client.listTools();
+    const record = tools.tools.find((t) => t.name === 'record_cue');
+    expect(record?.description).toMatch(/"fadeSec"/);
+    expect(JSON.stringify(record?.inputSchema)).toContain('fadeSec');
+    expect(JSON.stringify(record?.inputSchema)).not.toContain('fadeInSec');
+  });
+
   it('turns an unknown tool into a protocol error, not a tool result', async () => {
     const rig = await mcpRig();
     const c = await mcpClient(rig);
@@ -468,7 +495,7 @@ describe('MCP high-level tools', () => {
       createCuelist: true,
       cueNumber: '1',
       name: 'Welcome',
-      fadeInSec: 3,
+      fadeSec: 3,
     });
     expect(rec.data.cuelist.created).toBe(true);
     expect(rec.data.cue).toMatchObject({ number: '1', mode: 'blocked', created: true });
@@ -501,13 +528,13 @@ describe('MCP high-level tools', () => {
     expect(lists.data.pendingReviewCount).toBe(2);
 
     const list = await okTool<{
-      cues: { number: string; mode: string; review: string; fadeInSec: number }[];
+      cues: { number: string; mode: string; review: string; fadeSec: number }[];
     }>(c, 'get_cuelist', { cuelist: 'sunday' });
     expect(list.data.cues.map((x) => [x.number, x.mode, x.review])).toEqual([
       ['1', 'blocked', 'pending'],
       ['2', 'tracking', 'pending'],
     ]);
-    expect(list.data.cues[0]?.fadeInSec).toBe(3);
+    expect(list.data.cues[0]?.fadeSec).toBe(3);
 
     // The tracking cue inherits the front wash from cue 1.
     const state = await okTool<{ lines: string[]; cue: { review: string } }>(c, 'get_cue_state', {
@@ -531,10 +558,10 @@ describe('MCP high-level tools', () => {
       cuelist: 'Main',
       createCuelist: true,
       cueNumber: '1',
-      fadeInSec: 0,
+      fadeSec: 0,
     });
     await okTool(c, 'create_look', { targets: ['Back wash'], color: 'green', intensity: 100 });
-    await okTool(c, 'record_cue', { cuelist: 'Main', cueNumber: '2', fadeInSec: 0 });
+    await okTool(c, 'record_cue', { cuelist: 'Main', cueNumber: '2', fadeSec: 0 });
 
     const idle = await okTool<{ onStage: string[]; cuelists: { activeCue: string | null }[] }>(
       c,

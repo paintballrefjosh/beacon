@@ -229,21 +229,20 @@ test('programs a cuelist: create, add cues, edit timing and mode, see tracked va
     await expect(page.locator(`[role="row"][data-number="${i}"]`)).toBeVisible();
   }
 
-  // Timing: double-click the fade-in of cue 1 and type a new time.
+  // Timing: double-click the fade time of cue 1 and type a new time.
   const cue1 = page.locator('[role="row"][data-number="1"]');
-  await cue1.locator('[data-col="fadeIn"]').dblclick();
-  await page.getByRole('textbox', { name: /Edit In of cue 1/ }).fill('3');
+  await cue1.locator('[data-col="fade"]').dblclick();
+  await page.getByRole('textbox', { name: /Edit Fade of cue 1/ }).fill('3');
   await page.keyboard.press('Enter');
-  await expect(cue1.locator('[data-col="fadeIn"]')).toHaveText('3');
-  // Tab moves to the next cell: name -> fade in -> fade out.
+  await expect(cue1.locator('[data-col="fade"]')).toHaveText('3');
+  // Tab moves to the next cell: name -> fade.
   await cue1.locator('[data-col="name"]').dblclick();
   await page.getByRole('textbox', { name: /Edit Name of cue 1/ }).fill('Intro');
   await page.keyboard.press('Tab');
-  await page.getByRole('textbox', { name: /Edit In of cue 1/ }).press('Tab');
-  await page.getByRole('textbox', { name: /Edit Out of cue 1/ }).fill('1.5');
+  await page.getByRole('textbox', { name: /Edit Fade of cue 1/ }).fill('1.5');
   await page.keyboard.press('Enter');
   await expect(cue1.locator('[data-col="name"]')).toHaveText('Intro');
-  await expect(cue1.locator('[data-col="fadeOut"]')).toHaveText('1.5');
+  await expect(cue1.locator('[data-col="fade"]')).toHaveText('1.5');
 
   // Mode: cue 2 and 3 become tracking cues.
   for (const n of [2, 3]) {

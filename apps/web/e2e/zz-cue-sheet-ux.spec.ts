@@ -147,7 +147,7 @@ test('Cue Sheet: double-click edit, layouts, progress, column help and colours',
     });
     await client.rawCommand('cue.setTiming', {
       cueId: cue.id,
-      timing: { fadeInSec: n === 1 ? 0 : n === 2 ? 4 : 1, delayInSec: n === 3 ? 0.5 : 0 },
+      timing: { fadeSec: n === 1 ? 0 : n === 2 ? 4 : n === 3 ? 2 : 1 },
     });
   }
   const go = () => client.rawCommand('cuelist.go', { cuelistId: list.id });
@@ -166,16 +166,16 @@ test('Cue Sheet: double-click edit, layouts, progress, column help and colours',
   // ---- Edit needs a double-click --------------------------------------------------------------
   await row(4).locator('[data-col="name"]').click();
   await row(4).locator('[data-col="name"]').click();
-  await row(4).locator('[data-col="fadeIn"]').click();
+  await row(4).locator('[data-col="fade"]').click();
   await expect(page.getByRole('textbox')).toHaveCount(0);
   await row(4).locator('[data-col="name"]').dblclick();
   await expect(page.getByRole('textbox', { name: /Edit Name of cue 4/ })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('textbox')).toHaveCount(0);
   // Enter edits the cell that was clicked last.
-  await row(4).locator('[data-col="fadeOut"]').click();
+  await row(4).locator('[data-col="fade"]').click();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('textbox', { name: /Edit Out of cue 4/ })).toBeFocused();
+  await expect(page.getByRole('textbox', { name: /Edit Fade of cue 4/ })).toBeFocused();
   await page.keyboard.press('Escape');
 
   // ---- Colours: selected = yellow border only; running = green, lighter on hover --------------
@@ -257,13 +257,13 @@ test('Cue Sheet: double-click edit, layouts, progress, column help and colours',
 
   // ---- Column help -------------------------------------------------------------------------
   const header = (name: string) => page.getByRole('columnheader', { name, exact: true });
-  await header('Delay in').getByRole('button').hover();
-  await expect(page.getByRole('tooltip')).toContainText('before the In fade starts');
+  await header('Fade').getByRole('button').hover();
+  await expect(page.getByRole('tooltip')).toContainText('all the lights take to change');
   await shot(page, 'help-hover');
   await page.mouse.move(2, 2);
   await expect(page.getByRole('tooltip')).toHaveCount(0);
-  await header('Out').getByRole('button').click();
-  await expect(page.getByRole('tooltip')).toContainText('go down');
+  await header('Fade').getByRole('button').click();
+  await expect(page.getByRole('tooltip')).toContainText('fade together');
   await page.mouse.move(2, 2);
   await expect(page.getByRole('tooltip')).toHaveCount(1);
   await page.keyboard.press('Escape');
@@ -287,9 +287,8 @@ test('Cue Sheet: double-click edit, layouts, progress, column help and colours',
   await expect(page.getByRole('grid')).toHaveCount(0);
   await expect(card(2)).toContainText('Song one');
   await expect(card(2)).toContainText('4 s');
-  await expect(card(3)).toContainText('Delay in');
   await expect(card(2).getByTestId('cue-shape')).toBeVisible();
-  // A longer fade is a wider ramp, a delay shifts it right.
+  // A longer fade is a wider ramp.
   const ramp = async (n: number) => {
     const shape = card(n).getByTestId('cue-shape');
     return [
@@ -299,8 +298,9 @@ test('Cue Sheet: double-click edit, layouts, progress, column help and colours',
   };
   const [s2, e2] = await ramp(2);
   const [s3, e3] = await ramp(3);
-  expect(e2 - s2).toBeGreaterThan(e3 - s3);
-  expect(s3).toBeGreaterThan(s2);
+  expect(s2).toBe(0);
+  expect(s3).toBe(0);
+  expect(e2).toBeGreaterThan(e3);
   await card(5).click();
   await expect(card(5)).toHaveAttribute('aria-selected', 'true');
   expect(await card(5).evaluate((el) => getComputedStyle(el).borderColor)).toBe(yellow);

@@ -16,7 +16,7 @@ function setup() {
   const worship = makeCuelist(1, 'Worship Set', (id) => [
     makeCue(id, '1', {
       name: 'Intro',
-      timing: { fadeInSec: 3, fadeOutSec: 1.5, delayInSec: 1, delayOutSec: 0 },
+      timing: { fadeSec: 3 },
     }),
     makeCue(id, '2', { name: 'Song', mode: 'tracking' }),
     makeCue(id, '3', { name: 'Outro', trigger: { kind: 'follow', waitSec: 4 } }),
@@ -81,7 +81,7 @@ describe('editing needs a double-click', () => {
     expect(row('1')).toHaveAttribute('aria-selected', 'true');
     // The old behaviour: a second click on the selected row opened the editor.
     await user.click(cellOf('1', 'name'));
-    await user.click(cellOf('1', 'fadeIn'));
+    await user.click(cellOf('1', 'fade'));
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
     expect(program.callsOf('cue.update')).toHaveLength(0);
   });
@@ -90,13 +90,13 @@ describe('editing needs a double-click', () => {
     const user = userEvent.setup();
     renderProgram(<CueSheetPanel {...panelProps} />, { program: setup().program });
     await screen.findByRole('grid', { name: 'Cues' });
-    await user.click(cellOf('1', 'fadeOut'));
+    await user.click(cellOf('1', 'fade'));
     await user.keyboard('{Enter}');
-    expect(await screen.findByRole('textbox', { name: 'Edit Out of cue 1' })).toHaveFocus();
+    expect(await screen.findByRole('textbox', { name: 'Edit Fade of cue 1' })).toHaveFocus();
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('textbox')).not.toBeInTheDocument());
     await user.keyboard('{F2}');
-    expect(await screen.findByRole('textbox', { name: 'Edit Out of cue 1' })).toBeInTheDocument();
+    expect(await screen.findByRole('textbox', { name: 'Edit Fade of cue 1' })).toBeInTheDocument();
   });
 
   it('Enter edits the name when the clicked cell cannot be edited', async () => {
@@ -126,10 +126,9 @@ describe('layout toggle', () => {
     expect(horizontal).toHaveAttribute('aria-pressed', 'true');
     const first = card('1');
     expect(first).toHaveTextContent('Intro');
-    expect(first).toHaveTextContent('In');
+    expect(first).toHaveTextContent('Fade');
     expect(first).toHaveTextContent('3 s');
-    expect(first).toHaveTextContent('1.5 s');
-    expect(first).toHaveTextContent('Delay in');
+    expect(first).not.toHaveTextContent('Delay');
     expect(card('3')).toHaveTextContent('Follow 4 s');
     expect(card('2')).toHaveTextContent('Tracking');
 
@@ -214,13 +213,13 @@ describe('horizontal layout', () => {
     expect(opener).toHaveBeenCalledTimes(2);
   });
 
-  it('draws the delay as an offset and the in time as the width of the ramp', async () => {
+  it('draws the fade time as the width of the ramp, from the start', async () => {
     const user = userEvent.setup();
     const { program } = setup();
     await horizontal(program);
     const shape = (n: string) => within(card(n)).getByTestId('cue-shape');
-    // Cue 1: 1 s delay then 3 s of fade on a 4 s scale; cue 2 fades 2 s from the start.
-    expect(Number(shape('1').getAttribute('data-start'))).toBeGreaterThan(0);
+    // Cue 1 fades 3 s, cue 2 the default 2 s; both ramps start at once (there are no delays).
+    expect(Number(shape('1').getAttribute('data-start'))).toBe(0);
     expect(Number(shape('2').getAttribute('data-start'))).toBe(0);
     const width = (n: string) =>
       Number(shape(n).getAttribute('data-end')) - Number(shape(n).getAttribute('data-start'));
@@ -325,7 +324,7 @@ describe('column help', () => {
   it('every column header has a help button', async () => {
     renderProgram(<CueSheetPanel {...panelProps} />, { program: setup().program });
     await screen.findByRole('grid', { name: 'Cues' });
-    expect(headers().length).toBeGreaterThanOrEqual(13);
+    expect(headers().length).toBeGreaterThanOrEqual(10);
     for (const header of headers()) {
       expect(within(header).getByRole('button')).toBeInTheDocument();
     }
@@ -336,10 +335,7 @@ describe('column help', () => {
     renderProgram(<CueSheetPanel {...panelProps} />, { program: setup().program });
     await screen.findByRole('grid', { name: 'Cues' });
     const expectations: [string, RegExp][] = [
-      ['In', /come up or change/],
-      ['Out', /go down/],
-      ['Delay in', /before the In fade starts/],
-      ['Delay out', /before the Out fade starts/],
+      ['Fade', /all the lights take to change/],
       ['Trigger', /Follow: by itself/],
       ['M', /move in black/i],
       ['Mode', /Blocked: .* Tracking:/],
@@ -359,11 +355,9 @@ describe('column help', () => {
     const user = userEvent.setup();
     renderProgram(<CueSheetPanel {...panelProps} />, { program: setup().program });
     await screen.findByRole('grid', { name: 'Cues' });
-    const button = within(screen.getByRole('columnheader', { name: 'Delay in' })).getByRole(
-      'button',
-    );
+    const button = within(screen.getByRole('columnheader', { name: 'Fade' })).getByRole('button');
     act(() => button.focus());
-    expect(await screen.findByRole('tooltip')).toHaveTextContent('Delay in');
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Fade');
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument());
   });
@@ -372,9 +366,9 @@ describe('column help', () => {
     const user = userEvent.setup();
     renderProgram(<CueSheetPanel {...panelProps} />, { program: setup().program });
     await screen.findByRole('grid', { name: 'Cues' });
-    const button = within(screen.getByRole('columnheader', { name: 'Out' })).getByRole('button');
+    const button = within(screen.getByRole('columnheader', { name: 'Fade' })).getByRole('button');
     await user.click(button);
-    expect(await screen.findByRole('tooltip')).toHaveTextContent(/go down/);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(/fade together/);
     // Moving the pointer away does not close a tooltip that was clicked open.
     await user.unhover(button);
     await new Promise((resolve) => setTimeout(resolve, 250));
@@ -392,7 +386,9 @@ describe('column help', () => {
     const user = userEvent.setup();
     renderProgram(<CueSheetPanel {...panelProps} />, { program: setup().program });
     await screen.findByRole('grid', { name: 'Cues' });
-    await user.click(within(screen.getByRole('columnheader', { name: 'In' })).getByRole('button'));
+    await user.click(
+      within(screen.getByRole('columnheader', { name: 'Fade' })).getByRole('button'),
+    );
     expect(screen.getByText('3 cues, 0 selected')).toBeInTheDocument();
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   });

@@ -92,18 +92,14 @@ describe('compileProgram', () => {
     expect(Array.from(c.values, (v) => Math.round(v * 100) / 100)).toEqual([1, 0, 0, 0.8]);
   });
 
-  it('maps timing with defaults, byCategory and curve', () => {
+  it('maps timing with the default and curve', () => {
     const c1 = cue(1);
     const c2 = cue(
       2,
       {},
       {
         timing: {
-          fadeInSec: 3,
-          fadeOutSec: 1,
-          delayInSec: 0.5,
-          delayOutSec: 0.25,
-          byCategory: { Color: { fadeSec: 5, delaySec: 1 } },
+          fadeSec: 3,
           curve: 'ease',
         },
         trigger: { kind: 'follow', waitSec: 4 },
@@ -114,22 +110,8 @@ describe('compileProgram', () => {
     const c3 = cue(3, {}, { trigger: { kind: 'wait', waitSec: 2 } });
     const { program } = compileProgram(compileInput({ cuelists: [cuelist([c1, c2, c3])] }));
     const [a, b, c] = program.cuelists[0]!.cues;
-    expect(a!.timing).toEqual({
-      fadeInSec: 2,
-      fadeOutSec: 2,
-      delayInSec: 0,
-      delayOutSec: 0,
-      byCategory: {},
-      curve: 'linear',
-    });
-    expect(b!.timing).toEqual({
-      fadeInSec: 3,
-      fadeOutSec: 1,
-      delayInSec: 0.5,
-      delayOutSec: 0.25,
-      byCategory: { Color: { fadeSec: 5, delaySec: 1 } },
-      curve: 'ease',
-    });
+    expect(a!.timing).toEqual({ fadeSec: 2, curve: 'linear' });
+    expect(b!.timing).toEqual({ fadeSec: 3, curve: 'ease' });
     expect(b!.trigger).toEqual({ kind: 'follow', waitSec: 4 });
     expect(b).toMatchObject({ markEnabled: false, name: 'Second', number: '2' });
     expect(c!.trigger).toEqual({ kind: 'wait', waitSec: 2 });

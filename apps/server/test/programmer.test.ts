@@ -434,7 +434,7 @@ describe('playback commands', () => {
   async function twoCues(r: Rig) {
     const { h, ids } = r;
     const list = await newCuelist(h);
-    const timing = { fadeInSec: 0, fadeOutSec: 0 };
+    const timing = { fadeSec: 0 };
     const c1 = await h.ok<CueRecord>('cue.create', {
       cuelistId: list.id,
       timing,

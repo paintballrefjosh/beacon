@@ -333,12 +333,12 @@ describe('pco.importPlan', () => {
   it('applies the cue template', async () => {
     const env = await setup();
     const s = await importPlan(env, {
-      cueTemplate: { mode: 'tracking', fadeInSec: 3, fadeOutSec: 1, delayInSec: 0.5 },
+      cueTemplate: { mode: 'tracking', fadeSec: 3 },
     });
     const cues = await cuesOf(env.h, s.cuelist.id);
     for (const cue of cues) {
       expect(cue.mode).toBe('tracking');
-      expect(cue.timing).toMatchObject({ fadeInSec: 3, fadeOutSec: 1, delayInSec: 0.5 });
+      expect(cue.timing).toMatchObject({ fadeSec: 3 });
     }
   });
 
@@ -476,7 +476,7 @@ describe('pco.syncPlan', () => {
     await programmedCue(env, programmed.id);
     // A manual timing the sync must not touch.
     const grace = before.find((c) => c.externalRef?.itemId === '9005') as CueRecord;
-    await env.h.ok('cue.setTiming', { cueId: grace.id, timing: { fadeInSec: 7 } });
+    await env.h.ok('cue.setTiming', { cueId: grace.id, timing: { fadeSec: 7 } });
 
     editPlan(env.mock);
     const diff = await env.h.ok<PcoSyncDiff>('pco.syncPlan', { cuelistId: s.cuelist.id });
@@ -520,7 +520,7 @@ describe('pco.syncPlan', () => {
     const graceAfter = after.find((c) => c.id === grace.id) as CueRecord;
     expect(graceAfter.name).toBe('Amazing Grace (Live)');
     expect(graceAfter.notes).toBe('Lighting: Build earlier');
-    expect(graceAfter.timing.fadeInSec).toBe(7); // timing untouched
+    expect(graceAfter.timing.fadeSec).toBe(7); // timing untouched
     expect(after.find((c) => c.number === '5.5')).toMatchObject({
       name: 'New Song',
       notes: 'Added Friday',

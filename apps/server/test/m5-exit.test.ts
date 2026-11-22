@@ -38,7 +38,7 @@ describe('M5 exit: an AI builds a look blind, a person previews and approves it'
       cuelist: 'Sunday',
       cueNumber: '5',
       name: 'Blue wash',
-      fadeInSec: 0,
+      fadeSec: 0,
     });
     expect(rec.data.pendingReview).toBe(true);
 

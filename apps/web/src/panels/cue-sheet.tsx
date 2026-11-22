@@ -50,24 +50,8 @@ import type { TimecodeTriggerTarget } from './timecode-trigger-dialog.js';
 import styles from './cue-sheet.module.css';
 import tcStyles from './timecode.module.css';
 
-type Col = 'number' | 'name' | 'fadeIn' | 'fadeOut' | 'delayIn' | 'delayOut' | 'wait' | 'notes';
-const COLS: readonly Col[] = [
-  'number',
-  'name',
-  'fadeIn',
-  'fadeOut',
-  'delayIn',
-  'delayOut',
-  'wait',
-  'notes',
-];
-
-const TIMING_FIELD = {
-  fadeIn: 'fadeInSec',
-  fadeOut: 'fadeOutSec',
-  delayIn: 'delayInSec',
-  delayOut: 'delayOutSec',
-} as const;
+type Col = 'number' | 'name' | 'fade' | 'wait' | 'notes';
+const COLS: readonly Col[] = ['number', 'name', 'fade', 'wait', 'notes'];
 
 /** The columns that have help text (`cueSheet.help.*`). */
 type HelpKey = Col | 'review' | 'mode' | 'fx' | 'trigger' | 'timecode' | 'link' | 'mark';
@@ -87,7 +71,7 @@ function textOf(cue: CueRecord, col: Col): string | null {
       return wait === null ? null : formatSeconds(wait);
     }
     default:
-      return formatSeconds(cue.timing[TIMING_FIELD[col]]);
+      return formatSeconds(cue.timing.fadeSec);
   }
 }
 
@@ -256,7 +240,7 @@ function CueSheetPanel(props: PanelProps) {
         } else {
           const seconds = parseSeconds(text);
           if (seconds === null) return t('cueSheet.timeInvalid');
-          await run(cueSetTiming, { cueId: cue.id, timing: { [TIMING_FIELD[col]]: seconds } });
+          await run(cueSetTiming, { cueId: cue.id, timing: { fadeSec: seconds } });
         }
         return null;
       } catch (error) {
@@ -548,10 +532,7 @@ function CueSheetPanel(props: PanelProps) {
             {hasPending ? head('review', t('cueSheet.column.review')) : null}
             {head('mode', t('cueSheet.column.mode'))}
             {head('fx', t('cueSheet.column.fx'))}
-            {head('fadeIn', t('cueSheet.column.fadeIn'), grid.right)}
-            {head('fadeOut', t('cueSheet.column.fadeOut'), grid.right)}
-            {head('delayIn', t('cueSheet.column.delayIn'), grid.right)}
-            {head('delayOut', t('cueSheet.column.delayOut'), grid.right)}
+            {head('fade', t('cueSheet.column.fade'), grid.right)}
             {head('trigger', t('cueSheet.column.trigger'))}
             {hasTimecode ? head('timecode', t('cueSheet.column.timecode')) : null}
             {head('wait', t('cueSheet.column.wait'), grid.right)}
@@ -692,22 +673,7 @@ function CueSheetPanel(props: PanelProps) {
                     </span>
                   ) : null}
                 </div>
-                {cell('fadeIn', formatSeconds(cue.timing.fadeInSec), `${grid.mono} ${grid.right}`)}
-                {cell(
-                  'fadeOut',
-                  formatSeconds(cue.timing.fadeOutSec),
-                  `${grid.mono} ${grid.right}`,
-                )}
-                {cell(
-                  'delayIn',
-                  formatSeconds(cue.timing.delayInSec),
-                  `${grid.mono} ${grid.right}`,
-                )}
-                {cell(
-                  'delayOut',
-                  formatSeconds(cue.timing.delayOutSec),
-                  `${grid.mono} ${grid.right}`,
-                )}
+                {cell('fade', formatSeconds(cue.timing.fadeSec), `${grid.mono} ${grid.right}`)}
                 <div role="gridcell">
                   <select
                     className={grid.cellSelect}

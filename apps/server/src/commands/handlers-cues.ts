@@ -96,15 +96,9 @@ function assertLinkValid(s: ProgramSession, cuelistId: string, link: CueLink): v
 /** The timing with the given fields changed. */
 export function applyTimingPatch(current: CueTiming, patch: CueTimingPatch): CueTiming {
   const draft: Record<string, unknown> = { ...current };
-  for (const key of ['fadeInSec', 'fadeOutSec', 'delayInSec', 'delayOutSec'] as const) {
-    const value = patch[key];
-    if (value !== undefined) draft[key] = value;
-  }
-  for (const key of ['byCategory', 'curve'] as const) {
-    const value = patch[key];
-    if (value === null) delete draft[key];
-    else if (value !== undefined) draft[key] = value;
-  }
+  if (patch.fadeSec !== undefined) draft['fadeSec'] = patch.fadeSec;
+  if (patch.curve === null) delete draft['curve'];
+  else if (patch.curve !== undefined) draft['curve'] = patch.curve;
   return cueTimingSchema.parse(draft);
 }
 

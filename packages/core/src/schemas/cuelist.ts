@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { attributeCategorySchema } from '../attributes.js';
 import { cuelistIdSchema, cueIdSchema, effectIdSchema } from '../ids.js';
 import { fixtureValuesSchema } from './attribute-value.js';
 import { ACTOR_KINDS } from '../commands/actor.js';
@@ -67,20 +66,43 @@ export const CUE_CURVES = ['linear', 'ease', 'snap'] as const;
 
 export const secondsSchema = z.number().min(0).max(3600);
 
-export const cueTimingSchema = z.object({
-  fadeInSec: secondsSchema.default(2),
-  fadeOutSec: secondsSchema.default(2),
-  delayInSec: secondsSchema.default(0),
-  delayOutSec: secondsSchema.default(0),
-  /** Per-category overrides of fade/delay for non-intensity attributes. */
-  byCategory: z
-    .partialRecord(
-      attributeCategorySchema,
-      z.object({ fadeSec: secondsSchema, delaySec: secondsSchema.default(0) }),
-    )
-    .optional(),
-  curve: z.enum(CUE_CURVES).optional(),
-});
+/** Old split-timing field names (before the single fade time). Sending one is an error. */
+export const LEGACY_TIMING_FIELDS = [
+  'fadeInSec',
+  'fadeOutSec',
+  'delayInSec',
+  'delayOutSec',
+  'byCategory',
+] as const;
+
+/**
+ * zod `error` hook for strict objects that take cue timing: when the old split-timing fields are
+ * sent, say so and point at `fadeSec`. Other unknown keys keep zod's own message.
+ */
+export function timingStrictError(issue: {
+  code?: string;
+  keys?: readonly string[];
+}): string | undefined {
+  if (issue.code !== 'unrecognized_keys' || !issue.keys) return undefined;
+  const legacy = issue.keys.filter((k) => (LEGACY_TIMING_FIELDS as readonly string[]).includes(k));
+  if (legacy.length === 0) return undefined;
+  return (
+    `Cue timing is a single "fadeSec" now (seconds; every parameter fades over it, no delays). ` +
+    `${legacy.map((k) => `"${k}"`).join(', ')} no longer exist: send "fadeSec" instead.`
+  );
+}
+
+/**
+ * How a cue fades in (SPEC §4.7): one `fadeSec` for everything. Intensity rising, intensity
+ * falling and every other (LTP) parameter all cross-fade over it, with no delays.
+ */
+export const cueTimingSchema = z.strictObject(
+  {
+    fadeSec: secondsSchema.default(2),
+    curve: z.enum(CUE_CURVES).optional(),
+  },
+  { error: timingStrictError },
+);
 export type CueTiming = z.infer<typeof cueTimingSchema>;
 
 export const cueTriggerSchema = z.discriminatedUnion('kind', [
@@ -121,12 +143,7 @@ export const cueBaseSchema = z.object({
    * own effects anyway).
    */
   stopEffects: z.array(effectIdSchema).max(200).optional(),
-  timing: cueTimingSchema.default({
-    fadeInSec: 2,
-    fadeOutSec: 2,
-    delayInSec: 0,
-    delayOutSec: 0,
-  }),
+  timing: cueTimingSchema.default({ fadeSec: 2 }),
   trigger: cueTriggerSchema.default({ kind: 'go' }),
   link: cueLinkSchema.optional(),
   /** Move-in-black (SPEC §5.3). */

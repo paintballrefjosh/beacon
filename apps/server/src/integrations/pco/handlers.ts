@@ -157,10 +157,7 @@ export function registerPcoHandlers(registry: CommandRegistry<ServerContext>): v
 
     const template = pcoCueTemplateSchema.parse(options.cueTemplate ?? {});
     const timing = cueTimingSchema.parse({
-      ...(template.fadeInSec !== undefined ? { fadeInSec: template.fadeInSec } : {}),
-      ...(template.fadeOutSec !== undefined ? { fadeOutSec: template.fadeOutSec } : {}),
-      ...(template.delayInSec !== undefined ? { delayInSec: template.delayInSec } : {}),
-      ...(template.delayOutSec !== undefined ? { delayOutSec: template.delayOutSec } : {}),
+      ...(template.fadeSec !== undefined ? { fadeSec: template.fadeSec } : {}),
     });
     const cues = mapped.drafts.map((draft, i) =>
       cueRecordSchema.parse({

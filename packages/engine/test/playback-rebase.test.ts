@@ -74,9 +74,6 @@ function randomProgram(r: () => number): PlaybackProgram {
         const at = prev ? prev.slots.indexOf(s) : -1;
         values.push(r() < 0.2 && at >= 0 ? prev!.values[at]! : r() < 0.2 ? Math.round(r()) : r());
       }
-      const byCategory: ProgramCue['timing']['byCategory'] = {};
-      if (r() < 0.5) byCategory.Position = { fadeSec: secs(), delaySec: secs() / 2 };
-      if (r() < 0.3) byCategory.Beam = { fadeSec: secs(), delaySec: 0 };
       const trigger = r();
       cues.push({
         id: `c${c}_${k}`,
@@ -85,11 +82,7 @@ function randomProgram(r: () => number): PlaybackProgram {
         slots: Int32Array.from(indexes),
         values: Float32Array.from(values),
         timing: {
-          fadeInSec: secs(),
-          delayInSec: secs() / 2,
-          fadeOutSec: secs(),
-          delayOutSec: secs() / 2,
-          byCategory,
+          fadeSec: secs(),
           curve: (['linear', 'ease', 'snap'] as const)[Math.floor(r() * 3)]!,
         },
         trigger:
@@ -203,11 +196,7 @@ describe('cue rebase', () => {
         slots: Int32Array.from(slots, (_, i) => i),
         values,
         timing: {
-          fadeInSec: 1,
-          delayInSec: 0,
-          fadeOutSec: 1,
-          delayOutSec: 0,
-          byCategory: { Position: { fadeSec: 2, delaySec: 0 } },
+          fadeSec: 1,
           curve: 'ease',
         },
         trigger: { kind: 'go' },

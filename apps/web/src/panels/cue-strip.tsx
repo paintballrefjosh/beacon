@@ -17,14 +17,14 @@ const TOP = 3;
 const BOTTOM = H - 3;
 
 /**
- * The fade of a cue as a small ramp: flat while the delay runs, then rising over the fade-in time.
- * Every card of a strip uses the same time scale, so a longer fade is a wider ramp.
+ * The fade of a cue as a small ramp rising over the fade time. Every card of a strip uses the same
+ * time scale, so a longer fade is a wider ramp.
  */
 function FadeShape(props: { cue: CueRecord; windowSec: number }) {
   const { timing } = props.cue;
   const scale = (sec: number) => Math.min(W, (sec / props.windowSec) * W);
-  const start = scale(timing.delayInSec);
-  const end = scale(timing.delayInSec + timing.fadeInSec);
+  const start = 0;
+  const end = scale(timing.fadeSec);
   const curve = timing.curve ?? 'linear';
   let line: string;
   if (curve === 'snap' || end <= start) {
@@ -74,10 +74,7 @@ export interface CueStripProps {
  */
 export function CueStrip(props: CueStripProps) {
   const { t } = useTranslation();
-  const longest = props.cues.reduce(
-    (max, cue) => Math.max(max, cue.timing.delayInSec + cue.timing.fadeInSec),
-    0,
-  );
+  const longest = props.cues.reduce((max, cue) => Math.max(max, cue.timing.fadeSec), 0);
   const secs = (seconds: number) => t('cueSheet.strip.seconds', { time: formatSeconds(seconds) });
   const windowSec = Math.min(MAX_WINDOW_SEC, Math.max(MIN_WINDOW_SEC, longest));
 
@@ -150,26 +147,10 @@ export function CueStrip(props: CueStripProps) {
             <div className={styles.name}>{cue.name || t('cueSheet.strip.unnamed')}</div>
             <FadeShape cue={cue} windowSec={windowSec} />
             <dl className={styles.timing}>
-              <div>
-                <dt>{t('cueSheet.column.fadeIn')}</dt>
-                <dd>{secs(cue.timing.fadeInSec)}</dd>
+              <div className={styles.wide}>
+                <dt>{t('cueSheet.column.fade')}</dt>
+                <dd>{secs(cue.timing.fadeSec)}</dd>
               </div>
-              <div>
-                <dt>{t('cueSheet.column.fadeOut')}</dt>
-                <dd>{secs(cue.timing.fadeOutSec)}</dd>
-              </div>
-              {cue.timing.delayInSec > 0 ? (
-                <div className={styles.wide}>
-                  <dt>{t('cueSheet.column.delayIn')}</dt>
-                  <dd>{secs(cue.timing.delayInSec)}</dd>
-                </div>
-              ) : null}
-              {cue.timing.delayOutSec > 0 ? (
-                <div className={styles.wide}>
-                  <dt>{t('cueSheet.column.delayOut')}</dt>
-                  <dd>{secs(cue.timing.delayOutSec)}</dd>
-                </div>
-              ) : null}
             </dl>
             <div className={styles.meta}>
               <span className={styles.chip} data-kind={cue.mode}>

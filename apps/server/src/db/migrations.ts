@@ -301,6 +301,32 @@ export const VENUE_MIGRATIONS: readonly Migration[] = [
   },
 ];
 
+const OLD_TIMING_FIELDS = ['fadeInSec', 'fadeOutSec', 'delayInSec', 'delayOutSec', 'byCategory'];
+
+/** Convert one stored cue (and its review's previous cue) to a single `fadeSec`. True if changed. */
+export function collapseCueTiming(cue: Record<string, unknown>): boolean {
+  let changed = false;
+  const timing = cue['timing'];
+  if (typeof timing === 'object' && timing !== null && !Array.isArray(timing)) {
+    const t = timing as Record<string, unknown>;
+    if (OLD_TIMING_FIELDS.some((k) => k in t) || !('fadeSec' in t)) {
+      const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 2);
+      t['fadeSec'] =
+        'fadeSec' in t ? num(t['fadeSec']) : Math.max(num(t['fadeInSec']), num(t['fadeOutSec']));
+      for (const key of OLD_TIMING_FIELDS) delete t[key];
+      changed = true;
+    }
+  }
+  const review = cue['review'];
+  if (typeof review === 'object' && review !== null) {
+    const previous = (review as Record<string, unknown>)['previous'];
+    if (typeof previous === 'object' && previous !== null && !Array.isArray(previous)) {
+      if (collapseCueTiming(previous as Record<string, unknown>)) changed = true;
+    }
+  }
+  return changed;
+}
+
 /** Show database (`shows/<id>.sqlite`): show metadata plus empty programming tables. */
 export const SHOW_MIGRATIONS: readonly Migration[] = [
   {
@@ -374,6 +400,21 @@ export const SHOW_MIGRATIONS: readonly Migration[] = [
       // Show-level trigger rules (SPEC §12.2): `(id, data JSON)` documents validated with
       // `proPresenterTriggerSchema`; they refer to cuelists by number and travel with the show.
       db.exec(`CREATE TABLE propresenter_triggers (id TEXT PRIMARY KEY, data TEXT NOT NULL);`);
+    },
+  },
+  {
+    version: 5,
+    name: 'cue timing: one fade time',
+    up(db) {
+      // Split timing (fade in/out, delay in/out, per-category overrides) was removed (SPEC §4.7).
+      // Every cue gets `timing.fadeSec = max(fadeInSec, fadeOutSec)` (an absent field was the
+      // default 2) and the old fields are dropped, also in a pending review's `previous` cue.
+      const rows = db.prepare('SELECT id, data FROM cues').all() as { id: string; data: string }[];
+      const update = db.prepare('UPDATE cues SET data = ? WHERE id = ?');
+      for (const row of rows) {
+        const cue = JSON.parse(row.data) as Record<string, unknown>;
+        if (collapseCueTiming(cue)) update.run(JSON.stringify(cue), row.id);
+      }
     },
   },
 ];

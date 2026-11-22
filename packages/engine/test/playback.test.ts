@@ -27,7 +27,7 @@ function single(cues: ReturnType<typeof cue>[], options: Parameters<typeof cueli
 
 describe('fades', () => {
   it('fades intensity linearly and encodes it to DMX', () => {
-    const rig = single([cue('c1', { 0: 1 }, { timing: { fadeInSec: 1 } })]);
+    const rig = single([cue('c1', { 0: 1 }, { timing: { fadeSec: 1 } })]);
     rig.pb.go('L');
     rig.step(0);
     near(rig.value(0), 0);
@@ -54,7 +54,7 @@ describe('fades', () => {
   });
 
   it('eases with smoothstep', () => {
-    const rig = single([cue('c1', { 0: 1 }, { timing: { fadeInSec: 1, curve: 'ease' } })]);
+    const rig = single([cue('c1', { 0: 1 }, { timing: { fadeSec: 1, curve: 'ease' } })]);
     rig.pb.go('L');
     rig.step(0);
     rig.step(250);
@@ -67,92 +67,75 @@ describe('fades', () => {
     near(rig.value(0), 1);
   });
 
-  it('honours the delay before a fade starts', () => {
-    const rig = single([cue('c1', { 0: 1 }, { timing: { fadeInSec: 1, delayInSec: 0.5 } })]);
+  it('has no delay: the fade starts at once', () => {
+    const rig = single([cue('c1', { 0: 1 }, { timing: { fadeSec: 1 } })]);
     rig.pb.go('L');
     rig.step(0);
     rig.step(500);
-    near(rig.value(0), 0);
-    rig.step(1000);
     near(rig.value(0), 0.5);
-    rig.step(1500);
+    rig.step(1000);
     near(rig.value(0), 1);
   });
 
-  it('uses fade-in/delay-in for intensity going up and fade-out/delay-out going down', () => {
-    const rig = single([
-      cue('c1', { 0: 1 }, { timing: { fadeInSec: 1, fadeOutSec: 10 } }),
-      cue('c2', { 0: 0 }, { timing: { fadeInSec: 10, fadeOutSec: 2, delayOutSec: 1 } }),
-    ]);
+  it('rising intensity, falling intensity and every other category share one fade time', () => {
+    const slots = [
+      slot({ key: 'f1/Dimmer', address: 1 }),
+      slot({ key: 'f2/Dimmer', address: 2 }),
+      slot({ key: 'f1/ColorAdd_R', address: 3 }),
+      slot({ key: 'f1/Pan', address: 4, category: 'Position', intensity: false }),
+    ];
+    const rig = createRig(
+      1,
+      program(slots, [
+        cuelist('L', [
+          cue('c1', { 0: 1, 1: 0, 2: 0.2, 3: 0.8 }, { timing: { fadeSec: 1 } }),
+          cue('c2', { 0: 0, 1: 1, 2: 1, 3: 0.2 }, { timing: { fadeSec: 2 } }),
+        ]),
+      ]),
+    );
     rig.pb.go('L');
     rig.step(0);
     rig.step(1000);
     near(rig.value(0), 1);
+    near(rig.value(3), 0.8);
     rig.pb.go('L');
     rig.step(1000); // same frame time: GO applied at 1000
-    rig.step(2000); // delay 1 s
-    near(rig.value(0), 1);
-    rig.step(3000); // halfway through the 2 s fade-out
-    near(rig.value(0), 0.5);
-    rig.step(4000);
-    near(rig.value(0), 0);
-  });
-
-  it('uses byCategory timing for non-intensity attributes, else fade-in', () => {
-    const rig = single([
-      cue(
-        'c1',
-        { 0: 1, 1: 1, 2: 1 },
-        {
-          timing: {
-            fadeInSec: 1,
-            byCategory: { Color: { fadeSec: 4, delaySec: 1 } },
-          },
-        },
-      ),
-    ]);
-    rig.pb.go('L');
-    rig.step(0);
-    rig.step(1000);
-    near(rig.value(0), 1); // intensity: fadeIn
-    near(rig.value(1), 0); // color: delayed by 1 s
-    near(rig.value(2), 1); // position: no override -> fadeIn
+    rig.step(2000); // halfway through the 2 s fade, for all of them
+    near(rig.value(0), 0.5); // intensity falling
+    near(rig.value(1), 0.5); // intensity rising
+    near(rig.value(2), 0.6); // colour
+    near(rig.value(3), 0.5); // position
     rig.step(3000);
-    near(rig.value(1), 0.5);
-    rig.step(5000);
+    near(rig.value(0), 0);
     near(rig.value(1), 1);
+    near(rig.value(2), 1);
+    near(rig.value(3), 0.2);
   });
 
-  it("'snap' curve jumps at the end of the delay", () => {
-    const rig = single([
-      cue('c1', { 0: 1 }, { timing: { fadeInSec: 1, delayInSec: 0.5, curve: 'snap' } }),
-    ]);
+  it("'snap' curve jumps as the cue starts", () => {
+    const rig = single([cue('c1', { 0: 1 }, { timing: { fadeSec: 1, curve: 'snap' } })]);
     rig.pb.go('L');
     rig.step(0);
-    rig.step(480);
-    near(rig.value(0), 0);
-    rig.step(500);
+    rig.step(20);
     near(rig.value(0), 1);
   });
 
-  it('discrete slots snap at the end of the delay (snapAt 0) or halfway through the fade (0.5)', () => {
+  it('discrete slots snap as the cue starts (snapAt 0) or halfway through the fade (0.5)', () => {
     for (const [snapAt, at] of [
-      [0, 500],
-      [0.5, 1500],
+      [0, 20],
+      [0.5, 1000],
     ] as const) {
       const slots = [slot({ key: 'f/Gobo', address: 1, snap: true, intensity: false })];
       const rig = createRig(
         1,
-        program(
-          slots,
-          [cuelist('L', [cue('c1', { 0: 1 }, { timing: { fadeInSec: 2, delayInSec: 0.5 } })])],
-          { settings: { snapAt } },
-        ),
+        program(slots, [cuelist('L', [cue('c1', { 0: 1 }, { timing: { fadeSec: 2 } })])], {
+          settings: { snapAt },
+        }),
       );
       rig.pb.go('L');
       rig.step(0);
-      rig.step(at - 20);
-      near(rig.value(0), 0);
+      rig.step(Math.max(at - 20, 1));
+      near(rig.value(0), snapAt === 0 ? 1 : 0);
       rig.step(at);
       near(rig.value(0), 1);
     }
@@ -160,8 +143,8 @@ describe('fades', () => {
 
   it('starts a new cue from the current mid-fade value', () => {
     const rig = single([
-      cue('c1', { 0: 1 }, { timing: { fadeInSec: 2 } }),
-      cue('c2', { 0: 0 }, { timing: { fadeOutSec: 1 } }),
+      cue('c1', { 0: 1 }, { timing: { fadeSec: 2 } }),
+      cue('c2', { 0: 0 }, { timing: { fadeSec: 1 } }),
     ]);
     rig.pb.go('L');
     rig.step(0);
@@ -176,7 +159,7 @@ describe('fades', () => {
   });
 
   it('reports progress and runtime state', () => {
-    const rig = single([cue('c1', { 0: 1 }, { timing: { fadeInSec: 2 } }), cue('c2', { 0: 0 })]);
+    const rig = single([cue('c1', { 0: 1 }, { timing: { fadeSec: 2 } }), cue('c2', { 0: 0 })]);
     rig.step(0);
     expect(rig.state('L')).toMatchObject({
       activeCueIndex: -1,
@@ -460,7 +443,7 @@ describe('output transform and encoding', () => {
     ];
     const rig = createRig(
       1,
-      program(slots, [cuelist('L', [cue('c1', { 1: 0.5 }, { timing: { fadeInSec: 1 } })])]),
+      program(slots, [cuelist('L', [cue('c1', { 1: 0.5 }, { timing: { fadeSec: 1 } })])]),
     );
     rig.step(0);
     expect(rig.byte(1, 1)).toBe(191); // default 0.5 + 0.25
@@ -476,7 +459,7 @@ describe('output transform and encoding', () => {
     const slots = [slot({ key: 'f/Pan', address: 5, resolution: 16, intensity: false })];
     const rig = createRig(
       1,
-      program(slots, [cuelist('L', [cue('c1', { 0: 1 }, { timing: { fadeInSec: 1 } })])]),
+      program(slots, [cuelist('L', [cue('c1', { 0: 1 }, { timing: { fadeSec: 1 } })])]),
     );
     rig.pb.go('L');
     rig.step(0);
@@ -564,8 +547,8 @@ describe('release', () => {
 
 describe('back, jump and wrap', () => {
   const cues = () => [
-    cue('c1', { 0: 0.2 }, { timing: { fadeInSec: 1, fadeOutSec: 1 } }),
-    cue('c2', { 0: 0.8 }, { timing: { fadeInSec: 4, fadeOutSec: 4 } }),
+    cue('c1', { 0: 0.2 }, { timing: { fadeSec: 1 } }),
+    cue('c2', { 0: 0.8 }, { timing: { fadeSec: 4 } }),
     cue('c3', { 0: 0.5 }),
   ];
 
@@ -663,7 +646,7 @@ describe('unrecorded fixtures (release vs hold)', () => {
   ];
   const cues = () => [
     cue('c1', { 0: 1, 1: 0.7, 2: 1, 3: 0.9 }),
-    cue('c2', { 0: 0.5, 1: 0.7 }, { timing: { fadeInSec: 1, fadeOutSec: 2, delayOutSec: 0.5 } }),
+    cue('c2', { 0: 0.5, 1: 0.7 }, { timing: { fadeSec: 2 } }),
   ];
 
   it("'release' fades unrecorded intensity out (fade-out timing) and drops other claims at the end", () => {
@@ -676,13 +659,14 @@ describe('unrecorded fixtures (release vs hold)', () => {
     rig.pb.go('L');
     rig.step(100);
     rig.step(600);
-    near(rig.value(2), 1); // fade-out delay 0.5 s
-    near(rig.value(3), 0.9); // non-intensity held until the end of its fade (1 s)
-    rig.step(1600);
+    near(rig.value(2), 0.75); // a quarter into the 2 s fade
+    near(rig.value(3), 0.9); // non-intensity held until the end of its fade
+    rig.step(1100);
     near(rig.value(2), 0.5); // halfway through the 2 s fade-out
-    near(rig.value(3), 0); // dropped at 100 + 1 s: the default shows
-    rig.step(2700);
+    near(rig.value(3), 0.9);
+    rig.step(2200);
     near(rig.value(2), 0);
+    near(rig.value(3), 0); // dropped at 100 + 2 s: the default shows
   });
 
   it("'hold' keeps unrecorded slots exactly as they were", () => {
@@ -714,7 +698,7 @@ describe('unrecorded fixtures (release vs hold)', () => {
     near(rig.value(3), 0.9);
     rig.pb.go('L');
     rig.step(100);
-    rig.step(1700);
+    rig.step(2200);
     near(rig.value(3), 0.33);
   });
 });
@@ -722,12 +706,8 @@ describe('unrecorded fixtures (release vs hold)', () => {
 describe('triggers: follow, wait, link', () => {
   it('chains follow triggers: waitSec after the previous cue completes', () => {
     const rig = single([
-      cue('c1', { 0: 1 }, { timing: { fadeInSec: 1 } }),
-      cue(
-        'c2',
-        { 0: 0.5 },
-        { trigger: { kind: 'follow', waitSec: 0.5 }, timing: { fadeOutSec: 1 } },
-      ),
+      cue('c1', { 0: 1 }, { timing: { fadeSec: 1 } }),
+      cue('c2', { 0: 0.5 }, { trigger: { kind: 'follow', waitSec: 0.5 }, timing: { fadeSec: 1 } }),
       cue('c3', { 0: 0 }, { trigger: { kind: 'follow', waitSec: 0 } }),
     ]);
     rig.pb.go('L');
@@ -749,7 +729,7 @@ describe('triggers: follow, wait, link', () => {
 
   it('wait triggers fire waitSec after the previous cue starts (during its fade)', () => {
     const rig = single([
-      cue('c1', { 0: 1 }, { timing: { fadeInSec: 4 } }),
+      cue('c1', { 0: 1 }, { timing: { fadeSec: 4 } }),
       cue('c2', { 1: 1 }, { trigger: { kind: 'wait', waitSec: 1 } }),
     ]);
     rig.pb.go('L');
@@ -764,12 +744,8 @@ describe('triggers: follow, wait, link', () => {
 
   it('follow chains run through at the exact scheduled times, whatever the frame rate', () => {
     const rig = single([
-      cue('c1', { 0: 1 }, { timing: { fadeInSec: 0.5 } }),
-      cue(
-        'c2',
-        { 0: 0 },
-        { trigger: { kind: 'follow', waitSec: 0.25 }, timing: { fadeOutSec: 0.5 } },
-      ),
+      cue('c1', { 0: 1 }, { timing: { fadeSec: 0.5 } }),
+      cue('c2', { 0: 0 }, { trigger: { kind: 'follow', waitSec: 0.25 }, timing: { fadeSec: 0.5 } }),
     ]);
     rig.pb.go('L');
     rig.step(0);
@@ -827,8 +803,8 @@ describe('triggers: follow, wait, link', () => {
 
   it('link fires after the cue completes, with the target cue timing', () => {
     const rig = single([
-      cue('c1', { 0: 0 }, { timing: { fadeOutSec: 1 } }),
-      cue('c2', { 0: 1 }, { timing: { fadeInSec: 1 }, link: { cueIndex: 0, loopCount: 1 } }),
+      cue('c1', { 0: 0 }, { timing: { fadeSec: 1 } }),
+      cue('c2', { 0: 1 }, { timing: { fadeSec: 1 }, link: { cueIndex: 0, loopCount: 1 } }),
     ]);
     rig.pb.jump('L', 1);
     rig.step(0);
@@ -859,7 +835,7 @@ describe('mark (move-in-black)', () => {
             { 0: 1, 1: 1, 2: 0.9, 3: 1, 4: 0.8 },
             {
               ...secondCue,
-              timing: { fadeInSec: 1, ...secondCue.timing },
+              timing: { fadeSec: 1, ...secondCue.timing },
             },
           ),
         ]),
@@ -914,7 +890,7 @@ describe('mark (move-in-black)', () => {
       program(slots, [
         cuelist('L', [
           cue('c1', { 2: 1 }),
-          cue('c2', { 0: 1, 1: 0.8 }, { timing: { fadeInSec: 1 } }),
+          cue('c2', { 0: 1, 1: 0.8 }, { timing: { fadeSec: 1 } }),
         ]),
       ]),
     );
@@ -934,10 +910,7 @@ describe('mark (move-in-black)', () => {
     const rig = createRig(
       1,
       program(slots, [
-        cuelist('Look', [
-          cue('l1', { 1: 0.2 }),
-          cue('l2', { 1: 0.9 }, { timing: { fadeInSec: 1 } }),
-        ]),
+        cuelist('Look', [cue('l1', { 1: 0.2 }), cue('l2', { 1: 0.9 }, { timing: { fadeSec: 1 } })]),
       ]),
     );
     rig.pb.go('Look');
@@ -1073,7 +1046,7 @@ describe('restoreCuelist (watchdog restart)', () => {
     const rig = createRig(
       1,
       program(basic(), [
-        cuelist('L', [cue('c1', { 0: 0.2 }), cue('c2', { 0: 0.9 }, { timing: { fadeInSec: 5 } })]),
+        cuelist('L', [cue('c1', { 0: 0.2 }), cue('c2', { 0: 0.9 }, { timing: { fadeSec: 5 } })]),
       ]),
     );
     rig.pb.restoreCuelist({ cuelistId: 'L', cueId: 'c2', cueIndex: 1 });
@@ -1093,7 +1066,7 @@ describe('restoreCuelist (watchdog restart)', () => {
 
 describe('reporting', () => {
   it('posts state on transitions and at most ~10 Hz while a fade runs, then goes quiet', () => {
-    const rig = single([cue('c1', { 0: 1 }, { timing: { fadeInSec: 2 } })]);
+    const rig = single([cue('c1', { 0: 1 }, { timing: { fadeSec: 2 } })]);
     rig.pb.go('L');
     rig.step(0);
     const afterGo = rig.states.length;
@@ -1111,7 +1084,7 @@ describe('reporting', () => {
   });
 
   it('emits cue started/completed events with wall-clock timestamps', () => {
-    const rig = single([cue('c1', { 0: 1 }, { timing: { fadeInSec: 1 } })]);
+    const rig = single([cue('c1', { 0: 1 }, { timing: { fadeSec: 1 } })]);
     rig.pb.go('L');
     rig.step(0);
     rig.run(1500);
@@ -1122,7 +1095,7 @@ describe('reporting', () => {
   });
 
   it('skips computation entirely when nothing moves, and wakes up for commands', () => {
-    const rig = single([cue('c1', { 0: 1 }, { timing: { fadeInSec: 1 } })]);
+    const rig = single([cue('c1', { 0: 1 }, { timing: { fadeSec: 1 } })]);
     rig.pb.go('L');
     rig.step(0);
     rig.run(1500);

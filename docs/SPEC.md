@@ -337,8 +337,7 @@ Cue {
   values: Record<FixtureId, Record<AttributeName, AttributeValue>>,
   effects: EffectInstance[],
   timing: {
-    fadeInSec, fadeOutSec, delayInSec, delayOutSec,
-    byCategory?: Partial<Record<AttributeCategory, { fadeSec, delaySec }>>,
+    fadeSec,                          // default 2; ONE time for every parameter, no delays
     curve?: 'linear'|'ease'|'snap',
   },
   trigger:
@@ -383,9 +382,16 @@ Cue {
   or **released**.
 
 ### 5.3 Timing & Transitions
-- Fades are per attribute. Intensity up uses fade-in/delay-in and intensity down uses fade-out/delay-out.
-  Other attributes use fade-in unless overridden by `byCategory`.
-- Discrete (capability) values snap at the end of delay, or at 50% of the fade (configurable).
+- A cue has one **Fade time** (`timing.fadeSec`, default 2 s). It applies to every parameter:
+  rising intensity, falling intensity and all LTP attributes (position, colour, beam, control)
+  cross-fade together over it. There are no separate in/out times and no delays; split timing
+  was removed on purpose to keep cue programming simple for volunteers. Show databases from
+  before this change are migrated to `fadeSec = max(old fade in, old fade out)`. Old API/MCP
+  input that still sends `fadeInSec`, `fadeOutSec`, `delayInSec`, `delayOutSec` or `byCategory`
+  is rejected with a validation error naming `fadeSec`.
+- The `snap` curve jumps to the new value as soon as the cue starts (the fade time then only sets
+  when the cue counts as complete for follow triggers). Discrete (capability) values snap at the
+  start of the fade, or at 50% of it (configurable).
 - **Mark (move-in-black):** if a fixture is at 0 intensity in the current cue and receives non-intensity
   changes in the next cue, those changes are preset during the current cue (after its fade completes).
   The cue sheet shows this as an "M" indicator. It can be disabled per cue.

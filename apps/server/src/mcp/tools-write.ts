@@ -6,6 +6,7 @@ import {
   POSITION_SHAPES,
   WAVEFORMS,
   newId,
+  timingStrictError,
 } from '@beacon/core';
 import type { CueRecord, CuelistRecord, EffectId, EffectInstance } from '@beacon/core';
 import { z } from 'zod';
@@ -343,41 +344,49 @@ const recordCue = defineTool({
   name: 'record_cue',
   title: 'Record the blind programmer as a cue',
   description:
-    'Store what is in your programmer (see create_look and create_effect: its values and effects) as a cue in a cuelist, then return how the cue looks. The cue is marked PENDING REVIEW: it plays like any cue, but a person must approve it in Beacon (you cannot approve your own work; they can also reject it, which restores the cue as it was). "cuelist" is a number, name or id; with "createCuelist": true a missing cuelist is created. Without "cueNumber" the next whole number is used. "mode": "blocked" (default) records a complete look (the current look of that cuelist plus your programmer); "tracking" records only your programmer and inherits the rest from the cue before. If the cue number already exists its values are replaced ("ifExists": "replace", default) or merged ("merge"). Timing: "fadeInSec", "fadeOutSec", "delayInSec" are optional (default 2 s fades).',
+    'Store what is in your programmer (see create_look and create_effect: its values and effects) as a cue in a cuelist, then return how the cue looks. The cue is marked PENDING REVIEW: it plays like any cue, but a person must approve it in Beacon (you cannot approve your own work; they can also reject it, which restores the cue as it was). "cuelist" is a number, name or id; with "createCuelist": true a missing cuelist is created. Without "cueNumber" the next whole number is used. "mode": "blocked" (default) records a complete look (the current look of that cuelist plus your programmer); "tracking" records only your programmer and inherits the rest from the cue before. If the cue number already exists its values are replaced ("ifExists": "replace", default) or merged ("merge"). Timing: "fadeSec" is optional (default 2 s): ONE fade time for every parameter, rising and falling intensity and all colour/position/beam changes together, no delays. The old "fadeInSec", "fadeOutSec" and "delayInSec" no longer exist and are rejected.',
   requires: ['program.edit'],
-  input: z.object({
-    cuelist: cuelistRef,
-    cueNumber: z
-      .string()
-      .min(1)
-      .max(10)
-      .optional()
-      .describe(
-        'Cue number such as "5" or "5.5" (up to two decimals). Default: the next whole number.',
-      ),
-    name: z
-      .string()
-      .max(200)
-      .optional()
-      .describe('A short name for the cue, e.g. "Worship opener".'),
-    mode: z.enum(['blocked', 'tracking']).default('blocked'),
-    ifExists: z.enum(['replace', 'merge']).default('replace'),
-    createCuelist: z
-      .boolean()
-      .default(false)
-      .describe(
-        'Create the cuelist when it does not exist (named after "cuelist" unless it is a number).',
-      ),
-    fadeInSec: z.number().min(0).max(3600).optional(),
-    fadeOutSec: z.number().min(0).max(3600).optional(),
-    delayInSec: z.number().min(0).max(3600).optional(),
-    keepProgrammer: z
-      .boolean()
-      .default(false)
-      .describe(
-        'Keep the programmer after recording so you can record more cues from it. Default: it is cleared.',
-      ),
-  }),
+  input: z.strictObject(
+    {
+      cuelist: cuelistRef,
+      cueNumber: z
+        .string()
+        .min(1)
+        .max(10)
+        .optional()
+        .describe(
+          'Cue number such as "5" or "5.5" (up to two decimals). Default: the next whole number.',
+        ),
+      name: z
+        .string()
+        .max(200)
+        .optional()
+        .describe('A short name for the cue, e.g. "Worship opener".'),
+      mode: z.enum(['blocked', 'tracking']).default('blocked'),
+      ifExists: z.enum(['replace', 'merge']).default('replace'),
+      createCuelist: z
+        .boolean()
+        .default(false)
+        .describe(
+          'Create the cuelist when it does not exist (named after "cuelist" unless it is a number).',
+        ),
+      fadeSec: z
+        .number()
+        .min(0)
+        .max(3600)
+        .optional()
+        .describe(
+          'Fade time in seconds for the whole cue (every parameter fades together, no delays). Default 2.',
+        ),
+      keepProgrammer: z
+        .boolean()
+        .default(false)
+        .describe(
+          'Keep the programmer after recording so you can record more cues from it. Default: it is cleared.',
+        ),
+    },
+    { error: timingStrictError },
+  ),
   output: z.object({
     cuelist: z.object({
       id: z.string(),
@@ -422,12 +431,11 @@ const recordCue = defineTool({
     });
     let cue = recorded.cue;
 
-    const timing: Record<string, number> = {};
-    if (input.fadeInSec !== undefined) timing['fadeInSec'] = input.fadeInSec;
-    if (input.fadeOutSec !== undefined) timing['fadeOutSec'] = input.fadeOutSec;
-    if (input.delayInSec !== undefined) timing['delayInSec'] = input.delayInSec;
-    if (Object.keys(timing).length > 0) {
-      cue = await env.run<CueRecord>('cue.setTiming', { cueId: cue.id, timing });
+    if (input.fadeSec !== undefined) {
+      cue = await env.run<CueRecord>('cue.setTiming', {
+        cueId: cue.id,
+        timing: { fadeSec: input.fadeSec },
+      });
     }
 
     const rig = loadRig(services);

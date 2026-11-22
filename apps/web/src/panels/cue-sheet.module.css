@@ -3,29 +3,26 @@
 }
 
 .grid {
-  --min-width: 1320px;
-  --cols: 72px minmax(150px, 1.4fr) 98px 60px 64px 64px 100px 100px 104px 72px 132px 52px
-    minmax(120px, 1fr);
+  --min-width: 1056px;
+  --cols: 72px minmax(150px, 1.4fr) 98px 60px 72px 104px 72px 132px 52px minmax(120px, 1fr);
 }
 
 /* While an AI change waits for review the sheet gets one more column for Approve / Reject. */
 .gridReview {
-  --min-width: 1540px;
-  --cols: 72px minmax(150px, 1.4fr) 200px 98px 60px 64px 64px 100px 100px 104px 72px 132px 52px
-    minmax(120px, 1fr);
+  --min-width: 1276px;
+  --cols: 72px minmax(150px, 1.4fr) 200px 98px 60px 72px 104px 72px 132px 52px minmax(120px, 1fr);
 }
 
 /* A timecode column (after Trigger) when the cuelist follows timecode or a cue has a time. */
 .gridTimecode {
-  --min-width: 1450px;
-  --cols: 72px minmax(150px, 1.4fr) 98px 60px 64px 64px 100px 100px 104px 128px 72px 132px 52px
-    minmax(120px, 1fr);
+  --min-width: 1186px;
+  --cols: 72px minmax(150px, 1.4fr) 98px 60px 72px 104px 128px 72px 132px 52px minmax(120px, 1fr);
 }
 
 .gridReview.gridTimecode {
-  --min-width: 1670px;
-  --cols: 72px minmax(150px, 1.4fr) 200px 98px 60px 64px 64px 100px 100px 104px 128px 72px 132px
-    52px minmax(120px, 1fr);
+  --min-width: 1406px;
+  --cols: 72px minmax(150px, 1.4fr) 200px 98px 60px 72px 104px 128px 72px 132px 52px
+    minmax(120px, 1fr);
 }
 
 .emptyActions {

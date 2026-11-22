@@ -195,6 +195,106 @@ describe('migration runner', () => {
     expect(existsSync(options.backupDir)).toBe(false);
   });
 
+  it('show migration 5 turns split cue timing into one fadeSec, after a backup', () => {
+    const dir = makeTempDir();
+    const path = join(dir, 'show.sqlite');
+    // A show database at the old schema version (4) holding cues with the old split timing.
+    const old = openDatabase(path, {
+      kind: 'show',
+      migrations: SHOW_MIGRATIONS.slice(0, 4),
+      backupDir: join(dir, 'backups'),
+    });
+    old.db
+      .prepare("INSERT INTO cuelists (id, data) VALUES ('l1', ?)")
+      .run(JSON.stringify({ id: 'l1', number: 1, name: 'Service' }));
+    const insert = old.db.prepare('INSERT INTO cues (id, cuelist_id, data) VALUES (?, ?, ?)');
+    const cueJson = (id: string, number: string, timing: unknown, extra: object = {}): string =>
+      JSON.stringify({ id, number, name: `Cue ${number}`, timing, values: {}, ...extra });
+    insert.run(
+      'c1',
+      'l1',
+      cueJson('c1', '1', {
+        fadeInSec: 1.5,
+        fadeOutSec: 4,
+        delayInSec: 0.5,
+        delayOutSec: 2,
+        byCategory: { Color: { fadeSec: 9, delaySec: 1 } },
+        curve: 'ease',
+      }),
+    );
+    insert.run(
+      'c2',
+      'l1',
+      cueJson('c2', '2', { fadeInSec: 6, fadeOutSec: 3, delayInSec: 0, delayOutSec: 0 }),
+    );
+    // A cue pending review keeps its old self in `review.previous`.
+    insert.run(
+      'c3',
+      'l1',
+      cueJson(
+        'c3',
+        '3',
+        { fadeInSec: 2, fadeOutSec: 2, delayInSec: 0, delayOutSec: 0 },
+        {
+          review: {
+            status: 'pending',
+            previous: { id: 'c3', number: '3', timing: { fadeInSec: 1, fadeOutSec: 7 } },
+          },
+        },
+      ),
+    );
+    insert.run(
+      'c4',
+      'l1',
+      JSON.stringify({ id: 'c4', number: '4', name: 'No timing', values: {} }),
+    );
+    old.db.close();
+
+    const upgraded = openDatabase(path, {
+      kind: 'show',
+      migrations: SHOW_MIGRATIONS,
+      backupDir: join(dir, 'backups'),
+    });
+    expect(upgraded.migration).toMatchObject({ kind: 'show', from: 4, to: SHOW_MIGRATIONS.length });
+    expect(upgraded.migration.backupPath).toBeDefined();
+    const timingOf = (id: string): unknown =>
+      (
+        JSON.parse(
+          (upgraded.db.prepare('SELECT data FROM cues WHERE id = ?').get(id) as { data: string })
+            .data,
+        ) as { timing?: unknown; review?: { previous: { timing: unknown } } }
+      ).timing;
+    // fadeSec = max(fade in, fade out); the delays and per-category overrides are gone.
+    expect(timingOf('c1')).toEqual({ fadeSec: 4, curve: 'ease' });
+    expect(timingOf('c2')).toEqual({ fadeSec: 6 });
+    expect(timingOf('c3')).toEqual({ fadeSec: 2 });
+    const c3 = JSON.parse(
+      (upgraded.db.prepare("SELECT data FROM cues WHERE id = 'c3'").get() as { data: string }).data,
+    ) as { review: { previous: { timing: unknown } } };
+    expect(c3.review.previous.timing).toEqual({ fadeSec: 7 });
+    expect(timingOf('c4')).toBeUndefined(); // no timing stored: the schema default (2 s) applies
+    // The unique cue numbers still work.
+    expect(upgraded.db.prepare('SELECT count(*) AS n FROM cues').get()).toEqual({ n: 4 });
+    upgraded.db.close();
+
+    // The backup is the untouched old database.
+    const backup = new Database(upgraded.migration.backupPath ?? '', { readonly: true });
+    expect(backup.pragma('user_version', { simple: true })).toBe(4);
+    expect(
+      (backup.prepare("SELECT data FROM cues WHERE id = 'c1'").get() as { data: string }).data,
+    ).toContain('fadeInSec');
+    backup.close();
+
+    // Running it again is a no-op.
+    const again = openDatabase(path, {
+      kind: 'show',
+      migrations: SHOW_MIGRATIONS,
+      backupDir: join(dir, 'backups'),
+    });
+    expect(again.migration.from).toBe(SHOW_MIGRATIONS.length);
+    again.db.close();
+  });
+
   it('rolls a failing migration back and keeps the previous version', () => {
     const dir = makeTempDir();
     const path = join(dir, 'show.sqlite');
