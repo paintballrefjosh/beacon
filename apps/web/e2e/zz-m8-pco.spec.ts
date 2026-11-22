@@ -5,7 +5,7 @@ import { BeaconClient } from '@beacon/client';
 import { FakeEngine, createServer } from '@beacon/server';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { closeSettings, openSettings } from './menu.js';
+import { closeSettings, openSettings, setTheme } from './menu.js';
 import { MockPco, sundayServiceTypes } from './pco-mock.js';
 
 /**
@@ -128,7 +128,8 @@ test('M8 exit: connect Planning Center, import a plan, change it, sync', async (
 
   await expect(wizard.getByRole('list', { name: 'Cues that will be created' })).toBeVisible();
   await expect(wizard.getByText('12 cues will be created')).toBeVisible();
-  await expect(wizard.getByRole('radio', { name: /Tracking/ })).toBeChecked();
+  await expect(wizard.getByRole('radio', { name: /Blocked/ })).toBeChecked();
+  await expect(wizard.getByRole('radio', { name: /Tracking/ })).not.toBeChecked();
   await shot(page, 'pco-wizard-options');
   await wizard.getByLabel(/Add the key to song names/).check();
   await wizard.getByRole('button', { name: 'Next' }).click();
@@ -152,6 +153,26 @@ test('M8 exit: connect Planning Center, import a plan, change it, sync', async (
   await expect(cell(page, 'Lighting: Slow build to bridge')).toBeVisible();
   await expect(page.getByTestId('pco-badge').first()).toBeVisible();
   await shot(page, 'pco-cue-sheet');
+
+  // The PCO pill is as tall as the Sync button beside it, with the same type size and weight.
+  const pill = page.getByTestId('pco-badge').first();
+  const sync = page.getByRole('button', { name: 'Sync', exact: true });
+  const pillBox = (await pill.boundingBox())!;
+  const syncBox = (await sync.boundingBox())!;
+  expect(Math.abs(pillBox.height - syncBox.height)).toBeLessThanOrEqual(1);
+  expect(pillBox.height).toBeGreaterThanOrEqual(32);
+  const look = (node: typeof pill) =>
+    node.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return [style.fontSize, style.fontWeight, style.paddingLeft, style.borderRadius];
+    });
+  expect(await look(pill)).toEqual(await look(sync));
+  for (const theme of ['Light', 'Dim (stage)', 'Dark']) {
+    await setTheme(page, theme);
+    const themed = (await pill.boundingBox())!;
+    expect(Math.abs(themed.height - syncBox.height)).toBeLessThanOrEqual(1);
+    if (theme === 'Light') await shot(page, 'pco-cue-sheet-light');
+  }
 
   // ---- Planning Center changes: a renamed item, new notes, a new item, a removed item -------
   const items = mock.plan('1001', '5001').items;

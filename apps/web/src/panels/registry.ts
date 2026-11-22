@@ -1,6 +1,7 @@
 import type { Permission } from '@beacon/core';
 import { aiReviewPanel } from './ai-review.js';
 import { channelTestPanel } from './channel-test.js';
+import { clockPanel } from './clock.js';
 import { cueEditorPanel } from './cue-editor.js';
 import { cuelistTabsPanel } from './cuelist-tabs.js';
 import { effectsPanel } from './effects.js';
@@ -46,6 +47,7 @@ export const PANELS: readonly PanelDefinition[] = [
   libraryPanel,
   profileEditorPanel,
   timecodePanel,
+  clockPanel,
   rdmPanel,
 ];
 

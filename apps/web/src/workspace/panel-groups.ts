@@ -2,7 +2,7 @@ import type { PanelDefinition } from '../panels/panel-definition.js';
 import type { TranslationKey } from '../i18n/index.js';
 
 /**
- * Headings of the "Add panel" menu. The list has 21 entries, so it is split into groups a
+ * Headings of the "Add panel" menu. The list has 22 entries, so it is split into groups a
  * volunteer can scan. The mapping lives here, not on each panel, so a new panel needs no change
  * to find a home: until it is listed below it shows up under "More".
  */
@@ -22,6 +22,7 @@ const GROUP_OF: Readonly<Record<string, PanelGroupId>> = {
   playback: 'run',
   cuelistTabs: 'run',
   timecode: 'run',
+  clock: 'run',
   programmer: 'program',
   cueEditor: 'program',
   presets: 'program',

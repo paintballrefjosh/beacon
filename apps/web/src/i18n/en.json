@@ -689,7 +689,7 @@
     "tool": {
       "label": "Pointer tool",
       "pan": "Pan and select (drag empty space to pan, Shift-drag to box select)",
-      "box": "Box select (drag empty space to select)"
+      "box": "Box select (drag empty space to select). To pan: hold Space and drag, drag with the middle mouse button, or drag with two fingers. Scroll to zoom."
     },
     "toolbar": {
       "label": "Arrange selection"
@@ -3334,6 +3334,24 @@
     "nothingToUndo": "No layout change to undo",
     "nothingToRedo": "No layout change to redo",
     "failed": "Could not restore that layout."
+  },
+  "clock": {
+    "title": "Clock",
+    "description": "The time in big digits, in hours, minutes and seconds",
+    "hours": {
+      "label": "Hour format",
+      "locale": "Auto",
+      "localeTitle": "Use the 12 or 24 hour clock of your language",
+      "12": "12 h",
+      "12Title": "12 hour clock with AM and PM",
+      "24": "24 h",
+      "24Title": "24 hour clock"
+    },
+    "showDate": "Show date",
+    "source": {
+      "server": "Synced to the Beacon server",
+      "local": "Using this device's clock"
+    }
   },
   "panelGroups": {
     "run": "Run the show",

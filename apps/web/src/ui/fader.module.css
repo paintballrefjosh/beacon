@@ -1,4 +1,12 @@
 .fader {
+  /*
+   * The thumb sits fully inside the fader's own box at both ends: its centre travels from
+   * --inset to (size - --inset), so the whole circle is part of the hit area (it used to hang
+   * half outside the box at 0 % and 100 %, where clicks missed the fader).
+   */
+  --thumb: 28px;
+  --inset: calc(var(--thumb) / 2);
+  --travel: calc(var(--inset) + (100% - var(--thumb)) * var(--level, 0));
   position: relative;
   flex: none;
   touch-action: none;
@@ -25,6 +33,10 @@
 
 .big.vertical {
   width: 56px;
+}
+
+.big {
+  --thumb: 38px;
 }
 
 .rail {
@@ -69,12 +81,14 @@
   left: 0;
   top: 0;
   bottom: 0;
+  width: var(--travel);
 }
 
 .vertical .fill {
   left: 0;
   right: 0;
   bottom: 0;
+  height: var(--travel);
 }
 
 .active .fill {
@@ -83,8 +97,8 @@
 
 .thumb {
   position: absolute;
-  width: 28px;
-  height: 28px;
+  width: var(--thumb);
+  height: var(--thumb);
   background: var(--bg-raised);
   border: 2px solid var(--accent);
   border-radius: 50%;
@@ -93,18 +107,15 @@
 }
 
 .horizontal .thumb {
+  left: var(--travel);
   top: 50%;
   transform: translate(-50%, -50%);
 }
 
 .vertical .thumb {
+  bottom: var(--travel);
   left: 50%;
   transform: translate(-50%, 50%);
-}
-
-.big .thumb {
-  width: 38px;
-  height: 38px;
 }
 
 .fader:focus-visible {

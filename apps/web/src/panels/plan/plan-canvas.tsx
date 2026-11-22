@@ -102,6 +102,8 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(
     const rafRef = useRef(0);
     const drawRef = useRef<() => void>(() => undefined);
     const fittedRef = useRef(false);
+    /** The Space bar is held over the canvas: a drag pans, whatever the tool. */
+    const spaceRef = useRef(false);
 
     const items = useMemo<PlanItem[]>(
       () =>
@@ -264,17 +266,22 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(
         },
       });
       const mode = controller.mode;
+      // The view as text ("x,y,scale" in pixels), so a test can see the plan pan and zoom.
+      const view = controller.view;
+      canvas.dataset['view'] = [view.x, view.y, view.scale].map((n) => Math.round(n)).join(',');
       canvas.style.cursor = current.calibration
         ? 'crosshair'
         : mode === 'pan'
           ? 'grabbing'
-          : mode === 'drag'
-            ? 'move'
-            : controller.hover
-              ? 'pointer'
-              : current.tool === 'box'
-                ? 'crosshair'
-                : 'grab';
+          : mode === 'idle' && spaceRef.current
+            ? 'grab'
+            : mode === 'drag'
+              ? 'move'
+              : controller.hover
+                ? 'pointer'
+                : current.tool === 'box'
+                  ? 'crosshair'
+                  : 'grab';
     };
 
     // Redraw when the live or previewed look of the fixtures changes (no React render involved).
@@ -385,6 +392,7 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(
         shift: event.shiftKey,
         ctrl: event.ctrlKey || event.metaKey,
         alt: event.altKey,
+        space: spaceRef.current,
       });
     };
     const onPointerMove = (event: ReactPointerEvent<HTMLCanvasElement>) => {
@@ -403,7 +411,21 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(
       const p = local(event);
       void controller.pointerUp({ id: event.pointerId, x: p.x, y: p.y });
     };
+    const setSpace = (held: boolean) => {
+      if (spaceRef.current === held) return;
+      spaceRef.current = held;
+      scheduleRef.current();
+    };
+    const onKeyUp = (event: KeyboardEvent<HTMLDivElement>) => {
+      if (event.key === ' ') setSpace(false);
+    };
     const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+      if (event.key === ' ') {
+        // Space + drag pans: keep the page from scrolling and the Space shortcut (GO) out of it.
+        event.preventDefault();
+        setSpace(true);
+        return;
+      }
       const used = controller.key({
         key: event.key,
         shift: event.shiftKey,
@@ -420,6 +442,8 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(
         role="application"
         aria-label={props.label}
         onKeyDown={onKeyDown}
+        onKeyUp={onKeyUp}
+        onBlur={() => setSpace(false)}
         data-testid="plan-canvas-wrap"
         data-mode={props.mode ?? 'live'}
       >

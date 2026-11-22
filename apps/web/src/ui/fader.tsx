@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import type { KeyboardEvent, PointerEvent } from 'react';
+import type { CSSProperties, KeyboardEvent, PointerEvent } from 'react';
 import styles from './fader.module.css';
 
 const clamp01 = (n: number): number => Math.min(1, Math.max(0, n));
@@ -45,6 +45,7 @@ export function Fader(props: FaderProps) {
     className,
   } = props;
   const track = useRef<HTMLDivElement>(null);
+  const thumb = useRef<HTMLDivElement>(null);
   const dragging = useRef(false);
   const vertical = orientation === 'vertical';
   const level = clamp01(value);
@@ -52,10 +53,15 @@ export function Fader(props: FaderProps) {
   const fromPointer = (event: PointerEvent): number | null => {
     const rect = track.current?.getBoundingClientRect();
     if (!rect) return null;
-    const size = vertical ? rect.height : rect.width;
+    // The thumb's centre travels between half a thumb from each end (so the whole thumb stays
+    // inside the box and can be grabbed at 0 % and 100 %): map the pointer onto that travel.
+    const inset = (thumb.current?.offsetWidth ?? 0) / 2;
+    const size = (vertical ? rect.height : rect.width) - inset * 2;
     if (size <= 0) return null;
     return clamp01(
-      vertical ? 1 - (event.clientY - rect.top) / size : (event.clientX - rect.left) / size,
+      vertical
+        ? 1 - (event.clientY - rect.top - inset) / size
+        : (event.clientX - rect.left - inset) / size,
     );
   };
 
@@ -141,6 +147,7 @@ export function Fader(props: FaderProps) {
       aria-valuetext={valueText ?? `${percent}%`}
       aria-disabled={disabled ? true : undefined}
       data-active={active ? 'true' : undefined}
+      style={{ '--level': level } as CSSProperties}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={end}
@@ -148,15 +155,9 @@ export function Fader(props: FaderProps) {
       onKeyDown={onKeyDown}
     >
       <div className={styles.rail}>
-        <div
-          className={styles.fill}
-          style={vertical ? { height: `${level * 100}%` } : { width: `${level * 100}%` }}
-        />
+        <div className={styles.fill} />
       </div>
-      <div
-        className={styles.thumb}
-        style={vertical ? { bottom: `${level * 100}%` } : { left: `${level * 100}%` }}
-      />
+      <div ref={thumb} className={styles.thumb} />
     </div>
   );
 }

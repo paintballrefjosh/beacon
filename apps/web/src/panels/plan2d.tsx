@@ -61,7 +61,7 @@ function Plan2dPanel() {
   const profiles = useProfiles();
   const selection = useFixtureSelection();
   const canvas = useRef<PlanCanvasHandle>(null);
-  const [tool, setTool] = useState<PlanTool>('pan');
+  const [tool, setTool] = useState<PlanTool>('box');
   const [drawerOpen, setDrawerOpen] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [sceneOpen, setSceneOpen] = useState(false);
@@ -293,22 +293,22 @@ function Plan2dPanel() {
           <button
             type="button"
             className={styles.segment}
-            aria-pressed={tool === 'pan'}
-            title={t('plan.tool.pan')}
-            aria-label={t('plan.tool.pan')}
-            onClick={() => setTool('pan')}
-          >
-            <HandIcon />
-          </button>
-          <button
-            type="button"
-            className={styles.segment}
             aria-pressed={tool === 'box'}
             title={t('plan.tool.box')}
             aria-label={t('plan.tool.box')}
             onClick={() => setTool('box')}
           >
             <BoxSelectIcon />
+          </button>
+          <button
+            type="button"
+            className={styles.segment}
+            aria-pressed={tool === 'pan'}
+            title={t('plan.tool.pan')}
+            aria-label={t('plan.tool.pan')}
+            onClick={() => setTool('pan')}
+          >
+            <HandIcon />
           </button>
         </div>
         <Button

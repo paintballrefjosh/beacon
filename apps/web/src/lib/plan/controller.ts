@@ -54,6 +54,8 @@ export interface PointerInput {
   /** Ctrl or Cmd. */
   ctrl: boolean;
   alt: boolean;
+  /** The Space bar is held: a drag pans, whatever the tool (and even from a fixture). */
+  space?: boolean;
 }
 
 type Mode =
@@ -198,7 +200,7 @@ export class PlanController {
     const point = { x: e.x, y: e.y };
     const settings = this.#host.settings();
 
-    if (e.button === 1 || e.button === 2) {
+    if (e.button === 1 || e.button === 2 || e.space) {
       this.#mode = { kind: 'pan', last: point, moved: true, start: point, clearOnClick: false };
       return;
     }

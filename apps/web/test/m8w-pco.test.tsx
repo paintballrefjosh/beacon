@@ -194,12 +194,13 @@ describe('Import wizard', () => {
     expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
   });
 
-  it('recommends tracking cues and explains the difference', async () => {
+  it('selects Blocked cues by default and explains the difference', async () => {
     const user = userEvent.setup();
     setup();
     await pickPlan(user);
-    const tracking = await screen.findByRole('radio', { name: /Tracking/ });
-    expect(tracking).toBeChecked();
+    const blocked = await screen.findByRole('radio', { name: /Blocked/ });
+    expect(blocked).toBeChecked();
+    expect(screen.getByRole('radio', { name: /Tracking/ })).not.toBeChecked();
     expect(screen.getByText('Recommended')).toBeInTheDocument();
     expect(screen.getByText(/never goes dark/)).toBeInTheDocument();
     expect(screen.getByText(/takes the stage to an empty look/)).toBeInTheDocument();
@@ -233,7 +234,7 @@ describe('Import wizard', () => {
     const step = screen.getByLabelText('Step');
     await user.clear(step);
     await user.type(step, '5');
-    await user.click(screen.getByRole('radio', { name: /Blocked/ }));
+    await user.click(screen.getByRole('radio', { name: /Tracking/ }));
     await user.click(screen.getByRole('button', { name: 'Next' }));
 
     // The target step: a new cuelist named after the plan.
@@ -254,7 +255,7 @@ describe('Import wizard', () => {
         notes: 'description',
         songKey: true,
         numbering: { start: 10, step: 5 },
-        cueTemplate: { mode: 'blocked' },
+        cueTemplate: { mode: 'tracking' },
       },
     });
 
@@ -279,7 +280,7 @@ describe('Import wizard', () => {
       options: { cueTemplate: unknown };
     };
     expect(input.target).toEqual({ newCuelist: { name: 'Sunday Service' } });
-    expect(input.options.cueTemplate).toEqual({ mode: 'tracking' });
+    expect(input.options.cueTemplate).toEqual({ mode: 'blocked' });
   });
 
   it('adds to an existing cuelist and refuses one that already holds the plan', async () => {
