@@ -163,6 +163,53 @@ describe('selection', () => {
     expect(r.controller.view).toEqual(before);
   });
 
+  it('box tool: Space+drag, middle-drag and two fingers still pan', async () => {
+    const r = rig([item('a', 1, 2)], { tool: 'box' });
+    // Space held: a left drag from empty space pans, no lasso.
+    down(r, 1, { x: 100, y: 100 }, { space: true });
+    expect(r.controller.lasso).toBeNull();
+    move(r, 1, { x: 130, y: 90 });
+    await up(r, 1, { x: 130, y: 90 });
+    expect(r.controller.view).toMatchObject({ x: 430, y: 490, scale: 50 });
+    expect(r.selection).toEqual([]);
+
+    // Space held over a fixture: it pans, the fixture is neither selected nor moved.
+    const onFixture = r.at(1, 2);
+    const before = { ...r.controller.view };
+    down(r, 1, onFixture, { space: true });
+    move(r, 1, { x: onFixture.x + 40, y: onFixture.y });
+    await up(r, 1, { x: onFixture.x + 40, y: onFixture.y });
+    expect(r.controller.view.x).toBe(before.x + 40);
+    expect(r.selection).toEqual([]);
+    expect(r.sent).toHaveLength(0);
+
+    // The middle button pans.
+    const start = { ...r.controller.view };
+    down(r, 1, { x: 300, y: 300 }, { button: 1 });
+    move(r, 1, { x: 310, y: 320 });
+    await up(r, 1, { x: 310, y: 320 });
+    expect(r.controller.view).toMatchObject({ x: start.x + 10, y: start.y + 20 });
+
+    // Two touches pan and zoom, and cancel any lasso the first finger began.
+    const touch = { pointerType: 'touch' };
+    const second = { ...r.controller.view };
+    down(r, 1, { x: 200, y: 200 }, touch);
+    down(r, 2, { x: 300, y: 200 }, touch);
+    expect(r.controller.lasso).toBeNull();
+    move(r, 1, { x: 220, y: 230 }, touch);
+    move(r, 2, { x: 320, y: 230 }, touch);
+    await up(r, 2, { x: 320, y: 230 });
+    await up(r, 1, { x: 220, y: 230 });
+    expect(r.controller.view.x).toBeCloseTo(second.x + 20, 6);
+    expect(r.controller.view.y).toBeCloseTo(second.y + 30, 6);
+    expect(r.selection).toEqual([]);
+
+    // The wheel zooms around the cursor in any tool.
+    const scale = r.controller.view.scale;
+    r.controller.wheel({ x: 400, y: 300 }, -200, false);
+    expect(r.controller.view.scale).toBeGreaterThan(scale);
+  });
+
   it('ctrl+A selects everything and Escape clears', () => {
     const r = rig([item('a', 1, 2), item('b', 3, 2)]);
     expect(r.controller.key({ key: 'a', shift: false, ctrl: true })).toBe(true);
