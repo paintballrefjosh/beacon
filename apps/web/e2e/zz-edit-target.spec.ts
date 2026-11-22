@@ -280,6 +280,8 @@ test('Edit target: a selected cue takes the edits, Live takes the programmer', a
   await expect(bannerText).toHaveText('Editing Cue 3 · LIVE');
   await expect(banner).toHaveAttribute('data-cue-live', 'true');
   await shots(page, '3-cue-live');
+  // Edits of the same values within a second are one undo step, so let the red one settle.
+  await page.waitForTimeout(1200);
   await page
     .getByTestId('plan-quick-controls')
     .getByRole('button', { name: 'Green', exact: true })
