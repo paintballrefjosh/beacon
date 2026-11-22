@@ -11,6 +11,8 @@
   color: var(--text);
   font-size: var(--text-sm);
   min-height: 36px;
+  /* A flex column parent (the panel body) must not squeeze it below its button. */
+  flex: none;
 }
 
 .compact {
