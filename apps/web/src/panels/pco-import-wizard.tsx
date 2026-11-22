@@ -35,10 +35,11 @@ interface Options {
 }
 
 /**
- * Tracking is the default for a scaffold: the cues have no values yet, and an empty tracking
- * cue keeps the previous look on stage while an empty blocked cue is a complete, empty look
- * (GO would take the stage dark). Programmers can switch the whole import to blocked here, or
- * any cue later in the Cue Sheet.
+ * Blocked is the default (as everywhere else in Beacon, and what the server uses when the
+ * import names no mode): every imported cue is a complete look of its own. An empty blocked cue
+ * takes the stage to an empty look on GO, so programmers can switch the whole import to
+ * tracking here (the previous look stays on stage until a cue is programmed), or any cue later
+ * in the Cue Sheet.
  */
 export const DEFAULT_OPTIONS: Options = {
   includeHeaders: true,
@@ -48,7 +49,7 @@ export const DEFAULT_OPTIONS: Options = {
   songKey: false,
   start: '1',
   step: '1',
-  mode: 'tracking',
+  mode: 'blocked',
 };
 
 /** A cue number step or start: positive, at most two decimals. */
@@ -649,25 +650,25 @@ function OptionsStep(props: {
             <input
               type="radio"
               name="pco-mode"
-              checked={options.mode === 'tracking'}
-              onChange={() => set('mode', 'tracking')}
+              checked={options.mode === 'blocked'}
+              onChange={() => set('mode', 'blocked')}
             />
             <span>
-              <strong>{t('pco.wizard.options.modeTracking')}</strong>{' '}
+              <strong>{t('pco.wizard.options.modeBlocked')}</strong>{' '}
               <span className={styles.badge}>{t('pco.wizard.options.recommended')}</span>
-              <span className={styles.note}>{t('pco.wizard.options.modeTrackingHint')}</span>
+              <span className={styles.note}>{t('pco.wizard.options.modeBlockedHint')}</span>
             </span>
           </label>
           <label className={styles.modeChoice}>
             <input
               type="radio"
               name="pco-mode"
-              checked={options.mode === 'blocked'}
-              onChange={() => set('mode', 'blocked')}
+              checked={options.mode === 'tracking'}
+              onChange={() => set('mode', 'tracking')}
             />
             <span>
-              <strong>{t('pco.wizard.options.modeBlocked')}</strong>
-              <span className={styles.note}>{t('pco.wizard.options.modeBlockedHint')}</span>
+              <strong>{t('pco.wizard.options.modeTracking')}</strong>{' '}
+              <span className={styles.note}>{t('pco.wizard.options.modeTrackingHint')}</span>
             </span>
           </label>
         </fieldset>

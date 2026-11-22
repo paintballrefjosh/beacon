@@ -61,6 +61,7 @@ describe('panel registry', () => {
         'visualizer3d',
         'rdm',
         'timecode',
+        'clock',
       ].sort(),
     );
   });
@@ -79,6 +80,7 @@ describe('panel registry', () => {
       'playback',
       'library',
       'timecode',
+      'clock',
     ]);
     expect(ids('programmer')).toEqual([
       'service',
@@ -100,6 +102,7 @@ describe('panel registry', () => {
       'library',
       'profileEditor',
       'timecode',
+      'clock',
     ]);
     expect(ids('admin')).toEqual([
       'service',
@@ -122,6 +125,7 @@ describe('panel registry', () => {
       'library',
       'profileEditor',
       'timecode',
+      'clock',
       'rdm',
     ]);
   });

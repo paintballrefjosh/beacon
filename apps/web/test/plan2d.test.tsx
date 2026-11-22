@@ -1,5 +1,5 @@
 import { venuePlanSchema } from '@beacon/core';
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { PanelProps } from '../src/panels/panel-definition.js';
@@ -82,6 +82,29 @@ describe('Plan2d panel', () => {
     // Only the fixture at exactly (0, 0, 0) is unplaced.
     expect(await screen.findByLabelText('Unplaced fixtures')).toHaveTextContent('Loose');
     expect(screen.getByLabelText('Unplaced fixtures')).not.toHaveTextContent('Front L');
+  });
+
+  it('starts on Box select, listed first, and the tool can be changed', async () => {
+    setup();
+    await screen.findByLabelText('2D plan of the stage');
+    const group = screen.getByRole('group', { name: 'Pointer tool' });
+    const buttons = within(group).getAllByRole('button');
+    expect(buttons[0]).toHaveAccessibleName(/^Box select/);
+    expect(buttons[0]).toHaveAttribute('aria-pressed', 'true');
+    expect(buttons[1]).toHaveAccessibleName(/^Pan and select/);
+    expect(buttons[1]).toHaveAttribute('aria-pressed', 'false');
+    // The box tool's tip says how to pan.
+    expect(buttons[0]).toHaveAccessibleName(/Space/);
+    fireEvent.click(buttons[1]!);
+    expect(buttons[1]).toHaveAttribute('aria-pressed', 'true');
+    expect(buttons[0]).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('keeps Space for panning: the canvas takes the key so the page does not scroll', async () => {
+    setup();
+    const wrap = await screen.findByLabelText('2D plan of the stage');
+    expect(fireEvent.keyDown(wrap, { key: ' ' })).toBe(false);
+    expect(fireEvent.keyUp(wrap, { key: ' ' })).toBe(true);
   });
 
   it('Ctrl+A selects every placed fixture into the shared selection', async () => {

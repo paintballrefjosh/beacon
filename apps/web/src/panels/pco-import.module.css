@@ -427,18 +427,46 @@
   color: var(--text-muted);
 }
 
-/* ---- the PCO badge ----------------------------------------------------------------------- */
+/* ---- the PCO badge -----------------------------------------------------------------------
+   In the Cue Sheet toolbar it sits beside the Sync button, so it takes that button's height,
+   padding, font and radius (`--control-h`, `--text-sm`, weight 600): a status label that reads
+   as one of the controls, in every theme (the colour is the --info token). In a cuelist row
+   (`li[data-number]`) it stays a small chip beside the other row badges. */
 
 .pcoBadge {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-1);
-  padding: 0 var(--space-2);
+  justify-content: center;
+  gap: var(--space-2);
+  box-sizing: border-box;
+  min-height: var(--control-h);
+  padding: 0 var(--space-4);
   border: 1px solid var(--info);
-  border-radius: 999px;
+  border-radius: var(--radius-md);
+  background: var(--bg-raised);
   color: var(--info);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pcoBadge svg {
+  width: 16px;
+  height: 16px;
+}
+
+li[data-number] .pcoBadge {
+  gap: var(--space-1);
+  min-height: 0;
+  padding: 0 var(--space-2);
+  border-radius: 999px;
+  background: transparent;
   font-size: var(--text-xs);
   font-weight: 700;
   line-height: 1.6;
-  white-space: nowrap;
+}
+
+li[data-number] .pcoBadge svg {
+  width: 12px;
+  height: 12px;
 }
