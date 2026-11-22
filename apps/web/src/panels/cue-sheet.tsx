@@ -6,6 +6,9 @@ import {
   cueSetMode,
   cueSetTiming,
   cueUpdate,
+  cuelistBack,
+  cuelistGo,
+  cuelistRelease,
 } from '@beacon/core';
 import type { CueRecord, CueTrigger } from '@beacon/core';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -13,7 +16,8 @@ import type { FormEvent, KeyboardEvent, MouseEvent, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HistoryButtons, useProgramHistory } from '../api/history.js';
 import { useActiveCue, useReleasingCue } from '../api/playback.js';
-import { useCuelist, useCuelists, useProgramRun } from '../api/program.js';
+import { useCuelist, useProgramRun } from '../api/program.js';
+import { useCommand } from '../api/use-command.js';
 import { stopEffectsOf } from '../api/effects-contract.js';
 import { reviewOf } from '../api/review-model.js';
 import { useCan } from '../api/session.js';
@@ -31,7 +35,7 @@ import { HelpTip } from '../ui/help-tip.js';
 import { PlusIcon, RefreshIcon } from '../ui/icons.js';
 import { ClockIcon, ImportIcon, LinkIcon } from '../ui/m8-icons.js';
 import panel from '../ui/panel.module.css';
-import { ListIcon } from '../ui/program-icons.js';
+import { BackIcon, ListIcon, PlayIcon, StopIcon } from '../ui/program-icons.js';
 import { TrashIcon } from '../ui/rig-icons.js';
 import { useCellEditor } from './cell-editor.js';
 import { CueFill } from './cue-fill.js';
@@ -40,8 +44,6 @@ import { CueStrip } from './cue-strip.js';
 import type { CellRef } from './cell-editor.js';
 import grid from './grid.module.css';
 import { useOpenPanel } from './open-panel.js';
-import { definePanel } from './panel-definition.js';
-import type { PanelProps } from './panel-definition.js';
 import { PcoImportWizard } from './pco-import-wizard.js';
 import { PcoBadge, PcoSyncDialog, isRemovedCue } from './pco-sync.js';
 import { AiBadge, ReviewButtons } from './review-ui.js';
@@ -75,64 +77,42 @@ function textOf(cue: CueRecord, col: Col): string | null {
   }
 }
 
-type Layout = 'vertical' | 'horizontal';
-const LAYOUT_KEY = 'beacon.cueSheet.layout';
-
-const isLayout = (value: unknown): value is Layout =>
-  value === 'vertical' || value === 'horizontal';
-
-/**
- * The panel's layout: kept in the panel's own parameters (saved with the workspace layout) and in
- * local storage, so it also sticks where there is no workspace. Storage may be blocked.
- */
-function useLayoutChoice(props: PanelProps): [Layout, (layout: Layout) => void] {
-  const [layout, setLayout] = useState<Layout>(() => {
-    const params = props.params as Record<string, unknown> | undefined;
-    const fromParams = params?.['layout'];
-    if (isLayout(fromParams)) return fromParams;
-    try {
-      const stored = window.localStorage.getItem(LAYOUT_KEY);
-      if (isLayout(stored)) return stored;
-    } catch {
-      // Storage is not available: start vertical.
-    }
-    return 'vertical';
-  });
-  const choose = (next: Layout) => {
-    setLayout(next);
-    try {
-      props.api?.updateParameters({ layout: next });
-    } catch {
-      // Not inside a workspace.
-    }
-    try {
-      window.localStorage.setItem(LAYOUT_KEY, next);
-    } catch {
-      // Storage is not available: the choice lasts until the panel closes.
-    }
-  };
-  return [layout, choose];
-}
+export type Layout = 'vertical' | 'horizontal';
 
 /** Column header help: the label with an explanation on hover, focus and tap. */
 function Head(props: { label: string; help: string }) {
   return <HelpTip text={props.help}>{props.label}</HelpTip>;
 }
 
-/** Cue Sheet: the cues of one cuelist as a spreadsheet or a horizontal strip (SPEC §10.2). */
-function CueSheetPanel(props: PanelProps) {
+export interface CueSheetViewProps {
+  /** The cuelist this tab shows. */
+  cuelistId: string;
+  layout: Layout;
+  onLayout: (layout: Layout) => void;
+}
+
+/**
+ * The cues of one cuelist as a spreadsheet or a horizontal strip (SPEC §10.2), with the
+ * cuelist's transport. It is the body of one tab of the Cuelists panel; the cuelist is chosen by
+ * the tab, so there is no cuelist picker here.
+ */
+export function CueSheetView(props: CueSheetViewProps) {
   const { t } = useTranslation();
   const can = useCan();
   const canEdit = can('program.edit');
+  const canRun = can('playback.run');
   const run = useProgramRun();
   const history = useProgramHistory();
   const focus = useCueFocus();
-  const cuelists = useCuelists();
-  const cuelist = useCuelist(focus.cuelistId);
-  const active = useActiveCue(focus.cuelistId);
-  const releasing = useReleasingCue(focus.cuelistId);
+  const cuelistId = props.cuelistId;
+  const cuelist = useCuelist(cuelistId);
+  const active = useActiveCue(cuelistId);
+  const releasing = useReleasingCue(cuelistId);
   const openPanel = useOpenPanel();
-  const [layout, chooseLayout] = useLayoutChoice(props);
+  const { layout, onLayout: chooseLayout } = props;
+  const go = useCommand(cuelistGo);
+  const back = useCommand(cuelistBack);
+  const release = useCommand(cuelistRelease);
   const [selection, setSelection] = useState<readonly string[]>([]);
   const [dialog, setDialog] = useState<'delete' | 'renumber' | 'import' | 'sync' | null>(null);
   const [timecodeTarget, setTimecodeTarget] = useState<TimecodeTriggerTarget | null>(null);
@@ -144,18 +124,8 @@ function CueSheetPanel(props: PanelProps) {
   /** The column of the cell last clicked: Enter / F2 edits that one. */
   const editCol = useRef<Col>('name');
 
-  useWatchChanges({ entity: 'cue', cuelistId: focus.cuelistId });
-  useWatchChanges({ entity: 'cuelist', id: focus.cuelistId });
-
-  const lists = cuelists.data;
-  // Follow the focus: pick the first cuelist when nothing (valid) is focused.
-  useEffect(() => {
-    if (!lists) return;
-    cueFocus.retainCuelists(new Set(lists.map((l) => l.id)));
-    const current = cueFocus.get().cuelistId;
-    const first = lists[0];
-    if (current === null && first) cueFocus.focusCuelist(first.id);
-  }, [lists, focus.cuelistId]);
+  useWatchChanges({ entity: 'cue', cuelistId });
+  useWatchChanges({ entity: 'cuelist', id: cuelistId });
 
   const cues = useMemo(() => cuelist.data?.cues ?? [], [cuelist.data]);
   const cueById = useMemo(() => new Map<string, CueRecord>(cues.map((c) => [c.id, c])), [cues]);
@@ -190,7 +160,7 @@ function CueSheetPanel(props: PanelProps) {
   const selectRows = (ids: string[], focusId?: string) => {
     setSelection(ids);
     const last = focusId ?? ids[ids.length - 1];
-    if (last !== undefined && focus.cuelistId) cueFocus.focusCue(focus.cuelistId, last);
+    if (last !== undefined) cueFocus.focusCue(cuelistId, last);
   };
 
   const fail = (error: unknown) => errorMessage(t, error);
@@ -262,10 +232,9 @@ function CueSheetPanel(props: PanelProps) {
 
   const addCue = (afterCueId?: string) =>
     guarded(async () => {
-      if (!focus.cuelistId) return;
       setProblem(null);
       const created = await run(cueCreate, {
-        cuelistId: focus.cuelistId,
+        cuelistId,
         ...(afterCueId ? { afterCueId } : {}),
       });
       selectRows([created.id]);
@@ -435,7 +404,7 @@ function CueSheetPanel(props: PanelProps) {
 
   // ---- render -----------------------------------------------------------------------------
 
-  const loadError = cuelists.error ?? cuelist.error;
+  const loadError = cuelist.error;
   const selectedCues = selection.flatMap((id) => cueById.get(id) ?? []);
   const focusedCue = focus.cueId ? (cueById.get(focus.cueId) ?? null) : null;
 
@@ -457,7 +426,7 @@ function CueSheetPanel(props: PanelProps) {
   };
 
   let body;
-  if (cuelists.isError || (cuelist.isError && focus.cuelistId)) {
+  if (cuelist.isError) {
     body = (
       <div className={panel.empty} role="alert">
         {loadError instanceof Error && 'code' in loadError && loadError.code === 'CONFLICT'
@@ -465,10 +434,6 @@ function CueSheetPanel(props: PanelProps) {
           : t('errors.loadFailed')}
       </div>
     );
-  } else if (cuelists.isPending) {
-    body = <p className={panel.muted}>{t('common.loading')}</p>;
-  } else if (!lists || lists.length === 0) {
-    body = <div className={panel.empty}>{t('cueSheet.noCuelists')}</div>;
   } else if (cuelist.isPending) {
     body = <p className={panel.muted}>{t('common.loading')}</p>;
   } else if (cues.length === 0) {
@@ -620,11 +585,11 @@ function CueSheetPanel(props: PanelProps) {
                 )}
                 {hasPending ? (
                   <div role="gridcell" data-col="review">
-                    {pending && focus.cuelistId ? (
+                    {pending ? (
                       <ReviewButtons
                         cueNumber={cue.number}
                         target={{
-                          cuelistId: focus.cuelistId,
+                          cuelistId,
                           cueId: cue.id,
                           cueNumber: cue.number,
                           isNew: pending.previous === null,
@@ -764,26 +729,55 @@ function CueSheetPanel(props: PanelProps) {
     );
   }
 
-  const ready = Boolean(lists && lists.length > 0 && focus.cuelistId && !cuelist.isError);
+  const ready = Boolean(cuelist.data && !cuelist.isError);
+  const cuelistName = cuelist.data?.name ?? '';
+
+  /** Pressing a transport button also points the rest of the workspace at this cuelist. */
+  const transport = (kind: 'go' | 'back' | 'release') => {
+    cueFocus.focusCuelist(cuelistId);
+    const input = { cuelistId };
+    if (kind === 'go') go.mutate(input);
+    else if (kind === 'back') back.mutate(input);
+    else release.mutate(input);
+  };
 
   return (
     <div className={`${panel.root} ${styles.root}`} onKeyDown={history.onKeyDown}>
       <div className={panel.toolbar} role="toolbar" aria-label={t('cueSheet.toolbar')}>
-        <Field label={t('cueSheet.cuelist')} className={styles.cuelistPick}>
-          <select
-            className={controls.select}
-            value={focus.cuelistId ?? ''}
-            disabled={!lists || lists.length === 0}
-            onChange={(event) => cueFocus.focusCuelist(event.target.value || null)}
+        {canRun ? (
+          <div
+            className={styles.transport}
+            role="group"
+            aria-label={t('cuelists.transport', { name: cuelistName })}
           >
-            {!focus.cuelistId ? <option value="">{t('cueSheet.pickCuelist')}</option> : null}
-            {(lists ?? []).map((list) => (
-              <option key={list.id} value={list.id}>
-                {list.number} {list.name}
-              </option>
-            ))}
-          </select>
-        </Field>
+            <Button
+              disabled={!ready}
+              aria-label={t('cuelists.backOf', { name: cuelistName })}
+              onClick={() => transport('back')}
+            >
+              <BackIcon size={16} />
+              {t('cuelists.back')}
+            </Button>
+            <Button
+              variant="primary"
+              className={styles.go}
+              disabled={!ready}
+              aria-label={t('cuelists.goOf', { name: cuelistName })}
+              onClick={() => transport('go')}
+            >
+              <PlayIcon size={18} />
+              {t('cuelists.go')}
+            </Button>
+            <Button
+              disabled={!ready}
+              aria-label={t('cuelists.releaseOf', { name: cuelistName })}
+              onClick={() => transport('release')}
+            >
+              <StopIcon size={16} />
+              {t('cuelists.release')}
+            </Button>
+          </div>
+        ) : null}
         {canEdit && ready ? (
           <>
             <Button variant="primary" disabled={busy} onClick={() => void addCue()}>
@@ -829,6 +823,16 @@ function CueSheetPanel(props: PanelProps) {
               </button>
             ))}
           </div>
+        ) : null}
+        {ready && cuelist.data?.timecode?.enabled ? (
+          <span
+            className={tcStyles.tcBadge}
+            data-testid="timecode-badge"
+            title={t('timecode.cuelist.badgeTitle', { source: cuelist.data.timecode.source })}
+          >
+            <ClockIcon size={12} />
+            {t('timecode.cuelist.badge')}
+          </span>
         ) : null}
         {ready && pcoRef ? (
           <>
@@ -887,7 +891,7 @@ function CueSheetPanel(props: PanelProps) {
           <PcoImportWizard
             open={dialog === 'import'}
             onOpenChange={(open) => setDialog(open ? 'import' : null)}
-            initialCuelistId={focus.cuelistId}
+            initialCuelistId={cuelistId}
           />
           <PcoSyncDialog
             cuelist={dialog === 'sync' && cuelist.data ? cuelist.data : null}
@@ -897,7 +901,7 @@ function CueSheetPanel(props: PanelProps) {
           <RenumberDialog
             open={dialog === 'renumber'}
             onOpenChange={(open) => setDialog(open ? 'renumber' : null)}
-            cuelistId={focus.cuelistId}
+            cuelistId={cuelistId}
             count={cues.length}
           />
         </>
@@ -999,13 +1003,3 @@ function RenumberDialog(props: {
     </Modal>
   );
 }
-
-export const cueSheetPanel = definePanel({
-  id: 'cueSheet',
-  titleKey: 'cueSheet.panelTitle',
-  descriptionKey: 'cueSheet.panelDescription',
-  icon: ListIcon,
-  component: CueSheetPanel,
-  permission: 'program.edit',
-  singleton: true,
-});

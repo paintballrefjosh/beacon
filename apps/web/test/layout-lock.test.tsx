@@ -62,7 +62,12 @@ describe('top bar with a locked layout', () => {
 
 describe('panel tabs and group actions with a locked layout', () => {
   const tabProps = {
-    api: { component: 'service', title: 'Service', close: vi.fn() },
+    api: {
+      component: 'service',
+      title: 'Service',
+      close: vi.fn(),
+      onDidTitleChange: () => ({ dispose: () => undefined }),
+    },
   } as unknown as IDockviewPanelHeaderProps;
   const actionProps = {
     api: { location: { type: 'grid' }, moveTo: vi.fn() },

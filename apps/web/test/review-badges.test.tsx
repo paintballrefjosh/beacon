@@ -3,8 +3,8 @@ import userEvent from '@testing-library/user-event';
 import type { IDockviewPanelHeaderProps } from 'dockview-react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { cueEditorPanel } from '../src/panels/cue-editor.js';
-import { cueSheetPanel } from '../src/panels/cue-sheet.js';
-import { cuelistsPanel } from '../src/panels/cuelists.js';
+import { cuelistTabsPanel as cueSheetPanel } from '../src/panels/cuelist-tabs.js';
+import { cuelistTabsPanel as cuelistsPanel } from '../src/panels/cuelist-tabs.js';
 import { PanelOpenerContext } from '../src/panels/open-panel.js';
 import type { PanelProps } from '../src/panels/panel-definition.js';
 import { cueFocus } from '../src/state/cue-focus.js';
@@ -235,12 +235,17 @@ describe('panel tab badge', () => {
   it('shows the pending count in the AI Review tab only', async () => {
     const tab = (component: string) =>
       ({
-        api: { component, title: component, close: vi.fn() },
+        api: {
+          component,
+          title: component,
+          close: vi.fn(),
+          onDidTitleChange: () => ({ dispose: () => undefined }),
+        },
       }) as unknown as IDockviewPanelHeaderProps;
     renderProgram(
       <>
         <PanelTab {...tab('aiReview')} />
-        <PanelTab {...tab('cueSheet')} />
+        <PanelTab {...tab('cuelistTabs')} />
       </>,
       { program: setup() },
     );

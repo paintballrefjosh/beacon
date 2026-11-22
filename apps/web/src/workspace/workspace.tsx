@@ -21,6 +21,7 @@ import { layoutForRole, resolveLayoutSpec } from './default-layouts.js';
 import {
   applyLayoutSpec,
   captureSnapshot,
+  LEGACY_CUELIST_PANEL_IDS,
   closeForbiddenPanels,
   dropMovedPanels,
   openPanel,
@@ -56,6 +57,9 @@ import styles from './workspace.module.css';
 
 const COMPONENTS = {
   ...buildMovedPanelComponents(MOVED_PANEL_IDS),
+  // Saved layouts may still hold the old Cue Sheet and Cuelists panels; they are replaced by the
+  // Cuelists tab panel as the layout loads (`migrateCuelistPanels`), so these draw nothing.
+  ...buildMovedPanelComponents(LEGACY_CUELIST_PANEL_IDS),
   ...buildPanelComponents(PANELS),
 };
 /** How long the layout must be still before it is captured and handed to the store. */

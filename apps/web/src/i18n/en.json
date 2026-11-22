@@ -1110,6 +1110,45 @@
     "delete": "Delete",
     "next": "Next {{number}}"
   },
+  "cuelistTabs": {
+    "panelTitle": "Cuelists",
+    "panelDescription": "One tab per cuelist with its cues and GO, plus a Live tab for what is set by hand",
+    "tabs": "Cuelists",
+    "live": "Live",
+    "liveTitle": "What is set by hand right now (your programmer). Click to see it and clear it.",
+    "liveBadge_one": "{{count}} value set by hand",
+    "liveBadge_other": "{{count}} values set by hand",
+    "running": "Running",
+    "runningTab": "{{name}} (running)",
+    "tabTitle": "Cuelist {{number}}",
+    "add": "Add cuelist",
+    "addTitle": "Add a cuelist",
+    "newCuelist": "New cuelist…",
+    "importPco": "Import from Planning Center…",
+    "options": "Options for cuelist {{name}}",
+    "optionsEdit": "Rename and settings…",
+    "optionsDuplicate": "Duplicate",
+    "optionsTimecode": "Timecode…",
+    "optionsDelete": "Delete…",
+    "empty": "No cuelists yet. Add one with the + tab, then add cues to it.",
+    "emptyView": "There are no cuelists in this show yet."
+  },
+  "live": {
+    "title": "Live",
+    "programmerOf": "{{name}}'s programmer",
+    "programmerHint": "Values set by hand on top of the cuelists. They win until you clear them.",
+    "empty": "Nothing is set by hand. The lights follow the cuelists.",
+    "table": "Values set by hand",
+    "clear": "Clear",
+    "clearHint": "Clear what is set by hand and go back to what the cuelists are playing",
+    "record": "Record…",
+    "recordHint": "Record what is set by hand into a cue",
+    "valueCount_one": "{{count}} value",
+    "valueCount_other": "{{count}} values",
+    "effectCount_one": "{{count}} effect",
+    "effectCount_other": "{{count}} effects",
+    "blind": "Blind: staged, not on the lights"
+  },
   "cueSheet": {
     "panelTitle": "Cue Sheet",
     "panelDescription": "The cues of a cuelist: timing, triggers, mode and links",
@@ -1628,7 +1667,7 @@
         "skippedPrePost_other": "{{count}} pre or post-service items were left out.",
         "notLinked": "This cuelist stays linked to its earlier plan, so Sync will not follow this one.",
         "next": "Open the Cue Sheet to record the looks. Use Sync with Planning Center later to pick up changes to names and notes. You can undo the import.",
-        "open": "Open in Cue Sheet"
+        "open": "Open in Cuelists"
       }
     },
     "badge": {

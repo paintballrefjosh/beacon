@@ -2,7 +2,7 @@ import { BeaconError } from '@beacon/core';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { cueSheetPanel } from '../src/panels/cue-sheet.js';
+import { cuelistTabsPanel as cueSheetPanel } from '../src/panels/cuelist-tabs.js';
 import type { PanelProps } from '../src/panels/panel-definition.js';
 import { cueFocus } from '../src/state/cue-focus.js';
 import { FakeProgram, makeCue, makeCuelist, renderProgram } from './program-helpers.js';
@@ -60,7 +60,10 @@ describe('Cue Sheet panel', () => {
     await screen.findByRole('grid', { name: 'Cues' });
     cueFocus.focusCuelist(program.cuelists[1]?.id ?? null);
     await waitFor(() => expect(cellOf('1', 'name')).toHaveTextContent('Plates'));
-    expect(screen.getByLabelText('Cuelist')).toHaveValue(program.cuelists[1]?.id);
+    expect(screen.getByRole('tab', { selected: true })).toHaveAttribute(
+      'data-tab',
+      program.cuelists[1]?.id,
+    );
   });
 
   it('selecting a row sets the focused cue for the Cue Editor', async () => {
@@ -270,6 +273,6 @@ describe('Cue Sheet panel', () => {
     const none = setup();
     none.cuelists = [];
     renderProgram(<CueSheetPanel {...panelProps} />, { program: none });
-    expect(await screen.findByText(/There are no cuelists yet/)).toBeInTheDocument();
+    expect(await screen.findByText(/no cuelists/i)).toBeInTheDocument();
   });
 });

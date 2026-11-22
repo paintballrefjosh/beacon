@@ -5,7 +5,12 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { getPanel } from '../src/panels/registry.js';
 import { MOVED_PANEL_IDS, getSection, isMovedPanel } from '../src/settings/registry.js';
 import { ROLE_LAYOUTS } from '../src/workspace/default-layouts.js';
-import { dropMovedPanels } from '../src/workspace/layout-manager.js';
+import {
+  LEGACY_CUELIST_PANEL_IDS,
+  dropMovedPanels,
+  migrateCuelistPanels,
+  restoreSnapshot,
+} from '../src/workspace/layout-manager.js';
 import { buildMovedPanelComponents } from '../src/workspace/panel-host.js';
 import { ROLES } from '@beacon/core';
 
@@ -24,7 +29,8 @@ beforeAll(() => {
 /** Stand-in components for every id a layout in these tests may name. */
 const COMPONENTS = {
   ...buildMovedPanelComponents(MOVED_PANEL_IDS),
-  ...buildMovedPanelComponents(['shows', 'patch', 'cueSheet', 'service']),
+  ...buildMovedPanelComponents(['shows', 'patch', 'cuelistTabs', 'service']),
+  ...buildMovedPanelComponents(LEGACY_CUELIST_PANEL_IDS),
 };
 
 async function mountDockview(): Promise<DockviewApi> {
@@ -124,6 +130,83 @@ describe('layouts saved before the settings screens moved to the Settings window
     api.addPanel({ id: 'outputSettings', component: 'outputSettings', title: 'Output Settings' });
     expect(dropMovedPanels(api)).toBe(1);
     expect(api.panels.length).toBe(0);
+  });
+});
+
+describe('layouts saved before the Cuelists tab panel replaced the Cue Sheet and Cuelists', () => {
+  it('turns the Cue Sheet into the Cuelists tab panel in the same group, keeping its layout', async () => {
+    const api = await mountDockview();
+    api.addPanel({ id: 'shows', component: 'shows', title: 'Shows' });
+    api.addPanel({
+      id: 'cueSheet',
+      component: 'cueSheet',
+      title: 'Cue Sheet',
+      params: { layout: 'horizontal' },
+      position: { referencePanel: 'shows', direction: 'right' },
+    });
+    api.addPanel({
+      id: 'patch',
+      component: 'patch',
+      title: 'Patch',
+      position: { referencePanel: 'cueSheet', direction: 'within' },
+    });
+    const saved = api.toJSON();
+    document.body.innerHTML = '';
+    const loaded = await mountDockview();
+    await restoreSnapshot(loaded, { dockview: saved, popouts: [], savedAt: 'now' });
+
+    expect(componentsIn(loaded)).toEqual(['cuelistTabs', 'patch', 'shows']);
+    const tabs = loaded.panels.find((panel) => panel.api.component === 'cuelistTabs');
+    expect(tabs?.params).toEqual({ layout: 'horizontal' });
+    // Same group as the Cue Sheet had (with Patch), not a new split.
+    expect(tabs?.group.panels.map((panel) => panel.api.component).sort()).toEqual([
+      'cuelistTabs',
+      'patch',
+    ]);
+    expect(loaded.groups.length).toBe(2);
+    expect(JSON.stringify(loaded.toJSON())).not.toContain('"cueSheet"');
+  });
+
+  it('merges the Cue Sheet and the Cuelists pool into one panel', async () => {
+    const api = await mountDockview();
+    api.addPanel({ id: 'cuelists', component: 'cuelists', title: 'Cuelists' });
+    api.addPanel({
+      id: 'cueSheet',
+      component: 'cueSheet',
+      title: 'Cue Sheet',
+      position: { referencePanel: 'cuelists', direction: 'right' },
+    });
+    expect(migrateCuelistPanels(api)).toBe(2);
+    expect(componentsIn(api)).toEqual(['cuelistTabs']);
+  });
+
+  it('falls back to the Cuelists pool when there is no Cue Sheet', async () => {
+    const api = await mountDockview();
+    api.addPanel({ id: 'shows', component: 'shows', title: 'Shows' });
+    api.addPanel({ id: 'cuelists', component: 'cuelists', title: 'Cuelists' });
+    expect(migrateCuelistPanels(api)).toBe(1);
+    expect(componentsIn(api)).toEqual(['cuelistTabs', 'shows']);
+  });
+
+  it('leaves a layout that already has the new panel, and one without old panels, alone', async () => {
+    const api = await mountDockview();
+    api.addPanel({ id: 'shows', component: 'shows', title: 'Shows' });
+    expect(migrateCuelistPanels(api)).toBe(0);
+    api.addPanel({ id: 'cuelistTabs', component: 'cuelistTabs', title: 'Cuelists' });
+    api.addPanel({ id: 'cueSheet', component: 'cueSheet', title: 'Cue Sheet' });
+    expect(migrateCuelistPanels(api)).toBe(1);
+    expect(componentsIn(api)).toEqual(['cuelistTabs', 'shows']);
+  });
+
+  it('are gone from the registry and from every default role layout', () => {
+    for (const id of LEGACY_CUELIST_PANEL_IDS) expect(getPanel(id)).toBeUndefined();
+    expect(getPanel('cuelistTabs')).toBeDefined();
+    for (const role of ROLES) {
+      for (const placement of ROLE_LAYOUTS[role]) {
+        expect(LEGACY_CUELIST_PANEL_IDS).not.toContain(placement.panel);
+        expect(LEGACY_CUELIST_PANEL_IDS).not.toContain(placement.reference);
+      }
+    }
   });
 });
 

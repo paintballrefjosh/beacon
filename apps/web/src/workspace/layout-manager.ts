@@ -87,6 +87,43 @@ export function dropMovedPanels(api: DockviewApi): number {
   return dropped;
 }
 
+/**
+ * Panel ids that were replaced by the Cuelists tab panel. A layout saved before that still names
+ * them: the Cue Sheet (one cuelist at a time, picked from a dropdown) and the Cuelists pool.
+ */
+export const LEGACY_CUELIST_PANEL_IDS: readonly string[] = ['cueSheet', 'cuelists'];
+
+/** The panel that replaced them (`panels/cuelist-tabs.tsx`). */
+export const CUELIST_TABS_PANEL_ID = 'cuelistTabs';
+
+/**
+ * Replace the old Cue Sheet and Cuelists panels of a loaded layout with the one Cuelists tab
+ * panel. It takes the place of the Cue Sheet (else the Cuelists pool) in the same group, keeps the
+ * Cue Sheet's Vertical / Horizontal choice, and becomes the group's active tab when an old panel
+ * was. Several old panels give one new panel (it is a singleton). Returns how many were replaced.
+ */
+export function migrateCuelistPanels(api: DockviewApi): number {
+  const legacy = api.panels.filter((panel) =>
+    LEGACY_CUELIST_PANEL_IDS.includes(panel.api.component),
+  );
+  if (legacy.length === 0) return 0;
+  const present = api.panels.some((panel) => panel.api.component === CUELIST_TABS_PANEL_ID);
+  const primary = legacy.find((panel) => panel.api.component === 'cueSheet') ?? legacy[0];
+  if (!present && primary) {
+    const layout: unknown = primary.params?.['layout'];
+    api.addPanel({
+      id: CUELIST_TABS_PANEL_ID,
+      component: CUELIST_TABS_PANEL_ID,
+      title: 'Cuelists',
+      ...(layout === 'vertical' || layout === 'horizontal' ? { params: { layout } } : {}),
+      position: { referencePanel: primary.id, direction: 'within' },
+      ...(legacy.some((panel) => panel.api.isActive) ? {} : { inactive: true }),
+    });
+  }
+  for (const panel of legacy) panel.api.close();
+  return legacy.length;
+}
+
 /** Close panels the user may not use (permission revoked, panel removed from the registry). */
 export function closeForbiddenPanels(
   api: DockviewApi,
@@ -118,6 +155,7 @@ export async function captureSnapshot(api: DockviewApi): Promise<LayoutSnapshot>
  */
 export async function restoreSnapshot(api: DockviewApi, snapshot: LayoutSnapshot): Promise<void> {
   api.fromJSON(snapshot.dockview);
+  migrateCuelistPanels(api);
   if (snapshot.popouts.length > 0) {
     await api.popoutRestorationPromise;
     const screens = await getScreens(false);

@@ -3,6 +3,7 @@ import { BeaconClient } from '@beacon/client';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { z } from 'zod';
+import { cuelistTab, dockTab } from './dock.js';
 import { setTheme } from './menu.js';
 
 const SHOTS = process.env['E2E_SHOTS'];
@@ -27,10 +28,10 @@ async function closeAllPanels(page: Page): Promise<void> {
 
 /** Drag a panel's tab onto the edge of the panel next to it to split the workspace. */
 async function split(page: Page, tab: string, target: string, edge: 'right' | 'bottom') {
-  const from = await page.getByRole('tab', { name: tab }).boundingBox();
+  const from = await dockTab(page, tab).first().boundingBox();
   const to = await page
     .getByRole('tabpanel')
-    .or(page.locator('.dv-groupview').filter({ has: page.getByRole('tab', { name: target }) }))
+    .or(page.locator('.dv-groupview').filter({ has: dockTab(page, target) }))
     .first()
     .boundingBox();
   if (!from || !to) return;
@@ -211,16 +212,16 @@ test('programs a cuelist: create, add cues, edit timing and mode, see tracked va
 
   // ---- Cuelists: create one -----------------------------------------------------------------
   await addPanel(page, /^Cuelists/);
-  await page.getByRole('button', { name: 'New cuelist' }).first().click();
+  await page.getByRole('button', { name: 'Add cuelist' }).click();
+  await page.getByRole('menuitem', { name: 'New cuelist…' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Name').fill('Worship Set');
   await shot(page, 'cuelist-dialog');
   await dialog.getByRole('button', { name: 'Create' }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /Cuelist 1 Worship Set/ })).toBeVisible();
+  await expect(cuelistTab(page, 'Worship Set')).toBeVisible();
 
-  // ---- Cue Sheet: add three cues ---------------------------------------------------------
-  await addPanel(page, /^Cue Sheet/);
+  // ---- Worship Set tab: add three cues ---------------------------------------------------------
   const addCue = page
     .getByRole('toolbar', { name: 'Cue sheet tools' })
     .getByRole('button', { name: 'Add cue' });
@@ -323,16 +324,15 @@ test('programs a cuelist: create, add cues, edit timing and mode, see tracked va
   await expect(red).toHaveAttribute('data-state', 'tracked');
 
   // A fixture the cue does not record shows as tracked from cue 1; a preset reference is a chip.
-  await page.getByRole('tab', { name: 'Cue Sheet' }).click();
+  await dockTab(page, 'Worship Set').click();
   await page.locator('[role="row"][data-number="1"]').getByRole('gridcell').first().click();
   await page.getByRole('tab', { name: 'Cue Editor' }).click();
   await expect(page.getByText('P 1 Warm white')).toBeVisible();
   await shot(page, 'cue-editor-blocked');
 
   // Side by side, as a programmer would work: pools on the left, sheet and editor on the right.
-  await split(page, 'Cue Editor', 'Cue Sheet', 'right');
-  await split(page, 'Cuelists', 'Cue Sheet', 'bottom');
-  await page.getByRole('tab', { name: 'Cue Sheet' }).click();
+  await split(page, 'Cue Editor', 'Worship Set', 'right');
+  await dockTab(page, 'Worship Set').click();
   await shot(page, 'workspace');
 
   // The other themes: dim (stage) and light.

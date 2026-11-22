@@ -12,6 +12,7 @@ import type {
   CuelistWithCues,
   Fixture,
   FixtureProfile,
+  FixtureValues,
 } from '@beacon/core';
 
 /**
@@ -139,6 +140,47 @@ export function buildCueLook(
   for (const [fixtureId, entries] of Object.entries(resolved.held)) add(fixtureId, entries, true);
   for (const fixtureId of resolved.released) add(fixtureId, undefined, false);
 
+  out.sort((a, b) => {
+    const na = a.fixture?.number ?? Number.MAX_SAFE_INTEGER;
+    const nb = b.fixture?.number ?? Number.MAX_SAFE_INTEGER;
+    return na !== nb ? na - nb : a.fixtureId < b.fixtureId ? -1 : 1;
+  });
+  return out;
+}
+
+/**
+ * The programmer's held values as the same fixture-by-fixture rows a cue shows, so the Live tab
+ * and a cue use one viewer. Every row is `recorded` (nothing is tracked or held in a programmer).
+ * Fixtures are ordered by fixture number; a fixture that no longer exists keeps its id.
+ */
+export function buildProgrammerLook(
+  values: FixtureValues,
+  fixtures: readonly Fixture[],
+  profiles: readonly FixtureProfile[],
+): FixtureLookRows[] {
+  const fixtureById = new Map<string, Fixture>(fixtures.map((f) => [f.id, f]));
+  const profileById = new Map<string, FixtureProfile>(profiles.map((p) => [p.id, p]));
+  const out: FixtureLookRows[] = [];
+  for (const [fixtureId, own] of Object.entries(values)) {
+    const fixture = fixtureById.get(fixtureId) ?? null;
+    const profile = fixture ? (profileById.get(fixture.profileId) ?? null) : null;
+    const rows: LookRow[] = Object.entries(own ?? {}).map(([key, value]) => {
+      const { attribute, cell } = parseAttributeKey(key);
+      return {
+        key,
+        attribute,
+        cell,
+        category: attributeCategory(attribute),
+        value,
+        state: 'recorded',
+        from: null,
+        channel: findChannel(profile, fixture, key),
+      };
+    });
+    if (rows.length === 0) continue;
+    rows.sort(sortRows);
+    out.push({ fixtureId, fixture, profile, state: 'recorded', rows });
+  }
   out.sort((a, b) => {
     const na = a.fixture?.number ?? Number.MAX_SAFE_INTEGER;
     const nb = b.fixture?.number ?? Number.MAX_SAFE_INTEGER;

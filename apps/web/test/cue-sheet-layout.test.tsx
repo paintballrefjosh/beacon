@@ -3,7 +3,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PanelOpenerContext } from '../src/panels/open-panel.js';
-import { cueSheetPanel } from '../src/panels/cue-sheet.js';
+import { cuelistTabsPanel as cueSheetPanel } from '../src/panels/cuelist-tabs.js';
 import type { PanelProps } from '../src/panels/panel-definition.js';
 import { cueFocus } from '../src/state/cue-focus.js';
 import { FakeProgram, makeCue, makeCuelist, renderProgram } from './program-helpers.js';
@@ -143,7 +143,9 @@ describe('layout toggle', () => {
     const first = renderProgram(<CueSheetPanel {...props} />, { program: setup().program });
     await screen.findByRole('grid', { name: 'Cues' });
     await user.click(screen.getByRole('button', { name: 'Horizontal' }));
-    expect(updateParameters).toHaveBeenCalledWith({ layout: 'horizontal' });
+    expect(updateParameters).toHaveBeenCalledWith(
+      expect.objectContaining({ layout: 'horizontal' }),
+    );
     expect(window.localStorage.getItem('beacon.cueSheet.layout')).toBe('horizontal');
     first.unmount();
 
@@ -378,7 +380,7 @@ describe('column help', () => {
 
     await user.click(button);
     expect(await screen.findByRole('tooltip')).toBeInTheDocument();
-    await user.click(screen.getByLabelText('Cuelist'));
+    await user.click(screen.getByRole('tab', { name: /Worship/ }));
     await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument());
   });
 

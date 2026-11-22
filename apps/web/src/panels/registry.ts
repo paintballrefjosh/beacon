@@ -2,8 +2,7 @@ import type { Permission } from '@beacon/core';
 import { aiReviewPanel } from './ai-review.js';
 import { channelTestPanel } from './channel-test.js';
 import { cueEditorPanel } from './cue-editor.js';
-import { cueSheetPanel } from './cue-sheet.js';
-import { cuelistsPanel } from './cuelists.js';
+import { cuelistTabsPanel } from './cuelist-tabs.js';
 import { effectsPanel } from './effects.js';
 import { fixtureInspectorPanel } from './fixture-inspector.js';
 import { groupsPanel } from './groups.js';
@@ -38,8 +37,7 @@ export const PANELS: readonly PanelDefinition[] = [
   patchPanel,
   groupsPanel,
   presetsPanel,
-  cuelistsPanel,
-  cueSheetPanel,
+  cuelistTabsPanel,
   cueEditorPanel,
   aiReviewPanel,
   programmerPanel,

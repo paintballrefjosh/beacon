@@ -3,8 +3,8 @@ import type { PcoSyncDiff } from '@beacon/core';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { cueSheetPanel } from '../src/panels/cue-sheet.js';
-import { cuelistsPanel } from '../src/panels/cuelists.js';
+import { cuelistTabsPanel as cueSheetPanel } from '../src/panels/cuelist-tabs.js';
+import { cuelistTabsPanel as cuelistsPanel } from '../src/panels/cuelist-tabs.js';
 import { integrationsSection } from '../src/panels/integrations/integrations-panel.js';
 import type { PanelProps } from '../src/panels/panel-definition.js';
 import { PcoImportWizard } from '../src/panels/pco-import-wizard.js';
@@ -262,7 +262,7 @@ describe('Import wizard', () => {
     expect(summary).toHaveTextContent('Created cuelist 1 "Advent 1" with 12 cues.');
     const created = fake.program.cuelists[0];
     expect(cueFocus.get().cuelistId).toBe(created?.id);
-    await user.click(screen.getByRole('button', { name: 'Open in Cue Sheet' }));
+    await user.click(screen.getByRole('button', { name: 'Open in Cuelists' }));
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
@@ -461,18 +461,14 @@ describe('Sync with Planning Center', () => {
   }
 
   it('badges linked cuelists and offers Sync only for them', async () => {
+    const user = userEvent.setup();
     setup();
-    const rows = await screen.findAllByRole('listitem');
-    expect(within(rows[0] as HTMLElement).getByTestId('pco-badge')).toHaveTextContent('PCO');
-    expect(
-      within(rows[0] as HTMLElement).getByRole('button', {
-        name: 'Sync Advent 1 with Planning Center',
-      }),
-    ).toBeInTheDocument();
-    expect(within(rows[1] as HTMLElement).queryByTestId('pco-badge')).toBeNull();
-    expect(
-      within(rows[1] as HTMLElement).queryByRole('button', { name: /with Planning Center/ }),
-    ).toBeNull();
+    // The first tab is the linked cuelist: its badge and Sync are in its toolbar.
+    expect(await screen.findByTestId('pco-badge')).toHaveTextContent('PCO');
+    expect(screen.getByRole('button', { name: 'Sync' })).toBeInTheDocument();
+    await user.click(screen.getByRole('tab', { name: 'Offering' }));
+    await waitFor(() => expect(screen.queryByTestId('pco-badge')).toBeNull());
+    expect(screen.queryByRole('button', { name: 'Sync' })).toBeNull();
   });
 
   it('runs a dry run first and shows the diff before anything is applied', async () => {
@@ -496,9 +492,7 @@ describe('Sync with Planning Center', () => {
       ],
       skipped: [{ itemId: '9014', title: 'Benediction', reason: 'No free cue number' }],
     });
-    await user.click(
-      await screen.findByRole('button', { name: 'Sync Advent 1 with Planning Center' }),
-    );
+    await user.click(await screen.findByRole('button', { name: 'Sync' }));
 
     const dialog = await screen.findByRole('dialog');
     const view = await within(dialog).findByTestId('pco-sync-diff');
@@ -536,9 +530,7 @@ describe('Sync with Planning Center', () => {
     const user = userEvent.setup();
     const { fake, imported } = setup();
     fake.syncDiff = diff({ cuelistId: imported.id });
-    await user.click(
-      await screen.findByRole('button', { name: 'Sync Advent 1 with Planning Center' }),
-    );
+    await user.click(await screen.findByRole('button', { name: 'Sync' }));
     expect(await screen.findByTestId('pco-sync-uptodate')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Apply changes' })).toBeDisabled();
   });
@@ -549,9 +541,7 @@ describe('Sync with Planning Center', () => {
     fake.on('pco.syncPlan', () => {
       throw BeaconError.conflict('Planning Center rejected the token.', { pco: 'auth' });
     });
-    await user.click(
-      await screen.findByRole('button', { name: 'Sync Advent 1 with Planning Center' }),
-    );
+    await user.click(await screen.findByRole('button', { name: 'Sync' }));
     expect(await screen.findByText(/rejected the token/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Apply changes' })).toBeDisabled();
   });

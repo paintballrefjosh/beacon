@@ -6,6 +6,7 @@ import { RealEngine, createServer } from '@beacon/server';
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { z } from 'zod';
+import { dockTab } from './dock.js';
 
 /**
  * Cue Sheet feedback from the Windows test: double-click to edit, the Vertical / Horizontal
@@ -158,7 +159,7 @@ test('Cue Sheet: double-click edit, layouts, progress, column help and colours',
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Add panel' })).toBeVisible();
   await closeAllPanels(page);
-  await addPanel(page, /^Cue Sheet/);
+  await addPanel(page, /^Cuelists/);
   const row = (n: number) => page.locator(`[role="row"][data-number="${n}"]`);
   const card = (n: number) => page.locator(`[role="option"][data-number="${n}"]`);
   await expect(row(12)).toBeVisible();
@@ -355,7 +356,7 @@ test('Cue Sheet: double-click edit, layouts, progress, column help and colours',
   await card(6).dblclick();
   await expect(page.getByRole('tab', { name: /^Cue Editor/ })).toBeVisible();
   await expect(page.getByRole('heading', { name: /Cue 6 / })).toBeVisible();
-  await page.getByRole('tab', { name: /^Cue Sheet/ }).click();
+  await dockTab(page, 'Worship Set').click();
 
   // The layout is remembered.
   await page.reload();

@@ -1,0 +1,26 @@
+/* The read-only contents of a cue (the Live tab shows the programmer through it). */
+.root {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-height: 0;
+}
+
+.grid {
+  --min-width: 420px;
+  --cols: minmax(130px, 1.3fr) 96px minmax(120px, 1fr);
+}
+
+.fixtureRow {
+  grid-template-columns: var(--cols);
+}
+
+.fixtureName {
+  grid-column: 1 / 4;
+}
+
+.value {
+  display: flex;
+  align-items: center;
+}

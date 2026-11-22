@@ -3,6 +3,7 @@ import { BeaconClient } from '@beacon/client';
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { z } from 'zod';
+import { cuelistTab, dockTab } from './dock.js';
 import { setTheme } from './menu.js';
 
 /**
@@ -37,10 +38,10 @@ async function closeAllPanels(page: Page): Promise<void> {
 
 /** Drag a panel's tab onto the edge of the panel next to it to split the workspace. */
 async function split(page: Page, tab: string, target: string, edge: 'right' | 'bottom') {
-  const from = await page.getByRole('tab', { name: tab }).boundingBox();
+  const from = await dockTab(page, tab).first().boundingBox();
   const to = await page
     .locator('.dv-groupview')
-    .filter({ has: page.getByRole('tab', { name: target }) })
+    .filter({ has: dockTab(page, target) })
     .first()
     .boundingBox();
   if (!from || !to) throw new Error('cannot split: tab or target not found');
@@ -311,14 +312,13 @@ test('M3 exit: program a 10-cue service, run it, preview any cue without output 
   await closeAllPanels(page);
 
   await addPanel(page, /^2D Plan/);
-  await addPanel(page, /^Cue Sheet/);
   await addPanel(page, /^Cuelists/);
-  await split(page, 'Cue Sheet', '2D Plan', 'right');
-  await split(page, 'Cuelists', 'Cue Sheet', 'bottom');
+  await expect(dockTab(page, 'Service')).toBeVisible();
+  await split(page, 'Service', '2D Plan', 'right');
   await page.getByRole('tab', { name: '2D Plan' }).click();
 
-  // Focus the cuelist (Cuelists pool), so the Cue Sheet shows the service.
-  await page.getByRole('button', { name: /Cuelist 1 Service/ }).click();
+  // Select the cuelist's tab, so the panel shows the service.
+  await cuelistTab(page, 'Service').click();
   await expect(page.locator('[role="row"][data-number="10"]')).toBeVisible();
   await expect(page.getByLabel('2D plan of the stage')).toBeVisible();
   const readout = page.getByTestId('plan-fixture-state');

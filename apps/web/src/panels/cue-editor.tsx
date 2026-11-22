@@ -21,7 +21,6 @@ import { buildCueLook, capabilityName } from '../lib/cue-look.js';
 import type { FixtureLookRows, LookRow, ValueState } from '../lib/cue-look.js';
 import { errorMessage } from '../lib/errors.js';
 import { usePreviewCue } from '../lib/preview-cue.js';
-import { colorIntentHex } from '../lib/program-colors.js';
 import { useWatchChanges } from '../state/change-watch.js';
 import { cueFocus, useCueFocus } from '../state/cue-focus.js';
 import { useFixtureSelection } from '../state/selection.js';
@@ -31,6 +30,7 @@ import panel from '../ui/panel.module.css';
 import { CueEditorIcon } from '../ui/program-icons.js';
 import { CloseIcon } from '../ui/icons.js';
 import { ClockIcon } from '../ui/m8-icons.js';
+import { ValueChip, resolutionOf } from './cue-contents.js';
 import { CueEffects } from './cue-effects.js';
 import { useCellEditor } from './cell-editor.js';
 import styles from './cue-editor.module.css';
@@ -43,47 +43,6 @@ import tcStyles from './timecode.module.css';
 type Unit = 'percent' | 'dmx';
 
 const rowId = (fixtureId: string, key: string) => `${fixtureId}::${key}`;
-
-/** The 8/16/24-bit resolution of the channel behind a row (8 when the profile has none). */
-const resolutionOf = (row: LookRow): 8 | 16 | 24 => row.channel?.resolution ?? 8;
-
-function ValueChip(props: { row: LookRow; presets: ReadonlyMap<string, Preset> }) {
-  const { t } = useTranslation();
-  const { value } = props.row;
-  if (value.kind === 'color') {
-    const color = colorIntentHex(value.color);
-    return (
-      <span className={styles.colorValue}>
-        <span
-          className={styles.swatch}
-          style={{ background: color }}
-          role="img"
-          aria-label={t('cueEditor.swatch', { color })}
-        />
-        <span className={grid.mono}>{color}</span>
-        {value.color.whiteBoost ? (
-          <span className={styles.tag}>{t('cueEditor.whiteBoost')}</span>
-        ) : null}
-      </span>
-    );
-  }
-  if (value.kind === 'preset') {
-    const preset = props.presets.get(value.presetId);
-    return preset ? (
-      <span
-        className={styles.presetChip}
-        title={t('cueEditor.presetTitle', { category: preset.category })}
-      >
-        {t('cueEditor.presetChip', { number: preset.number, name: preset.name })}
-      </span>
-    ) : (
-      <span className={`${styles.presetChip} ${styles.missing}`}>
-        {t('cueEditor.presetMissing')}
-      </span>
-    );
-  }
-  return null;
-}
 
 /**
  * The cue's one fade time (every parameter fades over it). Type a time and press Enter or leave
