@@ -146,6 +146,29 @@ export function CueSheetView(props: CueSheetViewProps) {
   const [problem, setProblem] = useState<string | null>(null);
   const anchor = useRef<string | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
+  const detachViewport = useRef<(() => void) | null>(null);
+  /**
+   * The table is wider than most panels, so the GO fill is drawn across the visible part of a row
+   * (see `.grid [data-testid='cue-fill']`): the scroller publishes its scroll offset and width.
+   */
+  const attachScroller = useCallback((element: HTMLDivElement | null) => {
+    scroller.current = element;
+    detachViewport.current?.();
+    detachViewport.current = null;
+    if (!element) return;
+    const update = () => {
+      element.style.setProperty('--view-left', `${element.scrollLeft}px`);
+      element.style.setProperty('--view-width', `${element.clientWidth}px`);
+    };
+    update();
+    element.addEventListener('scroll', update, { passive: true });
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update);
+    observer?.observe(element);
+    detachViewport.current = () => {
+      element.removeEventListener('scroll', update);
+      observer?.disconnect();
+    };
+  }, []);
   /** The column of the cell last clicked: Enter / F2 edits that one. */
   const editCol = useRef<Col>('name');
 
@@ -753,7 +776,7 @@ export function CueSheetView(props: CueSheetViewProps) {
     );
     body = (
       <div
-        ref={scroller}
+        ref={attachScroller}
         className={grid.scroller}
         role="grid"
         aria-label={t('cueSheet.tableLabel')}

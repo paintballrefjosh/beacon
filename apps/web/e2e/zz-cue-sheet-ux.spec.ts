@@ -207,7 +207,11 @@ test('Cue Sheet: double-click edit, layouts, progress, column help and colours',
   expect(await amount(row(2))).toBeLessThan(1);
   await shot(page, 'vertical-fading');
   const fillBox = async () => (await row(2).getByTestId('cue-fill').boundingBox())?.width ?? 0;
-  const rowBox = (await row(2).boundingBox())?.width ?? 1;
+  // The fill spans the visible part of the row (the table scrolls sideways in a narrow panel).
+  const rowBox = await row(2).evaluate((el) => {
+    const scroller = el.closest('[role="grid"]');
+    return Math.min(el.getBoundingClientRect().width, scroller?.clientWidth ?? Infinity);
+  });
   const widthBefore = await fillBox();
   await expect.poll(fillBox, { timeout: 5000 }).toBeGreaterThan(widthBefore);
   expect(widthBefore).toBeLessThanOrEqual(rowBox);

@@ -262,7 +262,8 @@ async function watchFade(
   const mid = await drawnFill(page, target, idle);
   await shot(page, `${name}-mid`);
   expect(reported, `${name}: the fill is still part way`).toBeLessThan(0.97);
-  const expectedMid = Math.min(reported, mid.visible);
+  // The fill is drawn across the visible part of the row, so it is in proportion to that part.
+  const expectedMid = reported * mid.visible;
   expect(mid.fraction, `${name}: visible width mid-fade`).toBeGreaterThan(0.15);
   expect(mid.fraction, `${name}: visible width mid-fade`).toBeLessThan(0.95);
   expect(Math.abs(mid.fraction - expectedMid), `${name}: drawn vs reported`).toBeLessThan(0.3);
