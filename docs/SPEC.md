@@ -629,6 +629,9 @@ when; the change is pushed as `settings` events (`showLock`, `showLockedBy`).
 - **Theme:** dark by default for booth use, with a dim/"stage-dark" mode and a light mode. Touch-friendly
   hit targets (≥ 44 px) in Operator layouts.
 - **Keyboard:** configurable shortcuts (GO = Space by default in Operator mode).
+- **Menu bar and Settings window:** screens that are used rarely and never beside other panels
+  are not panels. A desktop-style **menu bar** at the left of the top bar (see §10.4) opens them
+  in a modal **Settings window**. Panels are for what a person keeps on screen while working.
 
 ### 10.2 Panels
 
@@ -649,14 +652,48 @@ when; the change is pushed as `settings` events (`showLock`, `showLockedBy`).
 | **Playback / Faders** | Cuelist masters, grand master, blackout, tempo/tap |
 | **Output Monitor** | Universe channel grid |
 | **RDM** | Device discovery, identify, addressing, status |
-| **Control Surfaces** | Device list, mappings, MIDI learn |
+| **Channel Test** | Raise single channels to test wiring and patch |
+| **Timecode** | Timecode sources, triggers and the running clock |
+| **Shows** | Shows and venues: open, create, duplicate, delete |
 | **Service (Operator)** | Large GO/Back, current/next cue names and notes, masters, blackout, house-light buttons, Show Lock |
-| **Settings / Users / Tokens / Audit** | Administration |
 
 ### 10.3 Operator ("Sunday") Mode
 - A pre-built role layout using the **Service** panel. No editing controls are visible.
 - A panic action, **"Restore House Look"**, releases all cuelists and fires a configured house cue.
 - Confirmation prompts for destructive playback actions (Release All) are configurable.
+
+### 10.4 Menu Bar and Settings Window
+A traditional **menu bar** sits next to the Beacon logo in the top bar: text menus with drop-downs.
+
+| Menu | Items (each is shown only to a role that may use it) |
+|---|---|
+| **Setup** | Output Settings (`output.configure`), Control Surfaces (`surfaces.configure`), ProPresenter Triggers (`program.edit`), Integrations (`surfaces.configure`), General Settings (`system.settings`) |
+| **Admin** | Users, Role Permissions, Audit Log (`users.manage`), API Tokens (`integrations.manage`) |
+| **View** | Theme (dark, dim, light), Phone Remote (`program.edit`) |
+| **Help** | Keyboard Shortcuts, API Documentation (the server's interactive docs at `/api/docs`, opened in a new tab), About Beacon (version, GPL-3.0, credit to the Open Fixture Library) |
+
+- **Menu behaviour:** ARIA `menubar` / `menu` semantics. Left/Right move between menus, Down or
+  Enter opens, Up/Down move within a menu, Escape closes and returns focus to the menu title. While a menu is
+  open, moving the pointer over another title opens that menu, and Left/Right inside a menu step to the
+  neighbouring one. Drop-downs are clamped to the viewport and scroll when they do not fit.
+- **Permissions:** the same permission that guarded the old panel guards the menu item, and a menu with
+  no visible item is not shown. An Operator therefore sees View and Help only. A user whose layout an
+  Admin locked (`users.layoutLocked`) gets **no Setup or Admin menu** either: the locked workspace
+  never offered those screens, and the menu bar must not hand them out. The server still enforces the
+  real permission on every call.
+- **Settings window:** picking a Setup or Admin item opens one large modal window (about 90% of the
+  viewport, at most 1180 × 860 px; full-screen and with a section select instead of the sidebar below
+  720 px width). It has a title bar with a close button, a sidebar of sections grouped Setup and
+  Administration (filtered by permission) and the section itself. Switching sections does not close it.
+  Escape and the close button close it, focus stays inside while it is open and returns to the menu it
+  was opened from. Dialogs a section opens (new user, new token) stack above the window.
+- **Unsaved changes:** a section with edits that are not saved (Output Settings, Role Permissions,
+  General Settings) asks "Discard unsaved changes?" before the window switches section or closes.
+- **Layouts:** the settings sections are not dockable panels, so they are not in Add panel and not in
+  the default role layouts. A saved, named or published layout that still holds one (a layout saved
+  before the menu bar existed) loses that panel when it is loaded, the rest of the arrangement stays
+  as it was, and a short notice says where the screens went. Code that used to open such a panel (a
+  toast action, the Planning Center error banner) opens the window at that section instead.
 
 ---
 

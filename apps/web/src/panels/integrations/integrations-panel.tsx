@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useCan } from '../../api/session.js';
 import { PlugIcon } from '../../ui/m8-icons.js';
 import panel from '../../ui/panel.module.css';
-import { definePanel } from '../panel-definition.js';
+import { defineSection } from '../../settings/section-definition.js';
 import styles from './integrations.module.css';
 import { INTEGRATION_SECTIONS } from './sections.js';
 
@@ -47,12 +47,12 @@ function IntegrationsPanel() {
   );
 }
 
-export const integrationsPanel = definePanel({
+export const integrationsSection = defineSection({
+  group: 'setup',
   id: 'integrations',
   titleKey: 'integrations.panelTitle',
   descriptionKey: 'integrations.panelDescription',
   icon: PlugIcon,
   component: IntegrationsPanel,
   permission: 'surfaces.configure',
-  singleton: true,
 });

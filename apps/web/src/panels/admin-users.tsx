@@ -23,7 +23,7 @@ import { UserIcon } from '../ui/icons.js';
 import panel from '../ui/panel.module.css';
 import { useToast } from '../ui/toast.js';
 import admin from './admin.module.css';
-import { definePanel } from './panel-definition.js';
+import { defineSection } from '../settings/section-definition.js';
 
 type Dialog = { kind: 'create' } | { kind: 'pin'; user: User } | { kind: 'delete'; user: User };
 
@@ -381,12 +381,12 @@ function UsersPanel() {
   );
 }
 
-export const adminUsersPanel = definePanel({
+export const adminUsersSection = defineSection({
+  group: 'admin',
   id: 'adminUsers',
   titleKey: 'admin.users.panelTitle',
   descriptionKey: 'admin.users.panelDescription',
   icon: UserIcon,
   component: UsersPanel,
   permission: 'users.manage',
-  singleton: true,
 });

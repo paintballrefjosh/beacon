@@ -37,7 +37,7 @@ describe('panel registry', () => {
     }
   });
 
-  it('registers the panels of this wave', () => {
+  it('registers the dockable panels (settings screens live in the Settings window)', () => {
     expect(PANELS.map((panel) => panel.id).sort()).toEqual(
       [
         'service',
@@ -54,22 +54,13 @@ describe('panel registry', () => {
         'effects',
         'library',
         'outputMonitor',
-        'outputSettings',
         'patch',
         'plan2d',
         'profileEditor',
         'shows',
         'visualizer3d',
-        'adminUsers',
-        'adminRoles',
-        'adminTokens',
-        'adminSettings',
-        'adminAudit',
-        'surfaces',
         'rdm',
-        'integrations',
         'timecode',
-        'propresenter',
       ].sort(),
     );
   });
@@ -108,17 +99,13 @@ describe('panel registry', () => {
       'playback',
       'library',
       'profileEditor',
-      'surfaces',
       'timecode',
-      'propresenter',
-      'integrations',
     ]);
     expect(ids('admin')).toEqual([
       'service',
       'visualizer3d',
       'shows',
       'outputMonitor',
-      'outputSettings',
       'channelTest',
       'plan2d',
       'fixtureInspector',
@@ -134,16 +121,8 @@ describe('panel registry', () => {
       'playback',
       'library',
       'profileEditor',
-      'adminUsers',
-      'adminRoles',
-      'adminTokens',
-      'adminSettings',
-      'adminAudit',
-      'surfaces',
       'timecode',
       'rdm',
-      'propresenter',
-      'integrations',
     ]);
   });
 
@@ -154,7 +133,6 @@ describe('panel registry', () => {
       permissions: actor.permissions.filter((p) => p !== 'output.configure'),
     };
     const ids = availablePanels((permission) => actorCan(without, permission)).map((p) => p.id);
-    expect(ids).not.toContain('outputSettings');
     expect(ids).not.toContain('channelTest');
     expect(ids).toContain('shows');
   });
@@ -194,7 +172,6 @@ describe('role default layouts', () => {
   it('drop panels the user may not open and re-anchor their dependents', () => {
     const resolved = resolveLayoutSpec(layoutForRole('admin'), getPanel, canFor('operator'));
     const ids = resolved.map((placement) => placement.panel);
-    expect(ids).not.toContain('outputSettings');
     expect(ids).not.toContain('channelTest');
     // visualizer3d was placed relative to channelTest (dropped): it now follows a kept panel.
     const visualizer = resolved.find((placement) => placement.panel === 'visualizer3d');

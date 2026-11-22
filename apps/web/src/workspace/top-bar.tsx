@@ -16,20 +16,14 @@ import { BeaconLogo } from '../ui/beacon-logo.js';
 import { Button } from '../ui/button.js';
 import { SparkleIcon } from '../ui/program-icons.js';
 import { RedoIcon, UndoIcon } from '../ui/rig-icons.js';
-import {
-  KeyboardIcon,
-  LayoutIcon,
-  LockIcon,
-  LogoutIcon,
-  PaletteIcon,
-  PlusIcon,
-  UnlockIcon,
-  UserIcon,
-} from '../ui/icons.js';
-import { PhoneIcon } from '../remote/remote-icons.js';
+import { LayoutIcon, LockIcon, LogoutIcon, PlusIcon, UnlockIcon, UserIcon } from '../ui/icons.js';
+import { useOpenSettings } from '../settings/settings-host.js';
+import { AboutDialog } from './about-dialog.js';
+import { MenuBar } from './menu-bar.js';
+import { rememberMenuTrigger } from './menu-focus.js';
+import { buildMenus } from './menu-model.js';
 import { PANEL_GROUPS, groupPanels } from './panel-groups.js';
 import { PhoneRemoteDialog } from './phone-remote-dialog.js';
-import { THEMES } from './theme.js';
 import type { Theme } from './theme.js';
 import styles from './workspace.module.css';
 import menu from './menu.module.css';
@@ -171,6 +165,9 @@ export function TopBar(props: TopBarProps) {
   const locked = props.layoutLocked === true || props.layoutReady === false;
   const [connectOpen, setConnectOpen] = useState(false);
   const [remoteOpen, setRemoteOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
+  const openSettings = useOpenSettings();
+  const menus = buildMenus({ can, layoutLocked: props.layoutLocked === true });
   const bindings = useShortcutBindings(me.actor.id);
   const history = locked ? undefined : props.layoutHistory;
   const keysOf = (action: 'layoutUndo' | 'layoutRedo') => {
@@ -185,6 +182,24 @@ export function TopBar(props: TopBarProps) {
         <BeaconLogo size={28} />
         <span data-testid="brand-name">{t('app.name')}</span>
       </span>
+      <MenuBar
+        menus={menus}
+        theme={props.theme}
+        onThemeChange={props.onThemeChange}
+        onSection={(section) => {
+          openSettings(section.id);
+        }}
+        onAction={(action) => {
+          if (action === 'phoneRemote') setRemoteOpen(true);
+          else if (action === 'shortcuts') props.onOpenShortcuts();
+          else if (action === 'about') setAboutOpen(true);
+          else {
+            // No dialog follows, so nothing needs focus back.
+            rememberMenuTrigger(null);
+            window.open('/api/docs', '_blank', 'noopener');
+          }
+        }}
+      />
       <span className={styles.showName} title={t('topBar.showName')}>
         {currentShow ? currentShow.name : t('topBar.noShow')}
       </span>
@@ -346,36 +361,10 @@ export function TopBar(props: TopBarProps) {
         </MenuButton>
       )}
 
-      <MenuButton label={t('topBar.theme')} icon={<PaletteIcon />}>
-        <Menu.RadioGroup
-          value={props.theme}
-          onValueChange={(value) => props.onThemeChange(value as Theme)}
-        >
-          {THEMES.map((theme) => (
-            <Menu.RadioItem key={theme} value={theme} className={menu.item}>
-              <span className={menu.check}>
-                <Menu.ItemIndicator>✓</Menu.ItemIndicator>
-              </span>
-              {t(`theme.${theme}`)}
-            </Menu.RadioItem>
-          ))}
-        </Menu.RadioGroup>
-      </MenuButton>
-
       <MenuButton label={me.actor.displayName} icon={<UserIcon />}>
         <Menu.Label className={menu.label}>
           {me.actor.displayName} · {roleLabel}
         </Menu.Label>
-        <Menu.Item className={menu.item} onSelect={props.onOpenShortcuts}>
-          <KeyboardIcon />
-          {t('shortcuts.open')}
-        </Menu.Item>
-        {can('program.edit') ? (
-          <Menu.Item className={menu.item} onSelect={() => setRemoteOpen(true)}>
-            <PhoneIcon />
-            {t('remote.share.menu')}
-          </Menu.Item>
-        ) : null}
         {can('integrations.manage') ? (
           <Menu.Item className={menu.item} onSelect={() => setConnectOpen(true)}>
             <SparkleIcon />
@@ -409,6 +398,7 @@ export function TopBar(props: TopBarProps) {
       </MenuButton>
       <ConnectAiDialog open={connectOpen} onOpenChange={setConnectOpen} />
       <PhoneRemoteDialog open={remoteOpen} onOpenChange={setRemoteOpen} />
+      <AboutDialog open={aboutOpen} onOpenChange={setAboutOpen} />
     </header>
   );
 }

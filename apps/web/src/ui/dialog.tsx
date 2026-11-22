@@ -24,6 +24,8 @@ export interface ModalProps {
   wide?: boolean;
   /** Called when Esc is pressed; call `preventDefault` to keep the dialog open. */
   onEscapeKeyDown?: (event: KeyboardEvent) => void;
+  /** Focus is about to return to what had it before; `preventDefault` to place it yourself. */
+  onCloseAutoFocus?: (event: Event) => void;
 }
 
 export function Modal({
@@ -35,6 +37,7 @@ export function Modal({
   footer,
   wide,
   onEscapeKeyDown,
+  onCloseAutoFocus,
 }: ModalProps) {
   const container = useContext(PortalContainerContext);
   return (
@@ -44,6 +47,7 @@ export function Modal({
         <RadixDialog.Content
           className={wide ? `${styles.content} ${styles.wide}` : styles.content}
           {...(onEscapeKeyDown ? { onEscapeKeyDown } : {})}
+          {...(onCloseAutoFocus ? { onCloseAutoFocus } : {})}
           {...(description ? {} : { 'aria-describedby': undefined })}
         >
           <RadixDialog.Title className={styles.title}>{title}</RadixDialog.Title>

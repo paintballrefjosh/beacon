@@ -11,6 +11,7 @@ import { Button } from '../ui/button.js';
 import { Modal } from '../ui/dialog.js';
 import { QrCode } from '../ui/qr-code.js';
 import { useToast } from '../ui/toast.js';
+import { restoreMenuFocus } from './menu-focus.js';
 import styles from './phone-remote-dialog.module.css';
 
 function pageLocation(): PageLocation {
@@ -71,6 +72,7 @@ export function PhoneRemoteDialog({ open, onOpenChange, page }: PhoneRemoteDialo
       open={open}
       onOpenChange={onOpenChange}
       title={t('remote.share.title')}
+      onCloseAutoFocus={restoreMenuFocus}
       description={t('remote.share.intro')}
       footer={
         <Button size="touch" onClick={() => onOpenChange(false)}>

@@ -41,13 +41,13 @@ describe('operator default layout', () => {
 });
 
 describe('top bar with a locked layout', () => {
-  it('hides Add panel and the layout menu but keeps theme, user menu and Show Lock', async () => {
+  it('hides Add panel and the layout menu but keeps the menu bar, user menu and Show Lock', async () => {
     renderProgram(<TopBar {...topBarProps} layoutLocked />, {
       program: new FakeProgram(),
       role: 'operator',
       layoutLocked: true,
     });
-    expect(await screen.findByRole('button', { name: 'Theme' })).toBeInTheDocument();
+    expect(await screen.findByRole('menubar')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Add panel' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Layout' })).toBeNull();
     expect(screen.getByRole('button', { name: 'operator-user' })).toBeInTheDocument();

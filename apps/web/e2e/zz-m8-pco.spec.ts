@@ -5,6 +5,7 @@ import { BeaconClient } from '@beacon/client';
 import { FakeEngine, createServer } from '@beacon/server';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { closeSettings, openSettings } from './menu.js';
 import { MockPco, sundayServiceTypes } from './pco-mock.js';
 
 /**
@@ -99,7 +100,7 @@ test('M8 exit: connect Planning Center, import a plan, change it, sync', async (
   await closeAllPanels(page);
 
   // ---- Connect Planning Center (the secret is typed once and never shown again) --------------
-  await addPanel(page, /^Integrations/);
+  await openSettings(page, 'Setup', /^Integrations/);
   await expect(page.getByText('Not connected to Planning Center.')).toBeVisible();
   await page.getByLabel('Application ID').fill(mock.appId);
   await page.getByLabel('Secret').fill(mock.secret);
@@ -111,6 +112,7 @@ test('M8 exit: connect Planning Center, import a plan, change it, sync', async (
   );
   expect(await page.content()).not.toContain(mock.secret);
   await shot(page, 'pco-connected');
+  await closeSettings(page);
 
   // ---- The wizard, from the Cuelists toolbar ------------------------------------------------
   await addPanel(page, /^Cuelists/);

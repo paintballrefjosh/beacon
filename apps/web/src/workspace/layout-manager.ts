@@ -1,5 +1,6 @@
 import type { DockviewApi } from 'dockview-react';
 import { getPanel } from '../panels/registry.js';
+import { isMovedPanel } from '../settings/registry.js';
 import type { PanelDefinition } from '../panels/panel-definition.js';
 import type { PanelPlacement } from './default-layouts.js';
 import type { LayoutSnapshot } from './layout-store.js';
@@ -66,6 +67,24 @@ export function applyLayoutSpec(
         : {}),
     });
   }
+}
+
+/**
+ * Close panels that moved to the Settings window (Output Settings, Users, ...). A layout saved
+ * before the move still names them. They are closed rather than replaced by a placeholder: a
+ * panel that only says "this moved" is clutter in a layout, and dockview removes the group of a
+ * closed last panel by itself, so the rest of the arrangement stays as the user left it. Returns
+ * how many were closed, so the caller can tell the user once.
+ */
+export function dropMovedPanels(api: DockviewApi): number {
+  let dropped = 0;
+  for (const panel of [...api.panels]) {
+    if (isMovedPanel(panel.api.component)) {
+      panel.api.close();
+      dropped++;
+    }
+  }
+  return dropped;
 }
 
 /** Close panels the user may not use (permission revoked, panel removed from the registry). */

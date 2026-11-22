@@ -23,7 +23,9 @@ export type LayoutSpec = readonly PanelPlacement[];
  * Default layouts per role. They are code for now; SPEC §10.1 has Admins publish defaults on
  * the server later, which replaces `layoutForRole`'s source but not its shape.
  *
- * Operator: the Service panel only. Programmer: working views. Admin: everything for setup.
+ * Operator: the Service panel only. Programmer: working views. Admin: working views plus the
+ * output tools. Setup and administration screens (output settings, control surfaces, users, ...)
+ * are not panels: they open from the menu bar.
  */
 export const ROLE_LAYOUTS: Readonly<Record<Role, LayoutSpec>> = {
   // Sunday mode (SPEC §10.3): the Service panel alone, big and calm. Nothing to edit, nothing
@@ -43,7 +45,6 @@ export const ROLE_LAYOUTS: Readonly<Record<Role, LayoutSpec>> = {
   admin: [
     { panel: 'shows', size: 460 },
     { panel: 'outputMonitor', reference: 'shows', direction: 'right' },
-    { panel: 'outputSettings', reference: 'outputMonitor', direction: 'within' },
     { panel: 'channelTest', reference: 'shows', direction: 'below', size: 300 },
     { panel: 'visualizer3d', reference: 'channelTest', direction: 'within' },
     { panel: 'cuelists', reference: 'shows', direction: 'within', inactive: true },
@@ -51,8 +52,7 @@ export const ROLE_LAYOUTS: Readonly<Record<Role, LayoutSpec>> = {
     { panel: 'aiReview', reference: 'outputMonitor', direction: 'within', inactive: true },
     { panel: 'programmer', reference: 'outputMonitor', direction: 'within', inactive: true },
     { panel: 'playback', reference: 'cuelists', direction: 'within', inactive: true },
-    { panel: 'surfaces', reference: 'outputSettings', direction: 'within', inactive: true },
-    { panel: 'rdm', reference: 'outputSettings', direction: 'within', inactive: true },
+    { panel: 'rdm', reference: 'outputMonitor', direction: 'within', inactive: true },
   ],
 };
 

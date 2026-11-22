@@ -2,7 +2,7 @@ import type { PanelDefinition } from '../panels/panel-definition.js';
 import type { TranslationKey } from '../i18n/index.js';
 
 /**
- * Headings of the "Add panel" menu. The list has 30 entries, so it is split into groups a
+ * Headings of the "Add panel" menu. The list has 21 entries, so it is split into groups a
  * volunteer can scan. The mapping lives here, not on each panel, so a new panel needs no change
  * to find a home: until it is listed below it shows up under "More".
  */
@@ -11,8 +11,6 @@ export const PANEL_GROUPS = {
   program: { labelKey: 'panelGroups.program' },
   rig: { labelKey: 'panelGroups.rig' },
   output: { labelKey: 'panelGroups.output' },
-  connect: { labelKey: 'panelGroups.connect' },
-  admin: { labelKey: 'panelGroups.admin' },
   more: { labelKey: 'panelGroups.more' },
 } as const satisfies Record<string, { labelKey: TranslationKey }>;
 
@@ -39,16 +37,7 @@ const GROUP_OF: Readonly<Record<string, PanelGroupId>> = {
   visualizer3d: 'rig',
   rdm: 'rig',
   outputMonitor: 'output',
-  outputSettings: 'output',
   channelTest: 'output',
-  surfaces: 'connect',
-  propresenter: 'connect',
-  integrations: 'connect',
-  adminUsers: 'admin',
-  adminRoles: 'admin',
-  adminTokens: 'admin',
-  adminSettings: 'admin',
-  adminAudit: 'admin',
 };
 
 export interface PanelGroup {

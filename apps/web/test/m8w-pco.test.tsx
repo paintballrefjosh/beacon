@@ -5,14 +5,14 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { cueSheetPanel } from '../src/panels/cue-sheet.js';
 import { cuelistsPanel } from '../src/panels/cuelists.js';
-import { integrationsPanel } from '../src/panels/integrations/integrations-panel.js';
+import { integrationsSection } from '../src/panels/integrations/integrations-panel.js';
 import type { PanelProps } from '../src/panels/panel-definition.js';
 import { PcoImportWizard } from '../src/panels/pco-import-wizard.js';
 import { cueFocus } from '../src/state/cue-focus.js';
 import { makeCue, makeCuelist } from './program-helpers.js';
 import { FakeM8, PCO_SECRET, renderM8 } from './m8w-helpers.js';
 
-const Integrations = integrationsPanel.component;
+const Integrations = integrationsSection.component;
 const Cuelists = cuelistsPanel.component;
 const CueSheet = cueSheetPanel.component;
 const props = {} as PanelProps;
@@ -21,14 +21,14 @@ beforeEach(() => cueFocus.clear());
 
 describe('Planning Center connection (Integrations panel)', () => {
   it('is an Admin panel', () => {
-    expect(integrationsPanel.id).toBe('integrations');
-    expect(integrationsPanel.permission).toBe('surfaces.configure');
+    expect(integrationsSection.id).toBe('integrations');
+    expect(integrationsSection.permission).toBe('surfaces.configure');
   });
 
   it('connects with an Application ID and Secret and never shows the secret again', async () => {
     const user = userEvent.setup();
     const fake = new FakeM8();
-    renderM8(<Integrations {...props} />, { fake });
+    renderM8(<Integrations />, { fake });
     expect(await screen.findByText('Not connected to Planning Center.')).toBeInTheDocument();
 
     const secret = screen.getByLabelText('Secret');
@@ -62,7 +62,7 @@ describe('Planning Center connection (Integrations panel)', () => {
       message: 'Planning Center rejected the token',
       organization: null,
     };
-    renderM8(<Integrations {...props} />, { fake });
+    renderM8(<Integrations />, { fake });
     await user.type(await screen.findByLabelText('Application ID'), 'app');
     await user.type(screen.getByLabelText('Secret'), 'wrong');
     await user.click(screen.getByRole('button', { name: 'Connect' }));
@@ -84,7 +84,7 @@ describe('Planning Center connection (Integrations panel)', () => {
         organization: 'Grace Community Church',
       },
     };
-    renderM8(<Integrations {...props} />, { fake });
+    renderM8(<Integrations />, { fake });
     expect(await screen.findByText('Configured as app-id-123')).toBeInTheDocument();
     expect(screen.queryByLabelText('Secret')).toBeNull();
 
@@ -104,7 +104,7 @@ describe('Planning Center connection (Integrations panel)', () => {
   });
 
   it('links to the page where tokens are created', async () => {
-    renderM8(<Integrations {...props} />, { fake: new FakeM8() });
+    renderM8(<Integrations />, { fake: new FakeM8() });
     const link = await screen.findByRole('link', {
       name: /api\.planningcenteronline\.com\/personal_access_tokens/,
     });

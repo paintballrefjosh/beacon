@@ -74,13 +74,13 @@ describe('top bar: layout undo and redo', () => {
       <TopBar {...topBarProps} layoutLocked layoutHistory={history()} />,
       { program: new FakeProgram(), role: 'operator', layoutLocked: true },
     );
-    await screen.findByRole('button', { name: 'Theme' });
+    await screen.findByRole('menubar');
     expect(screen.queryByRole('button', { name: 'Undo panel change' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Redo panel change' })).toBeNull();
     locked.unmount();
 
     renderProgram(<TopBar {...topBarProps} />, { program: new FakeProgram() });
-    await screen.findByRole('button', { name: 'Theme' });
+    await screen.findByRole('menubar');
     expect(screen.queryByRole('button', { name: 'Undo panel change' })).toBeNull();
   });
 });
@@ -163,7 +163,7 @@ describe('Add panel menu groups', () => {
     await user.click(await screen.findByRole('button', { name: 'Add panel' }));
     const menu = await screen.findByTestId('add-panel-menu');
     const groups = within(menu).getAllByRole('group');
-    expect(groups.length).toBeGreaterThanOrEqual(5);
+    expect(groups.length).toBeGreaterThanOrEqual(4);
     expect(within(menu).getByText('Run the show')).toBeInTheDocument();
     expect(within(menu).getByRole('menuitem', { name: /^Patch/ })).toBeInTheDocument();
     expect(within(menu).getAllByRole('menuitem').length).toBe(PANELS.length);

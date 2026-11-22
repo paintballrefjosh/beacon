@@ -1,13 +1,11 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { integrationsPanel } from '../src/panels/integrations/integrations-panel.js';
+import { integrationsSection } from '../src/panels/integrations/integrations-panel.js';
 import { ProPresenterConnections } from '../src/panels/integrations/propresenter-connections.js';
-import type { PanelProps } from '../src/panels/panel-definition.js';
 import { FakePP, makeConnection, renderPP } from './pp-helpers.js';
 
-const props = {} as PanelProps;
-const Integrations = integrationsPanel.component;
+const Integrations = integrationsSection.component;
 
 async function ready(view: ReturnType<typeof renderPP>) {
   await waitFor(() =>
@@ -17,11 +15,10 @@ async function ready(view: ReturnType<typeof renderPP>) {
 
 describe('Integrations panel', () => {
   it('is an Admin-level singleton and lists the ProPresenter section', async () => {
-    expect(integrationsPanel.id).toBe('integrations');
-    expect(integrationsPanel.permission).toBe('surfaces.configure');
-    expect(integrationsPanel.singleton).toBe(true);
+    expect(integrationsSection.id).toBe('integrations');
+    expect(integrationsSection.permission).toBe('surfaces.configure');
     const fake = new FakePP();
-    renderPP(<Integrations {...props} />, { fake });
+    renderPP(<Integrations />, { fake });
     const tab = await screen.findByRole('tab', { name: 'ProPresenter' });
     // Planning Center comes first for Admins (`integrations.manage`); pick ProPresenter.
     fireEvent.click(tab);

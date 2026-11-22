@@ -18,7 +18,7 @@ import panel from '../ui/panel.module.css';
 import { useToast } from '../ui/toast.js';
 import admin from './admin.module.css';
 import { ConnectAiDialog } from './connect-ai-dialog.js';
-import { definePanel } from './panel-definition.js';
+import { defineSection } from '../settings/section-definition.js';
 
 export type TokenState = 'active' | 'revoked' | 'expired';
 
@@ -381,12 +381,12 @@ function TokensPanel() {
   );
 }
 
-export const adminTokensPanel = definePanel({
+export const adminTokensSection = defineSection({
+  group: 'admin',
   id: 'adminTokens',
   titleKey: 'admin.tokens.panelTitle',
   descriptionKey: 'admin.tokens.panelDescription',
   icon: KeyIcon,
   component: TokensPanel,
   permission: 'integrations.manage',
-  singleton: true,
 });

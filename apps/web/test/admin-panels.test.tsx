@@ -3,21 +3,27 @@ import type { Permission, Role } from '@beacon/core';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { adminAuditPanel, auditFiltersFrom, EMPTY_AUDIT_FORM } from '../src/panels/admin-audit.js';
 import {
-  adminRolesPanel,
+  adminAuditSection,
+  auditFiltersFrom,
+  EMPTY_AUDIT_FORM,
+} from '../src/panels/admin-audit.js';
+import {
+  adminRolesSection,
   isGranted,
   permissionsRemoved,
   withPermission,
 } from '../src/panels/admin-roles.js';
-import { adminSettingsPanel, buildSettingsPatch, draftFrom } from '../src/panels/admin-settings.js';
-import { adminTokensPanel, endOfDayIso, tokenState } from '../src/panels/admin-tokens.js';
-import { adminUsersPanel, pinProblem } from '../src/panels/admin-users.js';
-import type { PanelProps } from '../src/panels/panel-definition.js';
-import { availablePanels } from '../src/panels/registry.js';
+import {
+  adminSettingsSection,
+  buildSettingsPatch,
+  draftFrom,
+} from '../src/panels/admin-settings.js';
+import { adminTokensSection, endOfDayIso, tokenState } from '../src/panels/admin-tokens.js';
+import { adminUsersSection, pinProblem } from '../src/panels/admin-users.js';
+import { availableSections } from '../src/settings/registry.js';
 import { FakeProgram, renderProgram } from './program-helpers.js';
 
-const props = {} as PanelProps;
 const AT = '2026-03-01T10:00:00.000Z';
 
 const user = (id: string, name: string, role: Role, extra: Record<string, unknown> = {}) => ({
@@ -73,20 +79,20 @@ function program(): FakeProgram {
   return p;
 }
 
-describe('Admin panels are gated by permission, not by role name', () => {
+describe('Admin screens are gated by permission, not by role name', () => {
   const can = (held: Permission[]) => (permission: Permission | null) =>
     permission === null || held.includes(permission);
 
   it('declare the permission they need', () => {
-    expect(adminUsersPanel.permission).toBe('users.manage');
-    expect(adminRolesPanel.permission).toBe('users.manage');
-    expect(adminTokensPanel.permission).toBe('integrations.manage');
-    expect(adminSettingsPanel.permission).toBe('system.settings');
-    expect(adminAuditPanel.permission).toBe('users.manage');
+    expect(adminUsersSection.permission).toBe('users.manage');
+    expect(adminRolesSection.permission).toBe('users.manage');
+    expect(adminTokensSection.permission).toBe('integrations.manage');
+    expect(adminSettingsSection.permission).toBe('system.settings');
+    expect(adminAuditSection.permission).toBe('users.manage');
   });
 
   it('are offered only to holders of that permission', () => {
-    const ids = (held: Permission[]) => availablePanels(can(held)).map((p) => p.id);
+    const ids = (held: Permission[]) => availableSections(can(held)).map((p) => p.id);
     expect(ids([...DEFAULT_ROLE_PERMISSIONS.operator])).not.toEqual(
       expect.arrayContaining(['adminUsers']),
     );
@@ -110,10 +116,10 @@ describe('Admin panels are gated by permission, not by role name', () => {
 });
 
 describe('Users panel', () => {
-  const Users = adminUsersPanel.component;
+  const Users = adminUsersSection.component;
 
   it('lists users with role, layout lock and last sign-in; marks you', async () => {
-    renderProgram(<Users {...props} />, { program: program() });
+    renderProgram(<Users />, { program: program() });
     const sarah = await screen.findByTestId('user-row-Sarah');
     expect(within(sarah).getByLabelText('Role of Sarah')).toHaveValue('operator');
     expect(within(sarah).getByLabelText('Layout locked for Sarah')).not.toBeChecked();
@@ -131,7 +137,7 @@ describe('Users panel', () => {
     const p = program();
     p.on('user.create', (input) => user('u-tess', String(input['name']), input['role'] as Role));
     const ui = userEvent.setup();
-    renderProgram(<Users {...props} />, { program: p });
+    renderProgram(<Users />, { program: p });
     await ui.click(await screen.findByRole('button', { name: 'New user' }));
     const dialog = await screen.findByRole('dialog', { name: 'New user' });
 
@@ -166,7 +172,7 @@ describe('Users panel', () => {
     const p = program();
     p.on('user.update', (input) => ({ ...(p.users[1] as object), ...input }));
     const ui = userEvent.setup();
-    renderProgram(<Users {...props} />, { program: p });
+    renderProgram(<Users />, { program: p });
     const sarah = await screen.findByTestId('user-row-Sarah');
     await ui.selectOptions(within(sarah).getByLabelText('Role of Sarah'), 'programmer');
     await waitFor(() => expect(p.callsOf('user.update')).toHaveLength(1));
@@ -181,7 +187,7 @@ describe('Users panel', () => {
     p.on('user.setPin', () => p.users[1]);
     p.on('user.delete', () => ({}));
     const ui = userEvent.setup();
-    renderProgram(<Users {...props} />, { program: p });
+    renderProgram(<Users />, { program: p });
     const sarah = await screen.findByTestId('user-row-Sarah');
 
     await ui.click(within(sarah).getByRole('button', { name: 'Reset PIN' }));
@@ -211,7 +217,7 @@ describe('Users panel', () => {
 });
 
 describe('Role permissions panel', () => {
-  const Roles = adminRolesPanel.component;
+  const Roles = adminRolesSection.component;
 
   it('computes grants, overrides and what a save would remove', () => {
     expect(isGranted('operator', 'rdm.view', {})).toBe(true);
@@ -230,7 +236,7 @@ describe('Role permissions panel', () => {
   });
 
   it('shows the matrix with the defaults ticked', async () => {
-    renderProgram(<Roles {...props} />, { program: program() });
+    renderProgram(<Roles />, { program: program() });
     expect(
       await screen.findByLabelText('Operator: GO, Back, release, masters, blackout'),
     ).toBeChecked();
@@ -246,7 +252,7 @@ describe('Role permissions panel', () => {
     const p = program();
     p.on('role.setPermissions', (input) => rolePermissions(input['overrides'] as never));
     const ui = userEvent.setup();
-    renderProgram(<Roles {...props} />, { program: p });
+    renderProgram(<Roles />, { program: p });
     await ui.click(await screen.findByLabelText('Operator: View RDM devices and sensors'));
     await ui.click(screen.getByLabelText('Programmer: Patch fixtures and edit the venue'));
     await ui.click(screen.getByRole('button', { name: 'Save changes' }));
@@ -265,7 +271,7 @@ describe('Role permissions panel', () => {
     p.rolePermissions = rolePermissions({ operator: { 'rdm.view': false } });
     p.on('role.setPermissions', (input) => rolePermissions(input['overrides'] as never));
     const ui = userEvent.setup();
-    renderProgram(<Roles {...props} />, { program: p });
+    renderProgram(<Roles />, { program: p });
     const rdm = await screen.findByLabelText('Operator: View RDM devices and sensors');
     expect(rdm).not.toBeChecked();
     await ui.click(screen.getByLabelText('Operator: Patch fixtures and edit the venue'));
@@ -283,7 +289,7 @@ describe('Role permissions panel', () => {
     const p = program();
     p.on('role.setPermissions', (input) => rolePermissions(input['overrides'] as never));
     const ui = userEvent.setup();
-    renderProgram(<Roles {...props} />, { program: p });
+    renderProgram(<Roles />, { program: p });
     await ui.click(await screen.findByLabelText('Admin: Edit their own layouts'));
     expect(screen.getByRole('status')).toHaveTextContent('remove permissions from your own role');
     await ui.click(screen.getByRole('button', { name: 'Save changes' }));
@@ -295,14 +301,14 @@ describe('Role permissions panel', () => {
   });
 
   it('covers every permission', async () => {
-    renderProgram(<Roles {...props} />, { program: program() });
+    renderProgram(<Roles />, { program: program() });
     await screen.findByRole('table', { name: 'Role permissions' });
     expect(screen.getAllByRole('row')).toHaveLength(PERMISSIONS.length + 1);
   });
 });
 
 describe('API tokens panel', () => {
-  const Tokens = adminTokensPanel.component;
+  const Tokens = adminTokensSection.component;
   const token = (name: string, extra: Record<string, unknown> = {}) => ({
     id: `t-${name}`,
     name,
@@ -333,7 +339,7 @@ describe('API tokens panel', () => {
       token('Old', { revokedAt: AT }),
       token('Custom', { role: null, permissions: ['show.view', 'playback.run'] }),
     ];
-    renderProgram(<Tokens {...props} />, { program: p });
+    renderProgram(<Tokens />, { program: p });
     expect(await screen.findByTestId('token-row-Companion')).toHaveTextContent('Active');
     expect(screen.getByTestId('token-row-Old')).toHaveTextContent('Revoked');
     expect(screen.getByTestId('token-row-Custom')).toHaveTextContent('2 permissions');
@@ -351,7 +357,7 @@ describe('API tokens panel', () => {
     const ui = userEvent.setup({ writeToClipboard: false });
     const writeText = vi.fn(() => Promise.resolve());
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
-    renderProgram(<Tokens {...props} />, { program: p });
+    renderProgram(<Tokens />, { program: p });
     await ui.click(await screen.findByRole('button', { name: 'New token' }));
     const dialog = await screen.findByRole('dialog', { name: 'New API token' });
 
@@ -393,7 +399,7 @@ describe('API tokens panel', () => {
     p.tokens = [token('Companion')];
     p.on('token.revoke', () => ({}));
     const ui = userEvent.setup();
-    renderProgram(<Tokens {...props} />, { program: p });
+    renderProgram(<Tokens />, { program: p });
     await ui.click(
       within(await screen.findByTestId('token-row-Companion')).getByRole('button', {
         name: 'Revoke',
@@ -408,7 +414,7 @@ describe('API tokens panel', () => {
 });
 
 describe('Settings panel', () => {
-  const Settings = adminSettingsPanel.component;
+  const Settings = adminSettingsSection.component;
 
   it('builds a patch of just the changed fields and rejects bad values', () => {
     const base = SETTINGS as never;
@@ -436,7 +442,7 @@ describe('Settings panel', () => {
     const p = program();
     p.on('settings.update', (input) => ({ ...SETTINGS, ...input }));
     const ui = userEvent.setup();
-    renderProgram(<Settings {...props} />, { program: p });
+    renderProgram(<Settings />, { program: p });
     const confirmAll = await screen.findByLabelText('Ask before Release All');
     expect(confirmAll).toBeChecked();
     expect(screen.getByLabelText('Ask before Restore House Look')).not.toBeChecked();
@@ -463,7 +469,7 @@ describe('Settings panel', () => {
 });
 
 describe('Audit log panel', () => {
-  const Audit = adminAuditPanel.component;
+  const Audit = adminAuditSection.component;
   const entry = (n: number, command = 'cuelist.go', extra: Record<string, unknown> = {}) => ({
     id: `e${n}`,
     at: new Date(Date.parse(AT) - n * 1000).toISOString(),
@@ -516,7 +522,7 @@ describe('Audit log panel', () => {
       },
     ];
     const ui = userEvent.setup();
-    renderProgram(<Audit {...props} />, { program: p });
+    renderProgram(<Audit />, { program: p });
     const rows = await screen.findAllByTestId('audit-row');
     expect(rows).toHaveLength(2);
     expect(rows[0]).toHaveTextContent('cuelist.go');
@@ -537,7 +543,7 @@ describe('Audit log panel', () => {
       { entries: [entry(3)], nextCursor: null },
     ];
     const ui = userEvent.setup();
-    renderProgram(<Audit {...props} />, { program: p });
+    renderProgram(<Audit />, { program: p });
     expect(await screen.findAllByTestId('audit-row')).toHaveLength(2);
     expect(p.auditQueries[0]).toMatchObject({ limit: 100 });
     expect(p.auditQueries[0]).not.toHaveProperty('before');
@@ -553,7 +559,7 @@ describe('Audit log panel', () => {
     const p = program();
     p.auditPages = [{ entries: [entry(1)], nextCursor: null }];
     const ui = userEvent.setup();
-    renderProgram(<Audit {...props} />, { program: p });
+    renderProgram(<Audit />, { program: p });
     await screen.findAllByTestId('audit-row');
     await ui.selectOptions(screen.getByLabelText('Category'), 'playback');
     await ui.selectOptions(screen.getByLabelText('Via'), 'ui');

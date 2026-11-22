@@ -5,6 +5,7 @@ import { BeaconClient } from '@beacon/client';
 import { FakeEngine, createServer } from '@beacon/server';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { setTheme as pickTheme } from './menu.js';
 
 /**
  * Workspace and Patch feedback from the first Windows test: layout undo/redo, the Add panel menu
@@ -81,8 +82,7 @@ async function closeAllPanels(page: Page): Promise<void> {
 const settle = (page: Page) => page.waitForTimeout(600);
 
 async function setTheme(page: Page, theme: 'Dark' | 'Light'): Promise<void> {
-  await page.getByRole('button', { name: 'Theme' }).click();
-  await page.getByRole('menuitemradio', { name: theme }).click();
+  await pickTheme(page, theme);
   await expect(page.locator('html')).toHaveAttribute('data-theme', theme.toLowerCase());
 }
 

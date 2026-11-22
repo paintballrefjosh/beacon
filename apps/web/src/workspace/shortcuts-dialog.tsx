@@ -14,6 +14,7 @@ import {
 import type { ShortcutAction } from '../state/shortcut-registry.js';
 import { Button } from '../ui/button.js';
 import { Modal } from '../ui/dialog.js';
+import { restoreMenuFocus } from './menu-focus.js';
 import styles from './shortcuts-dialog.module.css';
 
 /** One key press shown as keycaps ("Shift" "Space"). */
@@ -109,6 +110,7 @@ export function ShortcutsDialog(props: { open: boolean; onOpenChange: (open: boo
       open={props.open}
       onOpenChange={props.onOpenChange}
       title={t('shortcuts.title')}
+      onCloseAutoFocus={restoreMenuFocus}
       description={t('shortcuts.description')}
       wide
       onEscapeKeyDown={(event) => {

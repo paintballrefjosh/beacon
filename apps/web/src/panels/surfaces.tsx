@@ -29,7 +29,7 @@ import controls from '../ui/controls.module.css';
 import { PlusIcon, SlidersIcon } from '../ui/icons.js';
 import panel from '../ui/panel.module.css';
 import { useToast } from '../ui/toast.js';
-import { definePanel } from './panel-definition.js';
+import { defineSection } from '../settings/section-definition.js';
 import { BindingDialog, PresetDialog, SurfaceDialog } from './surfaces-dialogs.js';
 import { ControlMap } from './surfaces-layout.js';
 import { TargetPicker } from './surfaces-learn.js';
@@ -493,12 +493,12 @@ function SurfacesPanel() {
   );
 }
 
-export const surfacesPanel = definePanel({
+export const surfacesSection = defineSection({
+  group: 'setup',
   id: 'surfaces',
   titleKey: 'surfaces.panelTitle',
   descriptionKey: 'surfaces.panelDescription',
   icon: SlidersIcon,
   component: SurfacesPanel,
   permission: 'surfaces.configure',
-  singleton: true,
 });

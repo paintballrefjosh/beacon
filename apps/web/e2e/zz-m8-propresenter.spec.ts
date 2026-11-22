@@ -6,6 +6,7 @@ import { FakeEngine, createServer } from '@beacon/server';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { z } from 'zod';
+import { closeSettings, openSettings } from './menu.js';
 import { MockProPresenter } from './mock-propresenter.js';
 
 /**
@@ -160,20 +161,21 @@ test('ProPresenter slides fire cues through a follow-the-slides rule', async ({ 
   await closeAllPanels(page);
 
   // ---- connect --------------------------------------------------------------------------------
-  await addPanel(page, /^Integrations/);
+  const win = await openSettings(page, 'Setup', /^Integrations/);
   await page.getByRole('tab', { name: 'ProPresenter' }).click();
   await expect(page.getByRole('tab', { name: 'ProPresenter' })).toHaveAttribute(
     'aria-selected',
     'true',
   );
   await page.getByRole('button', { name: 'Add connection' }).first().click();
-  const connectDialog = page.getByRole('dialog');
+  // The Settings window stays open under the dialogs a section opens: the newest dialog is last.
+  const connectDialog = page.getByRole('dialog').last();
   await connectDialog.getByLabel('Name').fill('Sanctuary');
   await connectDialog.getByLabel('Host').fill('127.0.0.1');
   await connectDialog.getByLabel('Port').fill(String(mock.port));
   await shot(page, 'connection-form');
   await connectDialog.getByRole('button', { name: 'Add connection' }).click();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('dialog')).toHaveCount(1);
 
   const connection = page.getByTestId('pp-connection-Sanctuary');
   await expect(connection.getByTestId('pp-state')).toHaveText('Connected', { timeout: 15_000 });
@@ -182,10 +184,10 @@ test('ProPresenter slides fire cues through a follow-the-slides rule', async ({ 
   await shot(page, 'connected');
 
   // ---- the rule --------------------------------------------------------------------------------
-  await addPanel(page, /^ProPresenter triggers/);
+  await win.getByRole('button', { name: 'ProPresenter triggers' }).click();
   await expect(page.getByTestId('monitor-now-Sanctuary')).toHaveText('Amazing Grace · slide 1');
   await page.getByRole('button', { name: 'Add rule' }).first().click();
-  const editor = page.getByRole('dialog');
+  const editor = page.getByRole('dialog').last();
   await editor
     .getByRole('button', { name: /^Use the current presentation: Amazing Grace/ })
     .click();
@@ -204,7 +206,7 @@ test('ProPresenter slides fire cues through a follow-the-slides rule', async ({ 
   await shot(page, 'rule-editor');
   await editor.getByRole('button', { name: 'Hide the slide list' }).click();
   await editor.getByRole('button', { name: 'Add rule' }).click();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(page.getByRole('dialog')).toHaveCount(1);
 
   const summary = page.locator('[data-testid^="summary-"]').first();
   await expect(summary).toContainText(
@@ -215,6 +217,7 @@ test('ProPresenter slides fire cues through a follow-the-slides rule', async ({ 
   await shot(page, 'rule-list');
 
   // ---- slides fire cues ------------------------------------------------------------------------
+  await closeSettings(page);
   await addPanel(page, /^Service/);
   const current = page.locator('[data-role="current"]');
   expect(await activeCue()).toBeNull();
@@ -243,7 +246,7 @@ test('ProPresenter slides fire cues through a follow-the-slides rule', async ({ 
   await expect(current).toContainText('Cue 3');
 
   // The rule shows when it last fired.
-  await page.getByRole('tab', { name: 'ProPresenter triggers' }).click();
+  await openSettings(page, 'Setup', /^ProPresenter triggers/);
   await expect(fired).toHaveAttribute('data-state', 'ok');
   await expect(fired).toContainText('Fired');
   // The monitor follows the other song too.

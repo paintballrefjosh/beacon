@@ -226,7 +226,7 @@ describe('top bar AI button', () => {
     unmount();
 
     renderProgram(<TopBar {...topBarProps} />, { program: setup(), role: 'operator' });
-    await screen.findByRole('button', { name: 'Theme' });
+    await screen.findByRole('menubar');
     expect(screen.queryByRole('button', { name: /AI:/ })).toBeNull();
   });
 });

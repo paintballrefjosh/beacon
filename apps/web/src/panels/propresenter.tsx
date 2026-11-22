@@ -22,7 +22,7 @@ import controls from '../ui/controls.module.css';
 import { ConfirmDialog } from '../ui/dialog.js';
 import { ListIcon, PlusIcon } from '../ui/icons.js';
 import panel from '../ui/panel.module.css';
-import { definePanel } from './panel-definition.js';
+import { defineSection } from '../settings/section-definition.js';
 import { RuleEditorDialog } from './propresenter-rule-editor.js';
 import { RuleSummary } from './propresenter-summary.js';
 import styles from './propresenter.module.css';
@@ -340,12 +340,12 @@ function ProPresenterPanel() {
   );
 }
 
-export const proPresenterPanel = definePanel({
+export const proPresenterSection = defineSection({
+  group: 'setup',
   id: 'propresenter',
   titleKey: 'propresenter.panelTitle',
   descriptionKey: 'propresenter.panelDescription',
   icon: ListIcon,
   component: ProPresenterPanel,
   permission: 'program.edit',
-  singleton: true,
 });

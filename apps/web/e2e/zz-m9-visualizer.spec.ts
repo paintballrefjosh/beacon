@@ -6,6 +6,7 @@ import { RealEngine, createServer } from '@beacon/server';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { z } from 'zod';
+import { setTheme } from './menu.js';
 
 /**
  * M9 exit criterion (SPEC §16): "Room render matches a programmed cue in Live and Preview."
@@ -406,13 +407,11 @@ test('M9 exit: the 3D room render matches a programmed cue in Live and Preview',
     ['Dim (stage)', 'live-dim-cue1-foh'],
     ['Light', 'live-light-cue1-foh'],
   ] as const) {
-    await page.getByRole('button', { name: 'Theme' }).click();
-    await page.getByRole('menuitemradio', { name: theme }).click();
+    await setTheme(page, theme);
     await page.waitForTimeout(300);
     await shot(page, name);
   }
-  await page.getByRole('button', { name: 'Theme' }).click();
-  await page.getByRole('menuitemradio', { name: 'Dark' }).click();
+  await setTheme(page, 'Dark');
 
   const stats = await page.evaluate(() => (window as VizWindow).__beaconViz?.stats());
   expect(stats?.frames ?? 0).toBeGreaterThan(0);
