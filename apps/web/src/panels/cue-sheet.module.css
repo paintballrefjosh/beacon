@@ -142,7 +142,7 @@
 }
 
 .live {
-  --cue-fill: var(--ok-bg);
+  --cue-fill: var(--ok-fill);
 }
 
 .live::before,
@@ -162,8 +162,8 @@
 
 /* Beats the table's grey hover: the running row keeps its green and just gets lighter. */
 .cueRow.live[data-live='true']:hover {
-  --cue-fill: var(--ok-bg-hover);
-  background: var(--ok-bg-hover);
+  --cue-fill: var(--ok-fill-hover);
+  background: var(--ok-fill-hover);
 }
 
 .cueRow.live[data-live='true'][data-fading='true']:hover {

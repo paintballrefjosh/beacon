@@ -216,7 +216,7 @@ test('Cue Sheet: double-click edit, layouts, progress, column help and colours',
     await row(2)
       .getByTestId('cue-fill')
       .evaluate((el) => getComputedStyle(el).backgroundColor),
-  ).toBe(await token(page, '--ok-bg'));
+  ).toBe(await token(page, '--ok-fill'));
   await expect.poll(() => amount(row(2)), { timeout: 10_000 }).toBe(1);
   await expect(row(2)).not.toHaveAttribute('data-fading', 'true');
   await page.waitForTimeout(300);
@@ -230,9 +230,9 @@ test('Cue Sheet: double-click edit, layouts, progress, column help and colours',
     await row(2)
       .getByTestId('cue-fill')
       .evaluate((el) => getComputedStyle(el).backgroundColor),
-  ).toBe(await token(page, '--ok-bg-hover'));
+  ).toBe(await token(page, '--ok-fill-hover'));
   expect(await row(2).evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(
-    await token(page, '--ok-bg-hover'),
+    await token(page, '--ok-fill-hover'),
   );
   await shot(page, 'vertical-hover-running');
   // ...and selected and running at once is a green row with the yellow border.
