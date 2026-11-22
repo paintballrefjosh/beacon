@@ -1,5 +1,8 @@
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { BeaconClient } from '@beacon/client';
+import { RealEngine, createServer } from '@beacon/server';
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { z } from 'zod';
@@ -13,7 +16,42 @@ import { cuelistTab } from './dock.js';
  */
 
 const SHOTS = process.env['E2E_SHOTS'];
-const BASE = `http://127.0.0.1:${process.env['E2E_PORT'] ?? 18080}`;
+const PORT = Number(process.env['E2E_PORT'] ?? 18080) + 10;
+const BASE = `http://127.0.0.1:${PORT}`;
+
+/*
+ * Its own server (E2E_PORT + 10): the shared one carries the Show Lock and the Admin's saved
+ * layout of the specs before it, and this spec changes both (it closes every panel, and the
+ * menu is off while Show Lock is on).
+ */
+let stopServer: (() => Promise<void>) | undefined;
+
+test.beforeAll(async () => {
+  const dataDir = mkdtempSync(join(tmpdir(), 'beacon-e2e-cuemenu-'));
+  const server = createServer({
+    dataDir,
+    host: '127.0.0.1',
+    port: PORT,
+    logLevel: 'warn',
+    engine: new RealEngine(),
+  });
+  await server.app.ready();
+  await server.services.auth.bootstrapAdmin({
+    name: 'Admin',
+    credential: { kind: 'pin', secret: '1234' },
+  });
+  await server.listen();
+  stopServer = async () => {
+    await server.close();
+    rmSync(dataDir, { recursive: true, force: true });
+  };
+});
+
+test.afterAll(async () => {
+  await stopServer?.();
+});
+
+test.use({ baseURL: BASE });
 
 async function shot(page: Page, name: string): Promise<void> {
   if (!SHOTS) return;
@@ -348,4 +386,20 @@ test('Cue menu: copy, cut, paste, paste special, duplicate, insert, undo and reo
     .poll(async () => (await cuesOf(tight)).map((c) => c.name))
     .toEqual(['Open', 'Near A', 'End', 'Near B']);
   expect(await numbersOf(tight)).toEqual(['1', '2', '2.5', '3']);
+
+  // ---- Show Lock keeps the programming as it is: the menu only copies, and nothing drags ------
+  await admin.rawCommand('show.lock', {});
+  await expect(page.getByRole('button', { name: 'Show Locked' })).toBeVisible();
+  await expect(row('1')).toHaveAttribute('draggable', 'false');
+  await row('1').locator('[data-col="name"]').click({ button: 'right' });
+  await expect(menu.getByRole('menuitem', { name: /^Copy/ })).not.toHaveAttribute(
+    'aria-disabled',
+    'true',
+  );
+  for (const name of [/^Cut/, /^Delete/, /^Insert cue before/, /^Duplicate cue/]) {
+    await expect(menu.getByRole('menuitem', { name })).toHaveAttribute('aria-disabled', 'true');
+  }
+  await page.keyboard.press('Escape');
+  await admin.rawCommand('show.unlock', {});
+  await expect(row('1')).toHaveAttribute('draggable', 'true');
 });
