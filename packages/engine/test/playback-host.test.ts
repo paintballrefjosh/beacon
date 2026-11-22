@@ -99,7 +99,7 @@ describe('EngineHost playback integration (worker + MemorySink)', () => {
     await host.start();
     host.loadProgram(
       program(slots(), [
-        cuelist('L', [cue('c1', { 0: 1 }, { timing: { fadeInSec: 0.5 } })]),
+        cuelist('L', [cue('c1', { 0: 1 }, { timing: { fadeSec: 0.5 } })]),
         cuelist('M', [cue('m1', { 2: 1 })]),
       ]),
     );

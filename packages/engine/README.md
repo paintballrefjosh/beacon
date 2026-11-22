@@ -123,11 +123,11 @@ is pending.
 `dirty[u - 1]`. Sinks still receive every universe on every frame (DMX needs continuous
 refresh); `frameEnd(info)` exposes `info.dirty` / `info.dirtyCount` for future use.
 
-**Cue transitions.** Per slot: from = the cuelist's current value, to = the cue value. Intensity
-going up uses fade-in/delay-in, going down fade-out/delay-out; other categories use
-`byCategory[category]` or fade-in/delay-in (a `byCategory.Intensity` override is ignored).
-Curves: linear, ease (smoothstep), snap (jumps at the end of the delay). Discrete slots
-(`snap: true`) jump at the end of the delay (`snapAt` 0) or at `snapAt` of the fade. Slots that do
+**Cue transitions.** Per slot: from = the cuelist's current value, to = the cue value. Every
+parameter (intensity up, intensity down and all other categories) starts at once and takes the
+cue's single `fadeSec`; there are no delays. Curves: linear, ease (smoothstep), snap (jumps as the
+cue starts). Discrete slots
+(`snap: true`) jump as the cue starts (`snapAt` 0) or at `snapAt` of the fade. Slots that do
 not change still count towards the cue's nominal completion time. Slots that share timing share a
 _transition group_, so a frame does one progress calculation per group plus an add/multiply per
 slot. Group ids are static per timing key (selector x discrete), which is what lets a cue that
@@ -160,7 +160,7 @@ forces it, and a test compares the two on randomised scenarios).
 - **Mark / move-in-black**: when a cue completes, for each fixture that is dark in this cuelist
   (every intensity slot it claims is 0) and that the cuelist controls (it claims an intensity
   slot of the fixture, or the next cue sets one), the next cue's non-intensity values are preset
-  using that cue's per-category fade (without its delay), if the next cue has `markEnabled`. A
+  using that cue's fade time, if the next cue has `markEnabled`. A
   colour-only cuelist never moves fixtures it does not light.
 
 **Loading cost.** `loadProgram` does the heavy work when the message arrives (between frames):
@@ -217,8 +217,8 @@ runs (`src/effects.ts`) and the global tempo (`src/tempo.ts`).
 - **Continuity.** An effect is identified by `ProgramEffect.id`. When the next cue has an
   effect with the same id it keeps running (no phase reset); if its rate changed, the start
   time is re-anchored so the phase does not jump. An id that is gone fades out over its
-  `fadeOutSec` (or the cue's fade-out time when 0); a new id fades in over `fadeInSec` (or the
-  cue's fade-in time when 0). A fade-out that is interrupted turns around from its current
+  `fadeOutSec` (or the cue's fade time when 0); a new id fades in over `fadeInSec` (or the
+  cue's fade time when 0). A fade-out that is interrupted turns around from its current
   level. The fade level blends linearly from the underlying value toward the effect.
 - **Release.** `release`/`releaseAll` fade the list's effects out over the release time; a
   list snapping off (time 0) stops them at once.

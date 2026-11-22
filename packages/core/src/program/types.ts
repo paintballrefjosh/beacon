@@ -54,16 +54,9 @@ export interface ProgramSlot {
   scaledBy: number;
 }
 
-/** Fade/delay seconds per category for one cue, intensity split into up/down. */
+/** How a cue fades: one time for every parameter (rising and falling intensity, all LTP). */
 export interface ProgramTiming {
-  /** Intensity going up (and all non-intensity categories unless overridden). */
-  fadeInSec: number;
-  delayInSec: number;
-  /** Intensity going down. */
-  fadeOutSec: number;
-  delayOutSec: number;
-  /** Overrides for non-intensity categories; absent = use fade-in/delay-in. */
-  byCategory: Partial<Record<AttributeCategory, { fadeSec: number; delaySec: number }>>;
+  fadeSec: number;
   curve: 'linear' | 'ease' | 'snap';
 }
 

@@ -228,7 +228,7 @@ describe('cueSchema / cuelistSchema', () => {
       effects: [],
       values: {},
     });
-    expect(c.timing.fadeInSec).toBe(2);
+    expect(c.timing).toEqual({ fadeSec: 2 });
   });
 
   it('validates cue numbers', () => {
@@ -244,14 +244,23 @@ describe('cueSchema / cuelistSchema', () => {
     ).toBe(true);
     expect(cueSchema.safeParse({ ...cue('1'), trigger: { kind: 'follow' } }).success).toBe(false);
     expect(cueSchema.safeParse({ ...cue('1'), trigger: { kind: 'bogus' } }).success).toBe(false);
-    expect(cueSchema.safeParse({ ...cue('1'), timing: { fadeInSec: -1 } }).success).toBe(false);
+    expect(cueSchema.safeParse({ ...cue('1'), timing: { fadeSec: -1 } }).success).toBe(false);
     expect(
       cueSchema.safeParse({
         ...cue('1'),
-        timing: { byCategory: { Color: { fadeSec: 5 } }, curve: 'ease' },
+        timing: { fadeSec: 5, curve: 'ease' },
         link: { cueId: newId<CueId>(), loopCount: 2 },
       }).success,
     ).toBe(true);
+  });
+
+  it('rejects the old split-timing fields with an error that names fadeSec', () => {
+    for (const old of ['fadeInSec', 'fadeOutSec', 'delayInSec', 'delayOutSec', 'byCategory']) {
+      const result = cueSchema.safeParse({ ...cue('1'), timing: { [old]: 3 } });
+      expect(result.success).toBe(false);
+      if (!result.success) expect(result.error.issues[0]?.message).toMatch(/fadeSec/);
+    }
+    expect(cueSchema.parse({ ...cue('1'), timing: {} }).timing.fadeSec).toBe(2);
   });
 
   it('cuelist applies defaults and rejects duplicate cue numbers/ids', () => {

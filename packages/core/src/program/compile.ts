@@ -122,21 +122,7 @@ function makeCollector(): { diagnostics: Diagnostic[]; report: (d: Diagnostic) =
 }
 
 function compileTiming(timing: Cue['timing']): ProgramTiming {
-  const byCategory: ProgramTiming['byCategory'] = {};
-  for (const [cat, v] of Object.entries(timing.byCategory ?? {})) {
-    byCategory[cat as keyof ProgramTiming['byCategory']] = {
-      fadeSec: v.fadeSec,
-      delaySec: v.delaySec,
-    };
-  }
-  return {
-    fadeInSec: timing.fadeInSec,
-    delayInSec: timing.delayInSec,
-    fadeOutSec: timing.fadeOutSec,
-    delayOutSec: timing.delayOutSec,
-    byCategory,
-    curve: timing.curve ?? 'linear',
-  };
+  return { fadeSec: timing.fadeSec, curve: timing.curve ?? 'linear' };
 }
 
 /**

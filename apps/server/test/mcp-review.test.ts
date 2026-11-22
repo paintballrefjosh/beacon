@@ -114,7 +114,7 @@ describe('review flow: marking', () => {
   it('shows the pending state to the AI and plays pending cues normally', async () => {
     const { rig, list, ai } = await setup();
     await okTool(ai, 'create_look', { targets: ['Front wash'], color: 'blue', intensity: 70 });
-    await okTool(ai, 'record_cue', { cuelist: 'Sunday', cueNumber: '5', fadeInSec: 0 });
+    await okTool(ai, 'record_cue', { cuelist: 'Sunday', cueNumber: '5', fadeSec: 0 });
     const lists = await okTool<{ pendingReviewCount: number }>(ai, 'list_cuelists');
     expect(lists.data.pendingReviewCount).toBe(1);
     await rig.h.ok('cuelist.jump', { cuelistId: list.id, cueNumber: '5' });

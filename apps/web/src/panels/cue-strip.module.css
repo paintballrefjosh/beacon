@@ -68,7 +68,7 @@
 }
 
 .live {
-  --cue-fill: var(--ok-bg);
+  --cue-fill: var(--ok-fill);
 }
 
 .live::before {
@@ -81,7 +81,7 @@
 }
 
 .live:hover {
-  --cue-fill: var(--ok-bg-hover);
+  --cue-fill: var(--ok-fill-hover);
 }
 
 /* A cue that is not running keeps the surface colour; a releasing one sits on its stripes. */
@@ -236,4 +236,21 @@
   .card {
     flex-basis: 150px;
   }
+}
+
+/* Dragging a cue to reorder: the dragged one fades, a bar shows where it would land. */
+.card[data-dragging='true'] {
+  opacity: 0.45;
+}
+
+.card[data-drop] {
+  z-index: 4;
+}
+
+.card[data-drop='before'] {
+  box-shadow: -5px 0 0 var(--accent);
+}
+
+.card[data-drop='after'] {
+  box-shadow: 5px 0 0 var(--accent);
 }

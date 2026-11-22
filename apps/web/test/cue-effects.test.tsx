@@ -4,7 +4,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { cueEditorPanel } from '../src/panels/cue-editor.js';
-import { cueSheetPanel } from '../src/panels/cue-sheet.js';
+import { cuelistTabsPanel as cueSheetPanel } from '../src/panels/cuelist-tabs.js';
 import type { PanelProps } from '../src/panels/panel-definition.js';
 import { cueFocus } from '../src/state/cue-focus.js';
 import { fixtureSelection } from '../src/state/selection.js';

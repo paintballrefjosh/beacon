@@ -35,11 +35,7 @@ export function slot(spec: Partial<ProgramSlot> & { key: string }): ProgramSlot 
 
 export function timing(spec: Partial<ProgramTiming> = {}): ProgramTiming {
   return {
-    fadeInSec: 0,
-    delayInSec: 0,
-    fadeOutSec: 0,
-    delayOutSec: 0,
-    byCategory: {},
+    fadeSec: 0,
     curve: 'linear',
     ...spec,
   };

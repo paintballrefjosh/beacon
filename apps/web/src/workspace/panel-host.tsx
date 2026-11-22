@@ -1,5 +1,5 @@
 import * as Menu from '@radix-ui/react-dropdown-menu';
-import { Component, createContext, useCallback, useContext, useState } from 'react';
+import { Component, createContext, useCallback, useContext, useEffect, useState } from 'react';
 import type { ErrorInfo, FunctionComponent, ReactNode } from 'react';
 import type {
   IDockviewHeaderActionsProps,
@@ -141,10 +141,23 @@ export function PanelTab({ api }: IDockviewPanelHeaderProps) {
   const Icon = definition?.icon;
   const Badge = definition?.tabBadge;
   const locked = useContext(LayoutLockContext);
+  // A panel that names its own tab (the selected cuelist) pushes the name through `setTitle`.
+  const [ownTitle, setOwnTitle] = useState<string | undefined>(api.title);
+  useEffect(() => {
+    setOwnTitle(api.title);
+    const subscription = api.onDidTitleChange((event) => setOwnTitle(event.title));
+    return () => subscription.dispose();
+  }, [api]);
+  const title =
+    definition?.dynamicTitle && ownTitle
+      ? ownTitle
+      : definition
+        ? t(definition.titleKey)
+        : ownTitle;
   return (
     <div className={styles.tab}>
       {Icon ? <Icon size={16} /> : null}
-      <span className={styles.tabTitle}>{definition ? t(definition.titleKey) : api.title}</span>
+      <span className={styles.tabTitle}>{title}</span>
       {Badge ? <Badge /> : null}
       {locked ? null : (
         <button

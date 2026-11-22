@@ -337,8 +337,7 @@ Cue {
   values: Record<FixtureId, Record<AttributeName, AttributeValue>>,
   effects: EffectInstance[],
   timing: {
-    fadeInSec, fadeOutSec, delayInSec, delayOutSec,
-    byCategory?: Partial<Record<AttributeCategory, { fadeSec, delaySec }>>,
+    fadeSec,                          // default 2; ONE time for every parameter, no delays
     curve?: 'linear'|'ease'|'snap',
   },
   trigger:
@@ -383,9 +382,16 @@ Cue {
   or **released**.
 
 ### 5.3 Timing & Transitions
-- Fades are per attribute. Intensity up uses fade-in/delay-in and intensity down uses fade-out/delay-out.
-  Other attributes use fade-in unless overridden by `byCategory`.
-- Discrete (capability) values snap at the end of delay, or at 50% of the fade (configurable).
+- A cue has one **Fade time** (`timing.fadeSec`, default 2 s). It applies to every parameter:
+  rising intensity, falling intensity and all LTP attributes (position, colour, beam, control)
+  cross-fade together over it. There are no separate in/out times and no delays; split timing
+  was removed on purpose to keep cue programming simple for volunteers. Show databases from
+  before this change are migrated to `fadeSec = max(old fade in, old fade out)`. Old API/MCP
+  input that still sends `fadeInSec`, `fadeOutSec`, `delayInSec`, `delayOutSec` or `byCategory`
+  is rejected with a validation error naming `fadeSec`.
+- The `snap` curve jumps to the new value as soon as the cue starts (the fade time then only sets
+  when the cue counts as complete for follow triggers). Discrete (capability) values snap at the
+  start of the fade, or at 50% of it (configurable).
 - **Mark (move-in-black):** if a fixture is at 0 intensity in the current cue and receives non-intensity
   changes in the next cue, those changes are preset during the current cue (after its fade completes).
   The cue sheet shows this as an "M" indicator. It can be disabled per cue.
@@ -546,7 +552,7 @@ description (used for OpenAPI, MCP and surface binding).
   `selection.prev`, `programmer.setAttribute`, `programmer.applyPreset`, `programmer.highlight`,
   `programmer.clear`, `programmer.setMode` (live/blind), `programmer.setTarget` (blind cue/preset)
 - **Recording:** `cue.record`, `cue.update`, `cue.insert`, `cue.delete`, `cue.move`, `cue.setMode`,
-  `cue.setTiming`, `preset.record`, `preset.update`, `group.record`, `effect.create`, `effect.update`
+  `cue.setTiming`, `cue.paste` (several cues added and/or changed in one undo step), `preset.record`, `preset.update`, `group.record`, `effect.create`, `effect.update`
 - **Patch:** `fixture.add`, `fixture.patch`, `fixture.unpatch`, `fixture.move`, `fixture.update`,
   `fixture.delete`
 - **RDM:** `rdm.discover`, `rdm.identify`, `rdm.setAddress`, `rdm.setPersonality`, `rdm.setLabel`
@@ -645,8 +651,7 @@ when; the change is pushed as `settings` events (`showLock`, `showLockedBy`).
 | **Programmer** | Attribute controls: intensity, color picker (wheel, RGB, swatches), position pad, beam controls; shows selection |
 | **Groups** | Group pool: tap to select |
 | **Presets** | Preset pools by category: tap to apply, record, update |
-| **Cuelists** | List of cuelists with GO/Back/Release and current/next cue |
-| **Cue Sheet** | Cues of a cuelist with timing, triggers and mode (blocked/tracking); selecting a cue drives Preview |
+| **Cuelists** | One tab per cuelist plus a **Live** tab (the programmer shown like a cue, with Clear, Record and Update cue); each tab has its own settings menu and a running dot. The selected cuelist's cues in a table or a horizontal strip with timing (one Fade time), trigger and mode (blocked/tracking), GO/Back/Release; selecting a cue drives Preview. Right-click a cue for Copy, Cut, Paste, Paste Special (choose fade, trigger, link, mark, mode, notes, effects and the intensity/color/position/beam values), Delete, Insert cue before/after and Duplicate; Ctrl+C/X/V work on the selection, between cuelists too, and every change is one undo step (`cue.paste`). Drag a cue (or press Alt+Up/Down, Alt+Left/Right) to reorder it: it is renumbered between its new neighbours (3 and 4 give 3.5), and if no number fits the panel offers to renumber the cuelist first |
 | **Cue Editor** | Per-fixture values in a cue, with tracked/recorded/released colouring |
 | **Effects** | Effect editor with a live waveform/phase preview |
 | **Playback / Faders** | Cuelist masters, grand master, blackout, tempo/tap |

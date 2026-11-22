@@ -252,11 +252,7 @@ describe('RealEngine', () => {
               slots: Int32Array.from([0]),
               values: Float32Array.from([1]),
               timing: {
-                fadeInSec: 0,
-                delayInSec: 0,
-                fadeOutSec: 0,
-                delayOutSec: 0,
-                byCategory: {},
+                fadeSec: 0,
                 curve: 'linear',
               },
               trigger: { kind: 'go' },

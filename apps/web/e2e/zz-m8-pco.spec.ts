@@ -116,7 +116,8 @@ test('M8 exit: connect Planning Center, import a plan, change it, sync', async (
 
   // ---- The wizard, from the Cuelists toolbar ------------------------------------------------
   await addPanel(page, /^Cuelists/);
-  await page.getByRole('button', { name: 'Import from Planning Center' }).click();
+  await page.getByRole('button', { name: 'Add cuelist' }).click();
+  await page.getByRole('menuitem', { name: 'Import from Planning Center…' }).click();
   const wizard = page.getByRole('dialog', { name: 'Import from Planning Center' });
   const plan = wizard.getByRole('radio', { name: /Advent 1/ });
   await expect(plan).toContainText('12 items');
@@ -140,7 +141,7 @@ test('M8 exit: connect Planning Center, import a plan, change it, sync', async (
     'Created cuelist 1 "Advent Sunday" with 12 cues.',
   );
   await shot(page, 'pco-wizard-summary');
-  await wizard.getByRole('button', { name: 'Open in Cue Sheet' }).click();
+  await wizard.getByRole('button', { name: 'Open in Cuelists' }).click();
 
   // ---- The Cue Sheet: names, notes, links ---------------------------------------------------
   const rows = page.getByRole('row');
@@ -190,8 +191,7 @@ test('M8 exit: connect Planning Center, import a plan, change it, sync', async (
   });
 
   // ---- Sync: dry-run diff first, then apply -------------------------------------------------
-  await page.getByRole('tab', { name: 'Cuelists' }).click();
-  await page.getByRole('button', { name: 'Sync Advent Sunday with Planning Center' }).click();
+  await page.getByRole('button', { name: 'Sync', exact: true }).click();
   const diff = page.getByRole('dialog');
   const view = diff.getByTestId('pco-sync-diff');
   await expect(view).toBeVisible();
@@ -207,7 +207,6 @@ test('M8 exit: connect Planning Center, import a plan, change it, sync', async (
   await diff.getByRole('button', { name: 'Apply changes' }).click();
   await expect(page.getByText(/Synced: 1 added, 1 updated, 1 removed\./)).toBeVisible();
 
-  await page.getByRole('tab', { name: 'Cue Sheet' }).click();
   await expect(cell(page, 'Welcome and Baptism')).toBeVisible();
   await expect(cell(page, 'Benediction')).toBeVisible();
   await expect(cell(page, 'Warm wash, baptistry spot')).toBeVisible();
@@ -216,7 +215,6 @@ test('M8 exit: connect Planning Center, import a plan, change it, sync', async (
   await shot(page, 'pco-cue-sheet-synced');
 
   // A second sync finds nothing to do.
-  await page.getByRole('tab', { name: 'Cuelists' }).click();
-  await page.getByRole('button', { name: 'Sync Advent Sunday with Planning Center' }).click();
+  await page.getByRole('button', { name: 'Sync', exact: true }).click();
   await expect(page.getByTestId('pco-sync-uptodate')).toBeVisible();
 });

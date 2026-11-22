@@ -2,7 +2,7 @@ import { BeaconError } from '@beacon/core';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { cueSheetPanel } from '../src/panels/cue-sheet.js';
+import { cuelistTabsPanel as cueSheetPanel } from '../src/panels/cuelist-tabs.js';
 import type { PanelProps } from '../src/panels/panel-definition.js';
 import { cueFocus } from '../src/state/cue-focus.js';
 import { FakeProgram, makeCue, makeCuelist, renderProgram } from './program-helpers.js';
@@ -16,7 +16,7 @@ function setup() {
     makeCuelist(1, 'Worship Set', (id) => [
       makeCue(id, '1', {
         name: 'Intro',
-        timing: { fadeInSec: 3, fadeOutSec: 1.5, delayInSec: 0, delayOutSec: 0 },
+        timing: { fadeSec: 3 },
       }),
       makeCue(id, '2', { name: 'Song', mode: 'tracking', notes: 'Watch the pulpit' }),
       makeCue(id, '3', { trigger: { kind: 'follow', waitSec: 4 } }),
@@ -44,8 +44,7 @@ describe('Cue Sheet panel', () => {
     renderProgram(<CueSheetPanel {...panelProps} />, { program: setup() });
     await screen.findByRole('grid', { name: 'Cues' });
     expect(cellOf('1', 'name')).toHaveTextContent('Intro');
-    expect(cellOf('1', 'fadeIn')).toHaveTextContent('3');
-    expect(cellOf('1', 'fadeOut')).toHaveTextContent('1.5');
+    expect(cellOf('1', 'fade')).toHaveTextContent('3');
     expect(screen.getByRole('button', { name: /Cue 1 mode: Blocked/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Cue 2 mode: Tracking/ })).toBeInTheDocument();
     expect(cellOf('2', 'notes')).toHaveTextContent('Watch the pulpit');
@@ -61,7 +60,10 @@ describe('Cue Sheet panel', () => {
     await screen.findByRole('grid', { name: 'Cues' });
     cueFocus.focusCuelist(program.cuelists[1]?.id ?? null);
     await waitFor(() => expect(cellOf('1', 'name')).toHaveTextContent('Plates'));
-    expect(screen.getByLabelText('Cuelist')).toHaveValue(program.cuelists[1]?.id);
+    expect(screen.getByRole('tab', { selected: true })).toHaveAttribute(
+      'data-tab',
+      program.cuelists[1]?.id,
+    );
   });
 
   it('selecting a row sets the focused cue for the Cue Editor', async () => {
@@ -83,15 +85,15 @@ describe('Cue Sheet panel', () => {
     const program = setup();
     renderProgram(<CueSheetPanel {...panelProps} />, { program });
     await screen.findByRole('grid', { name: 'Cues' });
-    await user.dblClick(cellOf('1', 'fadeIn'));
-    const input = await screen.findByRole('textbox', { name: 'Edit In of cue 1' });
+    await user.dblClick(cellOf('1', 'fade'));
+    const input = await screen.findByRole('textbox', { name: 'Edit Fade of cue 1' });
     expect(input).toHaveValue('3');
     await user.clear(input);
     await user.type(input, '4.5{Enter}');
     await waitFor(() => expect(program.callsOf('cue.setTiming')).toHaveLength(1));
     expect(program.callsOf('cue.setTiming')[0]?.input).toEqual({
       cueId: program.cuelists[0]?.cues[0]?.id,
-      timing: { fadeInSec: 4.5 },
+      timing: { fadeSec: 4.5 },
     });
     await waitFor(() => expect(screen.queryByRole('textbox')).not.toBeInTheDocument());
   });
@@ -123,8 +125,8 @@ describe('Cue Sheet panel', () => {
       cueId: program.cuelists[0]?.cues[0]?.id,
       name: 'Opening',
     });
-    // Mode is a button, so the next text cell is the fade in time.
-    expect(await screen.findByRole('textbox', { name: 'Edit In of cue 1' })).toHaveFocus();
+    // Mode is a button, so the next text cell is the fade time.
+    expect(await screen.findByRole('textbox', { name: 'Edit Fade of cue 1' })).toHaveFocus();
   });
 
   it('keeps an invalid time open with an error and does not call the server', async () => {
@@ -132,14 +134,14 @@ describe('Cue Sheet panel', () => {
     const program = setup();
     renderProgram(<CueSheetPanel {...panelProps} />, { program });
     await screen.findByRole('grid', { name: 'Cues' });
-    await user.dblClick(cellOf('1', 'fadeOut'));
-    const input = await screen.findByRole('textbox', { name: 'Edit Out of cue 1' });
+    await user.dblClick(cellOf('1', 'fade'));
+    const input = await screen.findByRole('textbox', { name: 'Edit Fade of cue 1' });
     await user.clear(input);
     await user.type(input, 'soon{Enter}');
     expect(
       await screen.findByText('Enter a time in seconds from 0 to 3600, like 2 or 1.5.'),
     ).toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: 'Edit Out of cue 1' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Edit Fade of cue 1' })).toBeInTheDocument();
     expect(program.callsOf('cue.setTiming')).toHaveLength(0);
   });
 
@@ -271,6 +273,6 @@ describe('Cue Sheet panel', () => {
     const none = setup();
     none.cuelists = [];
     renderProgram(<CueSheetPanel {...panelProps} />, { program: none });
-    expect(await screen.findByText(/There are no cuelists yet/)).toBeInTheDocument();
+    expect(await screen.findByText(/no cuelists/i)).toBeInTheDocument();
   });
 });

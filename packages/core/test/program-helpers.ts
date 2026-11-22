@@ -145,7 +145,7 @@ export function cue(
     mode: 'blocked',
     values,
     effects: [],
-    timing: { fadeInSec: 2, fadeOutSec: 2, delayInSec: 0, delayOutSec: 0 },
+    timing: { fadeSec: 2 },
     trigger: { kind: 'go' },
     markEnabled: true,
     ...extra,

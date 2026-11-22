@@ -274,7 +274,7 @@ describe('Pipeline: dirty tracking', () => {
     p.state.playback.loadProgram(
       program(
         [slot({ key: 'f/Dimmer' })],
-        [cuelist('L', [cue('c1', { 0: 1 }, { timing: timing({ fadeInSec: 1 }) })])],
+        [cuelist('L', [cue('c1', { 0: 1 }, { timing: timing({ fadeSec: 1 }) })])],
       ),
     );
     p.state.playback.go('L');
@@ -300,7 +300,7 @@ describe('Pipeline: allocation discipline', () => {
         slot({ key: `f${i}/Pan`, address: 100 + i * 2, resolution: 16, intensity: false }),
       );
     }
-    const long = { timing: timing({ fadeInSec: 600, fadeOutSec: 600 }) };
+    const long = { timing: timing({ fadeSec: 600 }) };
     const vals = (v: number): Record<number, number> =>
       Object.fromEntries(slots.map((_, i) => [i, v]));
     p.state.playback.loadProgram(

@@ -148,7 +148,7 @@ function useFieldText() {
     }
     if (field === 'mark') return t(raw === 'true' ? 'aiReview.on' : 'aiReview.off');
     if (field === 'link') return raw === '' ? t('aiReview.diff.none') : t('aiReview.linked');
-    if (field === 'fadeIn' || field === 'fadeOut' || field === 'delayIn' || field === 'delayOut') {
+    if (field === 'fade') {
       return `${raw} s`;
     }
     return raw === '' ? t('aiReview.diff.none') : raw;

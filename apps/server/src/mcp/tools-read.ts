@@ -339,9 +339,7 @@ const cueOut = z.object({
   name: z.string(),
   mode: z.enum(['blocked', 'tracking']),
   fixtureCount: z.number().int(),
-  fadeInSec: z.number(),
-  fadeOutSec: z.number(),
-  delayInSec: z.number(),
+  fadeSec: z.number().describe('The cue fade time in seconds (one time for every parameter).'),
   trigger: z.string(),
   review: z.enum(['pending', 'approved']).nullable(),
   reviewIsNewCue: z
@@ -358,9 +356,7 @@ function cueData(c: CueRecord): z.input<typeof cueOut> {
     name: c.name,
     mode: c.mode,
     fixtureCount: Object.keys(c.values).length,
-    fadeInSec: c.timing.fadeInSec,
-    fadeOutSec: c.timing.fadeOutSec,
-    delayInSec: c.timing.delayInSec,
+    fadeSec: c.timing.fadeSec,
     trigger:
       t.kind === 'go'
         ? 'go'
@@ -376,7 +372,7 @@ const getCuelist = defineTool({
   name: 'get_cuelist',
   title: 'Get a cuelist',
   description:
-    'Show a cuelist and its cues: number, name, mode (blocked = a complete look, tracking = only the changes), fade/delay timing, trigger, how many fixtures each cue sets, and whether a cue is pending human review. Use get_cue_state to see what a cue looks like.',
+    'Show a cuelist and its cues: number, name, mode (blocked = a complete look, tracking = only the changes), fade time, trigger, how many fixtures each cue sets, and whether a cue is pending human review. Use get_cue_state to see what a cue looks like.',
   requires: ['show.view'],
   hints: { readOnly: true },
   input: z.object({ cuelist: cuelistRef }),
@@ -407,7 +403,7 @@ const getCuelist = defineTool({
     for (const c of cues) {
       const d = cueData(c);
       lines.push(
-        `- Cue ${c.number}${c.name ? ` "${c.name}"` : ''}: ${c.mode}, ${d.fixtureCount} fixtures, fade ${c.timing.fadeInSec}s in/${c.timing.fadeOutSec}s out, trigger ${d.trigger}${c.review ? `, PENDING REVIEW (${c.review.previous === null ? 'new cue' : 'changed'} by ${c.review.by.displayName})` : ''}`,
+        `- Cue ${c.number}${c.name ? ` "${c.name}"` : ''}: ${c.mode}, ${d.fixtureCount} fixtures, fade ${c.timing.fadeSec}s, trigger ${d.trigger}${c.review ? `, PENDING REVIEW (${c.review.previous === null ? 'new cue' : 'changed'} by ${c.review.by.displayName})` : ''}`,
       );
     }
     return {

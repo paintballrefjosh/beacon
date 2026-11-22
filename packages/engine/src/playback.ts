@@ -91,7 +91,6 @@ const CATEGORY_INDEX: Record<string, number> = {
   Beam: 3,
   Control: 4,
 };
-const CATEGORY_NAMES = ['Intensity', 'Position', 'Color', 'Beam', 'Control'] as const;
 /**
  * Per-slot flags packed in one byte (`slotMeta`): bit 0 = discrete (snap), bits 1..3 = category
  * index, bit 7 = intensity (so `meta >= META_INTENSITY` tests it).
@@ -655,8 +654,6 @@ export class PlaybackEngine {
   // Selector: 0 intensity up, 1 intensity down, 2..6 non-intensity category.
   private readonly selT0 = new Float64Array(7);
   private readonly selFade = new Float64Array(7);
-  private readonly catFade = new Float64Array(5);
-  private readonly catDelay = new Float64Array(5);
   /** Group per (selector * 2 + discrete) for the cue being fired / the mark being applied. */
   private readonly keyGroup = new Int8Array(14);
   private readonly leftGroup = new Int8Array(14);
@@ -1415,33 +1412,12 @@ export class PlaybackEngine {
    */
   private resolveTiming(timing: ProgramTiming, back: boolean, t: number): void {
     const backTime = this.settings.backTimeSec;
-    let fadeIn: number;
-    let delayIn: number;
-    let fadeOut: number;
-    let delayOut: number;
-    if (back && backTime !== null) {
-      fadeIn = fadeOut = backTime;
-      delayIn = delayOut = 0;
-      this.catFade.fill(backTime);
-      this.catDelay.fill(0);
-    } else {
-      fadeIn = timing.fadeInSec;
-      delayIn = timing.delayInSec;
-      fadeOut = timing.fadeOutSec;
-      delayOut = timing.delayOutSec;
-      for (let c = 0; c < 5; c++) {
-        const override = timing.byCategory[CATEGORY_NAMES[c]!];
-        this.catFade[c] = override ? override.fadeSec : fadeIn;
-        this.catDelay[c] = override ? override.delaySec : delayIn;
-      }
-    }
-    this.selT0[0] = t + delayIn * 1000;
-    this.selFade[0] = fadeIn * 1000;
-    this.selT0[1] = t + delayOut * 1000;
-    this.selFade[1] = fadeOut * 1000;
-    for (let c = 0; c < 5; c++) {
-      this.selT0[2 + c] = t + this.catDelay[c]! * 1000;
-      this.selFade[2 + c] = this.catFade[c]! * 1000;
+    // One fade for everything: intensity up, intensity down and every other parameter start now
+    // and take the same time, with no delays.
+    const fadeMs = (back && backTime !== null ? backTime : timing.fadeSec) * 1000;
+    for (let sel = 0; sel < this.selT0.length; sel++) {
+      this.selT0[sel] = t;
+      this.selFade[sel] = fadeMs;
     }
     this.curveKind =
       timing.curve === 'ease' ? KIND_EASE : timing.curve === 'snap' ? KIND_STEP : KIND_LINEAR;

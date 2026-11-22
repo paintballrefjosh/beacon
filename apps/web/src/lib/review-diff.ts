@@ -12,17 +12,7 @@ export interface ValueChange {
 }
 
 export type FieldName =
-  | 'name'
-  | 'notes'
-  | 'mode'
-  | 'fadeIn'
-  | 'fadeOut'
-  | 'delayIn'
-  | 'delayOut'
-  | 'trigger'
-  | 'link'
-  | 'mark'
-  | 'effects';
+  'name' | 'notes' | 'mode' | 'fade' | 'trigger' | 'link' | 'mark' | 'effects';
 
 /** A non-value setting of the cue that changed (timing, name, trigger, ...). */
 export interface FieldChange {
@@ -68,10 +58,7 @@ function fieldChanges(before: Cue, after: Cue): FieldChange[] {
     ['name', before.name, after.name],
     ['notes', before.notes ?? '', after.notes ?? ''],
     ['mode', before.mode, after.mode],
-    ['fadeIn', formatSeconds(before.timing.fadeInSec), formatSeconds(after.timing.fadeInSec)],
-    ['fadeOut', formatSeconds(before.timing.fadeOutSec), formatSeconds(after.timing.fadeOutSec)],
-    ['delayIn', formatSeconds(before.timing.delayInSec), formatSeconds(after.timing.delayInSec)],
-    ['delayOut', formatSeconds(before.timing.delayOutSec), formatSeconds(after.timing.delayOutSec)],
+    ['fade', formatSeconds(before.timing.fadeSec), formatSeconds(after.timing.fadeSec)],
     ['trigger', triggerText(before), triggerText(after)],
     ['link', before.link?.cueId ?? '', after.link?.cueId ?? ''],
     ['mark', String(before.markEnabled), String(after.markEnabled)],

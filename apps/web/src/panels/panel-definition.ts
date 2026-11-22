@@ -31,6 +31,11 @@ export interface PanelDefinition {
   permission: Permission | null;
   /** At most one instance per workspace: "Add panel" focuses the existing one. */
   singleton?: boolean;
+  /**
+   * The panel names its own tab (`api.setTitle`, e.g. the selected cuelist). Until it does, the
+   * tab shows `titleKey`.
+   */
+  dynamicTitle?: boolean;
   /** Rendered after the title in the panel's tab (a pending count); renders nothing for "none". */
   tabBadge?: ComponentType;
 }

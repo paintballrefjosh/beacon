@@ -5,7 +5,7 @@ import { LiveSync } from '../src/api/live-sync.js';
 import { i18next } from '../src/i18n/index.js';
 import type { ChangeLookup } from '../src/lib/changes.js';
 import { describeForeignChange, staleQueryKeys } from '../src/lib/changes.js';
-import { cueSheetPanel } from '../src/panels/cue-sheet.js';
+import { cuelistTabsPanel as cueSheetPanel } from '../src/panels/cuelist-tabs.js';
 import type { PanelProps } from '../src/panels/panel-definition.js';
 import { presetsPanel } from '../src/panels/presets.js';
 import { changeWatch } from '../src/state/change-watch.js';

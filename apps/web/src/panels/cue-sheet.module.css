@@ -3,29 +3,26 @@
 }
 
 .grid {
-  --min-width: 1320px;
-  --cols: 72px minmax(150px, 1.4fr) 98px 60px 64px 64px 100px 100px 104px 72px 132px 52px
-    minmax(120px, 1fr);
+  --min-width: 1056px;
+  --cols: 72px minmax(150px, 1.4fr) 98px 60px 72px 104px 72px 132px 52px minmax(120px, 1fr);
 }
 
 /* While an AI change waits for review the sheet gets one more column for Approve / Reject. */
 .gridReview {
-  --min-width: 1540px;
-  --cols: 72px minmax(150px, 1.4fr) 200px 98px 60px 64px 64px 100px 100px 104px 72px 132px 52px
-    minmax(120px, 1fr);
+  --min-width: 1276px;
+  --cols: 72px minmax(150px, 1.4fr) 200px 98px 60px 72px 104px 72px 132px 52px minmax(120px, 1fr);
 }
 
 /* A timecode column (after Trigger) when the cuelist follows timecode or a cue has a time. */
 .gridTimecode {
-  --min-width: 1450px;
-  --cols: 72px minmax(150px, 1.4fr) 98px 60px 64px 64px 100px 100px 104px 128px 72px 132px 52px
-    minmax(120px, 1fr);
+  --min-width: 1186px;
+  --cols: 72px minmax(150px, 1.4fr) 98px 60px 72px 104px 128px 72px 132px 52px minmax(120px, 1fr);
 }
 
 .gridReview.gridTimecode {
-  --min-width: 1670px;
-  --cols: 72px minmax(150px, 1.4fr) 200px 98px 60px 64px 64px 100px 100px 104px 128px 72px 132px
-    52px minmax(120px, 1fr);
+  --min-width: 1406px;
+  --cols: 72px minmax(150px, 1.4fr) 200px 98px 60px 72px 104px 128px 72px 132px 52px
+    minmax(120px, 1fr);
 }
 
 .emptyActions {
@@ -64,8 +61,15 @@
   letter-spacing: 0.03em;
 }
 
-.cuelistPick {
-  min-width: 200px;
+.transport {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.go {
+  min-width: 76px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
 }
 
 .divider {
@@ -138,7 +142,7 @@
 }
 
 .live {
-  --cue-fill: var(--ok-bg);
+  --cue-fill: var(--ok-fill);
 }
 
 .live::before,
@@ -158,8 +162,8 @@
 
 /* Beats the table's grey hover: the running row keeps its green and just gets lighter. */
 .cueRow.live[data-live='true']:hover {
-  --cue-fill: var(--ok-bg-hover);
-  background: var(--ok-bg-hover);
+  --cue-fill: var(--ok-fill-hover);
+  background: var(--ok-fill-hover);
 }
 
 .cueRow.live[data-live='true'][data-fading='true']:hover {
@@ -230,4 +234,22 @@
 .fxStops {
   background: var(--danger-bg);
   color: var(--danger);
+}
+
+/* Dragging a cue to reorder: the dragged one fades, a bar shows where it would land. */
+.cueRow[data-dragging='true'] {
+  opacity: 0.45;
+}
+
+.cueRow[data-drop],
+.cueRow[data-drop]:hover {
+  z-index: 4;
+}
+
+.cueRow[data-drop='before'] {
+  box-shadow: 0 -3px 0 var(--accent);
+}
+
+.cueRow[data-drop='after'] {
+  box-shadow: 0 3px 0 var(--accent);
 }

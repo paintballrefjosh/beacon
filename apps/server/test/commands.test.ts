@@ -79,6 +79,7 @@ const REGISTERED = [
   'cuelist.delete',
   'cuelist.duplicate',
   'cue.create',
+  'cue.paste',
   'cue.update',
   'cue.delete',
   'cue.move',

@@ -38,6 +38,9 @@
   --ok: #4ade80;
   --ok-bg: #12402a;
   --ok-bg-hover: #1b5c3c;
+  /* The running cue's progress fill: strong enough to see on the sunken sheet from across the booth. */
+  --ok-fill: #1f7048;
+  --ok-fill-hover: #29895a;
   --cue-select: #ffe14d;
   --info: #6cb6ff;
 
@@ -77,6 +80,8 @@
   --ok: #46b873;
   --ok-bg: #0e2e1e;
   --ok-bg-hover: #154530;
+  --ok-fill: #185c3b;
+  --ok-fill-hover: #21734a;
   --cue-select: #e0c43a;
   --info: #5a9bd6;
 
@@ -116,6 +121,8 @@
   --ok: #17603a;
   --ok-bg: #d9f3e3;
   --ok-bg-hover: #bfe9d0;
+  --ok-fill: #9bd9b6;
+  --ok-fill-hover: #82cba3;
   --cue-select: #a67c00;
   --info: #0b5cad;
 

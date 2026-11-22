@@ -4,14 +4,23 @@
  */
 .fill {
   position: absolute;
-  inset: 0;
+  inset: 0 auto 0 0;
   z-index: 0;
-  background: var(--cue-fill, var(--ok-bg));
+  width: calc(var(--fill, 1) * 100%);
+  background: var(--cue-fill, var(--ok-fill));
   pointer-events: none;
-  transform: scaleX(var(--fill, 1));
-  transform-origin: left center;
   /* A little longer than the 10 Hz report interval, so the bar never stops between reports. */
-  transition: transform 120ms linear;
+  transition: width 120ms linear;
+}
+
+/* The leading edge of the fill: a bright line that shows where the fade has got to. */
+.fill::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 3px;
+  background: var(--ok);
+  opacity: 0.9;
 }
 
 /* A release drains the bar, in the warning colour with diagonal stripes so it reads differently. */
@@ -23,6 +32,16 @@
       color-mix(in srgb, var(--warn) 22%, transparent) 6px 12px
     ),
     var(--cue-fill-out, var(--warn-bg));
+}
+
+.fill[data-kind='out']::after {
+  background: var(--warn);
+}
+
+/* A fade that is done has no moving edge to show. */
+.fill[data-amount='1.000']::after,
+.fill[data-amount='0.000']::after {
+  display: none;
 }
 
 @media (prefers-reduced-motion: reduce) {

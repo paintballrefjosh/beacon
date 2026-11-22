@@ -2,28 +2,39 @@ import {
   cueCreate,
   cueDelete,
   cueMove,
+  cuePaste,
   cueRenumber,
   cueSetMode,
   cueSetTiming,
   cueUpdate,
+  cuelistBack,
+  cuelistGo,
+  cuelistRelease,
 } from '@beacon/core';
 import type { CueRecord, CueTrigger } from '@beacon/core';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent, KeyboardEvent, MouseEvent, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HistoryButtons, useProgramHistory } from '../api/history.js';
 import { useActiveCue, useReleasingCue } from '../api/playback.js';
-import { useCuelist, useCuelists, useProgramRun } from '../api/program.js';
+import { useCuelist, useProgramRun } from '../api/program.js';
+import { useCommand } from '../api/use-command.js';
 import { stopEffectsOf } from '../api/effects-contract.js';
 import { reviewOf } from '../api/review-model.js';
-import { useCan } from '../api/session.js';
+import { useCan, useMe } from '../api/session.js';
+import { useShowLock } from '../api/show-lock.js';
 import { errorMessage } from '../lib/errors.js';
 import { formatSeconds, parseCueNumber, parseSeconds, triggerWait } from '../lib/cue-format.js';
+import { buildPaste, clipFrom, planMove, planStep } from '../lib/cue-clipboard.js';
+import type { PasteParts } from '../lib/cue-clipboard.js';
 import { selectionAfterArrow, selectionAfterClick } from '../lib/patch-rows.js';
 import { useWatchChanges } from '../state/change-watch.js';
+import { cueClipboard, useCueClipboard } from '../state/cue-clipboard.js';
 import { cueFocus, useCueFocus } from '../state/cue-focus.js';
 import { Button } from '../ui/button.js';
 import controls from '../ui/controls.module.css';
+import { ContextMenu } from '../ui/context-menu.js';
+import type { ContextMenuItem } from '../ui/context-menu.js';
 import { ConfirmDialog, Modal } from '../ui/dialog.js';
 import dialogStyles from '../ui/dialog.module.css';
 import { Field } from '../ui/field.js';
@@ -31,17 +42,18 @@ import { HelpTip } from '../ui/help-tip.js';
 import { PlusIcon, RefreshIcon } from '../ui/icons.js';
 import { ClockIcon, ImportIcon, LinkIcon } from '../ui/m8-icons.js';
 import panel from '../ui/panel.module.css';
-import { ListIcon } from '../ui/program-icons.js';
+import { BackIcon, ListIcon, PlayIcon, StopIcon } from '../ui/program-icons.js';
 import { TrashIcon } from '../ui/rig-icons.js';
 import { useCellEditor } from './cell-editor.js';
 import { CueFill } from './cue-fill.js';
 import type { CueFillState } from './cue-fill.js';
+import { dropPositionOf, interactionProps } from './cue-dnd.js';
+import type { CueInteraction, DropPosition } from './cue-dnd.js';
 import { CueStrip } from './cue-strip.js';
 import type { CellRef } from './cell-editor.js';
 import grid from './grid.module.css';
 import { useOpenPanel } from './open-panel.js';
-import { definePanel } from './panel-definition.js';
-import type { PanelProps } from './panel-definition.js';
+import { PasteSpecialDialog } from './paste-special-dialog.js';
 import { PcoImportWizard } from './pco-import-wizard.js';
 import { PcoBadge, PcoSyncDialog, isRemovedCue } from './pco-sync.js';
 import { AiBadge, ReviewButtons } from './review-ui.js';
@@ -50,24 +62,8 @@ import type { TimecodeTriggerTarget } from './timecode-trigger-dialog.js';
 import styles from './cue-sheet.module.css';
 import tcStyles from './timecode.module.css';
 
-type Col = 'number' | 'name' | 'fadeIn' | 'fadeOut' | 'delayIn' | 'delayOut' | 'wait' | 'notes';
-const COLS: readonly Col[] = [
-  'number',
-  'name',
-  'fadeIn',
-  'fadeOut',
-  'delayIn',
-  'delayOut',
-  'wait',
-  'notes',
-];
-
-const TIMING_FIELD = {
-  fadeIn: 'fadeInSec',
-  fadeOut: 'fadeOutSec',
-  delayIn: 'delayInSec',
-  delayOut: 'delayOutSec',
-} as const;
+type Col = 'number' | 'name' | 'fade' | 'wait' | 'notes';
+const COLS: readonly Col[] = ['number', 'name', 'fade', 'wait', 'notes'];
 
 /** The columns that have help text (`cueSheet.help.*`). */
 type HelpKey = Col | 'review' | 'mode' | 'fx' | 'trigger' | 'timecode' | 'link' | 'mark';
@@ -87,72 +83,65 @@ function textOf(cue: CueRecord, col: Col): string | null {
       return wait === null ? null : formatSeconds(wait);
     }
     default:
-      return formatSeconds(cue.timing[TIMING_FIELD[col]]);
+      return formatSeconds(cue.timing.fadeSec);
   }
 }
 
-type Layout = 'vertical' | 'horizontal';
-const LAYOUT_KEY = 'beacon.cueSheet.layout';
-
-const isLayout = (value: unknown): value is Layout =>
-  value === 'vertical' || value === 'horizontal';
-
-/**
- * The panel's layout: kept in the panel's own parameters (saved with the workspace layout) and in
- * local storage, so it also sticks where there is no workspace. Storage may be blocked.
- */
-function useLayoutChoice(props: PanelProps): [Layout, (layout: Layout) => void] {
-  const [layout, setLayout] = useState<Layout>(() => {
-    const params = props.params as Record<string, unknown> | undefined;
-    const fromParams = params?.['layout'];
-    if (isLayout(fromParams)) return fromParams;
-    try {
-      const stored = window.localStorage.getItem(LAYOUT_KEY);
-      if (isLayout(stored)) return stored;
-    } catch {
-      // Storage is not available: start vertical.
-    }
-    return 'vertical';
-  });
-  const choose = (next: Layout) => {
-    setLayout(next);
-    try {
-      props.api?.updateParameters({ layout: next });
-    } catch {
-      // Not inside a workspace.
-    }
-    try {
-      window.localStorage.setItem(LAYOUT_KEY, next);
-    } catch {
-      // Storage is not available: the choice lasts until the panel closes.
-    }
-  };
-  return [layout, choose];
-}
+export type Layout = 'vertical' | 'horizontal';
 
 /** Column header help: the label with an explanation on hover, focus and tap. */
 function Head(props: { label: string; help: string }) {
   return <HelpTip text={props.help}>{props.label}</HelpTip>;
 }
 
-/** Cue Sheet: the cues of one cuelist as a spreadsheet or a horizontal strip (SPEC §10.2). */
-function CueSheetPanel(props: PanelProps) {
+export interface CueSheetViewProps {
+  /** The cuelist this tab shows. */
+  cuelistId: string;
+  layout: Layout;
+  onLayout: (layout: Layout) => void;
+}
+
+/**
+ * The cues of one cuelist as a spreadsheet or a horizontal strip (SPEC §10.2), with the
+ * cuelist's transport. It is the body of one tab of the Cuelists panel; the cuelist is chosen by
+ * the tab, so there is no cuelist picker here.
+ */
+export function CueSheetView(props: CueSheetViewProps) {
   const { t } = useTranslation();
   const can = useCan();
   const canEdit = can('program.edit');
+  const canRun = can('playback.run');
+  const lock = useShowLock();
+  // Show Lock keeps the programming as it is: nothing below changes a cue while it is on.
+  const editable = canEdit && !lock.locked;
+  const me = useMe();
+  const clip = useCueClipboard(me.actor.id);
   const run = useProgramRun();
   const history = useProgramHistory();
   const focus = useCueFocus();
-  const cuelists = useCuelists();
-  const cuelist = useCuelist(focus.cuelistId);
-  const active = useActiveCue(focus.cuelistId);
-  const releasing = useReleasingCue(focus.cuelistId);
+  const cuelistId = props.cuelistId;
+  const cuelist = useCuelist(cuelistId);
+  const active = useActiveCue(cuelistId);
+  const releasing = useReleasingCue(cuelistId);
   const openPanel = useOpenPanel();
-  const [layout, chooseLayout] = useLayoutChoice(props);
+  const { layout, onLayout: chooseLayout } = props;
+  const go = useCommand(cuelistGo);
+  const back = useCommand(cuelistBack);
+  const release = useCommand(cuelistRelease);
   const [selection, setSelection] = useState<readonly string[]>([]);
   const [dialog, setDialog] = useState<'delete' | 'renumber' | 'import' | 'sync' | null>(null);
   const [timecodeTarget, setTimecodeTarget] = useState<TimecodeTriggerTarget | null>(null);
   const [busy, setBusy] = useState(false);
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const [pasteSpecial, setPasteSpecial] = useState(false);
+  const [dragging, setDragging] = useState<string | null>(null);
+  const [over, setOver] = useState<{ id: string; position: DropPosition } | null>(null);
+  /** A move that found no free number between its new neighbours (asks to renumber first). */
+  const [blockedMove, setBlockedMove] = useState<{
+    cueId: string;
+    targetId: string;
+    position: DropPosition;
+  } | null>(null);
   // Errors of toolbar and toggle actions have no cell to sit next to: show them as a banner.
   const [problem, setProblem] = useState<string | null>(null);
   const anchor = useRef<string | null>(null);
@@ -160,18 +149,8 @@ function CueSheetPanel(props: PanelProps) {
   /** The column of the cell last clicked: Enter / F2 edits that one. */
   const editCol = useRef<Col>('name');
 
-  useWatchChanges({ entity: 'cue', cuelistId: focus.cuelistId });
-  useWatchChanges({ entity: 'cuelist', id: focus.cuelistId });
-
-  const lists = cuelists.data;
-  // Follow the focus: pick the first cuelist when nothing (valid) is focused.
-  useEffect(() => {
-    if (!lists) return;
-    cueFocus.retainCuelists(new Set(lists.map((l) => l.id)));
-    const current = cueFocus.get().cuelistId;
-    const first = lists[0];
-    if (current === null && first) cueFocus.focusCuelist(first.id);
-  }, [lists, focus.cuelistId]);
+  useWatchChanges({ entity: 'cue', cuelistId });
+  useWatchChanges({ entity: 'cuelist', id: cuelistId });
 
   const cues = useMemo(() => cuelist.data?.cues ?? [], [cuelist.data]);
   const cueById = useMemo(() => new Map<string, CueRecord>(cues.map((c) => [c.id, c])), [cues]);
@@ -206,7 +185,7 @@ function CueSheetPanel(props: PanelProps) {
   const selectRows = (ids: string[], focusId?: string) => {
     setSelection(ids);
     const last = focusId ?? ids[ids.length - 1];
-    if (last !== undefined && focus.cuelistId) cueFocus.focusCue(focus.cuelistId, last);
+    if (last !== undefined) cueFocus.focusCue(cuelistId, last);
   };
 
   const fail = (error: unknown) => errorMessage(t, error);
@@ -256,7 +235,7 @@ function CueSheetPanel(props: PanelProps) {
         } else {
           const seconds = parseSeconds(text);
           if (seconds === null) return t('cueSheet.timeInvalid');
-          await run(cueSetTiming, { cueId: cue.id, timing: { [TIMING_FIELD[col]]: seconds } });
+          await run(cueSetTiming, { cueId: cue.id, timing: { fadeSec: seconds } });
         }
         return null;
       } catch (error) {
@@ -278,10 +257,9 @@ function CueSheetPanel(props: PanelProps) {
 
   const addCue = (afterCueId?: string) =>
     guarded(async () => {
-      if (!focus.cuelistId) return;
       setProblem(null);
       const created = await run(cueCreate, {
-        cuelistId: focus.cuelistId,
+        cuelistId,
         ...(afterCueId ? { afterCueId } : {}),
       });
       selectRows([created.id]);
@@ -388,6 +366,223 @@ function CueSheetPanel(props: PanelProps) {
     openPanel('cueEditor');
   };
 
+  // ---- copy, cut, paste, duplicate, insert, move ----------------------------------------
+
+  /** The selected cues in cuelist order. */
+  const pickedCues = () => cues.filter((cue) => selection.includes(cue.id));
+
+  const copySelected = () => {
+    const picked = pickedCues();
+    if (picked.length > 0) cueClipboard.set(me.actor.id, clipFrom(picked));
+  };
+
+  /** Cut = copy, then delete (one undo step brings the cues back, and the clipboard keeps them). */
+  const cutSelected = () =>
+    guarded(async () => {
+      const picked = pickedCues();
+      if (!editable || picked.length === 0) return;
+      cueClipboard.set(me.actor.id, clipFrom(picked));
+      await run(cueDelete, { cueIds: picked.map((c) => c.id) });
+      setSelection([]);
+    });
+
+  const selectCreated = (created: readonly CueRecord[]) => {
+    const first = created[0];
+    if (!first) return;
+    selectRows(created.map((c) => c.id));
+    anchor.current = first.id;
+  };
+
+  /** Paste (everything, as new cues after the selection) or Paste Special (some parts). */
+  const pasteClip = (parts: PasteParts | null) =>
+    guarded(async () => {
+      if (!editable || !clip) return;
+      setProblem(null);
+      const picked = pickedCues();
+      const input = buildPaste({
+        cuelistId,
+        clip,
+        parts,
+        targets: parts === null ? [] : picked,
+        afterCueId: picked.at(-1)?.id ?? null,
+      });
+      setPasteSpecial(false);
+      if (!input) return;
+      selectCreated((await run(cuePaste, input)).created);
+    });
+
+  const duplicateSelected = () =>
+    guarded(async () => {
+      const picked = pickedCues();
+      const last = picked.at(-1);
+      if (!editable || !last) return;
+      setProblem(null);
+      const input = buildPaste({
+        cuelistId,
+        clip: clipFrom(picked),
+        parts: null,
+        targets: [],
+        afterCueId: last.id,
+      });
+      if (input) selectCreated((await run(cuePaste, input)).created);
+    });
+
+  const insertCue = (where: 'before' | 'after') =>
+    guarded(async () => {
+      const picked = pickedCues();
+      const anchorCue = where === 'before' ? picked[0] : picked.at(-1);
+      if (!editable || !anchorCue) return;
+      setProblem(null);
+      const before = cues[cues.indexOf(anchorCue) - 1];
+      const created = await run(cueCreate, {
+        cuelistId,
+        ...(where === 'after'
+          ? { afterCueId: anchorCue.id }
+          : before
+            ? { afterCueId: before.id }
+            : { atStart: true }),
+      });
+      selectRows([created.id]);
+      anchor.current = created.id;
+    });
+
+  /** Drop or step a cue between its new neighbours; ask first when there is no number to give. */
+  const moveCue = (cueId: string, targetId: string, position: DropPosition) =>
+    guarded(async () => {
+      if (!editable) return;
+      setProblem(null);
+      const plan = planMove(cues, cueId, targetId, position);
+      if (plan.unchanged) return;
+      if (plan.number === null) {
+        setBlockedMove({ cueId, targetId, position });
+        return;
+      }
+      await run(cueMove, { cueId, number: plan.number });
+      selectRows([cueId]);
+      anchor.current = cueId;
+    });
+
+  const renumberThenMove = () =>
+    guarded(async () => {
+      const move = blockedMove;
+      setBlockedMove(null);
+      if (!move) return;
+      await run(cueRenumber, { cuelistId });
+      const renumbered = cues.map((cue, index) => ({ id: cue.id, number: String(index + 1) }));
+      const plan = planMove(renumbered, move.cueId, move.targetId, move.position);
+      if (plan.number !== null) await run(cueMove, { cueId: move.cueId, number: plan.number });
+      selectRows([move.cueId]);
+    });
+
+  const stepSelected = (direction: -1 | 1) => {
+    const id = selection.at(-1);
+    const step = id === undefined ? null : planStep(cues, id, direction);
+    if (id !== undefined && step) void moveCue(id, step.targetId, step.position);
+  };
+
+  const closeMenu = useCallback(() => {
+    setMenu(null);
+    scroller.current?.focus();
+  }, []);
+
+  const interaction: CueInteraction = {
+    canDrag: editable && editor.editing === null && !busy,
+    dragging,
+    over,
+    onDragStart: (id, event) => {
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', id);
+      setDragging(id);
+    },
+    onDragOver: (id, event) => {
+      if (dragging === null || dragging === id) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'move';
+      const position = dropPositionOf(event, layout === 'horizontal');
+      setOver((current) =>
+        current?.id === id && current.position === position ? current : { id, position },
+      );
+    },
+    onDrop: (id, event) => {
+      event.preventDefault();
+      const moved = dragging;
+      const position =
+        over?.id === id ? over.position : dropPositionOf(event, layout === 'horizontal');
+      setDragging(null);
+      setOver(null);
+      if (moved !== null && moved !== id) void moveCue(moved, id, position);
+    },
+    onDragEnd: () => {
+      setDragging(null);
+      setOver(null);
+    },
+    onContextMenu: (id, event) => {
+      event.preventDefault();
+      if (!selection.includes(id)) {
+        selectRows([id]);
+        anchor.current = id;
+      }
+      setMenu({ x: event.clientX, y: event.clientY });
+    },
+  };
+
+  const menuItems: ContextMenuItem[] = [
+    {
+      id: 'copy',
+      label: t('cueMenu.copy'),
+      shortcut: 'Ctrl+C',
+      disabled: selection.length === 0,
+      onSelect: copySelected,
+    },
+    {
+      id: 'cut',
+      label: t('cueMenu.cut'),
+      shortcut: 'Ctrl+X',
+      disabled: !editable || selection.length === 0,
+      onSelect: () => void cutSelected(),
+    },
+    {
+      id: 'paste',
+      label: t('cueMenu.paste'),
+      shortcut: 'Ctrl+V',
+      disabled: !editable || !clip,
+      onSelect: () => void pasteClip(null),
+    },
+    {
+      id: 'pasteSpecial',
+      label: t('cueMenu.pasteSpecial'),
+      shortcut: 'Ctrl+Shift+V',
+      disabled: !editable || !clip,
+      onSelect: () => setPasteSpecial(true),
+    },
+    {
+      id: 'delete',
+      label: t('cueMenu.delete'),
+      shortcut: 'Del',
+      disabled: !editable || selection.length === 0,
+      onSelect: () => setDialog('delete'),
+    },
+    {
+      id: 'insertBefore',
+      label: t('cueMenu.insertBefore'),
+      separatorBefore: true,
+      disabled: !editable || selection.length === 0,
+      onSelect: () => void insertCue('before'),
+    },
+    {
+      id: 'insertAfter',
+      label: t('cueMenu.insertAfter'),
+      disabled: !editable || selection.length === 0,
+      onSelect: () => void insertCue('after'),
+    },
+    {
+      id: 'duplicate',
+      label: t('cueMenu.duplicate'),
+      disabled: !editable || selection.length === 0,
+      onSelect: () => void duplicateSelected(),
+    },
+  ];
+
   const onGridKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (
       event.target instanceof HTMLInputElement ||
@@ -406,6 +601,12 @@ function CueSheetPanel(props: PanelProps) {
         // The table moves with up and down; the strip with left and right (and up and down).
         if (!horizontal && (event.key === 'ArrowRight' || event.key === 'ArrowLeft')) break;
         event.preventDefault();
+        // Alt + arrow moves the cue itself one place (and renumbers it between its neighbours).
+        if (event.altKey && !mod) {
+          if (editable)
+            stepSelected(event.key === 'ArrowDown' || event.key === 'ArrowRight' ? 1 : -1);
+          break;
+        }
         const result = selectionAfterArrow(
           selection,
           orderedIds,
@@ -425,6 +626,31 @@ function CueSheetPanel(props: PanelProps) {
           selectRows([...orderedIds]);
         }
         break;
+      case 'c':
+      case 'C':
+        if (mod && !event.altKey) {
+          event.preventDefault();
+          copySelected();
+        }
+        break;
+      case 'x':
+      case 'X':
+        if (mod && !event.altKey && editable) {
+          event.preventDefault();
+          void cutSelected();
+        }
+        break;
+      case 'v':
+      case 'V':
+        if (mod && !event.altKey && editable) {
+          event.preventDefault();
+          if (event.shiftKey) {
+            if (clip) setPasteSpecial(true);
+          } else {
+            void pasteClip(null);
+          }
+        }
+        break;
       case 'Enter':
       case 'F2': {
         const id = selection[selection.length - 1];
@@ -436,7 +662,7 @@ function CueSheetPanel(props: PanelProps) {
         break;
       }
       case 'Delete':
-        if (canEdit && selection.length > 0) {
+        if (editable && selection.length > 0) {
           event.preventDefault();
           setDialog('delete');
         }
@@ -451,7 +677,7 @@ function CueSheetPanel(props: PanelProps) {
 
   // ---- render -----------------------------------------------------------------------------
 
-  const loadError = cuelists.error ?? cuelist.error;
+  const loadError = cuelist.error;
   const selectedCues = selection.flatMap((id) => cueById.get(id) ?? []);
   const focusedCue = focus.cueId ? (cueById.get(focus.cueId) ?? null) : null;
 
@@ -473,7 +699,7 @@ function CueSheetPanel(props: PanelProps) {
   };
 
   let body;
-  if (cuelists.isError || (cuelist.isError && focus.cuelistId)) {
+  if (cuelist.isError) {
     body = (
       <div className={panel.empty} role="alert">
         {loadError instanceof Error && 'code' in loadError && loadError.code === 'CONFLICT'
@@ -481,10 +707,6 @@ function CueSheetPanel(props: PanelProps) {
           : t('errors.loadFailed')}
       </div>
     );
-  } else if (cuelists.isPending) {
-    body = <p className={panel.muted}>{t('common.loading')}</p>;
-  } else if (!lists || lists.length === 0) {
-    body = <div className={panel.empty}>{t('cueSheet.noCuelists')}</div>;
   } else if (cuelist.isPending) {
     body = <p className={panel.muted}>{t('common.loading')}</p>;
   } else if (cues.length === 0) {
@@ -518,6 +740,7 @@ function CueSheetPanel(props: PanelProps) {
         onCardClick={onRowClick}
         onOpen={openCue}
         onKeyDown={onGridKeyDown}
+        interaction={interaction}
       />
     );
   } else {
@@ -548,10 +771,7 @@ function CueSheetPanel(props: PanelProps) {
             {hasPending ? head('review', t('cueSheet.column.review')) : null}
             {head('mode', t('cueSheet.column.mode'))}
             {head('fx', t('cueSheet.column.fx'))}
-            {head('fadeIn', t('cueSheet.column.fadeIn'), grid.right)}
-            {head('fadeOut', t('cueSheet.column.fadeOut'), grid.right)}
-            {head('delayIn', t('cueSheet.column.delayIn'), grid.right)}
-            {head('delayOut', t('cueSheet.column.delayOut'), grid.right)}
+            {head('fade', t('cueSheet.column.fade'), grid.right)}
             {head('trigger', t('cueSheet.column.trigger'))}
             {hasTimecode ? head('timecode', t('cueSheet.column.timecode')) : null}
             {head('wait', t('cueSheet.column.wait'), grid.right)}
@@ -613,6 +833,7 @@ function CueSheetPanel(props: PanelProps) {
                 data-id={cue.id}
                 data-number={cue.number}
                 onClick={(event) => onRowClick(event, cue.id)}
+                {...interactionProps(interaction, cue.id)}
               >
                 {fill ? <CueFill fill={fill} /> : null}
                 {cell('number', cue.number, `${grid.mono} ${styles.number}`)}
@@ -639,11 +860,11 @@ function CueSheetPanel(props: PanelProps) {
                 )}
                 {hasPending ? (
                   <div role="gridcell" data-col="review">
-                    {pending && focus.cuelistId ? (
+                    {pending ? (
                       <ReviewButtons
                         cueNumber={cue.number}
                         target={{
-                          cuelistId: focus.cuelistId,
+                          cuelistId,
                           cueId: cue.id,
                           cueNumber: cue.number,
                           isNew: pending.previous === null,
@@ -692,22 +913,7 @@ function CueSheetPanel(props: PanelProps) {
                     </span>
                   ) : null}
                 </div>
-                {cell('fadeIn', formatSeconds(cue.timing.fadeInSec), `${grid.mono} ${grid.right}`)}
-                {cell(
-                  'fadeOut',
-                  formatSeconds(cue.timing.fadeOutSec),
-                  `${grid.mono} ${grid.right}`,
-                )}
-                {cell(
-                  'delayIn',
-                  formatSeconds(cue.timing.delayInSec),
-                  `${grid.mono} ${grid.right}`,
-                )}
-                {cell(
-                  'delayOut',
-                  formatSeconds(cue.timing.delayOutSec),
-                  `${grid.mono} ${grid.right}`,
-                )}
+                {cell('fade', formatSeconds(cue.timing.fadeSec), `${grid.mono} ${grid.right}`)}
                 <div role="gridcell">
                   <select
                     className={grid.cellSelect}
@@ -798,26 +1004,55 @@ function CueSheetPanel(props: PanelProps) {
     );
   }
 
-  const ready = Boolean(lists && lists.length > 0 && focus.cuelistId && !cuelist.isError);
+  const ready = Boolean(cuelist.data && !cuelist.isError);
+  const cuelistName = cuelist.data?.name ?? '';
+
+  /** Pressing a transport button also points the rest of the workspace at this cuelist. */
+  const transport = (kind: 'go' | 'back' | 'release') => {
+    cueFocus.focusCuelist(cuelistId);
+    const input = { cuelistId };
+    if (kind === 'go') go.mutate(input);
+    else if (kind === 'back') back.mutate(input);
+    else release.mutate(input);
+  };
 
   return (
     <div className={`${panel.root} ${styles.root}`} onKeyDown={history.onKeyDown}>
       <div className={panel.toolbar} role="toolbar" aria-label={t('cueSheet.toolbar')}>
-        <Field label={t('cueSheet.cuelist')} className={styles.cuelistPick}>
-          <select
-            className={controls.select}
-            value={focus.cuelistId ?? ''}
-            disabled={!lists || lists.length === 0}
-            onChange={(event) => cueFocus.focusCuelist(event.target.value || null)}
+        {canRun ? (
+          <div
+            className={styles.transport}
+            role="group"
+            aria-label={t('cuelists.transport', { name: cuelistName })}
           >
-            {!focus.cuelistId ? <option value="">{t('cueSheet.pickCuelist')}</option> : null}
-            {(lists ?? []).map((list) => (
-              <option key={list.id} value={list.id}>
-                {list.number} {list.name}
-              </option>
-            ))}
-          </select>
-        </Field>
+            <Button
+              disabled={!ready}
+              aria-label={t('cuelists.backOf', { name: cuelistName })}
+              onClick={() => transport('back')}
+            >
+              <BackIcon size={16} />
+              {t('cuelists.back')}
+            </Button>
+            <Button
+              variant="primary"
+              className={styles.go}
+              disabled={!ready}
+              aria-label={t('cuelists.goOf', { name: cuelistName })}
+              onClick={() => transport('go')}
+            >
+              <PlayIcon size={18} />
+              {t('cuelists.go')}
+            </Button>
+            <Button
+              disabled={!ready}
+              aria-label={t('cuelists.releaseOf', { name: cuelistName })}
+              onClick={() => transport('release')}
+            >
+              <StopIcon size={16} />
+              {t('cuelists.release')}
+            </Button>
+          </div>
+        ) : null}
         {canEdit && ready ? (
           <>
             <Button variant="primary" disabled={busy} onClick={() => void addCue()}>
@@ -864,6 +1099,16 @@ function CueSheetPanel(props: PanelProps) {
             ))}
           </div>
         ) : null}
+        {ready && cuelist.data?.timecode?.enabled ? (
+          <span
+            className={tcStyles.tcBadge}
+            data-testid="timecode-badge"
+            title={t('timecode.cuelist.badgeTitle', { source: cuelist.data.timecode.source })}
+          >
+            <ClockIcon size={12} />
+            {t('timecode.cuelist.badge')}
+          </span>
+        ) : null}
         {ready && pcoRef ? (
           <>
             <PcoBadge externalRef={pcoRef} />
@@ -897,8 +1142,37 @@ function CueSheetPanel(props: PanelProps) {
       ) : null}
       {body}
 
+      {menu ? (
+        <ContextMenu
+          x={menu.x}
+          y={menu.y}
+          label={t('cueMenu.label')}
+          items={menuItems}
+          onClose={closeMenu}
+        />
+      ) : null}
       {canEdit ? (
         <>
+          <PasteSpecialDialog
+            open={pasteSpecial && clip !== null}
+            onOpenChange={setPasteSpecial}
+            copied={clip?.cues.length ?? 0}
+            targets={selectedCues.length}
+            busy={busy}
+            onPaste={(parts) => void pasteClip(parts)}
+            onClosed={() => scroller.current?.focus()}
+          />
+          <ConfirmDialog
+            open={blockedMove !== null}
+            onOpenChange={(open) => {
+              if (!open) setBlockedMove(null);
+            }}
+            title={t('cueMenu.noRoomTitle')}
+            message={t('cueMenu.noRoomMessage')}
+            confirmLabel={t('cueMenu.noRoomConfirm')}
+            busy={busy}
+            onConfirm={() => void renumberThenMove()}
+          />
           <ConfirmDialog
             open={dialog === 'delete'}
             onOpenChange={(open) => setDialog(open ? 'delete' : null)}
@@ -921,7 +1195,7 @@ function CueSheetPanel(props: PanelProps) {
           <PcoImportWizard
             open={dialog === 'import'}
             onOpenChange={(open) => setDialog(open ? 'import' : null)}
-            initialCuelistId={focus.cuelistId}
+            initialCuelistId={cuelistId}
           />
           <PcoSyncDialog
             cuelist={dialog === 'sync' && cuelist.data ? cuelist.data : null}
@@ -931,7 +1205,7 @@ function CueSheetPanel(props: PanelProps) {
           <RenumberDialog
             open={dialog === 'renumber'}
             onOpenChange={(open) => setDialog(open ? 'renumber' : null)}
-            cuelistId={focus.cuelistId}
+            cuelistId={cuelistId}
             count={cues.length}
           />
         </>
@@ -1033,13 +1307,3 @@ function RenumberDialog(props: {
     </Modal>
   );
 }
-
-export const cueSheetPanel = definePanel({
-  id: 'cueSheet',
-  titleKey: 'cueSheet.panelTitle',
-  descriptionKey: 'cueSheet.panelDescription',
-  icon: ListIcon,
-  component: CueSheetPanel,
-  permission: 'program.edit',
-  singleton: true,
-});

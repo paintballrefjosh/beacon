@@ -3,8 +3,8 @@ import { BUILT_IN_TEMPLATES } from '@beacon/surfaces';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { cueSheetPanel } from '../src/panels/cue-sheet.js';
-import { cuelistsPanel } from '../src/panels/cuelists.js';
+import { cuelistTabsPanel as cueSheetPanel } from '../src/panels/cuelist-tabs.js';
+import { cuelistTabsPanel as cuelistsPanel } from '../src/panels/cuelist-tabs.js';
 import type { PanelProps } from '../src/panels/panel-definition.js';
 import { playbackPanel } from '../src/panels/playback.js';
 import { servicePanel } from '../src/panels/service.js';
@@ -13,6 +13,7 @@ import { timecodePanel } from '../src/panels/timecode.js';
 import { cueFocus } from '../src/state/cue-focus.js';
 import { DEFAULT_PORTS, makeSurface } from './m7-helpers.js';
 import { FakeM8, INTERNAL_SOURCE, renderM8 } from './m8w-helpers.js';
+import { pickCuelistOption } from './cuelist-tabs-helpers.js';
 import { makeCue, makeCuelist } from './program-helpers.js';
 
 const Cuelists = cuelistsPanel.component;
@@ -62,7 +63,7 @@ describe('Cuelist timecode settings', () => {
     const user = userEvent.setup();
     const { fake, list } = setup();
     renderM8(<Cuelists {...props} />, { fake, role: 'programmer' });
-    await user.click(await screen.findByRole('button', { name: 'Timecode settings of Worship' }));
+    await pickCuelistOption(user, 'Worship', 'Timecode…');
     const dialog = await screen.findByRole('dialog', { name: 'Timecode of Worship' });
 
     // Both sources are offered, the built-in generator first.
@@ -99,7 +100,7 @@ describe('Cuelist timecode settings', () => {
     const user = userEvent.setup();
     const { fake, list } = setup();
     renderM8(<Cuelists {...props} />, { fake, role: 'programmer' });
-    await user.click(await screen.findByRole('button', { name: 'Timecode settings of Worship' }));
+    await pickCuelistOption(user, 'Worship', 'Timecode…');
     const dialog = await screen.findByRole('dialog');
     await waitFor(() =>
       expect(within(dialog).getByRole('option', { name: /Show computer/ })).toBeInTheDocument(),
@@ -119,7 +120,7 @@ describe('Cuelist timecode settings', () => {
     const { fake } = setup();
     fake.timecode = [{ ...INTERNAL_SOURCE }, mtc];
     renderM8(<Cuelists {...props} />, { fake, role: 'programmer' });
-    await user.click(await screen.findByRole('button', { name: 'Timecode settings of Worship' }));
+    await pickCuelistOption(user, 'Worship', 'Timecode…');
     const dialog = await screen.findByRole('dialog');
     await waitFor(() =>
       expect(within(dialog).getByRole('option', { name: /Show computer/ })).toBeInTheDocument(),
@@ -143,7 +144,7 @@ describe('Cuelist timecode settings', () => {
     });
     renderM8(<Cuelists {...props} />, { fake, role: 'programmer' });
     expect(await screen.findByTestId('timecode-badge')).toHaveTextContent('TC');
-    await user.click(screen.getByRole('button', { name: 'Timecode settings of Worship' }));
+    await pickCuelistOption(user, 'Worship', 'Timecode…');
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByLabelText('Offset')).toHaveValue('-00:00:01:00');
     expect(within(dialog).getByRole('radio', { name: /Trigger only/ })).toBeChecked();
@@ -159,7 +160,7 @@ describe('Cuelist timecode settings', () => {
     const user = userEvent.setup();
     const { fake } = setup();
     renderM8(<Cuelists {...props} />, { fake, role: 'programmer' });
-    await user.click(await screen.findByRole('button', { name: 'Timecode settings of Worship' }));
+    await pickCuelistOption(user, 'Worship', 'Timecode…');
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(/last cue at or before the timecode/)).toBeInTheDocument();
     expect(within(dialog).getByText(/never cause a surprise change/)).toBeInTheDocument();
@@ -168,8 +169,8 @@ describe('Cuelist timecode settings', () => {
   it('hides the settings button from Operators', async () => {
     const { fake } = setup();
     renderM8(<Cuelists {...props} />, { fake, role: 'operator' });
-    await screen.findByText('Worship');
-    expect(screen.queryByRole('button', { name: /Timecode settings/ })).toBeNull();
+    await screen.findByRole('tab', { name: 'Worship' });
+    expect(screen.queryByRole('button', { name: /Options for cuelist/ })).toBeNull();
   });
 });
 

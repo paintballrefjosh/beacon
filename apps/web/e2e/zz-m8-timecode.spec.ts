@@ -99,7 +99,8 @@ test('M8 exit: timecode cues fire from the internal generator', async ({ page })
 
   // ---- The cuelist follows the internal generator -------------------------------------------
   await addPanel(page, /^Cuelists/);
-  await page.getByRole('button', { name: 'Timecode settings of Timed' }).click();
+  await page.getByRole('button', { name: 'Options for cuelist Timed' }).click();
+  await page.getByRole('menuitem', { name: 'Timecode…' }).click();
   const settings = page.getByRole('dialog', { name: 'Timecode of Timed' });
   await expect(settings.getByRole('checkbox', { name: 'Follow timecode' })).toBeChecked();
   await expect(settings.getByLabel('Source')).toHaveValue('internal');
@@ -109,7 +110,6 @@ test('M8 exit: timecode cues fire from the internal generator', async ({ page })
   await expect(page.getByTestId('timecode-badge')).toBeVisible();
 
   // ---- A masked timecode trigger in the Cue Sheet -------------------------------------------
-  await addPanel(page, /^Cue Sheet/);
   await expect(page.getByRole('columnheader', { name: 'Timecode' })).toBeVisible();
   await page.getByRole('combobox', { name: 'Trigger of cue 2' }).selectOption('timecode');
   const trigger = page.getByRole('dialog', { name: 'Timecode trigger of cue 2' });

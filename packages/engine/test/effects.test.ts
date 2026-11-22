@@ -151,8 +151,8 @@ describe('cue effects', () => {
 
   it("falls back to the cue's own fade timing when the effect has no fade times", () => {
     const rig = single([
-      cue('c1', { 0: 0, 1: 0.2 }, { effects: [holdEffect('e', [0], 1)], timing: { fadeInSec: 2 } }),
-      cue('c2', { 0: 0, 1: 0.2 }, { timing: { fadeOutSec: 4 } }),
+      cue('c1', { 0: 0, 1: 0.2 }, { effects: [holdEffect('e', [0], 1)], timing: { fadeSec: 2 } }),
+      cue('c2', { 0: 0, 1: 0.2 }, { timing: { fadeSec: 4 } }),
     ]);
     rig.pb.go('L');
     rig.step(0);

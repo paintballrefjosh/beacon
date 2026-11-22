@@ -206,7 +206,7 @@ export function PcoImportWizard(props: PcoImportWizardProps) {
   const close = () => onOpenChange(false);
   const openInCueSheet = () => {
     if (summary) cueFocus.focusCuelist(summary.cuelist.id);
-    openPanel('cueSheet');
+    openPanel('cuelistTabs');
     close();
   };
 

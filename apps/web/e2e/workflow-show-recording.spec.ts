@@ -3,6 +3,7 @@ import { BeaconClient } from '@beacon/client';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { z } from 'zod';
+import { dockTab } from './dock.js';
 import { setTheme } from './menu.js';
 
 const SHOTS = process.env['E2E_SHOTS'];
@@ -27,10 +28,10 @@ async function closeAllPanels(page: Page): Promise<void> {
 
 /** Drag a panel's tab onto the edge of the panel next to it to split the workspace. */
 async function split(page: Page, tab: string, target: string, edge: 'right' | 'bottom') {
-  const from = await page.getByRole('tab', { name: tab }).boundingBox();
+  const from = await dockTab(page, tab).first().boundingBox();
   const to = await page
     .locator('.dv-groupview')
-    .filter({ has: page.getByRole('tab', { name: target }) })
+    .filter({ has: dockTab(page, target) })
     .first()
     .boundingBox();
   if (!from || !to) return;
@@ -270,13 +271,14 @@ test('programs two cues from the programmer, plays them back on the faders and c
 
   // ---- playback: GO through the cues on the faders, watch the cue sheet and the output -------
   await addPanel(page, /^Playback/);
-  await addPanel(page, /^Cue Sheet/);
-  await split(page, 'Cue Sheet', 'Playback', 'right');
+  await addPanel(page, /^Cuelists/);
+  await expect(dockTab(page, 'Worship Set')).toBeVisible();
+  await split(page, 'Worship Set', 'Playback', 'right');
   await expect(page.getByRole('slider', { name: 'Grand Master' })).toBeVisible();
   const row = (n: number) => page.locator(`[role="row"][data-number="${n}"]`);
   await expect(row(2)).toBeVisible();
 
-  await page.getByRole('button', { name: 'GO Worship Set' }).click();
+  await page.locator('[data-cuelist="1"]').getByRole('button', { name: 'GO Worship Set' }).click();
   await expect(row(1)).toHaveAttribute('data-live', 'true');
   await expect(row(2)).toHaveAttribute('data-next', 'true');
   await expect.poll(async () => (await readUniverse(page)).slice(0, 4)).toEqual([255, 255, 0, 0]);

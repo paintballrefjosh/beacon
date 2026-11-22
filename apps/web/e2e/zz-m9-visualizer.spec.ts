@@ -6,6 +6,7 @@ import { RealEngine, createServer } from '@beacon/server';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { z } from 'zod';
+import { cuelistTab, dockTab } from './dock.js';
 import { setTheme } from './menu.js';
 
 /**
@@ -73,10 +74,10 @@ async function closeAllPanels(page: Page): Promise<void> {
 
 /** Drag a panel's tab onto the edge of another panel to split the workspace. */
 async function split(page: Page, tab: string, target: string, edge: 'right' | 'bottom') {
-  const from = await page.getByRole('tab', { name: tab }).boundingBox();
+  const from = await dockTab(page, tab).first().boundingBox();
   const to = await page
     .locator('.dv-groupview')
-    .filter({ has: page.getByRole('tab', { name: target }) })
+    .filter({ has: dockTab(page, target) })
     .first()
     .boundingBox();
   if (!from || !to) throw new Error('cannot split: tab or target not found');
@@ -259,10 +260,9 @@ test('M9 exit: the 3D room render matches a programmed cue in Live and Preview',
   await expect(page.getByRole('button', { name: 'Add panel' })).toBeVisible();
   await closeAllPanels(page);
   await addPanel(page, /^3D Visualizer/);
-  await addPanel(page, /^Cue Sheet/);
   await addPanel(page, /^Cuelists/);
-  await split(page, 'Cue Sheet', '3D Visualizer', 'right');
-  await split(page, 'Cuelists', 'Cue Sheet', 'bottom');
+  await expect(dockTab(page, 'Looks')).toBeVisible();
+  await split(page, 'Looks', '3D Visualizer', 'right');
   await page.getByRole('tab', { name: '3D Visualizer' }).click();
 
   const root = page.getByTestId('visualizer3d');
@@ -272,7 +272,7 @@ test('M9 exit: the 3D room render matches a programmed cue in Live and Preview',
   await shot(page, 'live-dark-idle');
 
   // Focus the cuelist so the Cue Sheet (and Preview) know which cues exist.
-  await page.getByRole('button', { name: /Cuelist 1 Looks/ }).click();
+  await cuelistTab(page, 'Looks').click();
   await expect(page.locator('[role="row"][data-number="2"]')).toBeVisible();
 
   // ---- Live: GO cue 1 -----------------------------------------------------------------------

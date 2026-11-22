@@ -11,6 +11,7 @@ import {
   cueTimingSchema,
   cueTriggerSchema,
   secondsSchema,
+  timingStrictError,
 } from '../../schemas/cuelist.js';
 import { cueExternalRefSchema } from '../../schemas/external-ref.js';
 import { fixtureValuesPatchSchema } from '../values-patch.js';
@@ -26,18 +27,14 @@ const programming = {
   undoable: true,
 } as const;
 
-/**
- * A partial timing change: only the given fields change. `byCategory` replaces the whole
- * per-category map (`null` clears it); `curve: null` clears the curve.
- */
-export const cueTimingPatchSchema = z.object({
-  fadeInSec: secondsSchema.optional(),
-  fadeOutSec: secondsSchema.optional(),
-  delayInSec: secondsSchema.optional(),
-  delayOutSec: secondsSchema.optional(),
-  byCategory: cueTimingSchema.shape.byCategory.nullable().optional(),
-  curve: cueTimingSchema.shape.curve.nullable().optional(),
-});
+/** A partial timing change: only the given fields change; `curve: null` clears the curve. */
+export const cueTimingPatchSchema = z.strictObject(
+  {
+    fadeSec: secondsSchema.optional(),
+    curve: cueTimingSchema.shape.curve.nullable().optional(),
+  },
+  { error: timingStrictError },
+);
 export type CueTimingPatch = z.infer<typeof cueTimingPatchSchema>;
 
 const stopEffectsSchema = z
@@ -189,7 +186,7 @@ export const cueSetTiming = defineCommand({
   idempotent: true,
   title: 'Set cue timing',
   description:
-    'Change the timing of a cue (fade in/out, delay in/out, per-category overrides, curve) and/or ' +
+    'Change the timing of a cue (one fade time in seconds, curve) and/or ' +
     'its trigger (manual GO, follow, wait). Only the given fields change.',
   input: z
     .object({
@@ -220,8 +217,58 @@ export const cueRenumber = defineCommand({
   output: z.object({ cuelistId: cuelistIdSchema, cues: z.array(cueRecordSchema) }),
 });
 
+/** A cue to add with `cue.paste`: everything `cue.create` takes except where it goes. */
+const {
+  number: _number,
+  afterCueId: _after,
+  atStart: _atStart,
+  ...pasteInsertShape
+} = cueCreateShape;
+/** A cue to change with `cue.paste`: everything `cue.update` takes except its number. */
+const { number: _updateNumber, externalRef: _ref, ...pasteUpdateShape } = cueUpdateShape;
+
+export const cuePaste = defineCommand({
+  ...programming,
+  name: 'cue.paste',
+  title: 'Paste cues',
+  description:
+    'Add cues to a cuelist and/or change cues of it in one step (one undo). `insert` cues are ' +
+    'numbered between their neighbours like `cue.create`: the first goes after `afterCueId` ' +
+    '(or at the start with `atStart`, or after the last cue), each next one after the one ' +
+    'before it. `update` entries are `cue.update` without a number. Nothing changes when ' +
+    'anything fails (for example CONFLICT when there is no free cue number at that position).',
+  input: z
+    .object({
+      cuelistId: cuelistIdSchema,
+      afterCueId: cueIdSchema.optional(),
+      atStart: z.boolean().optional(),
+      insert: z.array(z.object(pasteInsertShape)).max(200).default([]),
+      update: z
+        .array(
+          z
+            .object({ cueId: cueIdSchema, ...pasteUpdateShape })
+            .refine(updateValues, updateValuesIssue),
+        )
+        .max(200)
+        .default([]),
+    })
+    .refine((v) => !(v.afterCueId !== undefined && v.atStart === true), {
+      message: 'give at most one of afterCueId and atStart',
+      path: ['afterCueId'],
+    })
+    .refine((v) => v.insert.length + v.update.length > 0, {
+      message: 'give at least one cue to insert or update',
+      path: ['insert'],
+    }),
+  output: z.object({
+    created: z.array(cueRecordSchema),
+    updated: z.array(cueRecordSchema),
+  }),
+});
+
 export const cueDataCommands = [
   cueCreate,
+  cuePaste,
   cueUpdate,
   cueDelete,
   cueMove,

@@ -94,7 +94,7 @@ test('an AI builds a look blind and records it; the user previews and approves i
     cuelist: cuelistId,
     cueNumber: '10',
     name: 'Quiet blue',
-    fadeInSec: 0,
+    fadeSec: 0,
   });
   expect(await dmx(admin)).toEqual(quiet);
 

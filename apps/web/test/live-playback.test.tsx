@@ -1,8 +1,8 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useActiveCue, mergePlayback } from '../src/api/playback.js';
-import { cuelistsPanel } from '../src/panels/cuelists.js';
-import { cueSheetPanel } from '../src/panels/cue-sheet.js';
+import { cuelistTabsPanel as cuelistsPanel } from '../src/panels/cuelist-tabs.js';
+import { cuelistTabsPanel as cueSheetPanel } from '../src/panels/cuelist-tabs.js';
 import type { PanelProps } from '../src/panels/panel-definition.js';
 import { cueFocus } from '../src/state/cue-focus.js';
 import { FakeProgram, makeCue, makeCuelist, renderProgram } from './program-helpers.js';
@@ -188,24 +188,19 @@ describe('panels follow live playback', () => {
     await waitFor(async () => expect((await row('2'))?.getAttribute('data-fading')).toBeNull());
   });
 
-  it('Cuelists shows the current cue, the next cue and the running fade', async () => {
+  it('a cuelist tab shows a green dot and the fade progress while the cuelist runs', async () => {
     const { program, worship } = setup();
     const Cuelists = cuelistsPanel.component;
     const { socket } = renderProgram(<Cuelists {...panelProps} />, { program });
-    const item = async () =>
-      (await screen.findByRole('button', { name: /Cuelist 1/ })).closest('li');
-    await waitFor(async () =>
-      expect(within((await item()) as HTMLElement).getByText('Next 1')).toBeInTheDocument(),
-    );
+    const tab = async () => (await screen.findByRole('tab', { name: /Worship/ })).parentElement;
+    await waitFor(async () => expect(await tab()).not.toBeNull());
+    expect((await tab())?.getAttribute('data-running')).toBeNull();
     act(() => socket.emit('playback', event(worship, 0, { progress: 0.3 })));
-    await waitFor(async () =>
-      expect(within((await item()) as HTMLElement).getByText(/Cue 1 Intro/)).toBeInTheDocument(),
-    );
-    const li = (await item()) as HTMLElement;
-    expect(li).toHaveAttribute('data-running', 'true');
-    expect(within(li).getByText('Next 2')).toBeInTheDocument();
+    await waitFor(async () => expect((await tab())?.getAttribute('data-running')).toBe('true'));
+    const li = (await tab()) as HTMLElement;
+    expect(within(li).getByTestId('tab-running')).toBeInTheDocument();
     expect(within(li).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '30');
     act(() => socket.emit('playback', event(worship, null)));
-    await waitFor(async () => expect((await item())?.getAttribute('data-running')).toBeNull());
+    await waitFor(async () => expect((await tab())?.getAttribute('data-running')).toBeNull());
   });
 });

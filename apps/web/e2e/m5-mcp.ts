@@ -102,6 +102,6 @@ export class McpClient {
     intensity: number,
   ): Promise<void> {
     await this.run('create_look', { targets: ['all'], intensity });
-    await this.run('record_cue', { cuelist, cueNumber, name, fadeInSec: 0 });
+    await this.run('record_cue', { cuelist, cueNumber, name, fadeSec: 0 });
   }
 }

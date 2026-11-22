@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { BeaconClient } from '@beacon/client';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
+import { dockTab } from './dock.js';
 import { BASE, dmx, seedService } from './m4-seed.js';
 import { McpClient } from './m5-mcp.js';
 
@@ -120,7 +121,7 @@ test('AI review: toast, badges, review panel, preview, approve and reject', asyn
   expect(await dmx(client)).toEqual(silence);
 
   // The Cue Sheet marks the AI cues with a pill and has inline Approve / Reject.
-  await page.getByRole('tab', { name: 'Cue Sheet' }).click();
+  await dockTab(page, /Sunday Morning|House|Live/).click();
   for (const number of ['2', '4', '5', '6', '7']) {
     await expect(
       page.locator(`[role="row"][data-number="${number}"] [data-testid="ai-badge"]`),
