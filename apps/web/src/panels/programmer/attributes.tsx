@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import type { AttributeControl } from '../../lib/programmer-model.js';
 import { percent, programmedValues, summarizeRaw } from '../../lib/programmer-model.js';
 import { useOptimisticValue, useThrottledSender } from '../../lib/use-live-value.js';
+import { useEditTargetState } from '../../state/edit-target.js';
 import { Button } from '../../ui/button.js';
 import { CloseIcon } from '../../ui/icons.js';
 import { Fader } from '../../ui/fader.js';
@@ -21,6 +22,7 @@ function AttributeRow({
   release,
 }: SectionProps & { control: AttributeControl }) {
   const { t } = useTranslation();
+  const inCue = useEditTargetState().kind === 'cue';
   const { attribute, fixtureIds } = control;
   const held = programmedValues(values, fixtureIds, [attribute]);
   const active = held.length > 0;
@@ -65,8 +67,16 @@ function AttributeRow({
         </span>
         {active ? (
           <Button
-            aria-label={t('programmer.releaseAttribute', { attribute })}
-            title={t('programmer.releaseAttribute', { attribute })}
+            aria-label={
+              inCue
+                ? t('editTarget.releaseAttribute', { attribute })
+                : t('programmer.releaseAttribute', { attribute })
+            }
+            title={
+              inCue
+                ? t('editTarget.releaseAttribute', { attribute })
+                : t('programmer.releaseAttribute', { attribute })
+            }
             onClick={() => release([attribute], fixtureIds)}
           >
             <CloseIcon size={14} />

@@ -10,6 +10,7 @@ import {
 import type { ProgrammerMode } from '@beacon/core';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useEditTarget } from '../api/edit-target.js';
 import { programmerSetEffect } from '../api/effects-contract.js';
 import { useLiveCommand } from '../api/live-command.js';
 import { useProgrammer } from '../api/programmer.js';
@@ -28,6 +29,7 @@ import { ConfirmDialog } from '../ui/dialog.js';
 import { SlidersIcon } from '../ui/icons.js';
 import panel from '../ui/panel.module.css';
 import { useToast } from '../ui/toast.js';
+import { EditTargetBanner } from './edit-target-banner.js';
 import { AttributeRows } from './programmer/attributes.js';
 import { BlindBar } from './programmer/blind.js';
 import { EffectsSection } from './programmer/effects.js';
@@ -62,6 +64,9 @@ function ProgrammerPanel() {
   const profiles = useProfiles();
   const focus = useCueFocus();
   const focusedCuelist = useCuelist(focus.cuelistId);
+  // Where the value controls send: the programmer, or the one cue selected in the Cuelists panel.
+  const target = useEditTarget();
+  const editingCue = target.kind !== 'live';
 
   const [recordCue, setRecordCue] = useState(false);
   const [recordPreset, setRecordPreset] = useState(false);
@@ -80,10 +85,13 @@ function ProgrammerPanel() {
     [selection, fixtureById, profileById],
   );
 
-  const values = buffer?.values;
+  // The programmer's own values (the counts, Clear and Record work on these) ...
+  const programmerValues = buffer?.values;
+  // ... and what the controls show: the programmer's, or what the target cue holds.
+  const values = target.values;
   const valueCount = useMemo(
-    () => Object.values(values ?? {}).reduce((n, own) => n + Object.keys(own).length, 0),
-    [values],
+    () => Object.values(programmerValues ?? {}).reduce((n, own) => n + Object.keys(own).length, 0),
+    [programmerValues],
   );
   const effects = useMemo(() => buffer?.effects ?? [], [buffer?.effects]);
   /** Anything the programmer holds that a record or clear would act on. */
@@ -96,8 +104,12 @@ function ProgrammerPanel() {
   // ---- actions -----------------------------------------------------------------------------
 
   const release = async (attributes: readonly string[], fixtureIds: readonly string[]) => {
-    if (!values) return;
-    const calls = remainingProgrammerCalls(values, new Set(attributes), new Set(fixtureIds));
+    if (!programmerValues) return;
+    const calls = remainingProgrammerCalls(
+      programmerValues,
+      new Set(attributes),
+      new Set(fixtureIds),
+    );
     // The server can only clear the whole programmer, so clear and put the rest back.
     await run(programmerClear, {});
     await Promise.all(
@@ -165,9 +177,9 @@ function ProgrammerPanel() {
   const sectionProps: SectionProps = {
     layout,
     values,
-    canEdit,
-    run,
-    release: (a, f) => void release(a, f),
+    canEdit: target.editable,
+    run: target.run,
+    release: (a, f) => (editingCue ? target.release(a, f) : void release(a, f)),
   };
   const names = layout.fixtures.slice(0, NAMES_SHOWN).map((f) => f.name);
   const more = layout.fixtures.length - names.length;
@@ -181,7 +193,8 @@ function ProgrammerPanel() {
 
   return (
     <div className={panel.root}>
-      {blind ? (
+      <EditTargetBanner />
+      {blind && !editingCue ? (
         <div className={styles.blindBanner} role="status" data-blind="true">
           <strong>{t('programmer.blindBanner')}</strong>
           <span>{t('programmer.blindBannerText')}</span>
@@ -325,7 +338,13 @@ function ProgrammerPanel() {
             <AttributeRows {...sectionProps} controls={layout.control} />
           </details>
         ) : null}
-        <EffectsSection effects={effects} canEdit={canEdit} />
+        {editingCue ? (
+          <p className={panel.muted} data-testid="edit-target-effects-note">
+            {t('editTarget.effectsNote')}
+          </p>
+        ) : (
+          <EffectsSection effects={effects} canEdit={canEdit} />
+        )}
       </div>
 
       <p className={styles.shortcuts}>{t('shortcuts.help')}</p>

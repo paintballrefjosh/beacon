@@ -3,7 +3,7 @@ import type { Preset, PresetCategory } from '@beacon/core';
 import { useCallback, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useLiveCommand } from '../api/live-command.js';
+import { useEditTarget } from '../api/edit-target.js';
 import { useCan } from '../api/session.js';
 import { fixtureSelection } from '../state/selection.js';
 import { flushSelectionSync } from '../state/selection-sync.js';
@@ -36,7 +36,9 @@ export function usePresetActions(): PresetActions {
   const { t } = useTranslation();
   const can = useCan();
   const toast = useToast();
-  const run = useLiveCommand();
+  // Applying a preset follows the edit target: into the programmer, or into the selected cue.
+  const target = useEditTarget();
+  const { run } = target;
   const [recording, setRecording] = useState<RecordTarget | null>(null);
   const allowed = can('program.edit');
 
@@ -47,11 +49,18 @@ export function usePresetActions(): PresetActions {
         toast.push({ kind: 'warning', message: t('presets.selectFirst') });
         return;
       }
+      if (target.blocked === 'selectOne' || target.blocked === 'locked') {
+        toast.push({
+          kind: 'warning',
+          message: target.blocked === 'locked' ? t('editTarget.locked') : t('editTarget.many'),
+        });
+        return;
+      }
       // The server only reads the ids we send, but keep its own selection in step too.
       await flushSelectionSync();
       await run(programmerApplyPreset, { presetId: preset.id, fixtureIds });
     },
-    [run, toast, t],
+    [run, target.blocked, toast, t],
   );
 
   const record = useCallback((category: PresetCategory, over?: Preset) => {

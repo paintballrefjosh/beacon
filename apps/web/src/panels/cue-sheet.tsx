@@ -31,6 +31,7 @@ import { selectionAfterArrow, selectionAfterClick } from '../lib/patch-rows.js';
 import { useWatchChanges } from '../state/change-watch.js';
 import { cueClipboard, useCueClipboard } from '../state/cue-clipboard.js';
 import { cueFocus, useCueFocus } from '../state/cue-focus.js';
+import { editTarget } from '../state/edit-target.js';
 import { Button } from '../ui/button.js';
 import controls from '../ui/controls.module.css';
 import { ContextMenu } from '../ui/context-menu.js';
@@ -204,6 +205,13 @@ export function CueSheetView(props: CueSheetViewProps) {
       return kept.length === current.length ? current : kept;
     });
   }, [focus.cueId, cueById]);
+
+  // The selected rows are the edit target of the value controls (2D Plan, Programmer, ...):
+  // exactly one cue means edits go into it. Leaving the tab hands the target back.
+  useEffect(() => {
+    editTarget.setCues(cuelistId, selection);
+  }, [cuelistId, selection]);
+  useEffect(() => () => editTarget.clearCues(cuelistId), [cuelistId]);
 
   const selectRows = (ids: string[], focusId?: string) => {
     setSelection(ids);
