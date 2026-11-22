@@ -72,3 +72,46 @@
   resize: vertical;
   font-family: inherit;
 }
+
+/* ---- values in the edit target ------------------------------------------------------------ */
+
+.values {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 240px;
+  overflow: auto;
+}
+
+.valueRow {
+  display: grid;
+  grid-template-columns: 3em minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 2px var(--space-1);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+}
+
+.valueRow:hover {
+  background: var(--bg-hover);
+}
+
+.valueFixture {
+  font-family: var(--font-mono);
+  color: var(--text-muted);
+}
+
+.valueName {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.valueText {
+  font-family: var(--font-mono);
+  justify-self: end;
+}

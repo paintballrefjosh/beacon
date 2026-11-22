@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { LiveCommand } from '../../api/live-command.js';
 import type { ProgrammerLayout } from '../../lib/programmer-model.js';
+import { useEditTargetState } from '../../state/edit-target.js';
 import { Button } from '../../ui/button.js';
 import { CloseIcon } from '../../ui/icons.js';
 import styles from '../programmer.module.css';
@@ -33,6 +34,13 @@ export interface SectionFrameProps {
 
 export function SectionFrame(props: SectionFrameProps) {
   const { t } = useTranslation();
+  // Values live in the programmer, or in the cue being edited.
+  const inCue = useEditTargetState().kind === 'cue';
+  const releaseLabel =
+    props.releaseLabel ??
+    (inCue
+      ? t('editTarget.releaseSection', { section: props.title })
+      : t('programmer.releaseSection', { section: props.title }));
   return (
     <section
       className={`${styles.section} ${props.active ? styles.sectionActive : ''}`}
@@ -43,17 +51,13 @@ export function SectionFrame(props: SectionFrameProps) {
       <header className={styles.sectionHead}>
         <h3 className={styles.sectionTitle}>{props.title}</h3>
         {props.active ? (
-          <span className={styles.activeBadge}>{t('programmer.inProgrammer')}</span>
+          <span className={styles.activeBadge}>
+            {inCue ? t('editTarget.inCue') : t('programmer.inProgrammer')}
+          </span>
         ) : null}
         <span className={styles.spacer} />
         {props.active && props.onRelease ? (
-          <Button
-            aria-label={
-              props.releaseLabel ?? t('programmer.releaseSection', { section: props.title })
-            }
-            title={props.releaseLabel ?? t('programmer.releaseSection', { section: props.title })}
-            onClick={props.onRelease}
-          >
+          <Button aria-label={releaseLabel} title={releaseLabel} onClick={props.onRelease}>
             <CloseIcon size={14} />
             {t('programmer.release')}
           </Button>

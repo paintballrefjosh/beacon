@@ -8,6 +8,7 @@ import {
   cueRenumber,
   cueSetMode,
   cueSetTiming,
+  cueSetValues,
   cueTimingSchema,
   cueUpdate,
   cuelistCreate,
@@ -19,12 +20,14 @@ import {
   lowestFreeNumber,
   newId,
   normalizeCueNumber,
+  parseAttributeKey,
   patchFixtureValues,
   sequenceCueNumbers,
   suggestCueNumber,
   validateCueTimecode,
 } from '@beacon/core';
 import type {
+  AttributeValues,
   CommandRegistry,
   CueId,
   CueLink,
@@ -34,10 +37,18 @@ import type {
   CueTimingPatch,
   CuelistId,
   CuelistRecord,
+  FixtureId,
 } from '@beacon/core';
 import type { z } from 'zod';
+import { deepEqual } from '../undo/doc-json.js';
+import { mergeOver } from '../playback/values.js';
 import type { ServerContext } from '../services.js';
-import { assertValuesValid, openProgramSession, plural } from './program-support.js';
+import {
+  assertFixturesExist,
+  assertValuesValid,
+  openProgramSession,
+  plural,
+} from './program-support.js';
 import type { ProgramSession } from './program-support.js';
 import { listSome } from './rig-support.js';
 
@@ -226,6 +237,83 @@ function updateCueIn(s: ProgramSession, input: z.output<typeof cueUpdate.input>)
   return s.putCue(cueRecordSchema.parse(draft), current);
 }
 
+/** An undo burst for edits to the same attributes of the same fixtures in one cue. */
+const CUE_EDIT_COALESCE_MS = 1000;
+
+/** Remove the keys `release` names (`Name`, `Name.N`, `Color`) from one fixture's values. */
+function releaseKeys(values: AttributeValues, release: readonly string[]): AttributeValues {
+  const out: AttributeValues = { ...values };
+  const names = new Set(release);
+  for (const key of Object.keys(out)) {
+    if (names.has(key) || names.has(parseAttributeKey(key).attribute)) delete out[key];
+  }
+  return out;
+}
+
+/** `cue.setValues` (see its description): edit some fixtures' values inside one cue. */
+function setCueValues(
+  ctx: ServerContext,
+  input: z.output<typeof cueSetValues.input>,
+): z.output<typeof cueSetValues.output> {
+  const s = openProgramSession(ctx);
+  const current = requireCue(s, input.cueId);
+  const fixtureIds = [...new Set(input.fixtureIds)];
+  assertFixturesExist(s, fixtureIds);
+  const set = input.set ?? {};
+  assertValuesValid(s, Object.fromEntries(fixtureIds.map((id) => [id, set])));
+  // The slot layout (which fixture has which attribute) does not depend on cue data, so the
+  // last compile is good enough: a fader drag must not force a recompile per message.
+  let compiled = ctx.services.program.current();
+  if (!compiled?.showId || fixtureIds.some((id) => !compiled?.ctx.fixtures.has(id))) {
+    compiled = ctx.services.program.ensureFresh();
+  }
+  if (!compiled?.showId) throw BeaconError.conflict('No show is open. Open a show first.');
+  const { programmer } = ctx.services;
+  const lookup = (id: string) => s.program.preset(id);
+  const release = input.release ?? [];
+
+  const values: Record<string, AttributeValues> = {};
+  for (const [id, own] of Object.entries(current.values)) values[id] = { ...own };
+  const applied: FixtureId[] = [];
+  const skipped: FixtureId[] = [];
+  for (const fixtureId of fixtureIds) {
+    const accepted: AttributeValues = {};
+    for (const [key, value] of Object.entries(set)) {
+      if (programmer.hasAttribute(compiled, fixtureId, key, value)) accepted[key] = value;
+    }
+    const before = values[fixtureId] ?? {};
+    const released = release.length > 0 ? releaseKeys(before, release) : before;
+    const releasedSome = Object.keys(released).length !== Object.keys(before).length;
+    if (Object.keys(accepted).length === 0 && !releasedSome) {
+      skipped.push(fixtureId);
+      continue;
+    }
+    const profileId = compiled.ctx.fixtures.get(fixtureId)?.profileId;
+    const next = mergeOver(released, accepted, fixtureId, profileId, lookup);
+    if (Object.keys(next).length > 0) values[fixtureId] = next;
+    else delete values[fixtureId];
+    applied.push(fixtureId);
+  }
+  if (applied.length === 0 && release.length === 0) {
+    throw BeaconError.conflict('None of the fixtures has the attribute being set', {
+      fixtureIds: skipped,
+    });
+  }
+
+  // A blocked cue is the whole look and a tracking cue only the changes: either way the entries
+  // not touched here stay exactly as they were.
+  const stored = deepEqual(values, current.values)
+    ? current
+    : s.atomic(() => s.putCue(cueRecordSchema.parse({ ...current, values }), current));
+  const keys = [...Object.keys(set), ...release.map((k) => `-${k}`)].sort();
+  ctx.recorder.summary = `Edited ${cueLabel(stored)} (${keys.join(', ')})`;
+  ctx.recorder.coalesce = {
+    key: `cue.setValues:${current.id}:${keys.join(',')}:${[...applied].sort().join(',')}`,
+    windowMs: CUE_EDIT_COALESCE_MS,
+  };
+  return { cue: stored, applied, skipped };
+}
+
 /** Bind the cuelist and cue data commands (no playback, no programmer recording). */
 export function registerCueHandlers(registry: CommandRegistry<ServerContext>): void {
   // ---- cuelists ----------------------------------------------------------------------------
@@ -331,6 +419,8 @@ export function registerCueHandlers(registry: CommandRegistry<ServerContext>): v
     ctx.recorder.summary = `Updated ${cueLabel(next)}`;
     return next;
   });
+
+  registry.register(cueSetValues, (input, ctx) => setCueValues(ctx, input));
 
   registry.register(cuePaste, (input, ctx) => {
     const s = openProgramSession(ctx);

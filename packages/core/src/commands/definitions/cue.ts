@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { defineCommand } from '../define.js';
-import { cuelistIdSchema, cueIdSchema, effectIdSchema } from '../../ids.js';
-import { fixtureValuesSchema } from '../../schemas/attribute-value.js';
+import { cuelistIdSchema, cueIdSchema, effectIdSchema, fixtureIdSchema } from '../../ids.js';
+import { attributeKeySchema } from '../../attributes.js';
+import { attributeValueSchema, fixtureValuesSchema } from '../../schemas/attribute-value.js';
 import { effectInstanceSchema } from '../../schemas/effect.js';
 import {
   cueLinkSchema,
@@ -144,6 +145,62 @@ export const cueUpdate = defineCommand({
   output: cueRecordSchema,
 });
 
+/** The REST-free input of `cue.setValues` (the cue editing the 2D plan and Programmer do). */
+export const cueSetValuesInput = z
+  .object({
+    cueId: cueIdSchema,
+    fixtureIds: z
+      .array(fixtureIdSchema)
+      .min(1)
+      .max(5000)
+      .describe('The fixtures the change applies to (those without the attribute are skipped).'),
+    set: z
+      .record(attributeKeySchema, attributeValueSchema)
+      .optional()
+      .describe(
+        'Attribute key -> value, set on every target fixture that has the attribute (a colour ' +
+          'intent is the attribute `Color`). Several attributes are one change.',
+      ),
+    release: z
+      .array(attributeKeySchema)
+      .max(200)
+      .optional()
+      .describe(
+        'Attributes to take OUT of the cue for the target fixtures. A bare name (`ColorAdd_R`) ' +
+          'removes every cell of it; `Color` removes the colour intent; `Name.N` one cell. ' +
+          'Applied before `set`.',
+      ),
+  })
+  .refine((v) => Object.keys(v.set ?? {}).length > 0 || (v.release?.length ?? 0) > 0, {
+    message: 'give at least one attribute in `set` or `release`',
+    path: ['set'],
+  });
+
+export const cueSetValues = defineCommand({
+  ...programming,
+  name: 'cue.setValues',
+  idempotent: true,
+  title: 'Edit cue values',
+  description:
+    'Set or release attribute values of some fixtures INSIDE a cue, without touching the ' +
+    'output (unless the cue is the active cue of a running cuelist, which then shows the new ' +
+    'value at once). This is what editing a selected cue from the 2D plan or the Programmer ' +
+    'does. `set` merges per attribute and keeps a colour intent winning over older explicit ' +
+    'colour channels, like the programmer. A **blocked** cue keeps everything else it holds ' +
+    '(the whole look); a **tracking** cue stores only the changed values (the rest still ' +
+    'tracks from earlier cues). `release` removes values from the cue: in a blocked cue the ' +
+    "fixture then follows the cuelist's unrecorded-fixtures rule, in a tracking cue it goes " +
+    'back to what earlier cues give it. Undoable; a burst of edits to the same attributes ' +
+    '(a fader drag) merges into one undo step. Unlike `cue.update` with `valuesPatch` it ' +
+    'skips fixtures that lack the attribute and resolves colour precedence.',
+  input: cueSetValuesInput,
+  output: z.object({
+    cue: cueRecordSchema,
+    applied: z.array(fixtureIdSchema),
+    skipped: z.array(fixtureIdSchema),
+  }),
+});
+
 export const cueDelete = defineCommand({
   ...programming,
   name: 'cue.delete',
@@ -270,6 +327,7 @@ export const cueDataCommands = [
   cueCreate,
   cuePaste,
   cueUpdate,
+  cueSetValues,
   cueDelete,
   cueMove,
   cueSetMode,

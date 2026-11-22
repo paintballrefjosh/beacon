@@ -306,7 +306,9 @@ describe('Plan2d Preview mode', () => {
     await waitFor(() => expect(stateCalls()).toHaveLength(1));
     expect(stateCalls()[0]?.path).toBe('/preview/programmer');
     await waitFor(() => expect(row(front.id)).toHaveAttribute('data-intensity', '0.75'));
-    await waitFor(() => expect(socket.handlers.get('programmer')?.size).toBe(1));
+    // Two handlers: the plan's own preview refresh, and the programmer feed the plan's quick
+    // controls (the edit target) share with every other panel.
+    await waitFor(() => expect(socket.handlers.get('programmer')?.size).toBe(2));
 
     act(() => socket.emit('programmer', { selection: [], values: {} }));
     await waitFor(() => expect(stateCalls()).toHaveLength(2));
@@ -314,7 +316,7 @@ describe('Plan2d Preview mode', () => {
 
     // Back to the cue.
     fireEvent.click(screen.getByRole('checkbox', { name: 'Show programmer' }));
-    await waitFor(() => expect(socket.handlers.get('programmer')?.size ?? 0).toBe(0));
+    await waitFor(() => expect(socket.handlers.get('programmer')?.size ?? 0).toBe(1));
   });
 
   it('keeps selection working in Preview and returns to the live stream', async () => {

@@ -974,6 +974,30 @@ describe('loadProgram while running', () => {
     expect(rig.byte(1, 3)).toBe(128);
   });
 
+  it('shows an edit of the active cue at once and leaves the other cues for their GO', () => {
+    const rig = createRig(1, v1());
+    rig.pb.go('L');
+    rig.pb.go('L');
+    rig.step(0);
+    near(rig.value(0), 0.5);
+    // Editing cue 2 in place (a console "edit cue"): same ids, new values, a new version.
+    const edited = v1();
+    edited.version = 2;
+    edited.cuelists = [
+      cuelist('L', [cue('c1', { 0: 1 }), cue('c2', { 0: 0.9, 1: 0.3 }), cue('c3', { 0: 0.25 })]),
+    ];
+    rig.pb.loadProgram(edited);
+    rig.step(20);
+    expect(rig.state('L')).toMatchObject({ activeCueId: 'c2', activeCueIndex: 1 });
+    near(rig.value(0), 0.9);
+    near(rig.value(1), 0.3);
+    // Cue 3 was edited too but is not live: it only shows when it is gone to.
+    rig.pb.go('L');
+    rig.step(0);
+    rig.step(4000);
+    near(rig.value(0), 0.25);
+  });
+
   it('stays at the nearest index and reports when the active cue was deleted', () => {
     const rig = createRig(1, v1());
     rig.pb.go('L');

@@ -21,6 +21,8 @@ import { useFixtureSelection } from '../state/selection.js';
 import controls from '../ui/controls.module.css';
 import { useToast } from '../ui/toast.js';
 import panel from '../ui/panel.module.css';
+import { EditTargetBanner } from './edit-target-banner.js';
+import { InspectorValues } from './inspector-values.js';
 import { InspectorIcon } from './plan/icons.js';
 import { definePanel } from './panel-definition.js';
 import styles from './fixture-inspector.module.css';
@@ -188,6 +190,7 @@ function FixtureInspectorPanel() {
   if (selected.length === 0) {
     return (
       <div className={panel.root}>
+        <EditTargetBanner />
         <p className={panel.empty}>{t('inspector.empty')}</p>
       </div>
     );
@@ -269,6 +272,7 @@ function FixtureInspectorPanel() {
 
   return (
     <div className={panel.root}>
+      <EditTargetBanner />
       <header className={styles.header}>
         <h2 className={styles.title}>
           {multi
@@ -277,6 +281,8 @@ function FixtureInspectorPanel() {
         </h2>
         {disabled ? <span className={styles.readonly}>{t('inspector.readOnly')}</span> : null}
       </header>
+
+      <InspectorValues selection={ids} />
 
       <section className={panel.section} aria-label={t('inspector.summary')}>
         <h3 className={panel.sectionTitle}>{t('inspector.summary')}</h3>

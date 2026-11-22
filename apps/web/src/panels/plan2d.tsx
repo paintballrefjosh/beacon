@@ -13,6 +13,7 @@ import {
   useProfiles,
 } from '../api/rig-queries.js';
 import { usePlanLooks, usePreviewLabel } from '../api/plan-looks.js';
+import { useEditTarget } from '../api/edit-target.js';
 import { useCan, useClient } from '../api/session.js';
 import { errorMessage } from '../lib/errors.js';
 import { arrangeGrid, calibrateBackground } from '../lib/plan/edit.js';
@@ -39,12 +40,14 @@ import {
   ZoomOutIcon,
 } from './plan/icons.js';
 import { PlanLookReadout } from './plan/look-readout.js';
+import { PlanQuickControls } from './plan/quick-controls.js';
 import { PlanCanvas } from './plan/plan-canvas.js';
 import type { PlanCanvasHandle } from './plan/plan-canvas.js';
 import { PlanSettingsDialog } from './plan/plan-settings.js';
 import { SceneSettingsDialog } from './scene/scene-settings-dialog.js';
 import { PlanToolbar } from './plan/plan-toolbar.js';
 import { UnplacedDrawer } from './plan/unplaced-drawer.js';
+import { EditTargetBanner } from './edit-target-banner.js';
 import { definePanel } from './panel-definition.js';
 import styles from './plan2d.module.css';
 
@@ -56,6 +59,7 @@ function Plan2dPanel() {
   const toast = useToast();
   const can = useCan();
   const canEdit = can('patch.edit');
+  const canProgram = can('program.edit');
   const plan = usePlan();
   const fixtures = useFixtures();
   const profiles = useProfiles();
@@ -83,6 +87,31 @@ function Plan2dPanel() {
     setMode('preview');
   }, []);
   usePlanPreviewRequest(showPreview);
+
+  // The plan shows what you are editing (SPEC §5.4): a selected cue puts it in Preview so the
+  // changes are visible without touching the output, and going back to Live (the programmer)
+  // returns to Live unless the user had chosen Preview themselves.
+  const target = useEditTarget();
+  const targetKey = target.kind === 'cue' ? (target.cueId ?? '') : target.kind;
+  const autoPreview = useRef(false);
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
+  useEffect(() => {
+    if (targetKey === 'live') {
+      if (autoPreview.current) {
+        autoPreview.current = false;
+        setMode('live');
+      }
+      return;
+    }
+    setShowProgrammer(false);
+    if (modeRef.current === 'live') autoPreview.current = true;
+    setMode('preview');
+  }, [targetKey]);
+  const chooseMode = (next: 'live' | 'preview') => {
+    autoPreview.current = false;
+    setMode(next);
+  };
   const lookState = usePlanLooks({ previewing, mergeLive, showProgrammer });
   const { looks } = lookState;
 
@@ -248,7 +277,7 @@ function Plan2dPanel() {
             type="button"
             className={styles.segment}
             aria-pressed={!previewing}
-            onClick={() => setMode('live')}
+            onClick={() => chooseMode('live')}
           >
             {t('plan.mode.live')}
           </button>
@@ -257,7 +286,7 @@ function Plan2dPanel() {
             className={`${styles.segment} ${styles.segmentPreview}`}
             aria-pressed={previewing}
             title={t('plan.mode.previewHint')}
-            onClick={() => setMode('preview')}
+            onClick={() => chooseMode('preview')}
           >
             {t('plan.mode.preview')}
           </button>
@@ -353,6 +382,15 @@ function Plan2dPanel() {
           </Button>
         ) : null}
       </div>
+
+      <EditTargetBanner compact>
+        {target.kind === 'cue' && !previewing ? (
+          <Button onClick={() => chooseMode('preview')} data-testid="edit-target-show-preview">
+            {t('editTarget.showPreview')}
+          </Button>
+        ) : null}
+      </EditTargetBanner>
+      {canProgram ? <PlanQuickControls selection={selection} /> : null}
 
       <PlanToolbar
         points={selectedPoints}

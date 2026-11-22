@@ -10,6 +10,7 @@ import { useReviews } from '../api/reviews.js';
 import { useCan } from '../api/session.js';
 import { errorMessage } from '../lib/errors.js';
 import { cueFocus, useCueFocus } from '../state/cue-focus.js';
+import { editTarget, useLiveRequests } from '../state/edit-target.js';
 import { ConfirmDialog } from '../ui/dialog.js';
 import { Button } from '../ui/button.js';
 import { PlusIcon } from '../ui/icons.js';
@@ -289,6 +290,23 @@ function CuelistTabsPanel(props: PanelProps) {
   useEffect(() => {
     if (selectedList && cueFocus.get().cuelistId === null) cueFocus.focusCuelist(selectedList.id);
   }, [selectedList]);
+
+  // The Live tab is the edit target "your programmer"; a cuelist tab publishes its selected
+  // cue itself (the cue sheet). A closed panel hands the target back to Live.
+  useEffect(() => {
+    if (selected === LIVE_TAB) editTarget.setLive();
+  }, [selected]);
+  useEffect(() => () => editTarget.setLive(), []);
+
+  // "Back to Live" in the plan, the programmer or the inspector brings the Live tab forward.
+  const liveRequests = useLiveRequests();
+  const seenLiveRequests = useRef(liveRequests);
+  useEffect(() => {
+    if (liveRequests === seenLiveRequests.current) return;
+    seenLiveRequests.current = liveRequests;
+    if (canLive && selected !== LIVE_TAB) chooseTab(LIVE_TAB);
+    // chooseTab only writes state and the panel parameters.
+  }, [liveRequests]);
 
   const select = (id: string) => {
     chooseTab(id);
