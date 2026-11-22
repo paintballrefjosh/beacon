@@ -118,6 +118,22 @@ export function buildPanelComponents(
   return components;
 }
 
+/**
+ * Stand-ins for panels that moved to the Settings window. A saved layout may still name one;
+ * dockview needs a component to load it, and the workspace closes these panels straight after
+ * the layout loads (`dropMovedPanels`), so nothing is ever drawn.
+ */
+export function buildMovedPanelComponents(
+  ids: readonly string[],
+): Record<string, FunctionComponent<IDockviewPanelProps>> {
+  const components: Record<string, FunctionComponent<IDockviewPanelProps>> = {};
+  for (const id of ids)
+    components[id] = function MovedPanel() {
+      return null;
+    };
+  return components;
+}
+
 /** Tab with the translated title, icon and a close button. */
 export function PanelTab({ api }: IDockviewPanelHeaderProps) {
   const { t } = useTranslation();

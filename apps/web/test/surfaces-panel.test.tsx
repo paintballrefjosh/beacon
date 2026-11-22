@@ -2,13 +2,11 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { BUILT_IN_TEMPLATES, expandTemplatePreset } from '@beacon/surfaces';
-import { surfacesPanel } from '../src/panels/surfaces.js';
-import type { PanelProps } from '../src/panels/panel-definition.js';
+import { surfacesSection } from '../src/panels/surfaces.js';
 import type { FakeSocket } from './helpers.js';
 import { FakeM7, makeBinding, makeSurface, renderM7 } from './m7-helpers.js';
 
-const props = {} as PanelProps;
-const Surfaces = surfacesPanel.component;
+const Surfaces = surfacesSection.component;
 
 async function ready(socket: FakeSocket) {
   await waitFor(() => expect(socket.handlers.get('surfaces')?.size ?? 0).toBeGreaterThan(0));
@@ -20,9 +18,8 @@ function emit(socket: ReturnType<typeof renderM7>['socket'], data: unknown) {
 
 describe('Control surfaces panel', () => {
   it('is an Admin-level singleton panel', () => {
-    expect(surfacesPanel.id).toBe('surfaces');
-    expect(surfacesPanel.permission).toBe('surfaces.configure');
-    expect(surfacesPanel.singleton).toBe(true);
+    expect(surfacesSection.id).toBe('surfaces');
+    expect(surfacesSection.permission).toBe('surfaces.configure');
   });
 
   it('lists surfaces with their connection status and an activity light that follows input', async () => {
@@ -34,7 +31,7 @@ describe('Control surfaces panel', () => {
       status: { connected: false, lastInputAt: null, error: 'Port not found' },
     });
     fake.surfaces = [apc, off];
-    const view = renderM7(<Surfaces {...props} />, { fake });
+    const view = renderM7(<Surfaces />, { fake });
 
     const first = await screen.findByTestId('surface-APC mini');
     expect(within(first).getByText('Connected')).toBeInTheDocument();
@@ -57,7 +54,7 @@ describe('Control surfaces panel', () => {
     const fake = new FakeM7();
     const apc = makeSurface({ status: { connected: false, lastInputAt: null } });
     fake.surfaces = [apc];
-    const view = renderM7(<Surfaces {...props} />, { fake });
+    const view = renderM7(<Surfaces />, { fake });
     const item = await screen.findByTestId('surface-APC mini');
     expect(within(item).getByText('Not connected')).toBeInTheDocument();
     await ready(view.socket);
@@ -76,7 +73,7 @@ describe('Control surfaces panel', () => {
       },
       osc: { available: true },
     };
-    renderM7(<Surfaces {...props} />, { fake });
+    renderM7(<Surfaces />, { fake });
     const notice = await screen.findByTestId('midi-unavailable');
     expect(notice).toHaveTextContent('MIDI is not available on this server');
     expect(notice).toHaveTextContent('libasound.so.2: cannot open shared object');
@@ -102,7 +99,7 @@ describe('Control surfaces panel', () => {
 
   it('adds a MIDI surface: detects the template, pairs the output, then offers the preset', async () => {
     const fake = new FakeM7();
-    renderM7(<Surfaces {...props} />, { fake });
+    renderM7(<Surfaces />, { fake });
     const user = userEvent.setup();
     await screen.findByText(/No control surfaces yet/);
     await user.click(screen.getByRole('button', { name: 'Add surface' }));
@@ -130,7 +127,7 @@ describe('Control surfaces panel', () => {
 
   it('validates the add form', async () => {
     const fake = new FakeM7();
-    renderM7(<Surfaces {...props} />, { fake });
+    renderM7(<Surfaces />, { fake });
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Add surface' }));
     await screen.findByLabelText('MIDI input port');
@@ -147,7 +144,7 @@ describe('Control surfaces panel', () => {
     const apc = makeSurface();
     apc.bindings = [makeBinding(apc.id, { input: { kind: 'midi-note', channel: 1, number: 0 } })];
     fake.surfaces = [apc];
-    renderM7(<Surfaces {...props} />, { fake });
+    renderM7(<Surfaces />, { fake });
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Apply preset…' }));
     const dialog = await screen.findByRole('dialog');
@@ -182,7 +179,7 @@ describe('Control surfaces panel', () => {
   it('uses the preset options', async () => {
     const fake = new FakeM7();
     fake.surfaces = [makeSurface()];
-    renderM7(<Surfaces {...props} />, { fake });
+    renderM7(<Surfaces />, { fake });
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Apply preset…' }));
     const dialog = await screen.findByRole('dialog');
@@ -202,7 +199,7 @@ describe('Control surfaces panel', () => {
     const fake = new FakeM7();
     const apc = makeSurface();
     fake.surfaces = [apc];
-    const view = renderM7(<Surfaces {...props} />, { fake });
+    const view = renderM7(<Surfaces />, { fake });
     const user = userEvent.setup();
     await screen.findByTestId('surface-APC mini');
     await ready(view.socket);
@@ -249,7 +246,7 @@ describe('Control surfaces panel', () => {
   it('cannot learn on a surface that is not connected', async () => {
     const fake = new FakeM7();
     fake.surfaces = [makeSurface({ status: { connected: false, lastInputAt: null } })];
-    renderM7(<Surfaces {...props} />, { fake });
+    renderM7(<Surfaces />, { fake });
     const learn = await screen.findByRole('button', { name: 'Learn' });
     expect(learn).toBeDisabled();
     expect(screen.getByText('Connect and switch on the device first.')).toBeInTheDocument();
@@ -259,7 +256,7 @@ describe('Control surfaces panel', () => {
     const fake = new FakeM7();
     const apc = makeSurface();
     fake.surfaces = [apc];
-    renderM7(<Surfaces {...props} />, { fake });
+    renderM7(<Surfaces />, { fake });
     const user = userEvent.setup();
     await screen.findByTestId('surface-APC mini');
     await user.selectOptions(screen.getByLabelText('What should it do?'), 'Other command…');
@@ -296,7 +293,7 @@ describe('Control surfaces panel', () => {
     });
     apc.bindings = [go, other];
     fake.surfaces = [apc];
-    renderM7(<Surfaces {...props} />, { fake });
+    renderM7(<Surfaces />, { fake });
     const user = userEvent.setup();
     const row = await screen.findByTestId(`binding-${go.id}`);
     expect(row).toHaveTextContent('Controller 48 · channel 1');
@@ -347,7 +344,7 @@ describe('Control surfaces panel', () => {
       }),
     ];
     fake.surfaces = [apc];
-    const view = renderM7(<Surfaces {...props} />, { fake });
+    const view = renderM7(<Surfaces />, { fake });
     await screen.findByTestId('surface-detail');
     const map = screen.getByRole('group', { name: 'Akai APC mini mk2 controls' });
     const pad = map.querySelector('[data-control="pad-r1-c1"]') as HTMLElement;
@@ -387,7 +384,7 @@ describe('Control surfaces panel', () => {
     const apc = makeSurface();
     apc.bindings = [makeBinding(apc.id)];
     fake.surfaces = [apc];
-    renderM7(<Surfaces {...props} />, { fake });
+    renderM7(<Surfaces />, { fake });
     const user = userEvent.setup();
     const detail = await screen.findByTestId('surface-detail');
     await user.click(within(detail).getAllByRole('button', { name: 'Delete' })[0] as HTMLElement);
@@ -402,7 +399,7 @@ describe('Control surfaces panel', () => {
     const fake = new FakeM7();
     const apc = makeSurface();
     fake.surfaces = [apc];
-    renderM7(<Surfaces {...props} />, { fake });
+    renderM7(<Surfaces />, { fake });
     const user = userEvent.setup();
     await user.click(await screen.findByRole('checkbox', { name: 'Enable APC mini' }));
     await waitFor(() => expect(fake.callsOf('surface.update')).toHaveLength(1));

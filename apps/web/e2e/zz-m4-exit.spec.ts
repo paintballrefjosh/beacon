@@ -4,6 +4,7 @@ import { expect, test } from '@playwright/test';
 import type { Browser, BrowserContext, Page } from '@playwright/test';
 import { z } from 'zod';
 import { BASE, HOUSE_LEVEL, SERVICE_LEVEL, dmx, playbackSchema, seedService } from './m4-seed.js';
+import { closeSettings, openSettings } from './menu.js';
 
 /**
  * M4 exit criterion (SPEC §16): "Operator runs a service on a 2-monitor setup with a locked
@@ -130,8 +131,7 @@ test('an Operator runs a service on two monitors with a locked layout', async ({
   await signIn(adminPage, 'Admin', '1234');
   await expect(adminPage.getByRole('button', { name: 'Add panel' })).toBeVisible();
 
-  await adminPage.getByRole('button', { name: 'Add panel' }).click();
-  await adminPage.getByRole('menuitem', { name: /^Users/ }).click();
+  await openSettings(adminPage, 'Admin', /^Users/);
   await adminPage.getByRole('button', { name: 'New user' }).click();
   const newUser = adminPage.getByRole('dialog', { name: 'New user' });
   await newUser.getByLabel('Name', { exact: true }).fill(OPERATOR.name);
@@ -143,6 +143,7 @@ test('an Operator runs a service on two monitors with a locked layout', async ({
   await expect(row).toBeVisible();
   await expect(row.getByRole('checkbox')).toBeChecked();
   await shot(adminPage, 'admin-users');
+  await closeSettings(adminPage);
 
   // ---- the Admin builds the Operator's layout ----------------------------------------------
   // Keep Playback and Channel Test (two groups), close the rest, put Service next to Channel
@@ -277,8 +278,7 @@ test('an Operator runs a service on two monitors with a locked layout', async ({
   const auditContext = await browser.newContext({ viewport: { width: 1440, height: 860 } });
   const auditPage = await auditContext.newPage();
   await signIn(auditPage, 'Admin', '1234');
-  await auditPage.getByRole('button', { name: 'Add panel' }).click();
-  await auditPage.getByRole('menuitem', { name: /^Audit log/ }).click();
+  await openSettings(auditPage, 'Admin', /^Audit log/);
   await auditPage.getByLabel('Who', { exact: true }).fill(OPERATOR.name);
   await auditPage.getByLabel('Category').selectOption('playback');
   const rows = auditPage.getByTestId('audit-row').filter({ hasText: 'cuelist.go' });

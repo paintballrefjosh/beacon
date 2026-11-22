@@ -8,9 +8,8 @@ import {
   remoteConfig,
   stdioConfig,
 } from '../src/lib/mcp-config.js';
-import { adminTokensPanel } from '../src/panels/admin-tokens.js';
+import { adminTokensSection } from '../src/panels/admin-tokens.js';
 import { ConnectAiDialog } from '../src/panels/connect-ai-dialog.js';
-import type { PanelProps } from '../src/panels/panel-definition.js';
 import { FakeProgram, renderProgram } from './program-helpers.js';
 
 const ORIGIN = 'http://beacon.local:8080';
@@ -194,8 +193,8 @@ describe('Connect an AI assistant dialog', () => {
 describe('API tokens panel', () => {
   it('opens the Connect an AI assistant dialog from its toolbar', async () => {
     const user = userEvent.setup();
-    const Panel = adminTokensPanel.component;
-    renderProgram(<Panel {...({} as PanelProps)} />, { program: setup() });
+    const Panel = adminTokensSection.component;
+    renderProgram(<Panel />, { program: setup() });
     await user.click(await screen.findByRole('button', { name: 'Connect an AI assistant…' }));
     expect(await dialog()).toBeInTheDocument();
   });

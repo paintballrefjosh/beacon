@@ -19,7 +19,8 @@ import { ShieldIcon } from '../ui/icons.js';
 import panel from '../ui/panel.module.css';
 import { useToast } from '../ui/toast.js';
 import admin from './admin.module.css';
-import { definePanel } from './panel-definition.js';
+import { defineSection } from '../settings/section-definition.js';
+import { useReportUnsaved } from '../settings/unsaved.js';
 
 /** Is the permission switched on for `role` once `overrides` are applied? */
 export function isGranted(
@@ -87,6 +88,7 @@ function RolesPanel() {
 
   const current = draft ?? saved ?? {};
   const dirty = saved !== undefined && !sameOverrides(current, saved);
+  useReportUnsaved(dirty);
   const myRole = me.actor.role;
   const lossForMe = useMemo(
     () =>
@@ -213,12 +215,12 @@ function RolesPanel() {
   );
 }
 
-export const adminRolesPanel = definePanel({
+export const adminRolesSection = defineSection({
+  group: 'admin',
   id: 'adminRoles',
   titleKey: 'admin.roles.panelTitle',
   descriptionKey: 'admin.roles.panelDescription',
   icon: ShieldIcon,
   component: RolesPanel,
   permission: 'users.manage',
-  singleton: true,
 });

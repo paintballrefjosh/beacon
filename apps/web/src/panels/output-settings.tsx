@@ -28,7 +28,8 @@ import controls from '../ui/controls.module.css';
 import { SlidersIcon } from '../ui/icons.js';
 import panel from '../ui/panel.module.css';
 import { useToast } from '../ui/toast.js';
-import { definePanel } from './panel-definition.js';
+import { defineSection } from '../settings/section-definition.js';
+import { useReportUnsaved } from '../settings/unsaved.js';
 import styles from './output-settings.module.css';
 
 /** A whole-number input that keeps `undefined` for an empty box. */
@@ -549,6 +550,7 @@ function OutputSettingsPanel() {
 
   const saved = config.data;
   const dirty = draft !== null && saved !== undefined && !sameConfig(draft, saved);
+  useReportUnsaved(dirty);
 
   // Load the saved configuration into the draft, and follow changes made elsewhere while clean.
   useEffect(() => {
@@ -714,12 +716,12 @@ function OutputSettingsPanel() {
   );
 }
 
-export const outputSettingsPanel = definePanel({
+export const outputSettingsSection = defineSection({
+  group: 'setup',
   id: 'outputSettings',
   titleKey: 'panels.outputSettings.title',
   descriptionKey: 'panels.outputSettings.description',
   icon: SlidersIcon,
   component: OutputSettingsPanel,
   permission: 'output.configure',
-  singleton: true,
 });

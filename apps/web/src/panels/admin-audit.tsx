@@ -12,7 +12,7 @@ import controls from '../ui/controls.module.css';
 import { CloseIcon, ListIcon, RefreshIcon } from '../ui/icons.js';
 import panel from '../ui/panel.module.css';
 import admin from './admin.module.css';
-import { definePanel } from './panel-definition.js';
+import { defineSection } from '../settings/section-definition.js';
 
 /** Command categories to filter by, plus `auth` (logins are logged without a command). */
 export const AUDIT_CATEGORIES: readonly string[] = [
@@ -288,12 +288,12 @@ function AuditPanel() {
   );
 }
 
-export const adminAuditPanel = definePanel({
+export const adminAuditSection = defineSection({
+  group: 'admin',
   id: 'adminAudit',
   titleKey: 'admin.audit.panelTitle',
   descriptionKey: 'admin.audit.panelDescription',
   icon: ListIcon,
   component: AuditPanel,
   permission: 'users.manage',
-  singleton: true,
 });

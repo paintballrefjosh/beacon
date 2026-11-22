@@ -1,0 +1,41 @@
+.bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: var(--space-2);
+}
+
+/* A menu title: plain text, no border, like a desktop menu bar. */
+.title {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--touch-min);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-md);
+  cursor: default;
+}
+
+.title:hover,
+.title[data-state='open'] {
+  background: var(--bg-active);
+}
+
+.title:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.content {
+  min-width: 240px;
+}
+
+/* An item that opens a window ends in an ellipsis, as in desktop applications. The text is
+   drawn by CSS so the item's accessible name stays the plain section name. */
+.window > span::after {
+  content: '\2026';
+}

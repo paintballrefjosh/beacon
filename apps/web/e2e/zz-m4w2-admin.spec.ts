@@ -3,6 +3,7 @@ import { BeaconClient } from '@beacon/client';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { BASE, seedService } from './m4-seed.js';
+import { clickSubmenuItem, openSettings } from './menu.js';
 
 /**
  * M4-W2: the web against the real M4 server. Live state (masters, Show Lock with who and when,
@@ -38,11 +39,6 @@ async function forgetAdminLayout(client: BeaconClient): Promise<void> {
   for (const mine of await client.listLayouts()) {
     if (mine.scope === 'user') await client.deleteLayout(mine.id);
   }
-}
-
-async function addPanel(page: Page, name: RegExp): Promise<void> {
-  await page.getByRole('button', { name: 'Add panel' }).click();
-  await page.getByRole('menuitem', { name }).click();
 }
 
 async function userId(client: BeaconClient, name: string): Promise<string> {
@@ -129,7 +125,7 @@ test('an Operator screen follows masters, Show Lock, settings and the layout loc
 test('Users: create, change role, reset PIN, delete; not yourself', async ({ page }) => {
   const admin = await adminClient();
   await signIn(page, 'Admin', '1234');
-  await addPanel(page, /^Users/);
+  await openSettings(page, 'Admin', /^Users/);
 
   await page.getByRole('button', { name: 'New user' }).click();
   const dialog = page.getByRole('dialog', { name: 'New user' });
@@ -180,7 +176,7 @@ test('Users: create, change role, reset PIN, delete; not yourself', async ({ pag
 test('Role permissions: toggle, save, warn about your own role, reset', async ({ page }) => {
   const admin = await adminClient();
   await signIn(page, 'Admin', '1234');
-  await addPanel(page, /^Role permissions/);
+  await openSettings(page, 'Admin', /^Role permissions/);
 
   const rdm = page.getByLabel('Operator: View RDM devices and sensors');
   await expect(rdm).toBeChecked();
@@ -217,7 +213,7 @@ test('API tokens: the secret is shown once; revoking stops the token', async ({
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   const admin = await adminClient();
   await signIn(page, 'Admin', '1234');
-  await addPanel(page, /^API tokens/);
+  await openSettings(page, 'Admin', /^API tokens/);
 
   await page.getByRole('button', { name: 'New token' }).click();
   const dialog = page.getByRole('dialog', { name: 'New API token' });
@@ -266,7 +262,7 @@ test('API tokens: the secret is shown once; revoking stops the token', async ({
 test('Settings: validate, save and apply to Operators', async ({ page }) => {
   const admin = await adminClient();
   await signIn(page, 'Admin', '1234');
-  await addPanel(page, /^Settings/);
+  await openSettings(page, 'Setup', /^General settings/);
 
   const confirmAll = page.getByLabel('Ask before Release All');
   await expect(confirmAll).toBeChecked();
@@ -304,7 +300,7 @@ test('Audit log: filters, infinite scroll and the input of an entry', async ({ p
   await admin.rawCommand('cuelist.go', { cuelistId: crypto.randomUUID() }).catch(() => undefined);
 
   await signIn(page, 'Admin', '1234');
-  await addPanel(page, /^Audit log/);
+  await openSettings(page, 'Admin', /^Audit log/);
   const rows = page.getByTestId('audit-row');
   await expect(rows.first()).toBeVisible();
   await expect(rows).toHaveCount(100);
@@ -357,7 +353,7 @@ test('Layouts live on the server: autosave once, named layouts, migration', asyn
   const before = (await saves()).length;
 
   // Three quick changes are one save, once the layout has been left alone.
-  for (const name of ['Output Settings', 'Channel Test', 'Programmer']) {
+  for (const name of ['RDM', 'Channel Test', 'Programmer']) {
     await page
       .getByRole('tab', { name })
       .getByRole('button', { name: 'Close panel' })
@@ -376,7 +372,7 @@ test('Layouts live on the server: autosave once, named layouts, migration', asyn
   await page.reload();
   await expect(page.getByRole('button', { name: 'Layout' })).toBeVisible();
   await expect(page.getByRole('tab', { name: 'Output Monitor' })).toBeVisible();
-  await expect(page.getByRole('tab', { name: 'Output Settings' })).toHaveCount(0);
+  await expect(page.getByRole('tab', { name: 'RDM' })).toHaveCount(0);
   await expect(page.getByRole('tab', { name: 'Channel Test' })).toHaveCount(0);
 
   // Named layouts: save as, rename, switch, delete.
@@ -391,10 +387,12 @@ test('Layouts live on the server: autosave once, named layouts, migration', asyn
 
   await page.getByRole('button', { name: 'Layout' }).click();
   await page.getByRole('menuitem', { name: /^Rename layout/ }).click();
-  await page
-    .getByRole('menu', { name: /^Rename layout/ })
-    .getByRole('menuitem', { name: 'Tech rehearsal' })
-    .click();
+  await clickSubmenuItem(
+    page,
+    page
+      .getByRole('menu', { name: /^Rename layout/ })
+      .getByRole('menuitem', { name: 'Tech rehearsal' }),
+  );
   await page.getByLabel('Layout name').fill('Soundcheck');
   await page
     .getByRole('dialog', { name: 'Rename layout' })
@@ -411,10 +409,12 @@ test('Layouts live on the server: autosave once, named layouts, migration', asyn
 
   await page.getByRole('button', { name: 'Layout' }).click();
   await page.getByRole('menuitem', { name: /^Delete layout/ }).click();
-  await page
-    .getByRole('menu', { name: /^Delete layout/ })
-    .getByRole('menuitem', { name: 'Soundcheck' })
-    .click();
+  await clickSubmenuItem(
+    page,
+    page
+      .getByRole('menu', { name: /^Delete layout/ })
+      .getByRole('menuitem', { name: 'Soundcheck' }),
+  );
   await expect
     .poll(async () => (await admin.listLayouts()).filter((l) => !l.current).length)
     .toBe(0);

@@ -1,13 +1,11 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { proPresenterPanel } from '../src/panels/propresenter.js';
-import type { PanelProps } from '../src/panels/panel-definition.js';
+import { proPresenterSection } from '../src/panels/propresenter.js';
 import { makeCue, makeCuelist } from './program-helpers.js';
 import { AMAZING_SLIDES, FakePP, makeConnection, makeTrigger, renderPP } from './pp-helpers.js';
 
-const props = {} as PanelProps;
-const Panel = proPresenterPanel.component;
+const Panel = proPresenterSection.component;
 
 function fakeWithShow(): FakePP {
   const fake = new FakePP();
@@ -35,9 +33,8 @@ async function openAddRule(user: ReturnType<typeof userEvent.setup>) {
 
 describe('ProPresenter triggers panel', () => {
   it('is a program-level singleton panel', () => {
-    expect(proPresenterPanel.id).toBe('propresenter');
-    expect(proPresenterPanel.permission).toBe('program.edit');
-    expect(proPresenterPanel.singleton).toBe(true);
+    expect(proPresenterSection.id).toBe('propresenter');
+    expect(proPresenterSection.permission).toBe('program.edit');
   });
 
   it('lists the rules in plain language, in order', async () => {
@@ -61,7 +58,7 @@ describe('ProPresenter triggers panel', () => {
       continue: true,
     });
     fake.triggers = [follow, jump];
-    renderPP(<Panel {...props} />, { fake });
+    renderPP(<Panel />, { fake });
 
     expect(await screen.findByTestId(`summary-${follow.id}`)).toHaveTextContent(
       'When Amazing Grace goes to any slide → follow the slides in Worship (slide 1 → cue 1, slide 2 → cue 2 …)',
@@ -93,7 +90,7 @@ describe('ProPresenter triggers panel', () => {
 
   it('shows an empty hint and works without a connection', async () => {
     const fake = fakeWithShow();
-    renderPP(<Panel {...props} />, { fake });
+    renderPP(<Panel />, { fake });
     expect(await screen.findByText(/No rules yet/)).toBeInTheDocument();
     expect(screen.getByText(/No ProPresenter connection yet/)).toBeInTheDocument();
   });
@@ -103,7 +100,7 @@ describe('ProPresenter triggers panel', () => {
     fake.connections = [makeConnection()];
     const rule = makeTrigger();
     fake.triggers = [rule];
-    const view = renderPP(<Panel {...props} />, { fake });
+    const view = renderPP(<Panel />, { fake });
     const indicator = await screen.findByTestId(`fired-${rule.id}`);
     expect(indicator).toHaveAttribute('data-state', 'none');
     expect(indicator).toHaveTextContent('Has not fired yet');
@@ -152,7 +149,7 @@ describe('ProPresenter triggers panel', () => {
       action: { kind: 'command', command: 'cuelist.go', args: { cuelistNumber: 1 } },
     });
     fake.triggers = [first, second];
-    renderPP(<Panel {...props} />, { fake });
+    renderPP(<Panel />, { fake });
     const user = userEvent.setup();
     const row = await screen.findByTestId(`rule-${first.id}`);
     expect(within(row).getByRole('button', { name: 'Move rule up' })).toBeDisabled();
@@ -174,7 +171,7 @@ describe('ProPresenter triggers panel', () => {
     const fake = fakeWithShow();
     const rule = makeTrigger();
     fake.triggers = [rule];
-    renderPP(<Panel {...props} />, { fake });
+    renderPP(<Panel />, { fake });
     const user = userEvent.setup();
     await screen.findByTestId(`rule-${rule.id}`);
 
@@ -214,7 +211,7 @@ describe('live monitor', () => {
       status: { state: 'error', error: 'connect ECONNREFUSED', lastEventAt: null },
     });
     fake.connections = [main, off];
-    const view = renderPP(<Panel {...props} />, { fake });
+    const view = renderPP(<Panel />, { fake });
 
     const now = await screen.findByTestId('monitor-now-Sanctuary');
     expect(now).toHaveTextContent('Amazing Grace · slide 1');
@@ -267,7 +264,7 @@ describe('live monitor', () => {
     });
     fake.connections = [main];
     fake.presentations.set(main.id, AMAZING_SLIDES);
-    renderPP(<Panel {...props} />, { fake });
+    renderPP(<Panel />, { fake });
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Create rule from current slide' }));
     const dialog = await screen.findByRole('dialog');
@@ -288,7 +285,7 @@ describe('last fired survives the panel being closed', () => {
     fake.connections = [makeConnection()];
     const rule = makeTrigger();
     fake.triggers = [rule];
-    const view = renderPP(<Panel {...props} />, { fake });
+    const view = renderPP(<Panel />, { fake });
     await screen.findByTestId(`fired-${rule.id}`);
     await ready(view);
     emit(view, {
@@ -302,7 +299,7 @@ describe('last fired survives the panel being closed', () => {
       expect(screen.getByTestId(`fired-${rule.id}`)).toHaveAttribute('data-state', 'ok'),
     );
     view.unmount();
-    renderPP(<Panel {...props} />, { fake });
+    renderPP(<Panel />, { fake });
     expect(await screen.findByTestId(`fired-${rule.id}`)).toHaveAttribute('data-state', 'ok');
   });
 });
@@ -312,7 +309,7 @@ describe('rule editor', () => {
     const fake = fakeWithShow();
     const main = makeConnection();
     fake.connections = [main];
-    renderPP(<Panel {...props} />, { fake });
+    renderPP(<Panel />, { fake });
     const user = userEvent.setup();
     const dialog = await openAddRule(user);
 
@@ -355,7 +352,7 @@ describe('rule editor', () => {
     const main = makeConnection();
     fake.connections = [main];
     fake.presentations.set(main.id, AMAZING_SLIDES);
-    renderPP(<Panel {...props} />, { fake });
+    renderPP(<Panel />, { fake });
     const user = userEvent.setup();
     const dialog = await openAddRule(user);
 
@@ -400,7 +397,7 @@ describe('rule editor', () => {
     const fake = fakeWithShow();
     const main = makeConnection({ name: 'Sanctuary' });
     fake.connections = [main];
-    renderPP(<Panel {...props} />, { fake });
+    renderPP(<Panel />, { fake });
     const user = userEvent.setup();
     const dialog = await openAddRule(user);
 
@@ -436,7 +433,7 @@ describe('rule editor', () => {
 
   it('builds a presentation-event rule by uuid and refuses "follow" for it', async () => {
     const fake = fakeWithShow();
-    renderPP(<Panel {...props} />, { fake });
+    renderPP(<Panel />, { fake });
     const user = userEvent.setup();
     const dialog = await openAddRule(user);
 
@@ -463,7 +460,7 @@ describe('rule editor', () => {
 
   it('shows what is missing instead of saving an incomplete rule', async () => {
     const fake = fakeWithShow();
-    renderPP(<Panel {...props} />, { fake });
+    renderPP(<Panel />, { fake });
     const user = userEvent.setup();
     const dialog = await openAddRule(user);
     await user.selectOptions(within(dialog).getByLabelText('Match the presentation'), 'name');
@@ -478,7 +475,7 @@ describe('rule editor', () => {
     const fake = fakeWithShow();
     const main = makeConnection();
     fake.connections = [main];
-    renderPP(<Panel {...props} />, { fake });
+    renderPP(<Panel />, { fake });
     const user = userEvent.setup();
     const dialog = await openAddRule(user);
     await user.click(within(dialog).getByRole('button', { name: 'Pick from the current slides' }));
@@ -494,7 +491,7 @@ describe('rule editor', () => {
       action: { kind: 'goCueByIndex', cuelistNumber: 1, offset: 1 },
     });
     fake.triggers = [rule];
-    renderPP(<Panel {...props} />, { fake });
+    renderPP(<Panel />, { fake });
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Edit' }));
     const dialog = await screen.findByRole('dialog');
@@ -531,7 +528,7 @@ describe('rule editor', () => {
       },
     });
     fake.triggers = [rule];
-    renderPP(<Panel {...props} />, { fake });
+    renderPP(<Panel />, { fake });
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Edit' }));
     const dialog = await screen.findByRole('dialog');

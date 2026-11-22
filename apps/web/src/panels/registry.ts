@@ -1,12 +1,5 @@
 import type { Permission } from '@beacon/core';
 import { aiReviewPanel } from './ai-review.js';
-import { integrationsPanel } from './integrations/integrations-panel.js';
-import { proPresenterPanel } from './propresenter.js';
-import { adminAuditPanel } from './admin-audit.js';
-import { adminRolesPanel } from './admin-roles.js';
-import { adminSettingsPanel } from './admin-settings.js';
-import { adminTokensPanel } from './admin-tokens.js';
-import { adminUsersPanel } from './admin-users.js';
 import { channelTestPanel } from './channel-test.js';
 import { cueEditorPanel } from './cue-editor.js';
 import { cueSheetPanel } from './cue-sheet.js';
@@ -16,7 +9,6 @@ import { fixtureInspectorPanel } from './fixture-inspector.js';
 import { groupsPanel } from './groups.js';
 import { libraryPanel } from './library.js';
 import { outputMonitorPanel } from './output-monitor.js';
-import { outputSettingsPanel } from './output-settings.js';
 import { patchPanel } from './patch.js';
 import { plan2dPanel } from './plan2d.js';
 import { playbackPanel } from './playback.js';
@@ -27,7 +19,6 @@ import { profileEditorPanel } from './profile-editor.js';
 import type { PanelDefinition } from './panel-definition.js';
 import { servicePanel } from './service.js';
 import { showsPanel } from './shows.js';
-import { surfacesPanel } from './surfaces.js';
 import { timecodePanel } from './timecode.js';
 import { visualizer3dPanel } from './visualizer3d.js';
 
@@ -41,7 +32,6 @@ export const PANELS: readonly PanelDefinition[] = [
   visualizer3dPanel,
   showsPanel,
   outputMonitorPanel,
-  outputSettingsPanel,
   channelTestPanel,
   plan2dPanel,
   fixtureInspectorPanel,
@@ -57,16 +47,8 @@ export const PANELS: readonly PanelDefinition[] = [
   playbackPanel,
   libraryPanel,
   profileEditorPanel,
-  adminUsersPanel,
-  adminRolesPanel,
-  adminTokensPanel,
-  adminSettingsPanel,
-  adminAuditPanel,
-  surfacesPanel,
   timecodePanel,
   rdmPanel,
-  proPresenterPanel,
-  integrationsPanel,
 ];
 
 const BY_ID: ReadonlyMap<string, PanelDefinition> = new Map(

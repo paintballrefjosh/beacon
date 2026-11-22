@@ -10,6 +10,8 @@ import { SelectionSyncHost } from '../state/selection-sync.js';
 import { GlobalShortcuts, shortcutFor } from '../state/shortcuts.js';
 import { useShortcutBindings } from '../state/shortcut-registry.js';
 import { PanelOpenerContext } from '../panels/open-panel.js';
+import { MOVED_PANEL_IDS, getSection } from '../settings/registry.js';
+import { SettingsHost, useOpenSettings } from '../settings/settings-host.js';
 import { getPanel, PANELS } from '../panels/registry.js';
 import type { PanelDefinition } from '../panels/panel-definition.js';
 import { ConfirmDialog, PromptDialog } from '../ui/dialog.js';
@@ -20,6 +22,7 @@ import {
   applyLayoutSpec,
   captureSnapshot,
   closeForbiddenPanels,
+  dropMovedPanels,
   openPanel,
   restoreSnapshot,
 } from './layout-manager.js';
@@ -37,6 +40,7 @@ import {
   LayoutLockContext,
   PanelTab,
   ScreenAccessContext,
+  buildMovedPanelComponents,
   buildPanelComponents,
 } from './panel-host.js';
 import {
@@ -50,7 +54,10 @@ import { TopBar } from './top-bar.js';
 import { useLayoutHistory } from './use-layout-history.js';
 import styles from './workspace.module.css';
 
-const COMPONENTS = buildPanelComponents(PANELS);
+const COMPONENTS = {
+  ...buildMovedPanelComponents(MOVED_PANEL_IDS),
+  ...buildPanelComponents(PANELS),
+};
 /** How long the layout must be still before it is captured and handed to the store. */
 const CAPTURE_DELAY_MS = 500;
 
@@ -73,10 +80,19 @@ export interface WorkspaceProps {
   layoutStore?: LayoutStore;
 }
 
-/** The signed-in app: top bar, dockview workspace, status bar. */
-export function Workspace({ layoutStore: provided }: WorkspaceProps) {
+/** The signed-in app: top bar, dockview workspace, status bar, and the Settings window. */
+export function Workspace(props: WorkspaceProps) {
+  return (
+    <SettingsHost>
+      <WorkspaceShell {...props} />
+    </SettingsHost>
+  );
+}
+
+function WorkspaceShell({ layoutStore: provided }: WorkspaceProps) {
   const { t } = useTranslation();
   const toast = useToast();
+  const openSettings = useOpenSettings();
   const me = useMe();
   const can = useCan();
   const auth = useAuth();
@@ -162,6 +178,16 @@ export function Workspace({ layoutStore: provided }: WorkspaceProps) {
     [],
   );
 
+  /** Remove panels that moved to the Settings window from the layout just loaded; say so once. */
+  const dropMoved = useCallback(
+    (dockview: DockviewApi) => {
+      if (dropMovedPanels(dockview) > 0) {
+        toast.push({ kind: 'info', message: tRef.current('workspace.movedPanels') });
+      }
+    },
+    [toast],
+  );
+
   const roleDefault = useCallback(() => {
     return resolveLayoutSpec(layoutForRole(me.actor.role), getPanel, (permission) =>
       canRef.current(permission),
@@ -210,6 +236,7 @@ export function Workspace({ layoutStore: provided }: WorkspaceProps) {
         const choice = stored ? pickStartupLayout(stored, lockedRef.current) : null;
         if (!choice) throw new Error('no saved layout');
         await restoreSnapshot(api, choice.snapshot);
+        dropMoved(api);
         closeForbiddenPanels(api, (permission) => canRef.current(permission));
         if (api.panels.length === 0) throw new Error('empty layout');
       } catch {
@@ -244,7 +271,7 @@ export function Workspace({ layoutStore: provided }: WorkspaceProps) {
       window.removeEventListener('pagehide', onHide);
       for (const subscription of subscriptions) subscription.dispose();
     };
-  }, [api, store, userKey, roleDefault, titleOf, toast, reportError]);
+  }, [api, store, userKey, roleDefault, titleOf, toast, reportError, dropMoved]);
 
   // Offer multi-monitor placement where the browser supports it and has not been allowed yet.
   useEffect(() => {
@@ -266,11 +293,16 @@ export function Workspace({ layoutStore: provided }: WorkspaceProps) {
   /** Open (or focus) a panel by registry id: toast actions, the top bar and cue banners use it. */
   const openPanelById = useCallback(
     (panelId: string) => {
+      // A screen that moved to the Settings window (a toast or banner still names its panel id).
+      if (getSection(panelId)) {
+        openSettings(panelId);
+        return;
+      }
       const definition = getPanel(panelId);
       if (!api || !definition || !canRef.current(definition.permission)) return;
       openPanel(api, definition, titleOf(definition));
     },
-    [api, titleOf],
+    [api, titleOf, openSettings],
   );
 
   const saveLayoutAs = (name: string) =>
@@ -292,6 +324,7 @@ export function Workspace({ layoutStore: provided }: WorkspaceProps) {
         const snapshot = stored.named[name];
         if (!snapshot) return;
         await restoreSnapshot(dockview, snapshot);
+        dropMoved(dockview);
         closeForbiddenPanels(dockview, (permission) => can(permission));
       } catch {
         toast.push({ kind: 'error', message: t('layout.restoreFailed', { name }) });
@@ -329,6 +362,7 @@ export function Workspace({ layoutStore: provided }: WorkspaceProps) {
         if (stored.roleDefault) {
           try {
             await restoreSnapshot(dockview, stored.roleDefault);
+            dropMoved(dockview);
             closeForbiddenPanels(dockview, (permission) => can(permission));
           } catch {
             applyLayoutSpec(dockview, roleDefault(), titleOf);

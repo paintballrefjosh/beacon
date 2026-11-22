@@ -220,7 +220,7 @@ describe('top bar while the saved layout loads', () => {
       program: new FakeProgram(),
       role: 'admin',
     });
-    await screen.findByRole('button', { name: 'Theme' });
+    await screen.findByRole('menubar');
     expect(screen.queryByRole('button', { name: 'Add panel' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Layout' })).toBeNull();
   });

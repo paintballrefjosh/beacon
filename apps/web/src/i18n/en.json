@@ -393,7 +393,8 @@
     "no": "No",
     "edit": "Edit",
     "delete": "Delete",
-    "refresh": "Refresh"
+    "refresh": "Refresh",
+    "close": "Close"
   },
   "errors": {
     "network": "Cannot reach the Beacon server. Check the connection and try again.",
@@ -520,7 +521,8 @@
     "dock": "Return to the main window",
     "popoutBlocked": "A pop-out window could not be reopened (the browser blocked it). Use the pop-out button to open it again.",
     "panelCrashed": "This panel hit an error.",
-    "panelNoPermission": "You no longer have permission to use this panel."
+    "panelNoPermission": "You no longer have permission to use this panel.",
+    "movedPanels": "Setup and Admin screens now open from the menu bar, so they were removed from your layout."
   },
   "status": {
     "connection": {
@@ -2055,7 +2057,8 @@
           "range": "Use a whole number from 1 to 65535.",
           "format": "Not a valid port."
         }
-      }
+      },
+      "sectionTitle": "General settings"
     },
     "audit": {
       "panelTitle": "Audit log",
@@ -3263,8 +3266,6 @@
     "program": "Program",
     "rig": "Rig and fixtures",
     "output": "Output",
-    "connect": "Connect",
-    "admin": "Administration",
     "more": "More"
   },
   "patchEdit": {
@@ -3310,5 +3311,41 @@
     "unpatchedNote_other": "{{count}} fixtures are not patched, so they are not on the map.",
     "hintEdit": "Click a block to select the fixture, double-click (or press F2) to edit it, or drag it to a new start address.",
     "hintView": "Click a block to select the fixture. Only an administrator can change the patch."
+  },
+  "menuBar": {
+    "label": "Main menu",
+    "setup": "Setup",
+    "admin": "Admin",
+    "view": "View",
+    "help": "Help",
+    "apiDocs": "API documentation",
+    "about": "About Beacon"
+  },
+  "settingsWindow": {
+    "title": "Settings",
+    "close": "Close settings",
+    "sections": "Settings sections",
+    "section": "Section",
+    "groups": {
+      "setup": "Setup",
+      "admin": "Administration"
+    },
+    "noAccess": "You no longer have permission to use these settings.",
+    "unsaved": {
+      "title": "Discard unsaved changes?",
+      "message": "“{{section}}” has changes that are not saved yet. If you leave now they will be lost.",
+      "discard": "Discard changes"
+    }
+  },
+  "about": {
+    "title": "About Beacon",
+    "version": "Version {{version}}",
+    "versionUnknown": "Version unknown",
+    "tagline": "Free, open-source lighting control for churches.",
+    "licenseLabel": "License",
+    "license": "GNU General Public License v3.0 only (GPL-3.0)",
+    "fixturesLabel": "Fixture library",
+    "fixtures": "Fixture profiles are imported from the Open Fixture Library, a community project. Thank you to everyone who contributes to it.",
+    "fixturesLink": "open-fixture-library.org"
   }
 }

@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { HOUSE_LEVEL, SERVICE_LEVEL, dmx, playbackSchema, seedService } from './m4-seed.js';
+import { pickMenuItem, setTheme } from './menu.js';
 
 /**
  * M4-W1: an Operator signs in and lands on the Service panel, runs GO through three cues,
@@ -146,17 +147,15 @@ test('the Service panel fits a 10-inch tablet in portrait, in every theme', asyn
   }
   await shot(page, 'service-tablet-dark');
   for (const theme of ['Dim', 'Light']) {
-    await page.getByRole('button', { name: 'Theme' }).click();
-    await page.getByRole('menuitemradio', { name: theme }).click();
+    await setTheme(page, theme);
     await shot(page, `service-tablet-${theme.toLowerCase()}`);
   }
 });
 
-test('the user menu has the shortcuts dialog', async ({ page }) => {
+test('the Help menu has the shortcuts dialog', async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 768 });
   await signIn(page, 'Sarah', '2468');
-  await page.getByRole('button', { name: 'Sarah', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Keyboard shortcuts…' }).click();
+  await pickMenuItem(page, 'Help', 'Keyboard shortcuts…');
   const dialog = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole('listitem').first()).toBeVisible();

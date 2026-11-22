@@ -25,6 +25,21 @@ at 1024x768 and on a portrait tablet in every theme.
   cannot be changed: no Add panel or Layout menus, no tab close, float or pop-out buttons, and
   the layout is not saved back.
 
+## Menu bar and Settings window
+
+Screens people rarely need, and never next to other panels, are not dockable panels. They are
+sections of the **Settings window**, opened from the **Setup** and **Admin** menus of the menu bar
+(`src/workspace/menu-bar.tsx`; what each role sees is `menu-model.ts`). To add a section, export a
+`defineSection({...})` value from the screen's file (`src/settings/section-definition.ts`) and list it
+in `src/settings/registry.ts`; the menus, the sidebar and permission filtering follow. A section
+renders its component without props. A screen with edits that are not saved calls
+`useReportUnsaved(dirty)` (`src/settings/unsaved.tsx`) so the window asks before switching or closing.
+Open the window from code with `useOpenSettings()` (or `useOpenPanel()` with the old panel id).
+
+A saved layout that still names one of these screens as a panel loses it on load
+(`dropMovedPanels` in `src/workspace/layout-manager.ts`). A layout with a locked flag
+(`layoutLocked`) gets no Setup or Admin menu.
+
 ## Adding a language
 
 All user-visible text goes through i18next. Never write a literal string in JSX (the
@@ -55,7 +70,7 @@ cannot take longer German or Finnish text are obvious. It is not shipped in prod
 
 Shortcut actions are declared once in `src/state/shortcut-registry.ts` (id, label key, default
 keys, and a safety class). Each user's changes are stored in `localStorage`
-(`beacon.shortcuts.v1.<user id>`). Open the user menu, Keyboard shortcuts, to rebind: choose
+(`beacon.shortcuts.v1.<user id>`). Open Help, Keyboard shortcuts, to rebind: choose
 Change, press the keys, and a conflicting action is named before the key moves. Reset restores
 the defaults.
 

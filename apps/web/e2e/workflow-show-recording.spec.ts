@@ -3,6 +3,7 @@ import { BeaconClient } from '@beacon/client';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { z } from 'zod';
+import { setTheme } from './menu.js';
 
 const SHOTS = process.env['E2E_SHOTS'];
 const BASE = `http://127.0.0.1:${process.env['E2E_PORT'] ?? 18080}`;
@@ -262,12 +263,10 @@ test('programs two cues from the programmer, plays them back on the faders and c
   await page.getByRole('button', { name: 'Clear', exact: true }).click();
   await expect.poll(async () => Object.keys((await programmerOf()).values).length).toBe(0);
   for (const theme of ['Dim (stage)', 'Light']) {
-    await page.getByRole('button', { name: 'Theme' }).click();
-    await page.getByRole('menuitemradio', { name: theme }).click();
+    await setTheme(page, theme);
     await shot(page, `programmer-${theme.startsWith('Dim') ? 'dim' : 'light'}`);
   }
-  await page.getByRole('button', { name: 'Theme' }).click();
-  await page.getByRole('menuitemradio', { name: 'Dark' }).click();
+  await setTheme(page, 'Dark');
 
   // ---- playback: GO through the cues on the faders, watch the cue sheet and the output -------
   await addPanel(page, /^Playback/);

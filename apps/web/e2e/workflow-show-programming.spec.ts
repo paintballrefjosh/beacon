@@ -3,6 +3,7 @@ import { BeaconClient } from '@beacon/client';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { z } from 'zod';
+import { setTheme } from './menu.js';
 
 const SHOTS = process.env['E2E_SHOTS'];
 const BASE = `http://127.0.0.1:${process.env['E2E_PORT'] ?? 18080}`;
@@ -340,10 +341,8 @@ test('programs a cuelist: create, add cues, edit timing and mode, see tracked va
     ['Dim (stage)', 'workspace-dim'],
     ['Light', 'workspace-light'],
   ] as const) {
-    await page.getByRole('button', { name: 'Theme' }).click();
-    await page.getByRole('menuitemradio', { name: theme }).click();
+    await setTheme(page, theme);
     await shot(page, name);
   }
-  await page.getByRole('button', { name: 'Theme' }).click();
-  await page.getByRole('menuitemradio', { name: 'Dark' }).click();
+  await setTheme(page, 'Dark');
 });

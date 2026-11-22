@@ -170,3 +170,9 @@ export const ListIcon = makeIcon(
     <path d="M4 6h.01M4 12h.01M4 18h.01" />
   </>,
 );
+export const InfoIcon = makeIcon(
+  <>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 11v6M12 7.5h.01" />
+  </>,
+);

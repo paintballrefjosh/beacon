@@ -3,6 +3,7 @@ import { BeaconClient } from '@beacon/client';
 import { expect, test } from '@playwright/test';
 import type { Locator, Page } from '@playwright/test';
 import { z } from 'zod';
+import { setTheme } from './menu.js';
 
 /**
  * M3 exit criteria (SPEC §16): "Program a 10-cue service and run it; preview any cue without
@@ -459,10 +460,8 @@ test('M3 exit: program a 10-cue service, run it, preview any cue without output 
     ['Dim (stage)', 'plan-live-dim'],
     ['Light', 'plan-live-light'],
   ] as const) {
-    await page.getByRole('button', { name: 'Theme' }).click();
-    await page.getByRole('menuitemradio', { name: theme }).click();
+    await setTheme(page, theme);
     await shot(page, name);
   }
-  await page.getByRole('button', { name: 'Theme' }).click();
-  await page.getByRole('menuitemradio', { name: 'Dark' }).click();
+  await setTheme(page, 'Dark');
 });

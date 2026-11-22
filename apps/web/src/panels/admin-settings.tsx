@@ -13,7 +13,8 @@ import { SettingsIcon } from '../ui/icons.js';
 import panel from '../ui/panel.module.css';
 import { useToast } from '../ui/toast.js';
 import admin from './admin.module.css';
-import { definePanel } from './panel-definition.js';
+import { defineSection } from '../settings/section-definition.js';
+import { useReportUnsaved } from '../settings/unsaved.js';
 
 /** The form's working copy: numbers stay text while they are typed. */
 export interface SettingsDraft {
@@ -160,6 +161,7 @@ function SettingsForm({ settings }: { settings: Settings }) {
   const [baseline, setBaseline] = useState(settings);
   const { patch, errors } = buildSettingsPatch(draft, baseline);
   const changed = Object.keys(patch).length > 0;
+  useReportUnsaved(changed);
   const hasErrors = Object.keys(errors).length > 0;
   const restartNeeded = 'network.host' in patch || 'network.port' in patch;
 
@@ -356,12 +358,12 @@ function SettingsPanel() {
   return <SettingsForm settings={settings.data} />;
 }
 
-export const adminSettingsPanel = definePanel({
+export const adminSettingsSection = defineSection({
+  group: 'setup',
   id: 'adminSettings',
-  titleKey: 'admin.settings.panelTitle',
+  titleKey: 'admin.settings.sectionTitle',
   descriptionKey: 'admin.settings.panelDescription',
   icon: SettingsIcon,
   component: SettingsPanel,
   permission: 'system.settings',
-  singleton: true,
 });
