@@ -81,6 +81,7 @@ const REGISTERED = [
   'cue.create',
   'cue.paste',
   'cue.update',
+  'cue.setValues',
   'cue.delete',
   'cue.move',
   'cue.setMode',
