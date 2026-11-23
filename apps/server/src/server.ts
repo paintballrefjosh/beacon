@@ -71,7 +71,9 @@ import type { MidiDriver } from './surfaces/midi-driver.js';
 import { ENGINE_EVENTS_TOPIC, WsHub } from './ws/hub.js';
 import type { WsHubOptions } from './ws/hub.js';
 
-export const SERVER_VERSION = '0.0.0';
+import { SERVER_VERSION } from './version.js';
+
+export { SERVER_VERSION };
 
 export const DEFAULT_MAX_MODEL_BYTES = 50 * 1024 * 1024;
 export const DEFAULT_MAX_MVR_BYTES = 100 * 1024 * 1024;

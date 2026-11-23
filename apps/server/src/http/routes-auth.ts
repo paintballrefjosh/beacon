@@ -1,4 +1,5 @@
 import { BeaconError, actorSchema, apiTokenSchema, nameSchema, userSchema } from '@beacon/core';
+import { SERVER_VERSION } from '../version.js';
 import type { Actor } from '@beacon/core';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { z } from 'zod';
@@ -56,7 +57,7 @@ export function authRoutes(deps: RouteDeps): RouteDef[] {
       tags: ['System'],
       auth: 'public',
       response: z.object({ ok: z.literal(true), version: z.string() }),
-      handler: () => ({ ok: true, version: '0.0.0' }),
+      handler: () => ({ ok: true, version: SERVER_VERSION }),
     }),
 
     defineRoute({

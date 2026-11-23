@@ -52,7 +52,7 @@ export default tseslint.config(
   },
   {
     // Packaging scripts run under plain Node.
-    files: ['packaging/**/*.{js,mjs}'],
+    files: ['packaging/**/*.{js,mjs}', 'scripts/**/*.{js,mjs}'],
     languageOptions: { globals: { ...globals.node } },
   },
   prettier,
