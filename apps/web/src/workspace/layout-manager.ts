@@ -28,7 +28,12 @@ export function openPanel(api: DockviewApi, definition: PanelDefinition, title: 
       return;
     }
   }
-  const active = api.activeGroup;
+  // Never add into the header-less Cuelists group of the 2D/3D pages: the new panel would cover
+  // the cuelists with no tab to switch back. Use another group on the page instead.
+  const active =
+    api.activeGroup && !api.activeGroup.header.hidden
+      ? api.activeGroup
+      : api.groups.find((group) => !group.header.hidden && group.api.location.type === 'grid');
   api.addPanel({
     id: nextPanelId(api, definition),
     component: definition.id,

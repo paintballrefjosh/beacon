@@ -85,13 +85,13 @@ export const PAGE_LAYOUTS = {
     { panel: 'plan2d' },
     { panel: 'programmer', reference: 'plan2d', direction: 'right', ratio: 0.25 },
     { panel: 'playback', reference: 'programmer', direction: 'below', ratio: 0.38 },
-    { panel: 'cuelistTabs', reference: 'plan2d', direction: 'above', ratio: 0.3 },
+    { panel: 'cuelistTabs', reference: 'plan2d', direction: 'above', ratio: 0.36 },
   ],
   '3d': [
     { panel: 'visualizer3d' },
     { panel: 'programmer', reference: 'visualizer3d', direction: 'right', ratio: 0.25 },
     { panel: 'playback', reference: 'programmer', direction: 'below', ratio: 0.38 },
-    { panel: 'cuelistTabs', reference: 'visualizer3d', direction: 'above', ratio: 0.3 },
+    { panel: 'cuelistTabs', reference: 'visualizer3d', direction: 'above', ratio: 0.36 },
   ],
   // The control surfaces manager with the masters its faders and buttons drive beside it.
   consoles: [

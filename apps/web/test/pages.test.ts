@@ -141,13 +141,13 @@ describe('the default page layouts', () => {
     }
   });
 
-  it('put the Cuelists panel above the main visual at 30% of the height, on 2D and 3D', () => {
+  it('put the Cuelists panel above the main visual at 36% of the height, on 2D and 3D', () => {
     for (const page of ['2d', '3d'] as const) {
       const cuelists = layoutForPage(page, 'admin').find((entry) => entry.panel === 'cuelistTabs');
       expect(cuelists).toMatchObject({
         reference: getPage(page).mainPanel,
         direction: 'above',
-        ratio: 0.3,
+        ratio: 0.36,
       });
       // The right column is added first, so it runs the full height next to the cuelists.
       const order = layoutForPage(page, 'admin').map((entry) => entry.panel);

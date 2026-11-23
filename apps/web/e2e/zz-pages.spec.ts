@@ -300,6 +300,18 @@ test('the Cuelists panel on the 2D page has no dockview header of its own', asyn
   const listsBox = await lists.boundingBox();
   expect(groupBox && listsBox && listsBox.y - groupBox.y < 12).toBe(true);
 
+  // On a laptop screen the default cuelist area still shows cue rows, not only its toolbar.
+  await page.setViewportSize({ width: 1366, height: 768 });
+  const firstCue = group.locator('[role="row"][data-id]').first();
+  await expect(firstCue).toBeVisible();
+  const cueBox = await firstCue.boundingBox();
+  const areaBox = await group.boundingBox();
+  expect(
+    cueBox && areaBox && cueBox.y + cueBox.height <= areaBox.y + areaBox.height,
+    'the first cue row is inside the cuelist area at 1366x768',
+  ).toBe(true);
+  await page.setViewportSize({ width: 1440, height: 900 });
+
   // The header comes back when another panel joins the group, so its tabs can be switched, and
   // goes again when that panel leaves.
   await page.getByRole('button', { name: 'Add panel' }).click();
@@ -344,9 +356,12 @@ test('a customised page survives a reload, and "Reset this page" brings the defa
 }) => {
   await signIn(page, 'Admin', '1234', '#/3d');
   const root = pageRoot(page, '3d');
+  // Make the header-less Cuelists group the active one: Add panel must still not cover it.
+  await root.getByRole('tablist', { name: 'Cuelists' }).getByRole('tab', { name: 'Live' }).click();
   await page.getByRole('button', { name: 'Add panel' }).click();
   await page.getByRole('menuitem', { name: /Clock/ }).click();
   await expect(root.locator('.dv-tab').filter({ hasText: 'Clock' })).toBeVisible();
+  await expect(root.getByRole('tablist', { name: 'Cuelists' })).toBeVisible();
   // The other pages are not touched.
   await goTo(page, 'Patch', 'patch');
   await expect(pageRoot(page, 'patch').locator('.dv-tab').filter({ hasText: 'Clock' })).toHaveCount(
