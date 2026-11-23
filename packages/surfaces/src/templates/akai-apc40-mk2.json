@@ -9,7 +9,7 @@
     "Written from the public APC40 mkII communication protocol from memory; not tested on hardware.",
     "Use Generic mode (mode byte 0x40) so the device does not expect Ableton Live; with Ableton mode the LEDs are driven by Live.",
     "Clip launch: note 53 (top row) to 57 (bottom row), MIDI channel = track 1..8 (UNCERTAIN: row order). Scene launch: notes 82..86 (UNCERTAIN). Clip stop note 52 per track channel. Track faders: CC 7 per channel. Master fader: CC 14. Cue level: CC 47 (relative).",
-    "LED colour is the note-on velocity (128-colour palette: red 5, orange 9, yellow 13, green 21, blue 45, pink 53). The brightness/pulse behaviour table of the APC mini mk2 is NOT used here: LEDs are sent on the track channel.",
+    "LED color is the note-on velocity (128-color palette: red 5, orange 9, yellow 13, green 21, blue 45, pink 53). The brightness/pulse behaviour table of the APC mini mk2 is NOT used here: LEDs are sent on the track channel.",
     "Faders do not receive feedback, so the cuelist faders use soft takeover."
   ],
   "feedback": {

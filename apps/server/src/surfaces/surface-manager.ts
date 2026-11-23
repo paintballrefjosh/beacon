@@ -877,7 +877,7 @@ export class SurfaceManager {
     const outputs = rt.feedback
       .refresh(EMPTY_FEEDBACK_STATE)
       .filter((o) => !numeric.has(o.bindingId))
-      // "Idle" is often a dim colour: a blanked surface is fully dark (velocity / value 0).
+      // "Idle" is often a dim color: a blanked surface is fully dark (velocity / value 0).
       .map((o): FeedbackOutput => {
         if (o.transport !== 'midi') return o;
         const m = o.message;

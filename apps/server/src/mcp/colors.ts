@@ -1,7 +1,7 @@
 import { BeaconError, linearRgbToLab } from '@beacon/core';
 import type { ColorIntent } from '@beacon/core';
 
-/** sRGB 0-255. Stage colours: a small, opinionated table that models how lights are specified. */
+/** sRGB 0-255. Stage colors: a small, opinionated table that models how lights are specified. */
 const NAMED: Readonly<Record<string, readonly [number, number, number]>> = {
   red: [255, 0, 0],
   'deep red': [200, 0, 0],
@@ -46,7 +46,7 @@ export interface ParsedColor {
   rgb: readonly [number, number, number];
   /** What the caller asked for, for messages. */
   label: string;
-  /** The colour intent the programmer stores (linear RGB, white boost for pale colours). */
+  /** The color intent the workspace stores (linear RGB, white boost for pale colors). */
   intent: ColorIntent;
 }
 
@@ -62,7 +62,7 @@ function toIntent(rgb: readonly [number, number, number]): ColorIntent {
   const [r, g, b] = rgb.map((v) => srgbToLinear(v / 255)) as [number, number, number];
   const max = Math.max(...rgb);
   const min = Math.min(...rgb);
-  // Pale colours and whites look better on RGBW fixtures when the white emitter helps.
+  // Pale colors and whites look better on RGBW fixtures when the white emitter helps.
   const whiteBoost = max > 0 && min / max >= 0.4;
   return { r, g, b, whiteBoost };
 }
@@ -71,12 +71,12 @@ const clampByte = (n: number): number => Math.max(0, Math.min(255, Math.round(n)
 
 function fail(input: string): never {
   throw BeaconError.validation(
-    `Unknown colour "${input}". Use a name (e.g. ${['warm white', 'amber', 'blue', 'congo blue', 'lavender'].join(', ')}), a hex value like "#ff8800", or {"r":255,"g":128,"b":0} (0-255).`,
-    [{ path: ['color'], message: `unknown colour "${input}"` }],
+    `Unknown color "${input}". Use a name (e.g. ${['warm white', 'amber', 'blue', 'congo blue', 'lavender'].join(', ')}), a hex value like "#ff8800", or {"r":255,"g":128,"b":0} (0-255).`,
+    [{ path: ['color'], message: `unknown color "${input}"` }],
   );
 }
 
-/** Parse a colour given as a name, hex string, `rgb(r,g,b)` or `{r,g,b}` (0-255). */
+/** Parse a color given as a name, hex string, `rgb(r,g,b)` or `{r,g,b}` (0-255). */
 export function parseColor(input: string | { r: number; g: number; b: number }): ParsedColor {
   if (typeof input !== 'string') {
     const rgb = [clampByte(input.r), clampByte(input.g), clampByte(input.b)] as const;
@@ -121,7 +121,7 @@ const hexOf = (rgb: readonly number[]): string =>
   `#${rgb.map((v) => clampByte(v).toString(16).padStart(2, '0')).join('')}`;
 
 /**
- * A colour in words from sRGB-encoded 0..1 values (what the visual state reports): the
+ * A color in words from sRGB-encoded 0..1 values (what the visual state reports): the
  * nearest table name, or "near <name> (#rrggbb)" when nothing is close.
  */
 export function nameColor(color: { r: number; g: number; b: number }): string {
@@ -142,7 +142,7 @@ export function nameColor(color: { r: number; g: number; b: number }): string {
   return `near ${best.name} (${hexOf(rgb)})`;
 }
 
-/** The sRGB-encoded colour of a linear colour intent, for naming it. */
+/** The sRGB-encoded color of a linear color intent, for naming it. */
 export function intentToSrgb(intent: { r: number; g: number; b: number }): {
   r: number;
   g: number;

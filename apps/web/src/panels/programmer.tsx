@@ -1,78 +1,58 @@
 import {
-  cueUpdateFromProgrammer,
   programmerClear,
   programmerHighlight,
   programmerSetAttribute,
   programmerSetMode,
-  selectionNext,
-  selectionPrev,
 } from '@beacon/core';
 import type { ProgrammerMode } from '@beacon/core';
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEditTarget } from '../api/edit-target.js';
 import { programmerSetEffect } from '../api/effects-contract.js';
 import { useLiveCommand } from '../api/live-command.js';
 import { useProgrammer } from '../api/programmer.js';
-import { useCuelist, useProgramRun } from '../api/program.js';
 import { profileMap, useFixtures, useProfiles } from '../api/rig-queries.js';
 import { useCan } from '../api/session.js';
-import { errorMessage } from '../lib/errors.js';
 import { deriveLayout, remainingProgrammerCalls } from '../lib/programmer-model.js';
 import { useOptimisticValue } from '../lib/use-live-value.js';
-import { useCueFocus } from '../state/cue-focus.js';
-import { fixtureSelection, useFixtureSelection } from '../state/selection.js';
-import { applyServerSelection, flushSelectionSync } from '../state/selection-sync.js';
+import { useFixtureSelection } from '../state/selection.js';
 import { Button } from '../ui/button.js';
-import controls from '../ui/controls.module.css';
-import { ConfirmDialog } from '../ui/dialog.js';
 import { SlidersIcon } from '../ui/icons.js';
 import panel from '../ui/panel.module.css';
-import { useToast } from '../ui/toast.js';
-import { EditTargetBanner } from './edit-target-banner.js';
 import { AttributeRows } from './programmer/attributes.js';
 import { BlindBar } from './programmer/blind.js';
 import { EffectsSection } from './programmer/effects.js';
 import { ColorSection } from './programmer/color.js';
 import { IntensitySection } from './programmer/intensity.js';
 import { PositionSection } from './programmer/position.js';
-import { RecordCueDialog, RecordPresetDialog } from './programmer/record.js';
 import { SectionFrame } from './programmer/section.js';
 import type { SectionProps } from './programmer/section.js';
 import styles from './programmer.module.css';
 import { definePanel } from './panel-definition.js';
 
-const FADE_CHOICES = [0, 1, 2, 5] as const;
 const NAMES_SHOWN = 4;
 
 /**
- * Programmer (SPEC §10.2): attribute controls for the selected fixtures, shaped by what their
- * profiles actually have. Edits go to the caller's server-side programmer buffer; values the
- * programmer holds are marked, and the record bar writes them into cues and presets. A blind
- * programmer stages everything and commits it into a chosen cue or preset.
+ * Fixture Controls (SPEC §10.2): attribute controls for the selected fixtures, shaped by what
+ * their profiles actually have. Edits go to the edit target: Live (the caller's server-side
+ * programmer buffer, shown in the Cuelists panel's Live tab) or the one selected cue. Values the
+ * target holds are marked. Recording and clearing happen in the Cuelists panel. A buffer that is
+ * blind (an AI assistant or the API made it so) stages everything and commits it into a chosen
+ * cue or preset; the banner has the way back to live.
  */
 function ProgrammerPanel() {
   const { t } = useTranslation();
   const can = useCan();
   const canEdit = can('program.edit');
   const run = useLiveCommand();
-  const program = useProgramRun();
-  const toast = useToast();
   const selection = useFixtureSelection();
   const buffer = useProgrammer();
   const fixtures = useFixtures();
   const profiles = useProfiles();
-  const focus = useCueFocus();
-  const focusedCuelist = useCuelist(focus.cuelistId);
-  // Where the value controls send: the programmer, or the one cue selected in the Cuelists panel.
+  // Where the value controls send: Live, or the one cue selected in the Cuelists panel.
   const target = useEditTarget();
   const editingCue = target.kind !== 'live';
 
-  const [recordCue, setRecordCue] = useState(false);
-  const [recordPreset, setRecordPreset] = useState(false);
-  const [updateCue, setUpdateCue] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [fade, setFade] = useState<number>(0);
   const [mode, setModeShown] = useOptimisticValue<ProgrammerMode>(buffer?.mode ?? 'live');
 
   const fixtureById = useMemo(
@@ -85,9 +65,9 @@ function ProgrammerPanel() {
     [selection, fixtureById, profileById],
   );
 
-  // The programmer's own values (the counts, Clear and Record work on these) ...
+  // Live's own values (what a release puts back) ...
   const programmerValues = buffer?.values;
-  // ... and what the controls show: the programmer's, or what the target cue holds.
+  // ... and what the controls show: Live's, or what the target cue holds.
   const values = target.values;
   const valueCount = useMemo(
     () => Object.values(programmerValues ?? {}).reduce((n, own) => n + Object.keys(own).length, 0),
@@ -99,7 +79,6 @@ function ProgrammerPanel() {
   const blind = mode === 'blind';
   const highlight = buffer?.highlight ?? false;
   const stepping = buffer?.stepping ?? null;
-  const focusedCue = focusedCuelist.data?.cues.find((cue) => cue.id === focus.cueId);
 
   // ---- actions -----------------------------------------------------------------------------
 
@@ -126,50 +105,10 @@ function ProgrammerPanel() {
     if (highlight) await run(programmerHighlight, { on: true });
   };
 
-  const step = async (direction: 'next' | 'prev') => {
-    await flushSelectionSync();
-    const result = await run(direction === 'next' ? selectionNext : selectionPrev, {});
-    if (result) applyServerSelection(result.selection);
-  };
-
-  const toggleHighlight = async () => {
-    await flushSelectionSync();
-    await run(programmerHighlight, { on: !highlight });
-  };
-
-  const setMode = (next: ProgrammerMode) => {
-    if (next === mode) return;
-    setModeShown(next);
-    void run(programmerSetMode, { mode: next });
-  };
-
-  const clearProgrammer = () => {
-    void run(programmerClear, fade > 0 ? { fadeSec: fade } : {});
-  };
-
-  const doUpdateCue = async () => {
-    if (!focusedCue || !focus.cuelistId) return;
-    setBusy(true);
-    try {
-      await program(cueUpdateFromProgrammer, {
-        cuelistId: focus.cuelistId,
-        cueId: focusedCue.id,
-        recordAs: 'reference',
-      });
-      setUpdateCue(false);
-      toast.push({
-        kind: 'success',
-        message: t('programmer.updatedCue', {
-          number: focusedCue.number,
-          cuelist: focusedCuelist.data?.name ?? '',
-        }),
-      });
-    } catch (error) {
-      setUpdateCue(false);
-      toast.push({ kind: 'error', message: errorMessage(t, error) });
-    } finally {
-      setBusy(false);
-    }
+  /** Blind is only entered from elsewhere (the AI, a remote, the API): this is the way out. */
+  const goLive = () => {
+    setModeShown('live');
+    void run(programmerSetMode, { mode: 'live' });
   };
 
   // ---- view --------------------------------------------------------------------------------
@@ -181,6 +120,16 @@ function ProgrammerPanel() {
     run: target.run,
     release: (a, f) => (editingCue ? target.release(a, f) : void release(a, f)),
   };
+  const editsTo =
+    target.blocked === 'readOnly'
+      ? t('editTarget.readOnly')
+      : target.blocked === 'locked'
+        ? t('editTarget.locked')
+        : target.kind === 'cue'
+          ? t('programmer.editsToCue', { number: target.cueNumber })
+          : target.kind === 'many'
+            ? t('editTarget.many')
+            : t('programmer.editsToLive');
   const names = layout.fixtures.slice(0, NAMES_SHOWN).map((f) => f.name);
   const more = layout.fixtures.length - names.length;
   const nothingToControl =
@@ -193,11 +142,22 @@ function ProgrammerPanel() {
 
   return (
     <div className={panel.root}>
-      <EditTargetBanner />
       {blind && !editingCue ? (
         <div className={styles.blindBanner} role="status" data-blind="true">
           <strong>{t('programmer.blindBanner')}</strong>
           <span>{t('programmer.blindBannerText')}</span>
+          {can('programmer.live') ? (
+            <Button
+              size="touch"
+              variant="primary"
+              className={styles.spacer}
+              disabled={!canEdit}
+              title={t('programmer.goLiveHint')}
+              onClick={goLive}
+            >
+              {t('programmer.goLive')}
+            </Button>
+          ) : null}
         </div>
       ) : null}
 
@@ -220,89 +180,15 @@ function ProgrammerPanel() {
             </span>
           ) : null}
         </div>
-        <div className={styles.headerButtons} role="toolbar" aria-label={t('programmer.toolbar')}>
-          <Button
-            size="touch"
-            disabled={!canEdit || selection.length === 0}
-            aria-label={t('programmer.prevFixture')}
-            title={t('programmer.prevFixture')}
-            onClick={() => void step('prev')}
-          >
-            {t('programmer.prev')}
-          </Button>
-          <Button
-            size="touch"
-            disabled={!canEdit || selection.length === 0}
-            aria-label={t('programmer.nextFixture')}
-            title={t('programmer.nextFixture')}
-            onClick={() => void step('next')}
-          >
-            {t('programmer.next')}
-          </Button>
-          <Button
-            size="touch"
-            variant={highlight ? 'primary' : 'default'}
-            aria-pressed={highlight}
-            disabled={!canEdit || selection.length === 0 || blind}
-            title={blind ? t('programmer.highlightLiveOnly') : t('programmer.highlightHint')}
-            onClick={() => void toggleHighlight()}
-          >
-            {t('programmer.highlight')}
-          </Button>
-          <Button
-            size="touch"
-            disabled={selection.length === 0}
-            title={t('programmer.clearSelectionHint')}
-            onClick={() => fixtureSelection.clear()}
-          >
-            {t('programmer.clearSelection')}
-          </Button>
-          <span className={styles.modeSwitch} role="group" aria-label={t('programmer.modeLabel')}>
-            <Button
-              size="touch"
-              variant={!blind ? 'primary' : 'default'}
-              aria-pressed={!blind}
-              disabled={!canEdit}
-              onClick={() => setMode('live')}
-            >
-              {t('programmer.live')}
-            </Button>
-            <Button
-              size="touch"
-              variant={blind ? 'primary' : 'default'}
-              aria-pressed={blind}
-              disabled={!canEdit}
-              onClick={() => setMode('blind')}
-            >
-              {t('programmer.blind')}
-            </Button>
-          </span>
-          <span className={styles.clearGroup}>
-            <label className={styles.inlineField}>
-              <span>{t('programmer.fade')}</span>
-              <select
-                className={controls.select}
-                aria-label={t('programmer.clearFade')}
-                value={fade}
-                onChange={(event) => setFade(Number(event.target.value))}
-              >
-                {FADE_CHOICES.map((seconds) => (
-                  <option key={seconds} value={seconds}>
-                    {seconds === 0 ? t('programmer.fadeNone') : `${seconds} s`}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <Button
-              size="touch"
-              variant="danger"
-              disabled={!canEdit || !hasProgrammed}
-              onClick={clearProgrammer}
-            >
-              {t('programmer.clear')}
-            </Button>
-          </span>
-        </div>
+        <span
+          className={styles.editsTo}
+          data-testid="edits-to"
+          data-kind={target.kind}
+          data-cue-live={target.cueIsLive ? 'true' : undefined}
+          title={t('programmer.editsToHint')}
+        >
+          {editsTo}
+        </span>
       </div>
 
       {blind ? (
@@ -348,58 +234,6 @@ function ProgrammerPanel() {
       </div>
 
       <p className={styles.shortcuts}>{t('shortcuts.help')}</p>
-
-      <div className={styles.recordBar} role="toolbar" aria-label={t('programmer.recordBar')}>
-        <span className={styles.valueCount} aria-live="polite">
-          {t('programmer.valueCount', { count: valueCount })}
-          {effects.length > 0 ? ` · ${t('programmer.effectCount', { count: effects.length })}` : ''}
-        </span>
-        <span className={styles.spacer} />
-        <Button
-          size="touch"
-          variant="primary"
-          disabled={!canEdit}
-          title={t('programmer.recordCueHint')}
-          onClick={() => setRecordCue(true)}
-        >
-          {t('programmer.recordCue')}
-        </Button>
-        <Button
-          size="touch"
-          disabled={!canEdit || !focusedCue || !hasProgrammed}
-          title={focusedCue ? t('programmer.updateCueHint') : t('programmer.updateCueNeedsFocus')}
-          onClick={() => setUpdateCue(true)}
-        >
-          {focusedCue
-            ? t('programmer.updateCueNumber', { number: focusedCue.number })
-            : t('programmer.updateCue')}
-        </Button>
-        <Button
-          size="touch"
-          disabled={!canEdit || !hasProgrammed}
-          title={t('programmer.recordPresetHint')}
-          onClick={() => setRecordPreset(true)}
-        >
-          {t('programmer.recordPreset')}
-        </Button>
-      </div>
-
-      <RecordCueDialog open={recordCue} onClose={() => setRecordCue(false)} />
-      <RecordPresetDialog
-        open={recordPreset}
-        onClose={() => setRecordPreset(false)}
-        effectCount={effects.length}
-      />
-      <ConfirmDialog
-        open={updateCue}
-        onOpenChange={setUpdateCue}
-        title={t('programmer.updateCueTitle', { number: focusedCue?.number ?? '' })}
-        message={t('programmer.updateCueMessage', { cuelist: focusedCuelist.data?.name ?? '' })}
-        confirmLabel={t('programmer.updateCue')}
-        danger
-        busy={busy}
-        onConfirm={() => void doUpdateCue()}
-      />
     </div>
   );
 }

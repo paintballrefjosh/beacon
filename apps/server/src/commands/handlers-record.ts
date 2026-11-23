@@ -111,7 +111,7 @@ function requireCue(s: ProgramSession, id: string): CueRecord {
 
 function requireNonEmpty(source: Source, values: FixtureValues, what: string): void {
   if (isEmptyValues(values) && source.effects.length === 0) {
-    throw BeaconError.conflict(`The programmer is empty: there is nothing to record ${what}`);
+    throw BeaconError.conflict(`Nothing is set yet: there is nothing to record ${what}`);
   }
 }
 
@@ -213,7 +213,7 @@ function recordCue(
     source.effects.length === 0 &&
     (merging || (isEmptyValues(base) && baseEffects.length === 0))
   ) {
-    throw BeaconError.conflict('The programmer is empty: there is nothing to record');
+    throw BeaconError.conflict('Nothing is set yet: there is nothing to record');
   }
 
   const start: FixtureValues = merging ? (existing as CueRecord).values : base;
@@ -250,7 +250,7 @@ function recordCue(
   return { cue: stored, created: !existing };
 }
 
-/** Entries of `values` that belong to a preset category (colour intents are Colour). */
+/** Entries of `values` that belong to a preset category (color intents are Color). */
 function categoryEntries(values: AttributeValues, category: PresetCategory): AttributeValues {
   const out: AttributeValues = {};
   for (const key in values) {
@@ -322,7 +322,7 @@ export function registerRecordHandlers(registry: CommandRegistry<ServerContext>)
     const withEffects = input.includeEffects ?? input.category === 'All';
     if (Object.keys(byFixture).length === 0 && !(withEffects && source.effects.length > 0)) {
       throw BeaconError.conflict(
-        `The programmer has no ${input.category === 'All' ? '' : `${input.category} `}values to record`,
+        `There are no ${input.category === 'All' ? '' : `${input.category} `}values to record`,
       );
     }
     const byProfile: Record<string, AttributeValues> = {};
@@ -382,7 +382,7 @@ export function registerRecordHandlers(registry: CommandRegistry<ServerContext>)
     const incoming = presetValuesFromProgrammer(source, current.category);
     const withEffects = current.category === 'All' && source.effects.length > 0;
     if (Object.keys(incoming).length === 0 && !withEffects) {
-      throw BeaconError.conflict(`The programmer has no ${current.category} values to commit`);
+      throw BeaconError.conflict(`There are no ${current.category} values to commit`);
     }
     assertFixturesExist(s, Object.keys(incoming));
     const next = presetSchema.parse({

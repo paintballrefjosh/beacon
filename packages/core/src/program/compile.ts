@@ -127,7 +127,7 @@ function compileTiming(timing: Cue['timing']): ProgramTiming {
 
 /**
  * Compile a whole show into a {@link PlaybackProgram}: build the slot layout, resolve every
- * cue's tracking/blocked state, expand presets and colour intents, and emit each cue as sorted
+ * cue's tracking/blocked state, expand presets and color intents, and emit each cue as sorted
  * `Int32Array` slots + `Float32Array` values.
  *
  * Notes:
@@ -297,7 +297,7 @@ function isSorted(cues: readonly Cue[]): boolean {
 
 /**
  * Compile fixture values (programmer, parked values) into sorted sparse slot values, using
- * the same resolution as cues (presets, colour, capabilities). Diagnostics are appended to
+ * the same resolution as cues (presets, color, capabilities). Diagnostics are appended to
  * `diagnostics` when given.
  */
 export function compileSlotValues(

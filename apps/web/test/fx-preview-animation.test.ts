@@ -96,7 +96,7 @@ describe('animateVisuals', () => {
     expect(out.map((v) => v.fixtureId)).toEqual([A]);
   });
 
-  it('plays a chase on the beat: the colour of each fixture follows its phase', () => {
+  it('plays a chase on the beat: the color of each fixture follows its phase', () => {
     const effects = animatedEffects([solid()]);
     const at = (beats: number) =>
       animateVisuals({
@@ -173,7 +173,7 @@ describe('FxPreviewAnimator', () => {
       seen.push(red());
       frames.tick(250); // 120 BPM: half a beat per tick, the chase has 2 steps per beat.
     }
-    // Red, blue, red, blue ... the colour changed on the beat.
+    // Red, blue, red, blue ... the color changed on the beat.
     expect(new Set(seen.map((r) => Math.round(r))).size).toBe(2);
     expect(animator.frames).toBeGreaterThan(3);
   });

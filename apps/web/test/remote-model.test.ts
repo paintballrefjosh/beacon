@@ -95,7 +95,7 @@ describe('remote controls', () => {
       new Map([par, mover, dimmer].map((p) => [p.id as string, p])),
     );
 
-  it('offers intensity and colour for a par and hides pan/tilt', () => {
+  it('offers intensity and color for a par and hides pan/tilt', () => {
     expect(remoteControls(layoutOf(f12))).toMatchObject({
       intensity: true,
       color: true,

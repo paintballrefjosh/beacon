@@ -234,7 +234,7 @@ describe('Cuelists panel: the Live tab', () => {
       .filter((row) => row.getAttribute('data-attribute') === 'Dimmer');
     expect(dimmer.map((row) => within(row).getByText(/%$/).textContent)).toEqual(['80%', '25%']);
     expect(within(table).getByText('ColorAdd_R')).toBeInTheDocument();
-    expect(screen.getByTestId('live-owner')).toHaveTextContent("Admin's programmer");
+    expect(screen.getByTestId('live-owner')).toHaveTextContent("Admin's Live values");
     expect(screen.getByTestId('live-count')).toHaveTextContent('3 values');
   });
 

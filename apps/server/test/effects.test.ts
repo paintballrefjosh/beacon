@@ -298,7 +298,7 @@ describe('recording effects', () => {
       name: 'No FX',
       clearProgrammer: false,
     });
-    expect(plain.status).toBe(409); // no colour values programmed
+    expect(plain.status).toBe(409); // no color values programmed
 
     // ... an All preset does.
     const all = await h.ok<{ preset: Preset }>('preset.recordFromProgrammer', {

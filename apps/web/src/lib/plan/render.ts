@@ -5,7 +5,7 @@ import type { Glyph } from './glyph.js';
 import { LabelCuller } from './hit-test.js';
 import type { Beam, FixtureLook } from './visual.js';
 
-/** Colours the canvas needs, read from the CSS design tokens so themes apply. */
+/** Colors the canvas needs, read from the CSS design tokens so themes apply. */
 export interface PlanTheme {
   bg: string;
   stage: string;
@@ -18,7 +18,7 @@ export interface PlanTheme {
   accentSoft: string;
   fixtureFill: string;
   fixtureStroke: string;
-  /** Strong outline for pale colours on a pale stage (the light theme's text colour). */
+  /** Strong outline for pale colors on a pale stage (the light theme's text color). */
   fixtureOutline: string;
   danger: string;
   font: string;
@@ -91,7 +91,7 @@ function luminance([r, g, b]: [number, number, number]): number {
   return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
 }
 
-/** WCAG contrast ratio of two CSS colours (1..21); 21 when either cannot be parsed. */
+/** WCAG contrast ratio of two CSS colors (1..21); 21 when either cannot be parsed. */
 export function contrastRatio(a: string, b: string): number {
   const ca = parseCssColor(a);
   const cb = parseCssColor(b);
@@ -100,10 +100,10 @@ export function contrastRatio(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-/** Below this contrast a lit colour needs an outline to read against the stage (WCAG non-text). */
+/** Below this contrast a lit color needs an outline to read against the stage (WCAG non-text). */
 export const MIN_FIXTURE_CONTRAST = 3;
 
-/** A lit fixture whose colour is too close to the stage colour (white on the light theme). */
+/** A lit fixture whose color is too close to the stage color (white on the light theme). */
 function isPaleOnStage(scene: Scene, look: FixtureLook | undefined): boolean {
   return (
     look !== undefined &&
@@ -337,7 +337,7 @@ function drawGlow(ctx: CanvasRenderingContext2D, scene: Scene, fixture: RenderFi
   ctx.restore();
 }
 
-/** The beam of a lit moving head: a rounded stroke from the lens outwards, in the colour. */
+/** The beam of a lit moving head: a rounded stroke from the lens outwards, in the color. */
 function drawBeam(
   ctx: CanvasRenderingContext2D,
   c: Vec2,
@@ -408,7 +408,7 @@ function drawGlyph(ctx: CanvasRenderingContext2D, scene: Scene, fixture: RenderF
     ctx.restore();
   }
 
-  /** The colour over the neutral body; a dark fixture keeps the neutral body and its outline. */
+  /** The color over the neutral body; a dark fixture keeps the neutral body and its outline. */
   const tint = () => {
     if (!look || !lit) return;
     ctx.save();

@@ -105,7 +105,7 @@ export interface RemoteControls {
   position: boolean;
   zoom: string | null;
   focus: string | null;
-  /** The slots of the first colour wheel, for movers without RGB. */
+  /** The slots of the first color wheel, for movers without RGB. */
   wheel: WheelControl | null;
 }
 

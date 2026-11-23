@@ -1827,7 +1827,7 @@ export class PlaybackEngine {
    * sets non-intensity values gets those values preset now, using the next cue's per-category
    * fade (no delay). "Dark" = every intensity slot the cuelist claims for the fixture is 0; the
    * fixture must be one the cuelist controls: it claims an intensity slot of it, or the next cue
-   * sets one (so a colour-only cuelist never moves fixtures it does not light).
+   * sets one (so a color-only cuelist never moves fixtures it does not light).
    */
   private markAhead(rt: CuelistRt, nextIdx: number, t: number): void {
     const cue = rt.def.cues[nextIdx]!;

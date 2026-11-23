@@ -1,6 +1,6 @@
 import type { ColorIntent } from '@beacon/core';
 
-// Colour picker maths for the programmer's colour section. The UI works in sRGB bytes (what
+// Color picker maths for the programmer's color section. The UI works in sRGB bytes (what
 // people see and type); commands carry linear RGB intents (SPEC §4.5).
 
 const clampByte = (n: number): number => Math.min(255, Math.max(0, Math.round(n)));
@@ -20,12 +20,12 @@ export function linearToSrgbByte(linear: number): number {
 
 export type Rgb = readonly [number, number, number];
 
-/** The linear colour intent (without white boost) for sRGB bytes. */
+/** The linear color intent (without white boost) for sRGB bytes. */
 export function intentFromSrgb([r, g, b]: Rgb): Pick<ColorIntent, 'r' | 'g' | 'b'> {
   return { r: srgbByteToLinear(r), g: srgbByteToLinear(g), b: srgbByteToLinear(b) };
 }
 
-/** The sRGB bytes of a linear colour intent. */
+/** The sRGB bytes of a linear color intent. */
 export function srgbOfIntent(color: Pick<ColorIntent, 'r' | 'g' | 'b'>): Rgb {
   return [linearToSrgbByte(color.r), linearToSrgbByte(color.g), linearToSrgbByte(color.b)];
 }
@@ -35,7 +35,7 @@ export function rgbToHex([r, g, b]: Rgb): string {
   return `#${hex(r)}${hex(g)}${hex(b)}`;
 }
 
-/** `#rrggbb` (or `#rgb`) to sRGB bytes, or `null` when it is not a hex colour. */
+/** `#rrggbb` (or `#rgb`) to sRGB bytes, or `null` when it is not a hex color. */
 export function parseHex(text: string): Rgb | null {
   const match = /^#?([0-9a-f]{6}|[0-9a-f]{3})$/i.exec(text.trim());
   const digits = match?.[1];
@@ -91,7 +91,7 @@ export function rgbToHsv([r, g, b]: Rgb): Hsv {
   return { h, s: max === 0 ? 0 : d / max, v: max };
 }
 
-/** Gel-like swatches for quick colour picks (sRGB hex); `key` names them in the translations. */
+/** Gel-like swatches for quick color picks (sRGB hex); `key` names them in the translations. */
 export const COLOR_SWATCHES = [
   { key: 'white', hex: '#ffffff' },
   { key: 'warmWhite', hex: '#ffd9a0' },

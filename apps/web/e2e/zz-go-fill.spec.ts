@@ -176,7 +176,7 @@ async function signIn(page: Page): Promise<void> {
 }
 
 /**
- * The colours of a strip of pixels near the top of a row or card, one `[r, g, b]` per pixel
+ * The colors of a strip of pixels near the top of a row or card, one `[r, g, b]` per pixel
  * column, as drawn (a screenshot decoded in the page).
  */
 async function strip(page: Page, target: Locator): Promise<number[][]> {
@@ -211,7 +211,7 @@ const EDGE = 8;
 
 /**
  * How much of a cue's width is visibly filled, 0..1, compared with an idle one, plus how much
- * the fill differs from the idle colour at its strongest.
+ * the fill differs from the idle color at its strongest.
  */
 async function drawnFill(
   page: Page,

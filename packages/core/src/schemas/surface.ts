@@ -178,7 +178,7 @@ export const feedbackLevelSchema = z.object({
 export type FeedbackLevel = z.infer<typeof feedbackLevelSchema>;
 
 /**
- * Feedback to the surface. For boolean sources `on`/`off` override the colour or value the
+ * Feedback to the surface. For boolean sources `on`/`off` override the color or value the
  * surface template (or the 127/0 default) would send; numeric sources (`cuelist.master`,
  * `master.grand`) send their level scaled to 0..127 (14-bit for `midi-pitchbend`, a float
  * 0..1 for `osc`). `channel` and `number` default to the binding's input (feedback on a control with no

@@ -57,7 +57,7 @@
   font-size: var(--text-sm);
 }
 
-/* ---- the colour code of SPEC 5.2: recorded here / tracked from cue X / released ----------- */
+/* ---- the color code of SPEC 5.2: recorded here / tracked from cue X / released ----------- */
 
 .legend {
   display: flex;

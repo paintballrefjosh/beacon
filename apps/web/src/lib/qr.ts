@@ -367,8 +367,8 @@ export function penalty(modules: readonly (readonly boolean[])[]): number {
 
   for (let y = 0; y + 1 < size; y++) {
     for (let x = 0; x + 1 < size; x++) {
-      const colour = at(x, y);
-      if (colour === at(x + 1, y) && colour === at(x, y + 1) && colour === at(x + 1, y + 1)) {
+      const color = at(x, y);
+      if (color === at(x + 1, y) && color === at(x, y + 1) && color === at(x + 1, y + 1)) {
         score += 3;
       }
     }

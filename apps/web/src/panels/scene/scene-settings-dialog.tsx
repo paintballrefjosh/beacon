@@ -39,7 +39,7 @@ export interface SceneSettingsDialogProps {
   bounds?: ModelBounds | null | undefined;
 }
 
-/** The floor colour the 3D view uses when none is set. */
+/** The floor color the 3D view uses when none is set. */
 export const DEFAULT_FLOOR_COLOR = '#10141a';
 
 const formatMeters = (n: number): string => String(Math.round(n * 10) / 10);

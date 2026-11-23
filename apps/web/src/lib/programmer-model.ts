@@ -28,7 +28,7 @@ const SPECIAL = new Set<string>([
   ...COLOR_WHEELS,
 ]);
 
-/** One colour wheel with the slots the selected fixtures offer (from the profile). */
+/** One color wheel with the slots the selected fixtures offer (from the profile). */
 export interface WheelControl {
   attribute: string;
   slots: WheelSlotChoice[];
@@ -38,7 +38,7 @@ export interface WheelSlotChoice {
   /** Capability id to send (`kind: 'capability'`). */
   capabilityId: string;
   name: string;
-  /** `#rrggbb` when the profile gives the slot a colour. */
+  /** `#rrggbb` when the profile gives the slot a color. */
   color: string | null;
 }
 
@@ -62,7 +62,7 @@ export interface ProgrammerLayout {
     cmy: boolean;
     white: boolean;
     wheels: WheelControl[];
-    /** Other colour attributes (CTO, tint, ...) as generic rows. */
+    /** Other color attributes (CTO, tint, ...) as generic rows. */
     extras: AttributeControl[];
     fixtureIds: string[];
   } | null;

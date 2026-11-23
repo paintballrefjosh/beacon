@@ -210,7 +210,7 @@ function warmupEffect(
   };
 }
 
-/** A dimmer wave, a circle on pan/tilt, a colour chase, a random and a tempo-locked wave. */
+/** A dimmer wave, a circle on pan/tilt, a color chase, a random and a tempo-locked wave. */
 function warmupEffects(slots: ProgramSlot[], hz: number): ProgramEffect[] {
   const dimmers: number[] = [];
   const pans: number[] = [];

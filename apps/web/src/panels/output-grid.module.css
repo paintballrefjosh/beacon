@@ -22,7 +22,7 @@
   contain: content;
 }
 
-/* The level bar: wide enough to read the value at a glance, text colour stays high-contrast. */
+/* The level bar: wide enough to read the value at a glance, text color stays high-contrast. */
 .cell::after {
   content: '';
   position: absolute;

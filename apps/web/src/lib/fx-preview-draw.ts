@@ -1,7 +1,7 @@
 import { evaluatePreview, linearCss, sampleChase, sampleCurve, sampleShape } from './fx-model.js';
 import type { PreviewModel } from './fx-model.js';
 
-/** Colours the preview is drawn with (read from the theme's CSS variables). */
+/** Colors the preview is drawn with (read from the theme's CSS variables). */
 export interface PreviewPalette {
   background: string;
   grid: string;
@@ -27,7 +27,7 @@ const LABEL_LIMIT = 12;
  * Draw one frame of the effect preview. `cycles` is the effect's elapsed cycles (the same
  * number `effectCycles` gives the evaluator); one dot per fixture sits on the curve at its baked
  * phase and moves with it. A waveform shows its curve, a position shape the pan/tilt path, a
- * chase its colour strip with the fixtures' current colours. Pure drawing: no state, no DOM.
+ * chase its color strip with the fixtures' current colors. Pure drawing: no state, no DOM.
  */
 export function drawPreview(
   ctx: CanvasRenderingContext2D,
@@ -188,7 +188,7 @@ function drawChase(
     ctx.fillStyle = palette.dot;
     ctx.fill();
   }
-  // And the colour every fixture shows right now.
+  // And the color every fixture shows right now.
   const lampsTop = pad + stripH + 26;
   const count = Math.max(1, dots.length);
   const r = Math.max(5, Math.min(18, (w / count - 6) / 2));

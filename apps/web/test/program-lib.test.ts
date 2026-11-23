@@ -68,13 +68,13 @@ describe('cue sheet number and time parsing', () => {
 });
 
 describe('swatches', () => {
-  it('converts linear colour to an sRGB hex', () => {
+  it('converts linear color to an sRGB hex', () => {
     expect(colorIntentHex({ r: 0, g: 0, b: 0 })).toBe('#000000');
     expect(colorIntentHex({ r: 1, g: 1, b: 1 })).toBe('#ffffff');
     expect(colorIntentHex({ r: 0.5, g: 0, b: 0 })).toBe('#bc0000');
   });
 
-  it('derives a preset swatch from a colour value, then from RGB raw values', () => {
+  it('derives a preset swatch from a color value, then from RGB raw values', () => {
     const f = newId<FixtureId>();
     const withColor = makePreset('Color', 1, 'Blue', {
       [f]: { Color: { kind: 'color', color: { r: 0, g: 0, b: 1, whiteBoost: false } } },
@@ -112,7 +112,7 @@ describe('preset reference counting', () => {
   });
 });
 
-describe('cue look (recorded / tracked / released colouring)', () => {
+describe('cue look (recorded / tracked / released coloring)', () => {
   const profile = makeProfile();
   const mk = (number: number, name: string): Fixture =>
     makeFixture(profile, { number, name, universe: 1, address: number * 10, modeIndex: 1 });
@@ -129,7 +129,7 @@ describe('cue look (recorded / tracked / released colouring)', () => {
     makeCue(id, '3', { mode: 'blocked', values: { [c.id]: { Dimmer: raw(1) } } }),
   ]);
 
-  it('colours what the cue records, what it tracks and what it releases', () => {
+  it('colors what the cue records, what it tracks and what it releases', () => {
     const cue2 = list.cues[1]?.id ?? '';
     const look = buildCueLook(list, cue2, [a, b, c], [profile]);
     expect(look).not.toBeNull();

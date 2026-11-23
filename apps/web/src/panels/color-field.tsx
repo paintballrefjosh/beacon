@@ -14,13 +14,13 @@ export const GROUP_COLORS: readonly string[] = [
 ];
 
 export interface ColorFieldProps {
-  /** `#rrggbb`, or `null` for no colour. */
+  /** `#rrggbb`, or `null` for no color. */
   value: string | null;
   onChange: (value: string | null) => void;
   label: string;
 }
 
-/** A colour choice: a row of big swatches, "none" and a free colour input. */
+/** A color choice: a row of big swatches, "none" and a free color input. */
 export function ColorField({ value, onChange, label }: ColorFieldProps) {
   const { t } = useTranslation();
   const current = value?.toLowerCase() ?? null;

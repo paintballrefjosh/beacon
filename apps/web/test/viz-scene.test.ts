@@ -189,12 +189,12 @@ describe('what is applied to the three.js objects', () => {
     expect(rig.scene.fixtures.spotCenter(1)).toBeNull();
   });
 
-  it('shows colour and intensity of the look', () => {
+  it('shows color and intensity of the look', () => {
     apply([visual(parFixture.id, { intensity: 0.5, color: { r: 0, g: 0.25, b: 1 } })]);
     const f = applied(1);
     expect(f.visible).toBe(true);
     expect(f.intensity).toBe(0.5);
-    // The look carries 8-bit colour (#rrggbb), as the plan does.
+    // The look carries 8-bit color (#rrggbb), as the plan does.
     expect(f.color[0]).toBe(0);
     expect(f.color[1]).toBeCloseTo(0.25, 2);
     expect(f.color[2]).toBe(1);

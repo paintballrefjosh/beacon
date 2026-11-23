@@ -17,7 +17,7 @@ export type Vec3 = z.infer<typeof vec3Schema>;
 export const jsonValueSchema = z.json();
 export type JsonValue = z.infer<typeof jsonValueSchema>;
 
-/** `#rrggbb` colour. */
+/** `#rrggbb` color. */
 export const hexColorSchema = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'expected #rrggbb');
 
 /** DMX universe number as used by Beacon (1-based). */

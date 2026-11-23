@@ -84,7 +84,7 @@
   --cue-fill: var(--ok-fill-hover);
 }
 
-/* A cue that is not running keeps the surface colour; a releasing one sits on its stripes. */
+/* A cue that is not running keeps the surface color; a releasing one sits on its stripes. */
 .card[data-releasing='true'],
 .card[data-releasing='true']:hover {
   background: var(--bg-surface);

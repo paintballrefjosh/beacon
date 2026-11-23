@@ -3,7 +3,7 @@ import { BeaconClient } from '@beacon/client';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { z } from 'zod';
-import { dockTab } from './dock.js';
+import { cuelistTab, dockTab } from './dock.js';
 import { setTheme } from './menu.js';
 
 const SHOTS = process.env['E2E_SHOTS'];
@@ -190,7 +190,7 @@ test('programs two cues from the programmer, plays them back on the faders and c
   await addPanel(page, /^Groups/);
   await page.getByRole('button', { name: /Front pars/ }).click();
   await expect(page.getByText('4 fixtures selected')).toBeVisible();
-  await addPanel(page, /^Programmer/);
+  await addPanel(page, /^Fixture Controls/);
   await expect(page.getByText('4 fixtures selected')).toBeVisible();
   await expect.poll(async () => (await programmerOf()).selection).toEqual(fixtureIds.slice(0, 4));
   await expect(page.getByRole('region', { name: 'Intensity' })).toBeVisible();
@@ -200,7 +200,7 @@ test('programs two cues from the programmer, plays them back on the faders and c
   // ---- cue 1: full, red ---------------------------------------------------------------------
   await page.getByRole('button', { name: 'Intensity full' }).click();
   await page
-    .getByRole('group', { name: 'Colour swatches' })
+    .getByRole('group', { name: 'Color swatches' })
     .getByRole('button', { name: 'Red', exact: true })
     .click();
   await expect(page.getByRole('region', { name: 'Intensity' })).toHaveAttribute(
@@ -212,7 +212,10 @@ test('programs two cues from the programmer, plays them back on the faders and c
   // Live output: fixture 1 (1-4) full with red.
   await expect.poll(async () => (await readUniverse(page)).slice(0, 4)).toEqual([255, 255, 0, 0]);
 
-  await page.getByRole('button', { name: 'Record cue', exact: true }).click();
+  // Recording is on the Cuelists panel's Live tab.
+  await addPanel(page, /^Cuelists/);
+  await cuelistTab(page, 'Live').click();
+  await page.getByRole('button', { name: 'Record…', exact: true }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByLabel('Cuelist')).toHaveValue(cuelistId);
   await shot(page, 'record-cue-dialog');
@@ -223,12 +226,14 @@ test('programs two cues from the programmer, plays them back on the faders and c
   await expect.poll(async () => (await readUniverse(page)).slice(0, 4)).toEqual([0, 0, 0, 0]);
 
   // ---- cue 2: half, blue --------------------------------------------------------------------
+  await dockTab(page, 'Fixture Controls').click();
   await page.getByRole('button', { name: 'Intensity 50 percent' }).click();
   await page
-    .getByRole('group', { name: 'Colour swatches' })
+    .getByRole('group', { name: 'Color swatches' })
     .getByRole('button', { name: 'Blue', exact: true })
     .click();
-  await page.getByRole('button', { name: 'Record cue', exact: true }).click();
+  await dockTab(page, 'Live').click();
+  await page.getByRole('button', { name: 'Record…', exact: true }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Record cue' }).click();
   await expect(page.getByText('Recorded cue 2 in Worship Set')).toBeVisible();
 
@@ -242,7 +247,7 @@ test('programs two cues from the programmer, plays them back on the faders and c
   // ---- movers: position pad, capability buttons, blind mode ---------------------------------
   await page.getByRole('tab', { name: 'Groups' }).click();
   await page.getByRole('button', { name: /Movers/ }).click();
-  await page.getByRole('tab', { name: 'Programmer' }).click();
+  await dockTab(page, 'Fixture Controls').click();
   await expect(page.getByRole('region', { name: 'Position' })).toBeVisible();
   const pad = page.getByRole('application', { name: 'Pan and tilt pad' });
   const box = await pad.boundingBox();
@@ -255,14 +260,19 @@ test('programs two cues from the programmer, plays them back on the faders and c
     'true',
   );
   await shot(page, 'programmer-movers');
-  await page.getByRole('button', { name: 'Blind', exact: true }).click();
+  // The panel has no Blind button: a buffer is made blind from elsewhere (an AI assistant, the
+  // API), and the BLIND banner then has the way back.
+  await client.rawCommand('programmer.setMode', { mode: 'blind' });
   await expect(page.getByText('BLIND', { exact: true })).toBeVisible();
   await expect.poll(async () => (await programmerOf()).mode).toBe('blind');
   await shot(page, 'programmer-blind');
-  await page.getByRole('button', { name: 'Live', exact: true }).click();
+  await page.getByRole('button', { name: 'Go live', exact: true }).click();
   await expect.poll(async () => (await programmerOf()).mode).toBe('live');
+  // Clear is on the Live tab.
+  await dockTab(page, 'Live').click();
   await page.getByRole('button', { name: 'Clear', exact: true }).click();
   await expect.poll(async () => Object.keys((await programmerOf()).values).length).toBe(0);
+  await dockTab(page, 'Fixture Controls').click();
   for (const theme of ['Dim (stage)', 'Light']) {
     await setTheme(page, theme);
     await shot(page, `programmer-${theme.startsWith('Dim') ? 'dim' : 'light'}`);
@@ -271,7 +281,8 @@ test('programs two cues from the programmer, plays them back on the faders and c
 
   // ---- playback: GO through the cues on the faders, watch the cue sheet and the output -------
   await addPanel(page, /^Playback/);
-  await addPanel(page, /^Cuelists/);
+  await dockTab(page, 'Live').click();
+  await cuelistTab(page, 'Worship Set').click();
   await expect(dockTab(page, 'Worship Set')).toBeVisible();
   await split(page, 'Worship Set', 'Playback', 'right');
   await expect(page.getByRole('slider', { name: 'Grand Master' })).toBeVisible();

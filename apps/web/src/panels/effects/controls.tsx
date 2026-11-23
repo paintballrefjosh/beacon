@@ -10,7 +10,7 @@ import { CloseIcon, PlusIcon } from '../../ui/icons.js';
 import { NumberField } from '../number-field.js';
 import styles from '../effects.module.css';
 
-/** The most colours one chase can have. */
+/** The most colors one chase can have. */
 export const MAX_CHASE_COLORS = 16;
 
 export interface ChoiceOption<T extends string> {
@@ -188,7 +188,7 @@ export function RateControl(props: {
   );
 }
 
-/** The ordered colour list of a chase: pick, add (swatches or any colour), reorder, remove. */
+/** The ordered color list of a chase: pick, add (swatches or any color), reorder, remove. */
 export function ChaseColors(props: {
   colors: readonly ColorIntent[];
   onChange: (colors: ColorIntent[]) => void;

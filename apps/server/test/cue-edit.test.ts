@@ -91,7 +91,7 @@ describe('cue.setValues', () => {
     });
   });
 
-  it('a colour intent replaces explicit colour channels of the same fixture only', async () => {
+  it('a color intent replaces explicit color channels of the same fixture only', async () => {
     const { h, ids, list } = await rig();
     const cue = await h.ok<CueRecord>('cue.create', {
       cuelistId: list.id,
@@ -239,7 +239,7 @@ describe('cue.setValues', () => {
       fixtureIds: [ids[0]],
       set: { Color: colorOf(0, 1, 0) },
     });
-    // Newest first: the colour edit, then the whole drag.
+    // Newest first: the color edit, then the whole drag.
     expect((await h.ok<{ applied: number }>('undo')).applied).toBe(1);
     expect((await cueById(h, list.id, cue.id)).values[ids[0] as never]).toEqual({
       Dimmer: raw(0.5),

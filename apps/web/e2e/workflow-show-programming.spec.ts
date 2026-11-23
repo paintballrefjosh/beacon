@@ -204,7 +204,7 @@ test('programs a cuelist: create, add cues, edit timing and mode, see tracked va
   await shot(page, 'presets-intensity');
   await page.getByRole('tab', { name: /^Color/ }).click();
   await page.getByRole('button', { name: 'Edit tiles' }).click();
-  await page.getByRole('button', { name: /3 Red Colour/ }).click();
+  await page.getByRole('button', { name: /3 Red Color/ }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
   await shot(page, 'presets-delete-dialog');
   await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();

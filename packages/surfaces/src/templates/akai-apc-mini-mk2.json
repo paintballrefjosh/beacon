@@ -8,9 +8,9 @@
   "notes": [
     "Written from the public APC mini mk2 communication protocol from memory; not tested on hardware.",
     "Pads: notes 0..63, row by row from the bottom-left pad. Track buttons: notes 100..107. Scene launch: notes 112..119 (assumed top to bottom). Faders: CC 48..56 on channel 1 (56 is the master fader).",
-    "Pad LEDs: note-on, velocity selects one of 128 palette colours, the MIDI channel selects the behaviour: channels 1..7 = 10/25/50/65/75/90/100 % brightness, 8..11 = pulsing 1/16, 1/8, 1/4, 1/2, 12..16 = blinking 1/24, 1/16, 1/8, 1/4, 1/2 (UNCERTAIN: channel numbering and pulse rates).",
-    "Track and scene buttons are single colour: velocity 0 off, 1 on, 2 blinking.",
-    "Palette values used (UNCERTAIN beyond red 5, orange 9, yellow 13, green 21, blue 45, pink 53, white 3): the same 128-colour palette as the APC40 mkII.",
+    "Pad LEDs: note-on, velocity selects one of 128 palette colors, the MIDI channel selects the behaviour: channels 1..7 = 10/25/50/65/75/90/100 % brightness, 8..11 = pulsing 1/16, 1/8, 1/4, 1/2, 12..16 = blinking 1/24, 1/16, 1/8, 1/4, 1/2 (UNCERTAIN: channel numbering and pulse rates).",
+    "Track and scene buttons are single color: velocity 0 off, 1 on, 2 blinking.",
+    "Palette values used (UNCERTAIN beyond red 5, orange 9, yellow 13, green 21, blue 45, pink 53, white 3): the same 128-color palette as the APC40 mkII.",
     "The device must be in its normal Note mode (no Ableton mode); faders do not receive feedback, so the cuelist faders use soft takeover."
   ],
   "feedback": {

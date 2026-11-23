@@ -143,7 +143,7 @@ export const sceneChangesSchema = z.object({
   floor: z
     .object({
       visible: z.boolean().optional(),
-      /** `null` clears the colour. */
+      /** `null` clears the color. */
       color: hexColorSchema.nullable().optional(),
     })
     .optional(),

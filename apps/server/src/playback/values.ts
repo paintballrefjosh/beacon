@@ -14,7 +14,7 @@ import type {
  * A preset applied from the programmer is stored **by reference** under the key
  * `Preset_<Category>` (`Preset_Color`, `Preset_Position`, ...): one reference per category, so
  * applying another Color preset replaces the previous one. The compiler expands a reference
- * whatever its key is (SPEC §4.6); explicit attribute values beat colour intents beat preset
+ * whatever its key is (SPEC §4.6); explicit attribute values beat color intents beat preset
  * references when they overlap, which is why merging has to drop the explicit values a newly
  * applied preset covers.
  */
@@ -64,9 +64,9 @@ const isColorAttribute = (key: string): boolean => attributeCategory(attributeOf
  * same key. In addition, so that the newer value actually wins when the compiler resolves
  * the result:
  * - an incoming preset reference drops the entries of `base` that preset covers for the
- *   fixture (explicit values and colour intents of its attributes, older references that
+ *   fixture (explicit values and color intents of its attributes, older references that
  *   gave the same attributes);
- * - an incoming colour intent drops explicit colour-category values of `base`.
+ * - an incoming color intent drops explicit color-category values of `base`.
  */
 export function mergeOver(
   base: AttributeValues,

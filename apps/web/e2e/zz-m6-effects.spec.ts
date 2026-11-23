@@ -88,9 +88,9 @@ async function split(page: Page, tab: string, target: string, edge: 'right' | 'b
 
 /**
  * Watch universe 1 on the output WebSocket for `ms` and return the times (ms since the first
- * frame) at which the colour of the fixture at `address` (R, G, B from there) changed.
+ * frame) at which the color of the fixture at `address` (R, G, B from there) changed.
  */
-async function colourChanges(page: Page, address: number, ms: number): Promise<number[]> {
+async function colorChanges(page: Page, address: number, ms: number): Promise<number[]> {
   return page.evaluate(
     ({ address, ms }) =>
       new Promise<number[]>((resolve, reject) => {
@@ -161,7 +161,7 @@ const rowOf = (page: Page, name: string): Locator =>
 
 test.describe.configure({ mode: 'serial' });
 
-test('M6 exit: tempo-locked colour chase across a group, recorded in a cue', async ({ page }) => {
+test('M6 exit: tempo-locked color chase across a group, recorded in a cue', async ({ page }) => {
   test.setTimeout(120_000);
   const probe = await fetch(`${BASE}/api/v1/effects`);
   test.skip(probe.status === 404, 'the server has no effect library');
@@ -236,7 +236,7 @@ test('M6 exit: tempo-locked colour chase across a group, recorded in a cue', asy
 
   await page
     .getByRole('group', { name: 'Kind of effect' })
-    .getByRole('button', { name: 'Colour chase' })
+    .getByRole('button', { name: 'Color chase' })
     .click();
   // The new chase is red, blue, locked to the beat with 360° spread; add white.
   await page.getByRole('button', { name: 'Add White' }).click();
@@ -256,7 +256,7 @@ test('M6 exit: tempo-locked colour chase across a group, recorded in a cue', asy
   expect(effect?.colors).toHaveLength(3);
   expect(effect?.rate['mode']).toBe('tempo');
   expect(effect?.phase.spreadDeg).toBe(360);
-  await expect(page.getByTestId('fx-running')).toContainText('Colour chase');
+  await expect(page.getByTestId('fx-running')).toContainText('Color chase');
 
   // ---- Tempo 120 from the Playback panel's tempo controls -----------------------------------
   const bpm = page.getByLabel('Tempo in BPM').first();
@@ -290,25 +290,25 @@ test('M6 exit: tempo-locked colour chase across a group, recorded in a cue', asy
 
   // The cue fades in over 2 s (the effect too); sample once it is in.
   await page.waitForTimeout(2500);
-  // 120 BPM, one cycle per beat, 3 colours: a step every 500 / 3 ≈ 167 ms.
-  const fast = await colourChanges(page, PAR_BASE + 1, 3000);
+  // 120 BPM, one cycle per beat, 3 colors: a step every 500 / 3 ≈ 167 ms.
+  const fast = await colorChanges(page, PAR_BASE + 1, 3000);
   expect(fast.length).toBeGreaterThanOrEqual(12);
   expect(fast.length).toBeLessThanOrEqual(24);
   expect(Math.abs(median(intervals(fast)) - 500 / 3)).toBeLessThan(45);
 
   // The plan's Live view animates the chase.
   await page.getByRole('tab', { name: '2D Plan' }).click();
-  const colours = new Set<string>();
+  const colors = new Set<string>();
   for (let i = 0; i < 12; i++) {
-    colours.add((await rowOf(page, 'Par 1').getAttribute('data-color')) ?? '');
+    colors.add((await rowOf(page, 'Par 1').getAttribute('data-color')) ?? '');
     await page.waitForTimeout(90);
   }
-  expect(colours.size).toBeGreaterThanOrEqual(2);
+  expect(colors.size).toBeGreaterThanOrEqual(2);
   await shot(page, 'plan-live-chase');
 
   // ---- 60 BPM halves the step rate ----------------------------------------------------------
   await client.rawCommand('tempo.set', { bpm: 60 });
-  const slow = await colourChanges(page, PAR_BASE + 1, 3000);
+  const slow = await colorChanges(page, PAR_BASE + 1, 3000);
   expect(slow.length).toBeGreaterThanOrEqual(6);
   expect(slow.length).toBeLessThanOrEqual(12);
   expect(Math.abs(median(intervals(slow)) - 1000 / 3)).toBeLessThan(60);

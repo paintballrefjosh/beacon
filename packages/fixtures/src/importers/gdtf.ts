@@ -291,7 +291,7 @@ export function importGdtfXml(
     if (n && unit) attrUnit.set(n, unit);
   }
 
-  // filters (for wheel slot colours)
+  // filters (for wheel slot colors)
   const filterColor = new Map<string, string>();
   const physical = child(ft, 'PhysicalDescriptions');
   for (const f of children(child(physical, 'Filters'), 'Filter')) {
@@ -330,7 +330,7 @@ export function importGdtfXml(
       const hex = filter ? filterColor.get(filter) : cie ? cieToHex(cie.x, cie.y) : undefined;
       if (hex) {
         slot.color = hex;
-        // GDTF's default slot colour is white: only coloured slots mark a colour wheel
+        // GDTF's default slot color is white: only colored slots mark a color wheel
         if (hex !== '#ffffff') draft.hasColor = true;
       }
       const media = attr(s, 'MediaFileName');
@@ -839,7 +839,7 @@ export function importGdtfXml(
     }
     usedWheelIds.add(id);
     wheelIdOf.set(`wheel:${wName}`, id);
-    // colour swatches only make sense on colour wheels
+    // color swatches only make sense on color wheels
     const slots = draft.slots.map((s) => {
       if (kind === 'color') return s;
       const { color: _color, ...rest } = s;

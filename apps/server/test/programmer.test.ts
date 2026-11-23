@@ -622,7 +622,7 @@ describe('parked values', () => {
 });
 
 describe('M3 exit criterion', () => {
-  it('select, set colour, record a preset and cues, GO, and edit the preset live', async () => {
+  it('select, set color, record a preset and cues, GO, and edit the preset live', async () => {
     const { h, ids, dmx } = await rig();
     const group = (await h.ok<{ group: Group }>('group.record', { name: 'All', fixtureIds: ids }))
       .group;

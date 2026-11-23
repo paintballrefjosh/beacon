@@ -153,7 +153,7 @@ export const programmerSetAttribute = defineCommand({
   description:
     "Set one attribute on fixtures in the caller's programmer. `attribute` is an attribute key " +
     '(`Dimmer`, `Pan`, `ColorAdd_R.3` for cell 3, ...). `value` is a raw value (0..1), a ' +
-    'capability, a colour intent, a preset reference, or `{kind: "relative", delta}` which adds ' +
+    'capability, a color intent, a preset reference, or `{kind: "relative", delta}` which adds ' +
     'to the current raw value (the programmer value, else the blind target or live value, else ' +
     'the default) and clamps to 0..1. Fixtures that do not have the attribute are skipped. In ' +
     'live mode the value goes to the output; in blind mode it is only staged (see ' +
@@ -182,11 +182,11 @@ export const programmerSetColor = defineCommand({
   ...programmerCommand,
   name: 'programmer.setColor',
   idempotent: true,
-  title: 'Set colour',
+  title: 'Set color',
   description:
-    "Set a colour on fixtures in the caller's programmer. The colour is a linear RGB intent " +
-    '(0..1, optional `whiteBoost`) that the colour engine resolves per fixture (RGB, RGBW, ' +
-    'CMY, colour wheels...). Fixtures without colour control are skipped.',
+    "Set a color on fixtures in the caller's programmer. The color is a linear RGB intent " +
+    '(0..1, optional `whiteBoost`) that the color engine resolves per fixture (RGB, RGBW, ' +
+    'CMY, color wheels...). Fixtures without color control are skipped.',
   input: z.object({ fixtureIds: targetFixtures, color: colorIntentSchema }),
   output: programmerEditResultSchema,
 });
@@ -213,7 +213,7 @@ export const programmerHighlight = defineCommand({
   title: 'Highlight',
   description:
     'Highlight the selected fixtures on the output (output only, never recorded): intensity ' +
-    "to the channel's `highlight` value (default full) and open white on colour emitters. " +
+    "to the channel's `highlight` value (default full) and open white on color emitters. " +
     'Follows the selection while on. Only has an effect in live mode.',
   input: z.object({ on: z.boolean() }),
   output: z.object({ highlight: z.boolean() }),
@@ -223,7 +223,7 @@ export const programmerClear = defineCommand({
   ...programmerCommand,
   name: 'programmer.clear',
   idempotent: true,
-  title: 'Clear programmer',
+  title: 'Clear Live',
   description:
     "Clear the caller's programmer values, effects and highlight (the selection, mode and blind " +
     'target stay). In live mode the programmer fades out over `fadeSec` (default 0).',
@@ -235,10 +235,10 @@ export const programmerSetEffect = defineCommand({
   ...programmerCommand,
   name: 'programmer.setEffect',
   idempotent: true,
-  title: 'Set programmer effect',
+  title: 'Set Live effect',
   description:
     "Add an effect to the caller's programmer, or replace the one with the same `effect.id` " +
-    '(SPEC §6): a waveform, position shape, colour chase or spatial effect over `targets` ' +
+    '(SPEC §6): a waveform, position shape, color chase or spatial effect over `targets` ' +
     '(a group and/or fixtures). When `targets` is empty or missing the effect applies to the ' +
     "caller's current selection (CONFLICT when nothing is selected). In live mode it runs on " +
     'the output at once (tempo-mode rates follow the global tempo, see `tempo.set`); in blind ' +
@@ -253,7 +253,7 @@ export const programmerRemoveEffect = defineCommand({
   ...programmerCommand,
   name: 'programmer.removeEffect',
   idempotent: true,
-  title: 'Remove programmer effect',
+  title: 'Remove Live effect',
   description:
     "Remove one effect from the caller's programmer by its id (it fades out on the output over " +
     'its `fadeOutSec`). `removed` is false when the programmer had no such effect.',
@@ -265,7 +265,7 @@ export const programmerClearEffects = defineCommand({
   ...programmerCommand,
   name: 'programmer.clearEffects',
   idempotent: true,
-  title: 'Clear programmer effects',
+  title: 'Clear Live effects',
   description:
     "Remove every effect from the caller's programmer, keeping its values, selection and mode.",
   input: z.object({}),
@@ -276,7 +276,7 @@ export const programmerSetMode = defineCommand({
   ...programmerCommand,
   name: 'programmer.setMode',
   idempotent: true,
-  title: 'Set programmer mode',
+  title: 'Set blind or live mode',
   description:
     "Switch the caller's programmer between `live` (values go to the output, needs " +
     '`programmer.live`) and `blind` (values are staged and previewed, never output; needs ' +
@@ -323,7 +323,7 @@ export const fixturePark = defineCommand({
   description:
     'Park attribute values on fixtures (SPEC §5.1): they are pinned on the output above ' +
     'cuelists and the programmer (e.g. park a fixture at 0 while it is under repair). Values ' +
-    'must be raw, capability or colour values. Parked values belong to the venue and survive ' +
+    'must be raw, capability or color values. Parked values belong to the venue and survive ' +
     'restarts. Attributes already parked on a fixture are replaced; others are kept. Not undoable.',
   input: z.object({ fixtureIds: fixtureIdList.min(1), values: attributeValuesSchema }),
   output: parkedResult,

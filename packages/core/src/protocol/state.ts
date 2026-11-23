@@ -26,7 +26,7 @@ export type BlindTarget = z.infer<typeof blindTargetSchema>;
 
 /**
  * One actor's programmer buffer (`GET /programmer`, WS topic `programmer`). `values` holds what
- * the actor has programmed (raw/capability/colour values and preset references). `stepping` is
+ * the actor has programmed (raw/capability/color values and preset references). `stepping` is
  * set while `selection.next`/`selection.prev` is stepping through a selection: the selection
  * is then the single current fixture. `effects` are the effects the actor has programmed (see
  * `programmer.setEffect`); they run on the output only in live mode.
@@ -135,7 +135,7 @@ export type ProgramDiagnostics = z.infer<typeof programDiagnosticsSchema>;
 // ---- visual state -----------------------------------------------------------------------
 
 /**
- * Per-fixture summary for visualizers (2D plan, later 3D). `color` is the approximate colour
+ * Per-fixture summary for visualizers (2D plan, later 3D). `color` is the approximate color
  * the fixture emits at full intensity, sRGB-encoded 0..1; multiply by `intensity` to render.
  * `pan` / `tilt` are normalized 0..1 and only present on fixtures that have them.
  */

@@ -82,7 +82,7 @@ describe('deriveLayout', () => {
     ],
     {
       wheels: [
-        { id: 'cw', name: 'Colour', kind: 'color', slots: [{ name: 'Red', color: '#ff0000' }] },
+        { id: 'cw', name: 'Color', kind: 'color', slots: [{ name: 'Red', color: '#ff0000' }] },
       ],
     },
   );
@@ -100,7 +100,7 @@ describe('deriveLayout', () => {
     expect(layout.beam).toEqual([]);
   });
 
-  it('merges a mixed selection: position only for movers, wheel slots with profile colours', () => {
+  it('merges a mixed selection: position only for movers, wheel slots with profile colors', () => {
     const layout = deriveLayout([p1.id, m1.id], fixtures, profiles);
     expect(layout.intensity?.fixtureIds).toEqual([p1.id, m1.id]);
     expect(layout.position).toMatchObject({ pan: [m1.id], tilt: [m1.id] });
@@ -121,7 +121,7 @@ describe('deriveLayout', () => {
     expect(layout.control.map((c) => c.attribute)).toEqual(['Control1']);
   });
 
-  it('shows colour wheel slots for wheel-only fixtures and skips unknown fixtures', () => {
+  it('shows color wheel slots for wheel-only fixtures and skips unknown fixtures', () => {
     const layout = deriveLayout([w1.id, 'gone'], fixtures, profiles);
     expect(layout.fixtures.map((f) => f.id)).toEqual([w1.id]);
     expect(layout.color).toMatchObject({ rgb: false, wheels: [{ attribute: 'Color1' }] });
@@ -158,7 +158,7 @@ describe('programmer values', () => {
   });
 });
 
-describe('colour maths', () => {
+describe('color maths', () => {
   it('round-trips sRGB through linear intents and HSV', () => {
     for (const rgb of [
       [255, 0, 0],
@@ -173,7 +173,7 @@ describe('colour maths', () => {
     expect(intentFromSrgb([128, 128, 128]).r).toBeCloseTo(0.216, 2);
   });
 
-  it('parses and formats hex colours', () => {
+  it('parses and formats hex colors', () => {
     expect(parseHex('#ff8000')).toEqual([255, 128, 0]);
     expect(parseHex('0f0')).toEqual([0, 255, 0]);
     expect(parseHex('#12')).toBeNull();

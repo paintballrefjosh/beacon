@@ -163,7 +163,7 @@ describe('preview maths', () => {
     }
   });
 
-  it('shows the colour a chase fixture has now', () => {
+  it('shows the color a chase fixture has now', () => {
     const draft = named({ ...newDraft('color-chase'), phase: { start: 0, spreadDeg: 360 } });
     const model = buildPreviewModel(draft, fixtures(2));
     // First half of the cycle: fixture 0 is on step 0 (red), fixture 1 (half a cycle ahead)

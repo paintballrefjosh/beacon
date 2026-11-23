@@ -35,7 +35,7 @@ export interface FocusTabProps {
 }
 
 /**
- * The focus remote: pick a fixture, highlight it, and set intensity, colour, position, zoom and
+ * The focus remote: pick a fixture, highlight it, and set intensity, color, position, zoom and
  * focus on the user's own programmer (live: focusing a light needs it on the output). Every
  * command acts on the server-side selection, so there is nothing to keep in step.
  */

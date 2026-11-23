@@ -36,12 +36,12 @@ p99 and max), overruns, achieved frames per second, process CPU as a percentage 
   program (24 moving heads of 9 slots plus 62 RGBW pars with a virtual dimmer per universe, 526
   slots, about 33,700 at 64 universes) and three looping cuelists crossfading the whole rig at
   once (`src/playback-scenario.ts`: A 3 s, B 4 s with 6 s moves, C a higher-priority LTP list
-  of head positions and colours). The program is loaded and GO is sent to each list before
+  of head positions and colors). The program is loaded and GO is sent to each list before
   measuring; a 12 s warm-up (`--warmup`) keeps the program load and JIT out of the rolling
   window, so `max` still shows them. Frame time is the full pipeline (defaults, cuelists,
   programmer, parked, masters, virtual dimmer, transform, encode, test layer) plus the sink.
 - `--scenario playback --effects` additionally gives every cue of every list effects that
-  continue across GO (same ids): a sine on every dimmer, a tempo-locked RGB colour chase on the pars,
+  continue across GO (same ids): a sine on every dimmer, a tempo-locked RGB color chase on the pars,
   and a pan/tilt circle on every moving head (about 20,000 effect
   entries at 64 universes, all running at once on top of the crossfades). The target for 64
   universes is p99 < 5 ms. Effect evaluation is a share of the frame, so on a busy or

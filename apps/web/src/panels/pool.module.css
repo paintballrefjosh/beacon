@@ -37,7 +37,7 @@
   background: var(--bg-active);
 }
 
-/* The colour of the group or preset: a bar across the top edge. */
+/* The color of the group or preset: a bar across the top edge. */
 .bar {
   position: absolute;
   inset: 0 0 auto 0;
@@ -147,7 +147,7 @@
   background: var(--border-strong);
 }
 
-/* Colour choice in the group dialog. */
+/* Color choice in the group dialog. */
 .colors {
   display: flex;
   flex-wrap: wrap;

@@ -31,7 +31,7 @@ describe('OFL importer: simple RGBA par (Chauvet DJ SlimPAR 64 RGBA)', () => {
     expect(profile.rdm).toBeUndefined();
   });
 
-  it('maps colour channels to GDTF attributes in 8-bit', () => {
+  it('maps color channels to GDTF attributes in 8-bit', () => {
     const m = mode(profile.modes, '4-channel');
     expect(m.footprint).toBe(4);
     expect(m.channels.map((c) => [c.offset, c.attribute, c.resolution])).toEqual([
@@ -103,7 +103,7 @@ describe('OFL importer: moving head with wheels (Chauvet DJ Intimidator Spot 110
     expect(channel(m6, 'Tilt').resolution).toBe(8);
   });
 
-  it('builds colour and gobo wheels with slot colours', () => {
+  it('builds color and gobo wheels with slot colors', () => {
     expect(profile.wheels?.map((w) => [w.id, w.kind, w.slots.length])).toEqual([
       ['color-wheel', 'color', 8],
       ['gobo-wheel', 'gobo', 8],
@@ -229,7 +229,7 @@ describe('OFL importer: pixel bar with matrix and template channels (Starway Sti
     ]);
   });
 
-  it('keeps effect capability ranges including colour macros', () => {
+  it('keeps effect capability ranges including color macros', () => {
     const m = mode(profile.modes, '10-channel');
     const fx = channel(m, 'Effects1');
     expect(fx.capabilities?.[0]).toMatchObject({ kind: 'other', dmxFrom: 0, dmxTo: 9 });
@@ -257,7 +257,7 @@ describe('OFL importer: switching channels (American DJ Dotz Par)', () => {
     ]);
   });
 
-  it('keeps colour macro ranges in native resolution', () => {
+  it('keeps color macro ranges in native resolution', () => {
     const m = mode(profile.modes, '9-channel');
     const macro = channel(m, 'ColorMacro1');
     expect(macro.capabilities?.[0]).toMatchObject({ dmxFrom: 0, dmxTo: 0 });

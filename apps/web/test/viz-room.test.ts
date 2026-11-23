@@ -200,7 +200,7 @@ describe('room model layer', () => {
     expect(second.disposed).toEqual({ geometry: 1, material: 1 });
   });
 
-  it('honours floor visibility and colour', () => {
+  it('honours floor visibility and color', () => {
     const scene = new VisualizerScene({
       renderer: fakeRenderer(),
       clock: new ManualFrameClock(),

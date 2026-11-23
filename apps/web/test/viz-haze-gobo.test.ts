@@ -390,7 +390,7 @@ describe('gobo projection', () => {
     expect(scene.fixtures.goboTextures.size).toBe(0);
   });
 
-  it('ignores a gobo for a slot the profile does not have and for colour wheels', () => {
+  it('ignores a gobo for a slot the profile does not have and for color wheels', () => {
     const colored = toVizFixture(makeFixture(colorWheelProfile, 5), colorWheelProfile);
     expect(colored.wheels.size).toBe(0);
     const { store, loads } = build([vizA]);

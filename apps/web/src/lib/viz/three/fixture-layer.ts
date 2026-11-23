@@ -586,7 +586,7 @@ export class FixtureLayer implements SceneLayer {
     } else {
       const on = emits(look);
       target.intensity = on ? look.intensity : 0;
-      // Colour keeps its last value while dark, so a fade-out does not drift to white.
+      // Color keeps its last value while dark, so a fade-out does not drift to white.
       if (on) {
         target.r = srgbOf(look.hex, 1);
         target.g = srgbOf(look.hex, 3);
@@ -610,7 +610,7 @@ export class FixtureLayer implements SceneLayer {
       node.initialised = true;
       this.#apply(node, this.#timeSec);
     } else if (node.current.intensity < EPS_LIGHT && target.intensity > 0) {
-      // Coming up from dark: show the right colour at once, and fade the level in.
+      // Coming up from dark: show the right color at once, and fade the level in.
       node.current.r = target.r;
       node.current.g = target.g;
       node.current.b = target.b;
@@ -712,7 +712,7 @@ export class FixtureLayer implements SceneLayer {
   /**
    * The outer two beams of a prism: the same cone, turned sideways by the spread about the
    * head's own axis, each with its floor spot. They share the beam and spot materials of the
-   * node, so colour, gobo and haze need nothing more. Created the first time a prism shows.
+   * node, so color, gobo and haze need nothing more. Created the first time a prism shows.
    */
   #applyPrism(node: FixtureNode, on: boolean, angleDeg: number, lens: number): void {
     if (!node.extraBeams && on) {

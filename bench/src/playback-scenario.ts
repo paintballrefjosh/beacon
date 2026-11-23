@@ -21,7 +21,7 @@ import type {
  * Cuelists (all cues are full looks with pseudo-random values, deterministic):
  * - `A` (priority 0, HTP): the whole rig, two cues, 3 s eased fades, auto-looping (follow 0 + wrap);
  * - `B` (priority 0, HTP): the whole rig, two cues, 4 s fades, positions move for 6 s;
- * - `C` (priority 1, LTP): positions and colours of the moving heads only, 5 s fades.
+ * - `C` (priority 1, LTP): positions and colors of the moving heads only, 5 s fades.
  * Pans and tilts move for longer than the intensity fades so every list is fading all the time.
  *
  * Loaded inside the benchmark's main thread (not in the engine worker), so ordinary TypeScript
@@ -232,8 +232,8 @@ function effectOf(
 }
 
 /**
- * The effects of `--effects`: a dimmer sine across every fixture, a colour chase over the RGB
- * emitters of the pars (4 colours, tempo-locked, half fade) and a circle on every moving head.
+ * The effects of `--effects`: a dimmer sine across every fixture, a color chase over the RGB
+ * emitters of the pars (4 colors, tempo-locked, half fade) and a circle on every moving head.
  * Every cue of every cuelist carries all three (same ids, so they run on across cues): the
  * worst case of three cuelists each running the full set.
  */
@@ -252,16 +252,15 @@ export function buildEffects(slots: ProgramSlot[]): ProgramEffect[] {
       roles.push(1, 2);
     }
   });
-  const colours = [
+  const colors = [
     [1, 0, 0],
     [0, 1, 0],
     [0, 0, 1],
     [1, 1, 0],
   ];
   const stepValues = Float32Array.from(
-    { length: rgb.length * colours.length },
-    (_, i) =>
-      (colours[i % colours.length] as number[])[Math.floor(i / colours.length) % 3] as number,
+    { length: rgb.length * colors.length },
+    (_, i) => (colors[i % colors.length] as number[])[Math.floor(i / colors.length) % 3] as number,
   );
   return [
     effectOf('dim-sine', dimmers, { waveform: 0, size: 0.6 }, 1),
@@ -272,7 +271,7 @@ export function buildEffects(slots: ProgramSlot[]): ProgramEffect[] {
         kind: 'chase',
         mode: 'absolute',
         rate: { mode: 'tempo', multiplier: 0.5 },
-        steps: colours.length,
+        steps: colors.length,
         stepValues,
         stepFade: 0.5,
         duty: 1,

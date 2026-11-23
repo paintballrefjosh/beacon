@@ -192,7 +192,7 @@ export function ColorWheel(props: ColorWheelProps) {
       ref={surface}
       className={`${styles.wheel} ${disabled ? styles.disabled : ''}`}
       role="application"
-      aria-roledescription="colour wheel"
+      aria-roledescription="color wheel"
       aria-label={label}
       aria-valuetext={`hue ${Math.round(hue)}°, saturation ${Math.round(saturation * 100)}%`}
       tabIndex={disabled ? -1 : 0}

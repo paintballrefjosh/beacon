@@ -56,7 +56,7 @@ const describeRig = defineTool({
   name: 'describe_rig',
   title: 'Describe the lighting rig',
   description:
-    'Describe the lighting rig of the open show: fixtures grouped by type (with their capabilities, e.g. "RGBW colour mixing", "moving head"), fixture numbers and names, groups, presets, and where fixtures are on stage in words (stage left/right/center, downstage/upstage, high/floor). START HERE before building looks. ' +
+    'Describe the lighting rig of the open show: fixtures grouped by type (with their capabilities, e.g. "RGBW color mixing", "moving head"), fixture numbers and names, groups, presets, and where fixtures are on stage in words (stage left/right/center, downstage/upstage, high/floor). START HERE before building looks. ' +
     COORDINATES +
     ' With a large rig the default is a compact summary per type and group; ask for detail "full" to list every fixture.',
   requires: ['show.view'],
@@ -203,7 +203,7 @@ const findFixtures = defineTool({
   name: 'find_fixtures',
   title: 'Find fixtures',
   description:
-    'Search the rig. Filters combine (all must match): "query" (part of a fixture name), "type" (part of the manufacturer/model/mode), "group" (group name or number), "region" (stage words such as "stage left", "upstage center", "downstage", "overhead", "front of house"; "audience left" means stage right), "capability" (e.g. "colour mixing", "RGBW", "moving head", "zoom") and "numbers" (a fixture number or range such as "101-108"). ' +
+    'Search the rig. Filters combine (all must match): "query" (part of a fixture name), "type" (part of the manufacturer/model/mode), "group" (group name or number), "region" (stage words such as "stage left", "upstage center", "downstage", "overhead", "front of house"; "audience left" means stage right), "capability" (e.g. "color mixing", "RGBW", "moving head", "zoom") and "numbers" (a fixture number or range such as "101-108"). ' +
     COORDINATES,
   requires: ['show.view'],
   hints: { readOnly: true },
@@ -220,7 +220,7 @@ const findFixtures = defineTool({
       .string()
       .max(100)
       .optional()
-      .describe('What it can do, e.g. "colour mixing" or "moving head".'),
+      .describe('What it can do, e.g. "color mixing" or "moving head".'),
     numbers: z.string().max(100).optional().describe('A fixture number or range, e.g. "101-108".'),
     limit: z.number().int().min(1).max(500).default(100),
   }),
@@ -431,7 +431,7 @@ const getCueState = defineTool({
   name: 'get_cue_state',
   title: 'Get the resolved look of a cue',
   description:
-    'What a cue looks like when it plays, without playing it (nothing changes on stage): per group of fixtures the intensity and colour in words ("Front wash (101-108): 80%, warm white"), plus pan/tilt and other attributes. Tracking cues are resolved against the cues before them. Use this to check a cue you recorded.',
+    'What a cue looks like when it plays, without playing it (nothing changes on stage): per group of fixtures the intensity and color in words ("Front wash (101-108): 80%, warm white"), plus pan/tilt and other attributes. Tracking cues are resolved against the cues before them. Use this to check a cue you recorded.',
   requires: ['show.view'],
   hints: { readOnly: true },
   input: z.object({
@@ -536,7 +536,7 @@ const getLiveState = defineTool({
       ),
       onStage.length > 0 ? 'Lit now:' : 'No fixtures are lit.',
       ...onStage.map((l) => `- ${l}`),
-      `Your programmer is ${buffer.mode.toUpperCase()}${buffer.mode === 'blind' ? ' (staged only, nothing you do there changes the stage)' : ' (your edits are on stage)'}; ${plural(selected.length, 'fixture')} selected, ${plural(Object.keys(buffer.values).length, 'fixture')} programmed.`,
+      `Your workspace is ${buffer.mode.toUpperCase()}${buffer.mode === 'blind' ? ' (staged only, nothing you do there changes the stage)' : ' (your edits are on stage)'}; ${plural(selected.length, 'fixture')} selected, ${plural(Object.keys(buffer.values).length, 'fixture')} programmed.`,
     ];
     return {
       text: lines.join('\n'),

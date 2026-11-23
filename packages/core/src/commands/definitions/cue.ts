@@ -92,7 +92,7 @@ export const cueCreate = defineCommand({
     'last cue as the next whole number, or, with `afterCueId` / `atStart`, placed between its ' +
     'neighbours using one decimal (5 and 6 give 5.5) and then two (5.1 and 5.2 give 5.15); ' +
     'CONFLICT when the neighbours are adjacent. Values are `fixture id -> attribute -> value` ' +
-    '(raw, capability, colour or preset reference); fixtures must exist in the venue. Defaults: ' +
+    '(raw, capability, color or preset reference); fixtures must exist in the venue. Defaults: ' +
     'blocked mode, 2 s fades, manual GO trigger, move-in-black on.',
   input: z
     .object({ cuelistId: cuelistIdSchema, ...cueCreateShape })
@@ -158,7 +158,7 @@ export const cueSetValuesInput = z
       .record(attributeKeySchema, attributeValueSchema)
       .optional()
       .describe(
-        'Attribute key -> value, set on every target fixture that has the attribute (a colour ' +
+        'Attribute key -> value, set on every target fixture that has the attribute (a color ' +
           'intent is the attribute `Color`). Several attributes are one change.',
       ),
     release: z
@@ -167,7 +167,7 @@ export const cueSetValuesInput = z
       .optional()
       .describe(
         'Attributes to take OUT of the cue for the target fixtures. A bare name (`ColorAdd_R`) ' +
-          'removes every cell of it; `Color` removes the colour intent; `Name.N` one cell. ' +
+          'removes every cell of it; `Color` removes the color intent; `Name.N` one cell. ' +
           'Applied before `set`.',
       ),
   })
@@ -185,14 +185,14 @@ export const cueSetValues = defineCommand({
     'Set or release attribute values of some fixtures INSIDE a cue, without touching the ' +
     'output (unless the cue is the active cue of a running cuelist, which then shows the new ' +
     'value at once). This is what editing a selected cue from the 2D plan or the Programmer ' +
-    'does. `set` merges per attribute and keeps a colour intent winning over older explicit ' +
-    'colour channels, like the programmer. A **blocked** cue keeps everything else it holds ' +
+    'does. `set` merges per attribute and keeps a color intent winning over older explicit ' +
+    'color channels, like the programmer. A **blocked** cue keeps everything else it holds ' +
     '(the whole look); a **tracking** cue stores only the changed values (the rest still ' +
     'tracks from earlier cues). `release` removes values from the cue: in a blocked cue the ' +
     "fixture then follows the cuelist's unrecorded-fixtures rule, in a tracking cue it goes " +
     'back to what earlier cues give it. Undoable; a burst of edits to the same attributes ' +
     '(a fader drag) merges into one undo step. Unlike `cue.update` with `valuesPatch` it ' +
-    'skips fixtures that lack the attribute and resolves colour precedence.',
+    'skips fixtures that lack the attribute and resolves color precedence.',
   input: cueSetValuesInput,
   output: z.object({
     cue: cueRecordSchema,

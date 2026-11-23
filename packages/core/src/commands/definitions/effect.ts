@@ -54,7 +54,7 @@ export const effectCreate = defineCommand({
   title: 'Create effect template',
   description:
     'Add an effect template to the effect library of the open show. `effect` is an effect ' +
-    '(SPEC §6: kind, attributes, rate, size, phase spread, grouping, colours for chases...) ' +
+    '(SPEC §6: kind, attributes, rate, size, phase spread, grouping, colors for chases...) ' +
     'whose `targets` may be empty, and whose `id` the server assigns unless you give a free ' +
     "one; `name` overrides the effect's own name. Applying a template is `programmer.setEffect` " +
     "with the template's fields (targets default to the selection).",

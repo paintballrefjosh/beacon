@@ -82,7 +82,7 @@ const NO_ANCHORS: readonly ExtraAnchor[] = [];
 
 interface CellProps {
   address: number;
-  /** Fixture colour (hue); null for a free address. */
+  /** Fixture color (hue); null for a free address. */
   hue: number | null;
   fixtureId: string | undefined;
   conflict: boolean;
@@ -179,7 +179,7 @@ const Cell = memo(function Cell(props: CellProps) {
 
 /**
  * The patch as a graphical table: one tab per universe, each a 32 x 16 grid of its 512
- * addresses. Patched addresses are filled with the fixture type's colour, a fixture's name runs
+ * addresses. Patched addresses are filled with the fixture type's color, a fixture's name runs
  * across its own cells, hovering any cell outlines the whole fixture, and overlaps are red.
  * Clicking selects (the selection is shared with the other panels), double-click or Enter edits,
  * and an Admin can drag a fixture to a new start address or drop a library type onto a cell.

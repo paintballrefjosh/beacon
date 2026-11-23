@@ -83,7 +83,7 @@ describe('Cue Editor: effects', () => {
     expect(items.map((item) => item.getAttribute('data-state'))).toEqual(['recorded', 'recorded']);
     expect(within(list).getByText('Pulse')).toBeVisible();
     expect(within(list).getByText('Waveform · 2× beat')).toBeVisible();
-    expect(within(list).getByText('Colour chase · 2× beat')).toBeVisible();
+    expect(within(list).getByText('Color chase · 2× beat')).toBeVisible();
   });
 
   it('shows the effects a tracking cue carries from an earlier one', async () => {

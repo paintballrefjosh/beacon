@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEditTarget } from '../api/edit-target.js';
 import { Button } from '../ui/button.js';
@@ -33,20 +32,13 @@ export function useEditTargetText(): { text: string; hint: string; tone: Tone } 
 
 type Tone = 'programmer' | 'cue' | 'live' | 'idle';
 
-export interface EditTargetBannerProps {
-  /** Extra controls on the right (the plan adds "Show preview"). */
-  children?: ReactNode;
-  /** A compact one-line version (the plan header). */
-  compact?: boolean;
-}
-
 /**
  * What the value controls change right now: "Live (programmer)", "Editing Cue 5 · Worship Set
  * (not live)", "Editing Cue 5 · LIVE" or "Select one cue to edit it", with one click back to
- * Live. It is the same everywhere (2D Plan, Programmer, Inspector) because it reads the shared
- * edit target. When the controls are disabled it also says why.
+ * Live. It is shown in the Inspector and reads the shared edit target (the Programmer and the 2D
+ * Plan show no banner: the Cuelists panel's tabs say what is being edited). When the controls are disabled it also says why.
  */
-export function EditTargetBanner({ children, compact = false }: EditTargetBannerProps) {
+export function EditTargetBanner() {
   const { t } = useTranslation();
   const target = useEditTarget();
   const { text, hint, tone } = useEditTargetText();
@@ -64,7 +56,7 @@ export function EditTargetBanner({ children, compact = false }: EditTargetBanner
         : null;
   return (
     <div
-      className={`${styles.banner} ${compact ? styles.compact : ''}`}
+      className={styles.banner}
       data-tone={tone}
       data-testid="edit-target-banner"
       data-kind={target.kind}
@@ -79,7 +71,6 @@ export function EditTargetBanner({ children, compact = false }: EditTargetBanner
       </span>
       {why ? <span className={styles.why}>{why}</span> : null}
       <span className={styles.spacer} />
-      {children}
       {target.kind !== 'live' ? (
         <Button
           className={styles.back}

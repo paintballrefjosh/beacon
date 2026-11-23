@@ -16,7 +16,7 @@ import grid from './grid.module.css';
 /** The 8/16/24-bit resolution of the channel behind a row (8 when the profile has none). */
 export const resolutionOf = (row: LookRow): 8 | 16 | 24 => row.channel?.resolution ?? 8;
 
-/** A colour swatch or a preset chip: the values that are not a plain number. */
+/** A color swatch or a preset chip: the values that are not a plain number. */
 export function ValueChip(props: { row: LookRow; presets: ReadonlyMap<string, Preset> }) {
   const { t } = useTranslation();
   const { value } = props.row;

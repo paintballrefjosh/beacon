@@ -125,7 +125,7 @@
   color: var(--text);
 }
 
-/* The Live tab: the accent colour tells it apart; the badge counts the values set by hand. */
+/* The Live tab: the accent color tells it apart; the badge counts the values set by hand. */
 .liveWrap .label {
   letter-spacing: 0.04em;
   text-transform: uppercase;

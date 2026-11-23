@@ -34,7 +34,7 @@ export interface StageLabels {
 /** The floor drawn under the stage (`venueSceneSchema.floor`). */
 export interface StageFloor {
   visible: boolean;
-  /** `#rrggbb` deck colour; unset keeps the default dark deck. */
+  /** `#rrggbb` deck color; unset keeps the default dark deck. */
   color?: string | undefined;
 }
 
@@ -95,7 +95,7 @@ export class StageLayer implements SceneLayer {
     return { widthM: this.#plan?.widthM ?? 20, depthM: this.#plan?.depthM ?? 12 };
   }
 
-  /** Show or hide the house floor and deck, and recolour the deck. */
+  /** Show or hide the house floor and deck, and recolor the deck. */
   setFloor(floor: StageFloor): void {
     if (floor.visible === this.#floor.visible && floor.color === this.#floor.color) return;
     this.#floor = { visible: floor.visible, color: floor.color };

@@ -13,8 +13,8 @@ describe('tool names', () => {
   });
 });
 
-describe('colour names', () => {
-  it('knows the colours a lighting designer says', () => {
+describe('color names', () => {
+  it('knows the colors a lighting designer says', () => {
     for (const name of [
       'red',
       'blue',
@@ -30,7 +30,7 @@ describe('colour names', () => {
     expect(parseColor('Warm  White').label).toBe('warm white');
   });
 
-  it('accepts hex and RGB and describes colours in words', () => {
+  it('accepts hex and RGB and describes colors in words', () => {
     const hex = parseColor('#0000ff');
     expect(hex.intent.b).toBeGreaterThan(hex.intent.r);
     expect(nameColor({ r: 0, g: 0, b: 1 })).toBe('blue');
@@ -39,8 +39,8 @@ describe('colour names', () => {
   });
 
   it('rejects what it cannot understand with the list of known names', () => {
-    expect(() => parseColor('splorange')).toThrow(/Unknown colour/);
-    expect(() => parseColor('#12345')).toThrow(/colour/i);
+    expect(() => parseColor('splorange')).toThrow(/Unknown color/);
+    expect(() => parseColor('#12345')).toThrow(/color/i);
   });
 });
 

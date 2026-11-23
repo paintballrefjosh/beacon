@@ -1,4 +1,4 @@
-/* The edit-target banner: the same strip in the 2D Plan, the Programmer and the Inspector. */
+/* The edit-target banner: the strip in the Inspector. */
 .banner {
   display: flex;
   flex-wrap: wrap;
@@ -13,11 +13,6 @@
   min-height: 36px;
   /* A flex column parent (the panel body) must not squeeze it below its button. */
   flex: none;
-}
-
-.compact {
-  border-radius: 0;
-  border-width: 0 0 1px;
 }
 
 .text {
@@ -45,7 +40,7 @@
   letter-spacing: 0.08em;
 }
 
-/* The programmer is on the output: the accent colour, like selection. */
+/* The programmer is on the output: the accent color, like selection. */
 .banner[data-tone='programmer'] {
   border-color: var(--accent);
   background: var(--accent-soft);

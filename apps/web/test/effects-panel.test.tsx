@@ -55,7 +55,7 @@ describe('Effects panel: editor', () => {
     expect(preview).toHaveAttribute('data-phases', '0,0,0,0');
     expect(screen.getByTestId('fx-target')).toHaveTextContent('Applies to the 4 selected fixtures');
     // Changing to a chase spreads them: 360 degrees over 4 fixtures.
-    await userEvent.setup().click(within(screen.getByTestId('fx-kinds')).getByText('Colour chase'));
+    await userEvent.setup().click(within(screen.getByTestId('fx-kinds')).getByText('Color chase'));
     await waitFor(() => expect(preview).toHaveAttribute('data-phases', '0,0.25,0.5,0.75'));
     expect(preview).toHaveAttribute('data-kind', 'color-chase');
   });
@@ -71,13 +71,13 @@ describe('Effects panel: editor', () => {
     });
   });
 
-  it('builds a colour chase and applies it to the selection', async () => {
+  it('builds a color chase and applies it to the selection', async () => {
     const user = userEvent.setup();
     const { program, fixtures } = setup(3);
     fixtureSelection.set(fixtures.map((f) => f.id));
     renderProgram(<EffectsPanel {...panelProps} />, { program });
     await screen.findByTestId('fx-preview');
-    await user.click(within(screen.getByTestId('fx-kinds')).getByText('Colour chase'));
+    await user.click(within(screen.getByTestId('fx-kinds')).getByText('Color chase'));
     await user.type(screen.getByLabelText('Effect name'), 'Red blue');
     await user.click(screen.getByRole('button', { name: 'Apply to selection' }));
     await waitFor(() => expect(program.callsOf('programmer.setEffect')).toHaveLength(1));
@@ -281,7 +281,7 @@ describe('Effects panel: library', () => {
     renderProgram(<EffectsPanel {...panelProps} />, { program });
     const library = await screen.findByTestId('fx-library');
     expect(await within(library).findByText('Police')).toBeVisible();
-    expect(within(library).getByText('Colour chase · 1× beat')).toBeVisible();
+    expect(within(library).getByText('Color chase · 1× beat')).toBeVisible();
   });
 
   it('says when it is empty', async () => {
@@ -296,7 +296,7 @@ describe('Effects panel: library', () => {
     fixtureSelection.set(fixtures.map((f) => f.id));
     renderProgram(<EffectsPanel {...panelProps} />, { program });
     await screen.findByTestId('fx-preview');
-    await user.click(within(screen.getByTestId('fx-kinds')).getByText('Colour chase'));
+    await user.click(within(screen.getByTestId('fx-kinds')).getByText('Color chase'));
     await user.click(screen.getByRole('button', { name: 'Save as template' }));
     const dialog = await screen.findByRole('dialog');
     const input = within(dialog).getByLabelText('Effect name');

@@ -174,8 +174,8 @@ function applyValues(
   ctx: ProgramContext,
   st: State,
 ): void {
-  // Tier 1: preset references (broadest), tier 2: colour intents, tier 3: explicit values.
-  // Later tiers overwrite earlier ones, so an explicit `ColorAdd_R` beats a colour intent
+  // Tier 1: preset references (broadest), tier 2: color intents, tier 3: explicit values.
+  // Later tiers overwrite earlier ones, so an explicit `ColorAdd_R` beats a color intent
   // which beats a preset, independent of key order.
   for (const key in values) {
     const v = values[key];
@@ -241,14 +241,14 @@ export function resolveFixtureInto(
  * - `capability`: looks the capability up by id on each addressed channel; the value positions
  *   within its DMX range (default midpoint), normalized by `2^resolution - 1`. Unknown id is
  *   skipped with a warning.
- * - `color`: {@link resolveColor} with the fixture's colour model. The key is only a label
+ * - `color`: {@link resolveColor} with the fixture's color model. The key is only a label
  *   (convention: `COLOR_ATTRIBUTE`); a `.N` suffix restricts it to cell N.
  * - `preset`: expands the preset (`byFixture[fixtureId]`, else `byProfile[profileId]`),
  *   honouring its category (only attributes of that category apply, unless `All`) and nesting
  *   up to {@link MAX_PRESET_DEPTH}. Missing presets and cycles are skipped with a diagnostic.
  *   A `.N` suffix on the key restricts the preset's effect to cell N.
  *
- * Precedence within one call: presets < colour < explicit raw/capability values.
+ * Precedence within one call: presets < color < explicit raw/capability values.
  * Unknown fixtures and attributes the fixture does not have are skipped.
  */
 export function resolveAttributeValues(

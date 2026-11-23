@@ -1,7 +1,7 @@
 /*
  * Beacon design tokens.
  *
- * Every colour, size and radius used by the UI is a CSS variable defined here, so a theme is just
+ * Every color, size and radius used by the UI is a CSS variable defined here, so a theme is just
  * a block of overrides. Themes (set as `data-theme` on <html>):
  *   dark  - default, for the lighting booth
  *   dim   - "stage dark": lower luminance and warm accent so the screen does not spill light

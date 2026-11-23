@@ -161,7 +161,7 @@ forces it, and a test compares the two on randomised scenarios).
   (every intensity slot it claims is 0) and that the cuelist controls (it claims an intensity
   slot of the fixture, or the next cue sets one), the next cue's non-intensity values are preset
   using that cue's fade time, if the next cue has `markEnabled`. A
-  colour-only cuelist never moves fixtures it does not light.
+  color-only cuelist never moves fixtures it does not light.
 
 **Loading cost.** `loadProgram` does the heavy work when the message arrives (between frames):
 the per-slot tables, all arrays at the program's size, and a fresh runtime with per-cue lookups

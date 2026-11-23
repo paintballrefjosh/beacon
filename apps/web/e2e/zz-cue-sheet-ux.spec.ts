@@ -11,7 +11,7 @@ import { dockTab } from './dock.js';
 /**
  * Cue Sheet feedback from the Windows test: double-click to edit, the Vertical / Horizontal
  * layout, the progress background while a cue fades in (GO) and out (Release), column help, and
- * the selected / running colours.
+ * the selected / running colors.
  *
  * It runs on its own server with the real engine (the shared one uses the FakeEngine, which does
  * not fade) on E2E_PORT + 8.
@@ -72,15 +72,15 @@ const idList = z.array(z.object({ id: z.string() }));
 const amount = async (target: Locator): Promise<number> =>
   Number((await target.getByTestId('cue-fill').getAttribute('data-amount')) ?? 'NaN');
 
-/** A colour token as the browser resolves it (`rgb(...)`), to compare with computed styles. */
+/** A color token as the browser resolves it (`rgb(...)`), to compare with computed styles. */
 const token = (page: Page, name: string): Promise<string> =>
   page.evaluate((property) => {
     const probe = document.createElement('div');
     probe.style.color = `var(${property})`;
     document.body.append(probe);
-    const colour = getComputedStyle(probe).color;
+    const color = getComputedStyle(probe).color;
     probe.remove();
-    return colour;
+    return color;
   }, name);
 
 const setTheme = (page: Page, theme: 'dark' | 'light'): Promise<void> =>
@@ -88,7 +88,7 @@ const setTheme = (page: Page, theme: 'dark' | 'light'): Promise<void> =>
     document.documentElement.dataset['theme'] = value;
   }, theme);
 
-test('Cue Sheet: double-click edit, layouts, progress, column help and colours', async ({
+test('Cue Sheet: double-click edit, layouts, progress, column help and colors', async ({
   page,
 }) => {
   test.setTimeout(180_000);
@@ -179,7 +179,7 @@ test('Cue Sheet: double-click edit, layouts, progress, column help and colours',
   await expect(page.getByRole('textbox', { name: /Edit Fade of cue 4/ })).toBeFocused();
   await page.keyboard.press('Escape');
 
-  // ---- Colours: selected = yellow border only; running = green, lighter on hover --------------
+  // ---- Colors: selected = yellow border only; running = green, lighter on hover --------------
   await row(7).locator('[data-col="number"]').click();
   await page.mouse.move(2, 2);
   const selected = row(7);

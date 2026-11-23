@@ -297,27 +297,24 @@ const row = (number: string) => {
   return found;
 };
 const bannerTexts = () => screen.getAllByTestId('edit-target-text').map((node) => node.textContent);
-const plan = () => screen.getByTestId('plan-quick-controls');
-const swatch = (name: string) => within(plan()).getByRole('button', { name });
+const swatch = (name: string) =>
+  within(screen.getByRole('group', { name: /swatches/ })).getByRole('button', { name });
 const planMode = (name: 'Live' | 'Preview') =>
   within(screen.getByRole('group', { name: 'Plan view' })).getByRole('button', { name });
 const cueCalls = (program: FakeProgram) => program.callsOf('cue.setValues');
 const programmerCalls = (program: FakeProgram) =>
   program.calls.filter((c) => c.name.startsWith('programmer.'));
 
-describe('editing the selected cue from the plan', () => {
+describe('editing the selected cue from the Programmer', () => {
   it('without a cue selected the controls edit the programmer, as before', async () => {
     const { program, f1, ui } = setup();
     renderProgram(ui, { program });
     await screen.findByRole('grid', { name: 'Cues' });
     act(() => fixtureSelection.set([f1.id]));
-    expect(new Set(bannerTexts())).toEqual(new Set(['Live (programmer)']));
+    expect(new Set(bannerTexts())).toEqual(new Set(['Live']));
     expect(screen.queryByTestId('edit-target-back')).not.toBeInTheDocument();
-    fireEvent.click(
-      await within(await screen.findByTestId('plan-quick-controls')).findByRole('button', {
-        name: 'Red',
-      }),
-    );
+    await screen.findByRole('region', { name: 'Color' });
+    fireEvent.click(swatch('Red'));
     await waitFor(() => expect(program.callsOf('programmer.setColor')).toHaveLength(1));
     expect(cueCalls(program)).toHaveLength(0);
     // The plan stays on Live: nothing is being previewed.
@@ -333,6 +330,7 @@ describe('editing the selected cue from the plan', () => {
     await waitFor(() =>
       expect(new Set(bannerTexts())).toEqual(new Set(['Editing Cue 5 · Worship Set (not live)'])),
     );
+    expect(screen.getByTestId('edits-to')).toHaveTextContent('→ Cue 5');
     // The plan went to Preview by itself.
     expect(planMode('Preview')).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByTestId('plan-preview-badge')).toBeInTheDocument();
@@ -347,7 +345,7 @@ describe('editing the selected cue from the plan', () => {
     expect(programmerCalls(program)).toHaveLength(0);
 
     // Intensity quick level goes into the cue too.
-    fireEvent.click(within(plan()).getByRole('button', { name: 'Intensity 50 percent' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Intensity 50 percent' }));
     await waitFor(() => expect(cueCalls(program)).toHaveLength(2));
     expect(cueCalls(program)[1]?.input).toMatchObject({ set: { Dimmer: raw(0.5) } });
     expect(programmerCalls(program)).toHaveLength(0);
@@ -364,16 +362,23 @@ describe('editing the selected cue from the plan', () => {
     const intensity = await screen.findByRole('region', { name: 'Intensity' });
     // The cue's own value, not the programmer's (which is empty).
     expect(within(intensity).getByText('In cue')).toBeInTheDocument();
-    expect(within(intensity).getByLabelText('Intensity level')).toHaveTextContent('100%');
+    const field = within(intensity).getByRole('textbox', { name: 'Intensity in percent' });
+    await waitFor(() => expect(field).toHaveValue('100'));
     fireEvent.click(within(intensity).getByRole('button', { name: 'Intensity 25 percent' }));
     await waitFor(() => expect(cueCalls(program)).toHaveLength(1));
     expect(cueCalls(program)[0]?.input).toMatchObject({ set: { Dimmer: raw(0.25) } });
+    // The typed value goes to the cue too (Enter applies it).
+    fireEvent.change(field, { target: { value: '40' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    fireEvent.blur(field);
+    await waitFor(() => expect(cueCalls(program)).toHaveLength(2));
+    expect(cueCalls(program)[1]?.input).toMatchObject({ set: { Dimmer: raw(0.4) } });
 
     fireEvent.click(
       within(intensity).getByRole('button', { name: 'Remove Intensity from the cue' }),
     );
-    await waitFor(() => expect(cueCalls(program)).toHaveLength(2));
-    expect(cueCalls(program)[1]?.input).toEqual({
+    await waitFor(() => expect(cueCalls(program)).toHaveLength(3));
+    expect(cueCalls(program)[2]?.input).toEqual({
       cueId: program.cuelists[0]?.cues[1]?.id,
       fixtureIds: [f1.id],
       release: ['Dimmer'],
@@ -410,6 +415,7 @@ describe('editing the selected cue from the plan', () => {
     await waitFor(() =>
       expect(new Set(bannerTexts())).toEqual(new Set(['Select one cue to edit it'])),
     );
+    expect(screen.getByTestId('edits-to')).toHaveTextContent('Select one cue to edit it');
     expect(swatch('Red')).toBeDisabled();
     fireEvent.click(swatch('Red'));
     expect(cueCalls(program)).toHaveLength(0);
@@ -451,8 +457,9 @@ describe('editing the selected cue from the plan', () => {
     fireEvent.click(row('5'));
     await screen.findAllByText('Editing Cue 5 · Worship Set (not live)');
     fireEvent.click(screen.getAllByTestId('edit-target-back')[0] as HTMLElement);
-    await waitFor(() => expect(new Set(bannerTexts())).toEqual(new Set(['Live (programmer)'])));
+    await waitFor(() => expect(new Set(bannerTexts())).toEqual(new Set(['Live'])));
     expect(screen.getByRole('tab', { name: /Live/, selected: true })).toBeInTheDocument();
+    expect(screen.getByTestId('edits-to')).toHaveTextContent('→ Live');
     fireEvent.click(swatch('Red'));
     await waitFor(() => expect(program.callsOf('programmer.setColor')).toHaveLength(1));
     expect(cueCalls(program)).toHaveLength(0);
@@ -492,7 +499,6 @@ describe('who may edit a cue', () => {
       ),
     );
     expect(screen.getAllByText('You can look but not edit').length).toBeGreaterThan(0);
-    expect(screen.queryByTestId('plan-quick-controls')).not.toBeInTheDocument();
     expect(screen.getByTestId('plan-preview-badge')).toBeInTheDocument();
   });
 

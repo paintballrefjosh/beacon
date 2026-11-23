@@ -93,7 +93,7 @@ export interface FixtureEntry {
   fixture: Fixture;
   profile: FixtureProfile;
   mode: FixtureMode | undefined;
-  /** "RGBW colour mixing", "moving head (pan/tilt)", ... */
+  /** "RGBW color mixing", "moving head (pan/tilt)", ... */
   capabilities: string[];
   groups: Group[];
   zone: Zone;
@@ -125,13 +125,13 @@ export function capabilitiesOf(mode: FixtureMode | undefined): string[] {
     if (has('ColorAdd_L')) emitters.push('L');
     if (has('ColorAdd_W') || has('ColorAdd_WW') || has('ColorAdd_CW')) emitters.push('W');
     if (has('ColorAdd_UV')) emitters.push('UV');
-    caps.push(`${emitters.join('')} colour mixing`);
+    caps.push(`${emitters.join('')} color mixing`);
   } else if (has('ColorAdd_WW') && has('ColorAdd_CW')) {
     caps.push('warm/cool white mixing');
   }
-  if (has('ColorSub_C') || has('ColorSub_M') || has('ColorSub_Y')) caps.push('CMY colour mixing');
-  if ([...attrs].some((a) => /^Color\d$/.test(a))) caps.push('colour wheel');
-  if (has('CTO') || has('CTC') || has('CTB')) caps.push('colour temperature control');
+  if (has('ColorSub_C') || has('ColorSub_M') || has('ColorSub_Y')) caps.push('CMY color mixing');
+  if ([...attrs].some((a) => /^Color\d$/.test(a))) caps.push('color wheel');
+  if (has('CTO') || has('CTC') || has('CTB')) caps.push('color temperature control');
   if (has('Pan') || has('Tilt')) caps.push('moving head (pan/tilt)');
   if (has('Zoom')) caps.push('zoom');
   if (has('Focus1')) caps.push('focus');
@@ -145,9 +145,9 @@ export function capabilitiesOf(mode: FixtureMode | undefined): string[] {
   return caps;
 }
 
-/** Normalise capability words so "color mixing" and "colour mixing" match. */
+/** Normalise capability words so "color mixing" and "color mixing" match. */
 export function normalizeCapabilityText(text: string): string {
-  return text.toLowerCase().replace(/colou?r/g, 'colour');
+  return text.toLowerCase().replace(/colou?r/g, 'color');
 }
 
 const FILLER = new Set(['has', 'have', 'with', 'a', 'an', 'the', 'capability', 'capable', 'can']);
@@ -340,9 +340,9 @@ export function findPreset(rig: RigModel, ref: string): Preset {
         .join(', ')}). Use "Category number", e.g. "${byName[0]?.category} ${byName[0]?.number}".`,
     );
   }
-  const numbered = /^(intensity|position|color|colour|beam|all)\s*#?(\d+)$/.exec(t);
+  const numbered = /^(intensity|position|color|color|beam|all)\s*#?(\d+)$/.exec(t);
   if (numbered) {
-    const category = (numbered[1] === 'colour' ? 'color' : (numbered[1] as string)).toLowerCase();
+    const category = (numbered[1] === 'color' ? 'color' : (numbered[1] as string)).toLowerCase();
     const hit = rig.presets.find(
       (p) => p.category.toLowerCase() === category && p.number === Number(numbered[2]),
     );

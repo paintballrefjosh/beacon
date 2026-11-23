@@ -70,7 +70,7 @@ describe('compileProgram', () => {
     expect([...c2.values]).toEqual([0, 0.5]);
   });
 
-  it('expands presets and colours, and scales emitters of a virtual-dimmer fixture', () => {
+  it('expands presets and colors, and scales emitters of a virtual-dimmer fixture', () => {
     const rgb = rgbProfile();
     const f = fixture(1, rgb);
     const red = preset(1, 'Color', {
