@@ -3,16 +3,16 @@
 Action items, roughly in priority order within each section. Check items off as they are released and
 note the version.
 
-## In progress (0.0.2)
+## Released in 0.0.2
 
-- [ ] Fixture Controls (was Programmer): remove the programmer concept from the UI; edits go to the
+- [x] Fixture Controls (was Programmer): remove the programmer concept from the UI; edits go to the
       selected cue or Live; intensity number field on the quick-levels row; no horizontal overflow
-- [ ] 2D plan: remove the intensity and color controls (they belong in Fixture Controls)
-- [ ] US spelling: "color", not "colour"
-- [ ] Presets: record dialog (selected or all fixtures, from live output, pick value types); masters
+- [x] 2D plan: remove the intensity and color controls (they belong in Fixture Controls)
+- [x] US spelling: "color", not "colour"
+- [x] Presets: record dialog (selected or all fixtures, from live output, pick value types); masters
       do not scale recorded values; right-click Update, Delete, Duplicate, Rename; admin-defined
       categories
-- [ ] Cues: right-click "Edit…" opens every property of the cue
+- [x] Cues: right-click "Edit…" opens every property of the cue
 
 ## Show day
 
@@ -49,3 +49,14 @@ note the version.
       the Cue Editor panel?
 - [ ] Cue Edit dialog: the Contents and Effects tabs change the cue as you edit (Cancel doesn't undo
       them). Stage them with Apply/Cancel like General and Timing instead?
+- [ ] Blind mode: Live can still end up blind (set by the AI assistant, a remote or the API). The
+      BLIND banner has a **Go live** button. Auto-switching to live was avoided because it would put
+      staged values on stage. Is the button enough?
+- [ ] The "Programmer" role keeps its name (it is a role, not the old programmer layer). Rename it?
+- [ ] Recording presets with several cuelists controlling the same fixture: the level before the
+      masters is estimated. Making it exact needs the engine to publish pre-master values.
+
+## Small fixes
+
+- [ ] Fixture Controls: the Position pad overflows below about 175px panel width
+- [ ] Unit test `shortcuts.test.tsx` (Space runs GO) failed once under full-suite load; passes alone
