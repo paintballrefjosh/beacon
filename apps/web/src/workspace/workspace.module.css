@@ -65,8 +65,15 @@
   text-overflow: ellipsis;
 }
 
-@media (max-width: 900px) {
+/* The page switcher needs the room: below 1500px the Add panel, Layout and user buttons are icons
+   (they keep their accessible name and get a tooltip) and the other pages drop their icon. */
+@media (max-width: 1499px) {
   .menuLabel {
+    display: none;
+  }
+
+  /* Only the page being shown keeps its icon. */
+  .pageTab:not([aria-current='page']) > svg {
     display: none;
   }
 }
@@ -104,6 +111,62 @@
   position: relative;
   min-height: 0;
   min-width: 0;
+}
+
+/* Every page is a dockview of its own, stacked in the dock area; the one shown is not hidden. */
+.pageDock {
+  position: absolute;
+  inset: 0;
+}
+
+.pageDock[hidden] {
+  display: none;
+}
+
+.loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: var(--text-muted);
+}
+
+/* ---- page switcher ------------------------------------------------------------------------ */
+
+.pageNav {
+  display: inline-flex;
+  align-items: stretch;
+  align-self: stretch;
+  gap: 0;
+  padding-left: var(--space-2);
+  border-left: 1px solid var(--border-strong);
+}
+
+.pageTab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-2);
+  border-bottom: 3px solid transparent;
+  color: var(--text-muted);
+  font-size: var(--text-md);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.pageTab:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.pageTab[aria-current='page'] {
+  border-bottom-color: var(--accent);
+  color: var(--accent);
+}
+
+.pageTab:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
 }
 
 .statusBar {

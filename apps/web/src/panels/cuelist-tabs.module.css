@@ -1,6 +1,10 @@
 /* The Cuelists panel: an in-panel tab strip (one tab per cuelist, Live first) over the tab body. */
+/* The tab strip sits at the top edge of the panel (on the 2D and 3D pages the panel has no
+   dockview header above it), and the cue sheet under it uses the room it is given. */
 .root {
   overflow: hidden;
+  padding: var(--space-1) var(--space-2) 0;
+  gap: 0;
 }
 
 .strip {
@@ -155,6 +159,12 @@
 .body > * {
   flex: 1;
   min-height: 0;
+}
+
+/* Tighter than a standalone panel: the cue table matters more than the space around the toolbar. */
+.root .body > * {
+  padding: var(--space-2) var(--space-1) 0;
+  gap: var(--space-2);
 }
 
 .emptyActions {

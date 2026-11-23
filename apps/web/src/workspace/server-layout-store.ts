@@ -1,9 +1,10 @@
 import { BeaconError } from '@beacon/core';
 import type { JsonValue, Layout, Role } from '@beacon/core';
 import type { BeaconClient } from '@beacon/client';
-import { isSnapshot } from './layout-store.js';
+import { documentKey, isSnapshot, LAYOUT_FORMAT_VERSION, toDocument } from './layout-store.js';
 import type {
   KeyValueStorage,
+  LayoutDocument,
   LayoutSaveState,
   LayoutSnapshot,
   LayoutStore,
@@ -49,7 +50,7 @@ const MIGRATION_MARK_PREFIX = 'beacon.layouts.migrated.';
 
 /** Which layout to open at sign-in (SPEC §10.1). */
 export interface StartupChoice {
-  snapshot: LayoutSnapshot;
+  layouts: LayoutDocument;
   source: 'current' | 'roleDefault';
 }
 
@@ -60,25 +61,26 @@ export interface StartupChoice {
  * see); their own working layout is only a fallback.
  */
 export function pickStartupLayout(stored: StoredLayouts, locked: boolean): StartupChoice | null {
-  const current = stored.current ? { snapshot: stored.current, source: 'current' as const } : null;
+  const current = stored.current ? { layouts: stored.current, source: 'current' as const } : null;
   const published = stored.roleDefault
-    ? { snapshot: stored.roleDefault, source: 'roleDefault' as const }
+    ? { layouts: stored.roleDefault, source: 'roleDefault' as const }
     : null;
   return (locked ? (published ?? current) : (current ?? published)) ?? null;
 }
 
-/** What identifies a layout apart from when it was saved. */
-function contentKey(snapshot: LayoutSnapshot): string {
-  return JSON.stringify({ dockview: snapshot.dockview, popouts: snapshot.popouts });
+/** Layouts are plain JSON (dockview state, numbers, strings): safe as a layout payload. */
+function payload(layouts: LayoutSnapshot | LayoutDocument): JsonValue {
+  return layouts as unknown as JsonValue;
 }
 
-/** A snapshot is plain JSON (dockview state, numbers, strings): safe as a layout payload. */
-function payload(snapshot: LayoutSnapshot): JsonValue {
-  return snapshot as unknown as JsonValue;
-}
-
+/** A named layout's payload: one page's snapshot. */
 function toSnapshot(layout: Layout): LayoutSnapshot | null {
   return isSnapshot(layout.payload) ? layout.payload : null;
+}
+
+/** The working or published layout's payload: a version 2 document, or an old single snapshot. */
+function toLayoutDocument(layout: Layout): LayoutDocument | null {
+  return toDocument(layout.payload);
 }
 
 function isCode(error: unknown, ...codes: string[]): boolean {
@@ -106,7 +108,7 @@ export class ServerLayoutStore implements LayoutStore {
   readonly #retryDelays: readonly number[];
 
   #locked = false;
-  #pending: LayoutSnapshot | null = null;
+  #pending: LayoutDocument | null = null;
   #savedKey: string | null = null;
   #timer: ReturnType<typeof setTimeout> | undefined;
   #saving: Promise<void> | null = null;
@@ -165,8 +167,10 @@ export class ServerLayoutStore implements LayoutStore {
 
     const mine = layouts.filter((layout) => layout.scope === 'user');
     const current = mine.find((layout) => layout.current);
-    const currentSnapshot = current ? toSnapshot(current) : null;
-    this.#savedKey = currentSnapshot ? contentKey(currentSnapshot) : null;
+    const currentLayouts = current ? toLayoutDocument(current) : null;
+    // An old single-snapshot payload is read as the Custom page. It is saved back in the new
+    // format on the next change; until then what is on the server counts as "saved".
+    this.#savedKey = currentLayouts ? documentKey(currentLayouts) : null;
 
     const named: Record<string, LayoutSnapshot> = {};
     for (const layout of mine) {
@@ -175,10 +179,10 @@ export class ServerLayoutStore implements LayoutStore {
     }
     const published = layouts.find((layout) => layout.scope === 'role');
     return {
-      version: 1,
-      current: currentSnapshot,
+      version: LAYOUT_FORMAT_VERSION,
+      current: currentLayouts,
       named,
-      roleDefault: published ? toSnapshot(published) : null,
+      roleDefault: published ? toLayoutDocument(published) : null,
     };
   }
 
@@ -220,18 +224,18 @@ export class ServerLayoutStore implements LayoutStore {
   // ---- the working layout ------------------------------------------------------------------
 
   /** The layout on screen is what is saved (it was just restored): save only later changes. */
-  adopt(snapshot: LayoutSnapshot): void {
-    this.#savedKey = contentKey(snapshot);
-    if (this.#pending && contentKey(this.#pending) === this.#savedKey) {
+  adopt(layouts: LayoutDocument): void {
+    this.#savedKey = documentKey(layouts);
+    if (this.#pending && documentKey(this.#pending) === this.#savedKey) {
       this.#pending = null;
       clearTimeout(this.#timer);
     }
   }
 
-  saveCurrent(_userId: string, snapshot: LayoutSnapshot): Promise<void> {
+  saveCurrent(_userId: string, layouts: LayoutDocument): Promise<void> {
     if (this.#locked || this.#disposed) return Promise.resolve();
-    if (this.#pending === null && contentKey(snapshot) === this.#savedKey) return Promise.resolve();
-    this.#pending = snapshot;
+    if (this.#pending === null && documentKey(layouts) === this.#savedKey) return Promise.resolve();
+    this.#pending = layouts;
     this.#schedule(this.#delay);
     return Promise.resolve();
   }
@@ -250,7 +254,7 @@ export class ServerLayoutStore implements LayoutStore {
     }
     const snapshot = this.#pending;
     if (!snapshot || this.#locked) return;
-    const key = contentKey(snapshot);
+    const key = documentKey(snapshot);
     if (key === this.#savedKey) {
       this.#pending = null;
       return;
@@ -367,14 +371,14 @@ export class ServerLayoutStore implements LayoutStore {
 
   // ---- Admin: role defaults ----------------------------------------------------------------
 
-  /** Publish `snapshot` (the layout on screen) as the default layout of `role`. */
-  async publish(role: Role, snapshot: LayoutSnapshot, name: string): Promise<void> {
+  /** Publish `snapshot` (the layouts on screen, every page) as the default layout of `role`. */
+  async publish(role: Role, snapshot: LayoutDocument, name: string): Promise<void> {
     this.#assertWritable();
     clearTimeout(this.#timer);
     this.#pending = null;
     // The server publishes a saved layout: save the one on screen as the working layout first.
     const saved = await this.#client.saveCurrentLayout(payload(snapshot));
-    this.#savedKey = contentKey(snapshot);
+    this.#savedKey = documentKey(snapshot);
     this.#remember(saved);
     await this.#client.publishLayout(saved.id, role, name);
   }

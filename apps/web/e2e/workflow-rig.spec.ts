@@ -28,7 +28,7 @@ async function addPanel(page: Page, name: RegExp): Promise<void> {
 test('admin imports a fixture, patches it, edits the address and live-tests the profile', async ({
   page,
 }) => {
-  await page.goto('/');
+  await page.goto('/#/custom');
   await page.getByLabel('Name').fill('Admin');
   for (const digit of '1234') await page.getByRole('button', { name: digit, exact: true }).click();
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();

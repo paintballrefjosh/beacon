@@ -460,6 +460,30 @@
     "theme": "Theme",
     "logout": "Sign out"
   },
+  "pages": {
+    "nav": "Pages",
+    "loading": "Loading your layout…",
+    "patch": {
+      "title": "Patch",
+      "description": "The patched fixtures by universe, the fixture library and the form to add fixtures"
+    },
+    "plan2d": {
+      "title": "2D",
+      "description": "The 2D plan with the open cuelists above it, the programmer and the masters beside it"
+    },
+    "visualizer3d": {
+      "title": "3D",
+      "description": "The 3D visualizer with the open cuelists above it, the programmer and the masters beside it"
+    },
+    "consoles": {
+      "title": "Consoles",
+      "description": "Physical control surfaces: MIDI and OSC devices, mappings and learn"
+    },
+    "custom": {
+      "title": "Custom",
+      "description": "Your own arrangement of any panels"
+    }
+  },
   "lock": {
     "locked": "Show Locked",
     "unlocked": "Show Lock off",
@@ -476,8 +500,8 @@
     "savedAs": "Layout \"{{name}}\" saved.",
     "saved": "Saved layouts",
     "delete": "Delete layout",
-    "resetToRole": "Reset to role default",
-    "resetDone": "Layout reset to the default for your role.",
+    "resetToRole": "Reset this page to default",
+    "resetDone": "This page is back to its default layout.",
     "restoreFailed": "Could not load layout \"{{name}}\".",
     "enablePlacement": "Remember monitors for pop-outs",
     "enablePlacementHint": "Lets Beacon put pop-out windows back on the right screen",
@@ -499,7 +523,7 @@
     "publish": "Publish as default for role…",
     "unpublish": "Unpublish role default…",
     "publishTitle": "Publish as default for a role",
-    "publishMessage": "The layout on screen becomes the default for everyone of that role who has no layout of their own, and for users whose layout is locked.",
+    "publishMessage": "The layouts of your pages become the default for everyone of that role who has no layout of their own. Users whose layout is locked see only the page you are on now, with its layout.",
     "publishConfirm": "Publish",
     "unpublishTitle": "Unpublish a role default",
     "unpublishMessage": "That role goes back to the built-in layout. Users keep any layout of their own.",
@@ -1907,7 +1931,12 @@
       "blackout": "Toggle blackout",
       "tapTempo": "Tap tempo",
       "layoutUndo": "Undo layout change",
-      "layoutRedo": "Redo layout change"
+      "layoutRedo": "Redo layout change",
+      "pagePatch": "Go to the Patch page",
+      "page2d": "Go to the 2D page",
+      "page3d": "Go to the 3D page",
+      "pageConsoles": "Go to the Consoles page",
+      "pageCustom": "Go to the Custom page"
     },
     "hints": {
       "go": "GO on the focused cuelist",
@@ -1920,7 +1949,12 @@
       "blackout": "Turn blackout on or off. No key by default, on purpose.",
       "tapTempo": "Tap the beat to set the tempo. Press at least twice, in time. Default: T.",
       "layoutUndo": "Undo your last change to the panel arrangement (add, close, move, resize). Show data keeps Ctrl+Z.",
-      "layoutRedo": "Redo a panel arrangement change you undid"
+      "layoutRedo": "Redo a panel arrangement change you undid",
+      "pagePatch": "Show the Patch page: the patch table with the fixture library and the add form",
+      "page2d": "Show the 2D page: the plan with the open cuelists above it",
+      "page3d": "Show the 3D page: the visualizer with the open cuelists above it",
+      "pageConsoles": "Show the Consoles page: control surfaces and mappings",
+      "pageCustom": "Show the Custom page: your own arrangement of panels"
     },
     "keys": {
       "Space": "Space",
@@ -2572,6 +2606,7 @@
     "panelTitle": "Control surfaces",
     "panelDescription": "MIDI and OSC devices: map controls to actions, MIDI learn, templates",
     "add": "Add surface",
+    "summary": "{{connected}} of {{total}} connected",
     "empty": "No control surfaces yet. Add a MIDI controller or an OSC device to run cuelists from hardware.",
     "listLabel": "Control surfaces",
     "noPorts": "No MIDI devices found. Plug the device into the computer that runs Beacon, then add it here.",

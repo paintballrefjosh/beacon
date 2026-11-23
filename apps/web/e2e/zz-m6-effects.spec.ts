@@ -212,7 +212,7 @@ test('M6 exit: tempo-locked colour chase across a group, recorded in a cue', asy
   const list = (await client.rawCommand('cuelist.create', { name: 'FX' })) as { id: string };
 
   // ---- UI: the Effects panel builds the chase on the group ----------------------------------
-  await page.goto('/');
+  await page.goto('/#/custom');
   await page.getByLabel('Name').fill('Admin');
   for (const digit of '1234') await page.getByRole('button', { name: digit, exact: true }).click();
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();

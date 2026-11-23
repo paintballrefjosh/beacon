@@ -6,6 +6,8 @@ import { PhoneIcon } from '../remote/remote-icons.js';
 import { InfoIcon, KeyboardIcon } from '../ui/icons.js';
 import type { IconComponent } from '../ui/icons.js';
 import { LinkIcon } from '../ui/m8-icons.js';
+import { SlidersIcon } from '../ui/icons.js';
+import type { PageId } from './pages.js';
 
 export type MenuId = 'setup' | 'admin' | 'view' | 'help';
 
@@ -21,6 +23,14 @@ export type MenuEntry =
       icon: IconComponent;
       /** Shown on the right; the name of a key or a note, not a tooltip. */
       hintKey?: TranslationKey;
+    }
+  /** An item that goes to a workspace page instead of opening the Settings window. */
+  | {
+      kind: 'page';
+      id: string;
+      page: PageId;
+      labelKey: TranslationKey;
+      icon: IconComponent;
     }
   | { kind: 'theme' }
   | { kind: 'separator' };
@@ -64,9 +74,24 @@ export function buildMenus({ can, layoutLocked }: MenuContext): MenuSpec[] {
   const groups = new Map(groupSections(sections).map((group) => [group.id, group.sections]));
   const sectionEntries = (id: 'setup' | 'admin'): MenuEntry[] =>
     (groups.get(id) ?? []).map((section) => ({ kind: 'section' as const, section }));
+  // Control Surfaces used to be a Settings section. They are managed on the Consoles page now:
+  // the menu item stays where it was and goes there (a locked layout has no pages to go to).
+  const setupEntries = sectionEntries('setup');
+  if (!layoutLocked && can('surfaces.configure')) {
+    const afterOutput = setupEntries.findIndex(
+      (entry) => entry.kind === 'section' && entry.section.id === 'outputSettings',
+    );
+    setupEntries.splice(afterOutput + 1, 0, {
+      kind: 'page',
+      id: 'surfaces',
+      page: 'consoles',
+      labelKey: 'surfaces.panelTitle',
+      icon: SlidersIcon,
+    });
+  }
 
   const menus: MenuSpec[] = [
-    { id: 'setup', labelKey: 'menuBar.setup', entries: sectionEntries('setup') },
+    { id: 'setup', labelKey: 'menuBar.setup', entries: setupEntries },
     { id: 'admin', labelKey: 'menuBar.admin', entries: sectionEntries('admin') },
     {
       id: 'view',

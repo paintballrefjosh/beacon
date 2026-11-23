@@ -79,7 +79,7 @@ async function shot(page: Page, name: string): Promise<void> {
 }
 
 async function signIn(page: Page, name: string, pin: string): Promise<void> {
-  await page.goto('/');
+  await page.goto('/#/custom');
   await page.getByLabel('Name').fill(name);
   for (const digit of pin) await page.getByRole('button', { name: digit, exact: true }).click();
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
@@ -285,8 +285,8 @@ test('a Programmer sees only the setup screens their role allows', async ({ page
   await page.getByRole('menuitem', { name: 'Integrations' }).click();
   const win = settingsWindow(page);
   await expect(sectionTitle(page)).toHaveText('Integrations');
+  // Control surfaces left the Settings window: they live on the Consoles page.
   await expect(win.getByRole('navigation').getByRole('button')).toHaveText([
-    'Control surfaces',
     'ProPresenter triggers',
     'Integrations',
   ]);
@@ -294,9 +294,7 @@ test('a Programmer sees only the setup screens their role allows', async ({ page
   // None of the moved screens is in Add panel.
   await page.getByRole('button', { name: 'Add panel' }).click();
   const items = page.getByTestId('add-panel-menu').getByRole('menuitem');
-  await expect(
-    items.filter({ hasText: /Users|Audit|Settings|Integrations|Control surfaces/ }),
-  ).toHaveCount(0);
+  await expect(items.filter({ hasText: /Users|Audit|Settings|Integrations/ })).toHaveCount(0);
   await expect(items.filter({ hasText: 'Patch' })).toHaveCount(1);
 });
 

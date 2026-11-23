@@ -74,7 +74,7 @@ async function shot(page: Page, name: string): Promise<void> {
 }
 
 async function signIn(page: Page, name: string, pin: string): Promise<void> {
-  await page.goto('/');
+  await page.goto('/#/custom');
   await page.getByLabel('Name').fill(name);
   for (const digit of pin) await page.getByRole('button', { name: digit, exact: true }).click();
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
@@ -92,13 +92,21 @@ const layoutsSchema = z.array(
     scope: z.string(),
     current: z.boolean(),
     role: z.string().optional(),
+    // A layout is one document with a snapshot per page; the Admin built this one on Custom.
     payload: z.object({
-      dockview: z.unknown(),
-      popouts: z.array(
+      version: z.literal(2),
+      activePage: z.string().optional(),
+      pages: z.record(
+        z.string(),
         z.object({
-          groupId: z.string(),
-          bounds: z.object({ left: z.number(), top: z.number() }),
-          screen: z.object({ label: z.string() }).optional(),
+          dockview: z.unknown(),
+          popouts: z.array(
+            z.object({
+              groupId: z.string(),
+              bounds: z.object({ left: z.number(), top: z.number() }),
+              screen: z.object({ label: z.string() }).optional(),
+            }),
+          ),
         }),
       ),
     }),
@@ -187,9 +195,11 @@ test('an Operator runs a service on two monitors with a locked layout', async ({
     schema: layoutsSchema.element,
   });
   expect(published.scope).toBe('role');
-  expect(published.payload.popouts).toHaveLength(1);
-  expect(published.payload.popouts[0]?.screen?.label).toBe('Side display');
-  expect(published.payload.popouts[0]?.bounds.left).toBeGreaterThanOrEqual(1440);
+  expect(published.payload.activePage).toBe('custom');
+  const popouts = published.payload.pages['custom']?.popouts ?? [];
+  expect(popouts).toHaveLength(1);
+  expect(popouts[0]?.screen?.label).toBe('Side display');
+  expect(popouts[0]?.bounds.left).toBeGreaterThanOrEqual(1440);
   await adminContext.close();
 
   // ---- the Operator signs in: the published layout, on two screens -------------------------

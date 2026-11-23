@@ -29,7 +29,7 @@ import controls from '../ui/controls.module.css';
 import { PlusIcon, SlidersIcon } from '../ui/icons.js';
 import panel from '../ui/panel.module.css';
 import { useToast } from '../ui/toast.js';
-import { defineSection } from '../settings/section-definition.js';
+import { definePanel } from './panel-definition.js';
 import { BindingDialog, PresetDialog, SurfaceDialog } from './surfaces-dialogs.js';
 import { ControlMap } from './surfaces-layout.js';
 import { TargetPicker } from './surfaces-learn.js';
@@ -389,6 +389,14 @@ function SurfacesPanel() {
             {t('surfaces.add')}
           </Button>
           <span className={panel.spacer} />
+          {list.length > 0 ? (
+            <span className={styles.summary} data-testid="surfaces-summary" role="status">
+              {t('surfaces.summary', {
+                connected: list.filter((surface) => statusOf(surface) === 'connected').length,
+                total: list.length,
+              })}
+            </span>
+          ) : null}
         </div>
 
         {ports.data && !ports.data.midi.available ? (
@@ -493,12 +501,16 @@ function SurfacesPanel() {
   );
 }
 
-export const surfacesSection = defineSection({
-  group: 'setup',
+/**
+ * The control surfaces manager: the main panel of the Consoles page (SPEC §10.1). It used to be a
+ * section of the Settings window; it keeps its id.
+ */
+export const surfacesPanel = definePanel({
   id: 'surfaces',
   titleKey: 'surfaces.panelTitle',
   descriptionKey: 'surfaces.panelDescription',
   icon: SlidersIcon,
   component: SurfacesPanel,
   permission: 'surfaces.configure',
+  singleton: true,
 });

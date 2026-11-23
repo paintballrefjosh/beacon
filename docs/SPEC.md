@@ -673,28 +673,79 @@ when; the change is pushed as `settings` events (`showLock`, `showLockedBy`).
 ## 10. User Interface
 
 ### 10.1 Workspace & Layout
-- **dockview** workspace: panels can be dragged, docked, split, tabbed, resized, floated and **popped
-  out** into separate browser windows for multiple monitors.
+- **Pages.** The workspace is a few top-level **pages**, chosen with prominent tabs at the left of the
+  top bar, beside the menu bar: **Patch · 2D · 3D · Consoles · Custom**. Each page is a dockview
+  workspace of its own with its own layout, so changing one never changes another. The page is in the
+  URL hash (`#/patch`, `#/2d`, `#/3d`, `#/consoles`, `#/custom`): a bookmark, a reload and a new window
+  open the page the hash names, and the browser's back button steps between pages. **Ctrl+Alt+1 to 5**
+  (⌘+Option on a Mac, rebindable in the Shortcuts dialog) go to a page; Ctrl+1 to 9 are not used because
+  browsers keep them for their own tabs. A page is built the first time it is shown and then stays mounted
+  (hidden), so scroll positions, selections, a half-typed value and the panels' own state are still there
+  when the user returns; DMX output and playback never depend on which page is shown.
+- **Main panels.** Every page but Custom has a **main panel** that makes the page what it is: `patch`
+  on Patch, `plan2d` on 2D, `visualizer3d` on 3D, `surfaces` (control surfaces) on Consoles. The main
+  panel starts with about three quarters of the width, can be resized and moved inside its page, and
+  **cannot be closed**: its tab has no close button, and if it is missing from a layout (an old or damaged
+  one, or something closed it by code) it is added again as a tab of the active group. Every other panel
+  can be added, moved and closed. Custom has no main panel.
+- **Default page layouts.**
+  - **2D:** a left column of about 75% with the **Cuelists** panel on top (about 30% of the height) and
+    the 2D plan below it, in the style of a lighting console's plan view, and a right column of about 25%
+    with the Programmer above the Playback masters. **3D** is the same with the 3D visualizer as the main
+    visual.
+  - **Consoles:** the control surfaces manager at about 75%, with the Playback masters and, as a tab, the
+    Output Monitor beside it. The manager lists every configured surface with its connection status
+    ("2 of 3 connected"), so what is attached is visible at a glance; adding, mapping and MIDI learn
+    happen here (they used to be in the Settings window, and Setup > Control Surfaces now goes to this
+    page).
+  - **Patch:** the patch table (universe tabs and a grid of the patched fixtures) at about 70%, the
+    selected fixture's details under it, and the Fixture Library and the Add fixtures form as tabs of a
+    column of about 30%. A panel that does not exist in this build is left out and the rest stays
+    connected.
+  - **Custom:** the free-form workspace of before pages existed. It starts as the role's classic layout
+    (§10.3), and a user who had a layout keeps it here.
+- **The Cuelists panel on 2D and 3D has no outer tab.** While the Cuelists panel is alone in its group the
+  group is drawn without the dockview tab header, so the panel's own **LIVE** and cuelist tabs are the
+  top-level tabs of that area (the header used to repeat the name of the selected cuelist). Dragging
+  another panel into the group brings the header back so the tabs can be switched, and it goes away again
+  when that panel leaves. The group stays resizable.
+- **Layouts:** saved per user **per page**, plus named layouts. "Save layout as" names the page being
+  shown, and a named layout is offered on that page only. Admins publish default layouts per role.
+  - *Stored format (version 2):* the working layout is one document, `{ version: 2, pages: { <page>:
+    <layout> }, activePage }`, saved on the server (or in the browser without an account) with the
+    existing autosave. A page with no entry has not been changed from its default. A layout saved before
+    pages (version 1, one snapshot) is read as the **Custom** page and the user starts on it, so nothing
+    is lost; it is written in the new format with the next change.
+  - **Layout menu:** *Reset this page to default* (the published layout of the role for that page, else the
+    built-in one; other pages are untouched), save, switch, rename and delete named layouts of the page,
+    and publish. **Add panel** adds to the page being shown. **Undo/redo of the layout** (Ctrl+Alt+Z) has
+    a history per page. Pop-out windows work from every page, and a page's pop-outs are saved with it.
+  - **Roles and locked layouts.** A page is shown only to a user who may use its main panel: Patch, 2D
+    and 3D need `show.view` (editing the patch is guarded separately, so a viewer sees Patch read-only),
+    Consoles needs `surfaces.configure`; Custom is always there. A published role layout holds every
+    page the Admin had open plus the page they published from; it is the starting layout of each page for
+    users of that role who have none of their own. A user whose layout is **locked** (§10.3) gets no page
+    switcher at all: they see the single published page, with its layout, and cannot change it (the
+    Service layout of an Operator is the Custom page). Show Lock is unaffected.
 - **Multi-monitor:** in Chrome/Edge, the Window Management API saves and restores which screen each
   pop-out window lives on. Other browsers fall back to manual placement.
-- **Layouts:** saved per user. Admins publish default layouts per role. Users can have several named
-  layouts (e.g. "Programming", "Service", "Focus").
 - **Theme:** dark by default for booth use, with a dim/"stage-dark" mode and a light mode. Touch-friendly
   hit targets (≥ 44 px) in Operator layouts.
 - **Keyboard:** configurable shortcuts (GO = Space by default in Operator mode).
 - **Menu bar and Settings window:** screens that are used rarely and never beside other panels
   are not panels. A desktop-style **menu bar** at the left of the top bar (see §10.4) opens them
-  in a modal **Settings window**. Panels are for what a person keeps on screen while working.
+  in a modal **Settings window**. Panels are for what a person keeps on screen while working. The menu
+  bar and the Settings window are global: they are the same on every page.
 
 ### 10.2 Panels
 
 | Panel | Purpose |
 |---|---|
-| **Patch** | Spreadsheet-style fixture list; add/patch/repatch; conflict highlighting |
+| **Patch** | Spreadsheet-style fixture list; add/patch/repatch; conflict highlighting; the main panel of the Patch page |
 | **Fixture Library** | Search, import (OFL/GDTF/QLC+), profile details |
 | **Profile Editor** | Create/edit profiles; live channel test |
-| **2D Plan** | Top-down plan of fixture positions; drag to position; background image and scale; lasso selection; Live/Preview toggle (Preview follows the selected cue); a quick intensity fader and colour swatches for the selected fixtures that edit the **edit target** (§5.4), with its banner; shows intensity, color, beam direction and FX animation |
-| **3D Visualizer** | **"Coming soon"** placeholder (last milestone) |
+| **2D Plan** | The main panel of the 2D page. Top-down plan of fixture positions; drag to position; background image and scale; lasso selection; Live/Preview toggle (Preview follows the selected cue); a quick intensity fader and colour swatches for the selected fixtures that edit the **edit target** (§5.4), with its banner; shows intensity, color, beam direction and FX animation |
+| **3D Visualizer** | The 3D view of the rig and its output; the main panel of the 3D page |
 | **Programmer** | Attribute controls: intensity, color picker (wheel, RGB, swatches), position pad, beam controls; shows selection. The controls edit the **edit target** (§5.4): the programmer, or the one selected cue, with the target banner |
 | **Groups** | Group pool: tap to select |
 | **Presets** | Preset pools by category: tap to apply, record, update |
@@ -707,10 +758,14 @@ when; the change is pushed as `settings` events (`showLock`, `showLockedBy`).
 | **Channel Test** | Raise single channels to test wiring and patch |
 | **Timecode** | Timecode sources, triggers and the running clock |
 | **Shows** | Shows and venues: open, create, duplicate, delete |
+| **Control Surfaces** | MIDI/OSC devices with their connection status, templates, mappings and MIDI learn; the main panel of the Consoles page (§12). Needs `surfaces.configure` |
 | **Service (Operator)** | Large GO/Back, current/next cue names and notes, masters, blackout, house-light buttons, Show Lock |
 
 ### 10.3 Operator ("Sunday") Mode
-- A pre-built role layout using the **Service** panel. No editing controls are visible.
+- A pre-built role layout using the **Service** panel, which is the **Custom** page of an Operator (an
+  Operator starts on Custom; Consoles is hidden because they cannot configure surfaces). Where an Admin
+  locks the layout (§10.1) the Operator sees that one page only, with no page switcher. No editing
+  controls are visible.
 - A panic action, **"Restore House Look"**, releases all cuelists and fires a configured house cue.
 - Confirmation prompts for destructive playback actions (Release All) are configurable.
 
@@ -719,7 +774,7 @@ A traditional **menu bar** sits next to the Beacon logo in the top bar: text men
 
 | Menu | Items (each is shown only to a role that may use it) |
 |---|---|
-| **Setup** | Output Settings (`output.configure`), Control Surfaces (`surfaces.configure`), ProPresenter Triggers (`program.edit`), Integrations (`surfaces.configure`), General Settings (`system.settings`) |
+| **Setup** | Output Settings (`output.configure`), Control Surfaces (`surfaces.configure`; goes to the Consoles page, §10.1, rather than opening the window), ProPresenter Triggers (`program.edit`), Integrations (`surfaces.configure`), General Settings (`system.settings`) |
 | **Admin** | Users, Role Permissions, Audit Log (`users.manage`), API Tokens (`integrations.manage`) |
 | **View** | Theme (dark, dim, light), Phone Remote (`program.edit`) |
 | **Help** | Keyboard Shortcuts, API Documentation (the server's interactive docs at `/api/docs`, opened in a new tab), About Beacon (version, GPL-3.0, credit to the Open Fixture Library) |

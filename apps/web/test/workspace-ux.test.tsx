@@ -4,7 +4,8 @@ import { fileURLToPath } from 'node:url';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { PANELS } from '../src/panels/registry.js';
+import { PANELS, getPanel } from '../src/panels/registry.js';
+import { visiblePages } from '../src/workspace/pages.js';
 import {
   DEFAULT_BINDINGS,
   actionForEvent,
@@ -34,6 +35,83 @@ const topBarProps: TopBarProps = {
 
 const webRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const publicFile = (name: string) => readFileSync(resolve(webRoot, 'public', name));
+
+describe('top bar: the page switcher', () => {
+  const pages = visiblePages(() => true, getPanel);
+
+  it('links to every page the user sees and marks the one shown', async () => {
+    renderProgram(<TopBar {...topBarProps} pages={pages} activePage="3d" onSelectPage={noop} />, {
+      program: new FakeProgram(),
+    });
+    const nav = await screen.findByRole('navigation', { name: 'Pages' });
+    const links = within(nav).getAllByRole('link');
+    expect(links.map((link) => link.textContent)).toEqual([
+      'Patch',
+      '2D',
+      '3D',
+      'Consoles',
+      'Custom',
+    ]);
+    expect(links.map((link) => link.getAttribute('href'))).toEqual([
+      '#/patch',
+      '#/2d',
+      '#/3d',
+      '#/consoles',
+      '#/custom',
+    ]);
+    expect(within(nav).getByRole('link', { name: '3D' })).toHaveAttribute('aria-current', 'page');
+    expect(within(nav).getByRole('link', { name: '2D' })).not.toHaveAttribute('aria-current');
+  });
+
+  it('goes to a page on a click, and names its shortcut in the tooltip', async () => {
+    const user = userEvent.setup();
+    const onSelectPage = vi.fn();
+    renderProgram(
+      <TopBar
+        {...topBarProps}
+        pages={pages}
+        activePage="2d"
+        onSelectPage={onSelectPage}
+        pageKeys={(page) => (page.id === 'consoles' ? 'Ctrl+Alt+4' : '')}
+      />,
+      { program: new FakeProgram() },
+    );
+    const nav = await screen.findByRole('navigation', { name: 'Pages' });
+    await user.click(within(nav).getByRole('link', { name: 'Consoles' }));
+    expect(onSelectPage).toHaveBeenCalledWith('consoles');
+    expect(within(nav).getByRole('link', { name: 'Consoles' }).title).toMatch(/Ctrl\+Alt\+4/);
+  });
+
+  it('has no switcher without pages, or for a locked layout', async () => {
+    const view = renderProgram(<TopBar {...topBarProps} />, { program: new FakeProgram() });
+    await screen.findByRole('menubar');
+    expect(screen.queryByRole('navigation', { name: 'Pages' })).toBeNull();
+    view.unmount();
+    renderProgram(
+      <TopBar
+        {...topBarProps}
+        pages={pages}
+        activePage="custom"
+        onSelectPage={noop}
+        layoutLocked
+      />,
+      { program: new FakeProgram(), role: 'operator', layoutLocked: true },
+    );
+    await screen.findByRole('menubar');
+    expect(screen.queryByRole('navigation', { name: 'Pages' })).toBeNull();
+  });
+
+  it('offers "Reset this page to default" in the Layout menu', async () => {
+    const user = userEvent.setup();
+    const onResetLayout = vi.fn();
+    renderProgram(<TopBar {...topBarProps} onResetLayout={onResetLayout} />, {
+      program: new FakeProgram(),
+    });
+    await user.click(await screen.findByRole('button', { name: 'Layout' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Reset this page to default' }));
+    expect(onResetLayout).toHaveBeenCalledOnce();
+  });
+});
 
 describe('top bar: layout undo and redo', () => {
   const history = (over: Partial<NonNullable<TopBarProps['layoutHistory']>> = {}) => ({

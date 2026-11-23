@@ -3,7 +3,11 @@ import type { Layout } from '@beacon/core';
 import type { SerializedDockview } from 'dockview-react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LocalStorageLayoutStore } from '../src/workspace/layout-store.js';
-import type { KeyValueStorage, LayoutSnapshot } from '../src/workspace/layout-store.js';
+import type {
+  KeyValueStorage,
+  LayoutDocument,
+  LayoutSnapshot,
+} from '../src/workspace/layout-store.js';
 import {
   MIN_AUTOSAVE_DELAY_MS,
   ServerLayoutStore,
@@ -30,6 +34,11 @@ function snapshot(label: string, savedAt = '2026-11-16T10:00:00.000Z'): LayoutSn
     popouts: [],
     savedAt,
   };
+}
+
+/** The working layout as the store now keeps it: a document with one snapshot as the Custom page. */
+function doc(label: string, savedAt = '2026-11-16T10:00:00.000Z'): LayoutDocument {
+  return { version: 2, pages: { custom: snapshot(label, savedAt) }, activePage: 'custom' };
 }
 
 let seq = 0;
@@ -135,16 +144,17 @@ describe('autosave of the working layout', () => {
     const api = new FakeLayoutApi();
     const store = new ServerLayoutStore({ client: api, autosaveDelayMs: 100 });
     await store.load('u');
-    await store.saveCurrent('u', snapshot('a'));
-    await store.saveCurrent('u', snapshot('b'));
-    await store.saveCurrent('u', snapshot('c'));
+    await store.saveCurrent('u', doc('a'));
+    await store.saveCurrent('u', doc('b'));
+    await store.saveCurrent('u', doc('c'));
     // A delay shorter than the floor is raised to it.
     await vi.advanceTimersByTimeAsync(MIN_AUTOSAVE_DELAY_MS - 100);
     expect(api.saveCurrentLayout).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(200);
     expect(api.saveCurrentLayout).toHaveBeenCalledTimes(1);
     expect(api.layouts.find((l) => l.current)?.payload).toMatchObject({
-      dockview: { grid: { label: 'c' } },
+      version: 2,
+      pages: { custom: { dockview: { grid: { label: 'c' } } } },
     });
     store.dispose();
   });
@@ -153,9 +163,9 @@ describe('autosave of the working layout', () => {
     const api = new FakeLayoutApi();
     const store = new ServerLayoutStore({ client: api });
     await store.load('u');
-    await store.saveCurrent('u', snapshot('a'));
+    await store.saveCurrent('u', doc('a'));
     await vi.advanceTimersByTimeAsync(2000);
-    await store.saveCurrent('u', snapshot('b'));
+    await store.saveCurrent('u', doc('b'));
     await vi.advanceTimersByTimeAsync(2000);
     expect(api.saveCurrentLayout).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1000);
@@ -168,15 +178,15 @@ describe('autosave of the working layout', () => {
     api.layouts = [layout({ name: 'Current', current: true, payload: snapshot('a') as never })];
     const store = new ServerLayoutStore({ client: api });
     await store.load('u');
-    await store.saveCurrent('u', snapshot('a', '2030-01-01T00:00:00.000Z'));
+    await store.saveCurrent('u', doc('a', '2030-01-01T00:00:00.000Z'));
     await vi.advanceTimersByTimeAsync(10_000);
     expect(api.saveCurrentLayout).not.toHaveBeenCalled();
 
-    await store.saveCurrent('u', snapshot('changed'));
+    await store.saveCurrent('u', doc('changed'));
     await vi.advanceTimersByTimeAsync(3000);
     expect(api.saveCurrentLayout).toHaveBeenCalledTimes(1);
     // Saving the same content again (a layout event without a real change) writes nothing.
-    await store.saveCurrent('u', snapshot('changed', '2031-01-01T00:00:00.000Z'));
+    await store.saveCurrent('u', doc('changed', '2031-01-01T00:00:00.000Z'));
     await vi.advanceTimersByTimeAsync(10_000);
     expect(api.saveCurrentLayout).toHaveBeenCalledTimes(1);
     store.dispose();
@@ -186,8 +196,8 @@ describe('autosave of the working layout', () => {
     const api = new FakeLayoutApi();
     const store = new ServerLayoutStore({ client: api });
     await store.load('u');
-    store.adopt(snapshot('built-in default'));
-    await store.saveCurrent('u', snapshot('built-in default', '2032-01-01T00:00:00.000Z'));
+    store.adopt(doc('built-in default'));
+    await store.saveCurrent('u', doc('built-in default', '2032-01-01T00:00:00.000Z'));
     await vi.advanceTimersByTimeAsync(10_000);
     expect(api.saveCurrentLayout).not.toHaveBeenCalled();
     store.dispose();
@@ -197,7 +207,7 @@ describe('autosave of the working layout', () => {
     const api = new FakeLayoutApi();
     const store = new ServerLayoutStore({ client: api });
     await store.load('u');
-    await store.saveCurrent('u', snapshot('late'));
+    await store.saveCurrent('u', doc('late'));
     await store.flush();
     expect(api.saveCurrentLayout).toHaveBeenCalledTimes(1);
     store.dispose();
@@ -212,12 +222,12 @@ describe('failed saves', () => {
     const states: string[] = [];
     store.onSaveState((state) => states.push(state));
     await store.load('u');
-    await store.saveCurrent('u', snapshot('a'));
+    await store.saveCurrent('u', doc('a'));
     await vi.advanceTimersByTimeAsync(3000);
     expect(api.saveCurrentLayout).toHaveBeenCalledTimes(1);
     expect(store.saveState).toBe('offline');
 
-    await store.saveCurrent('u', snapshot('b')); // a newer layout replaces the failed one
+    await store.saveCurrent('u', doc('b')); // a newer layout replaces the failed one
     await vi.advanceTimersByTimeAsync(3000);
     expect(api.saveCurrentLayout).toHaveBeenCalledTimes(2);
 
@@ -225,7 +235,7 @@ describe('failed saves', () => {
     await vi.advanceTimersByTimeAsync(3100); // next retry, after the 3 s wait
     expect(api.saveCurrentLayout).toHaveBeenCalledTimes(3);
     expect(api.layouts.find((l) => l.current)?.payload).toMatchObject({
-      dockview: { grid: { label: 'b' } },
+      pages: { custom: { dockview: { grid: { label: 'b' } } } },
     });
     expect(store.saveState).toBe('saved');
     expect(states).toContain('offline');
@@ -237,10 +247,10 @@ describe('failed saves', () => {
     api.failWith = BeaconError.forbidden('locked');
     const store = new ServerLayoutStore({ client: api });
     await store.load('u');
-    await store.saveCurrent('u', snapshot('a'));
+    await store.saveCurrent('u', doc('a'));
     await vi.advanceTimersByTimeAsync(3000);
     expect(store.saveState).toBe('locked');
-    await store.saveCurrent('u', snapshot('b'));
+    await store.saveCurrent('u', doc('b'));
     await vi.advanceTimersByTimeAsync(60_000);
     expect(api.saveCurrentLayout).toHaveBeenCalledTimes(1);
     store.dispose();
@@ -253,7 +263,7 @@ describe('a locked layout', () => {
     const store = new ServerLayoutStore({ client: api });
     await store.load('u');
     store.setLocked(true);
-    await store.saveCurrent('u', snapshot('a'));
+    await store.saveCurrent('u', doc('a'));
     await vi.advanceTimersByTimeAsync(10_000);
     await store.flush();
     expect(api.writes).toEqual([]);
@@ -271,7 +281,7 @@ describe('a locked layout', () => {
     const api = new FakeLayoutApi();
     const store = new ServerLayoutStore({ client: api });
     await store.load('u');
-    await store.saveCurrent('u', snapshot('a'));
+    await store.saveCurrent('u', doc('a'));
     store.setLocked(true);
     await vi.advanceTimersByTimeAsync(10_000);
     expect(api.writes).toEqual([]);
@@ -316,7 +326,7 @@ describe('named layouts', () => {
     await store.clearCurrent();
     expect(api.layouts).toEqual([]);
     // The same layout is a change again now (nothing is saved any more).
-    await store.saveCurrent('u', snapshot('a'));
+    await store.saveCurrent('u', doc('a'));
     await vi.advanceTimersByTimeAsync(3000);
     expect(api.saveCurrentLayout).toHaveBeenCalledTimes(1);
     store.dispose();
@@ -338,9 +348,13 @@ describe('loading and the startup order', () => {
       }),
     ];
     const stored = await new ServerLayoutStore({ client: api }).load('u');
-    expect(stored.current).toMatchObject({ dockview: { grid: { label: 'mine' } } });
+    expect(stored.current).toMatchObject({
+      pages: { custom: { dockview: { grid: { label: 'mine' } } } },
+    });
     expect(Object.keys(stored.named)).toEqual(['Programming']);
-    expect(stored.roleDefault).toMatchObject({ dockview: { grid: { label: 'default' } } });
+    expect(stored.roleDefault).toMatchObject({
+      pages: { custom: { dockview: { grid: { label: 'default' } } } },
+    });
   });
 
   it('ignores payloads that are not layouts', async () => {
@@ -351,15 +365,15 @@ describe('loading and the startup order', () => {
   });
 
   it('opens: own working layout, then the role default, then the built-in layout', () => {
-    const own = snapshot('own');
-    const published = snapshot('published');
-    const empty = { version: 1 as const, current: null, named: {} };
+    const own = doc('own');
+    const published = doc('published');
+    const empty = { version: 2 as const, current: null, named: {} };
     expect(pickStartupLayout({ ...empty, current: own, roleDefault: published }, false)).toEqual({
-      snapshot: own,
+      layouts: own,
       source: 'current',
     });
     expect(pickStartupLayout({ ...empty, roleDefault: published }, false)).toEqual({
-      snapshot: published,
+      layouts: published,
       source: 'roleDefault',
     });
     expect(pickStartupLayout(empty, false)).toBeNull();
@@ -367,16 +381,16 @@ describe('loading and the startup order', () => {
   });
 
   it('opens the published default first for a user whose layout is locked', () => {
-    const own = snapshot('own');
-    const published = snapshot('published');
-    const empty = { version: 1 as const, current: null, named: {} };
+    const own = doc('own');
+    const published = doc('published');
+    const empty = { version: 2 as const, current: null, named: {} };
     expect(pickStartupLayout({ ...empty, current: own, roleDefault: published }, true)).toEqual({
-      snapshot: published,
+      layouts: published,
       source: 'roleDefault',
     });
     // No default published: the layout they were given before still opens.
     expect(pickStartupLayout({ ...empty, current: own }, true)).toEqual({
-      snapshot: own,
+      layouts: own,
       source: 'current',
     });
   });
@@ -387,13 +401,13 @@ describe('migration from the browser', () => {
     current?: LayoutSnapshot;
     named?: Record<string, LayoutSnapshot>;
   }) {
+    // What a browser holds from before pages: the version 1 container with one single snapshot.
     const storage = new MemoryStorage();
-    const legacy = new LocalStorageLayoutStore(storage);
-    if (data.current) await legacy.saveCurrent('u', data.current);
-    for (const [name, snap] of Object.entries(data.named ?? {})) {
-      await legacy.saveNamed('u', name, snap);
-    }
-    return legacy;
+    storage.setItem(
+      'beacon.layouts.v1.u',
+      JSON.stringify({ version: 1, current: data.current ?? null, named: data.named ?? {} }),
+    );
+    return Promise.resolve(new LocalStorageLayoutStore(storage));
   }
 
   it('copies the browser layouts to the server on the first load, once', async () => {
@@ -405,7 +419,12 @@ describe('migration from the browser', () => {
     });
     const store = new ServerLayoutStore({ client: api, legacy, migrationMarks: marks });
     const first = await store.load('u');
-    expect(first.current).toMatchObject({ dockview: { grid: { label: 'browser working' } } });
+    // The single old layout becomes the Custom page of the new format.
+    expect(first.current).toMatchObject({
+      version: 2,
+      activePage: 'custom',
+      pages: { custom: { dockview: { grid: { label: 'browser working' } } } },
+    });
     expect(Object.keys(first.named)).toEqual(['Service']);
     expect(api.writes).toEqual(['current', 'create:Service']);
     expect(marks.getItem('beacon.layouts.migrated.u')).not.toBeNull();
@@ -437,7 +456,9 @@ describe('migration from the browser', () => {
     });
     const stored = await store.load('u');
     expect(api.writes).toEqual(['create:Extra']);
-    expect(stored.current).toMatchObject({ dockview: { grid: { label: 'server working' } } });
+    expect(stored.current).toMatchObject({
+      pages: { custom: { dockview: { grid: { label: 'server working' } } } },
+    });
     expect(stored.named['service']).toMatchObject({
       dockview: { grid: { label: 'server service' } },
     });
@@ -462,7 +483,9 @@ describe('migration from the browser', () => {
       legacy,
       migrationMarks: marks,
     }).load('u');
-    expect(again.current).toMatchObject({ dockview: { grid: { label: 'browser working' } } });
+    expect(again.current).toMatchObject({
+      pages: { custom: { dockview: { grid: { label: 'browser working' } } } },
+    });
   });
 
   it('does nothing without a place to remember it, and nothing for a locked user', async () => {
@@ -487,7 +510,7 @@ describe('role defaults (Admin)', () => {
     const api = new FakeLayoutApi();
     const store = new ServerLayoutStore({ client: api });
     await store.load('u');
-    await store.publish('operator', snapshot('operator layout'), 'Operator default');
+    await store.publish('operator', doc('operator layout'), 'Operator default');
     expect(api.writes).toEqual(['current', 'publish:operator']);
     expect(api.publishLayout).toHaveBeenCalledWith(
       expect.any(String),
@@ -506,7 +529,8 @@ describe('role defaults (Admin)', () => {
     const api = new FakeLayoutApi();
     const store = new ServerLayoutStore({ client: api });
     await store.load('u');
-    const withPopout: LayoutSnapshot = {
+    const withPopout: LayoutDocument = doc('two screens');
+    withPopout.pages.custom = {
       ...snapshot('two screens'),
       popouts: [
         {
@@ -525,11 +549,11 @@ describe('role defaults (Admin)', () => {
     };
     await store.publish('operator', withPopout, 'Operator default');
     const published = api.layouts.find((l) => l.scope === 'role');
-    expect((published?.payload as unknown as LayoutSnapshot).popouts[0]?.screen?.label).toBe(
-      'Side display',
-    );
+    expect(
+      (published?.payload as unknown as LayoutDocument).pages.custom?.popouts[0]?.screen?.label,
+    ).toBe('Side display');
     // ... and comes back as the role default for the Operator.
     const loaded = await new ServerLayoutStore({ client: api }).load('o');
-    expect(loaded.roleDefault?.popouts[0]?.groupId).toBe('g2');
+    expect(loaded.roleDefault?.pages.custom?.popouts[0]?.groupId).toBe('g2');
   });
 });

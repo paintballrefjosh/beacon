@@ -12,6 +12,12 @@ export interface PanelPlacement {
   direction?: Direction;
   /** Initial size in pixels along the split. */
   size?: number;
+  /**
+   * Initial size as a share (0 to 1) of what the new panel splits: the reference panel's group,
+   * or the whole workspace when there is no reference. Needs a workspace that is on screen; with
+   * no size to measure it is ignored and the split is even.
+   */
+  ratio?: number;
   /** Add the panel as a tab without making it the active one of its group. */
   inactive?: boolean;
 }
@@ -56,6 +62,49 @@ export const ROLE_LAYOUTS: Readonly<Record<Role, LayoutSpec>> = {
 
 export function layoutForRole(role: Role | null): LayoutSpec {
   return role ? ROLE_LAYOUTS[role] : ROLE_LAYOUTS.operator;
+}
+
+/**
+ * The built-in layouts of the pages (SPEC §10.1). The main panel of each page starts with about
+ * three quarters of the width. Panels that do not exist (a panel another branch adds later) or
+ * that the user may not use are skipped by `resolveLayoutSpec`. The order matters: a column that
+ * should run the full height is added before the panel that splits the main area above it.
+ */
+export const PAGE_LAYOUTS = {
+  // The patch table first; the library and the add form share the right column (30%) and the
+  // fixture details sit under the table.
+  patch: [
+    { panel: 'patch' },
+    { panel: 'library', reference: 'patch', direction: 'right', ratio: 0.3 },
+    { panel: 'patchAdd', reference: 'library', direction: 'within', inactive: true },
+    { panel: 'fixtureDetails', reference: 'patch', direction: 'below', ratio: 0.35 },
+  ],
+  // Vista-style: the opened cuelists as tabs above the 2D plan, the programmer and the masters
+  // in a column on the right.
+  '2d': [
+    { panel: 'plan2d' },
+    { panel: 'programmer', reference: 'plan2d', direction: 'right', ratio: 0.25 },
+    { panel: 'playback', reference: 'programmer', direction: 'below', ratio: 0.38 },
+    { panel: 'cuelistTabs', reference: 'plan2d', direction: 'above', ratio: 0.3 },
+  ],
+  '3d': [
+    { panel: 'visualizer3d' },
+    { panel: 'programmer', reference: 'visualizer3d', direction: 'right', ratio: 0.25 },
+    { panel: 'playback', reference: 'programmer', direction: 'below', ratio: 0.38 },
+    { panel: 'cuelistTabs', reference: 'visualizer3d', direction: 'above', ratio: 0.3 },
+  ],
+  // The control surfaces manager with the masters its faders and buttons drive beside it.
+  consoles: [
+    { panel: 'surfaces' },
+    { panel: 'playback', reference: 'surfaces', direction: 'right', ratio: 0.25 },
+    { panel: 'outputMonitor', reference: 'playback', direction: 'within', inactive: true },
+  ],
+} as const satisfies Record<'patch' | '2d' | '3d' | 'consoles', LayoutSpec>;
+
+/** The built-in layout of a page for a role (Custom is the role's classic layout). */
+export function layoutForPage(page: string, role: Role | null): LayoutSpec {
+  if (page === 'custom') return layoutForRole(role);
+  return (PAGE_LAYOUTS as Record<string, LayoutSpec>)[page] ?? [];
 }
 
 /**

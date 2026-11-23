@@ -1,12 +1,14 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ComponentType } from 'react';
 import { describe, expect, it } from 'vitest';
 import { BUILT_IN_TEMPLATES, expandTemplatePreset } from '@beacon/surfaces';
-import { surfacesSection } from '../src/panels/surfaces.js';
+import { surfacesPanel } from '../src/panels/surfaces.js';
 import type { FakeSocket } from './helpers.js';
 import { FakeM7, makeBinding, makeSurface, renderM7 } from './m7-helpers.js';
 
-const Surfaces = surfacesSection.component;
+// The panel takes no props of its own; dockview's props are not needed here.
+const Surfaces = surfacesPanel.component as unknown as ComponentType;
 
 async function ready(socket: FakeSocket) {
   await waitFor(() => expect(socket.handlers.get('surfaces')?.size ?? 0).toBeGreaterThan(0));
@@ -17,9 +19,10 @@ function emit(socket: ReturnType<typeof renderM7>['socket'], data: unknown) {
 }
 
 describe('Control surfaces panel', () => {
-  it('is an Admin-level singleton panel', () => {
-    expect(surfacesSection.id).toBe('surfaces');
-    expect(surfacesSection.permission).toBe('surfaces.configure');
+  it('is a singleton panel (the main panel of the Consoles page)', () => {
+    expect(surfacesPanel.id).toBe('surfaces');
+    expect(surfacesPanel.singleton).toBe(true);
+    expect(surfacesPanel.permission).toBe('surfaces.configure');
   });
 
   it('lists surfaces with their connection status and an activity light that follows input', async () => {

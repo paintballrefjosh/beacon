@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import type { SettingsSection } from '../settings/section-definition.js';
 import { rememberMenuTrigger } from './menu-focus.js';
 import type { MenuActionId, MenuId, MenuSpec } from './menu-model.js';
+import type { PageId } from './pages.js';
 import { THEMES } from './theme.js';
 import type { Theme } from './theme.js';
 import menu from './menu.module.css';
@@ -16,6 +17,8 @@ export interface MenuBarProps {
   onThemeChange: (theme: Theme) => void;
   onSection: (section: SettingsSection) => void;
   onAction: (action: MenuActionId) => void;
+  /** A menu item that goes to a workspace page (Setup, Control Surfaces: the Consoles page). */
+  onPage: (page: PageId) => void;
 }
 
 type OpenedBy = 'pointer' | 'hover' | 'keyboard';
@@ -31,7 +34,14 @@ type OpenedBy = 'pointer' | 'hover' | 'keyboard';
  * - The menus are Radix dropdown menus (positioning, collision handling, focus and typeahead);
  *   this component only coordinates which one is open.
  */
-export function MenuBar({ menus, theme, onThemeChange, onSection, onAction }: MenuBarProps) {
+export function MenuBar({
+  menus,
+  theme,
+  onThemeChange,
+  onSection,
+  onAction,
+  onPage,
+}: MenuBarProps) {
   const { t } = useTranslation();
   const [open, setOpen] = useState<MenuId | null>(null);
   const [stop, setStop] = useState<MenuId | null>(menus[0]?.id ?? null);
@@ -190,6 +200,24 @@ export function MenuBar({ menus, theme, onThemeChange, onSection, onAction }: Me
                       >
                         <Icon />
                         <span>{t(entry.section.titleKey)}</span>
+                      </Menu.Item>
+                    );
+                  }
+                  case 'page': {
+                    const Icon = entry.icon;
+                    return (
+                      <Menu.Item
+                        key={entry.id}
+                        className={menu.item}
+                        data-testid={`menu-item-${entry.id}`}
+                        onSelect={() => {
+                          // Nothing opens over the page, so focus goes back to the page itself.
+                          rememberMenuTrigger(null);
+                          onPage(entry.page);
+                        }}
+                      >
+                        <Icon />
+                        <span>{t(entry.labelKey)}</span>
                       </Menu.Item>
                     );
                   }

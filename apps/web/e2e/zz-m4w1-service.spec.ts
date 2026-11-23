@@ -21,7 +21,7 @@ async function shot(page: Page, name: string): Promise<void> {
 }
 
 async function signIn(page: Page, name: string, pin: string): Promise<void> {
-  await page.goto('/');
+  await page.goto('/#/custom');
   await page.getByLabel('Name').fill(name);
   for (const digit of pin) await page.getByRole('button', { name: digit, exact: true }).click();
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
