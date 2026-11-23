@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useCuelist } from '../api/program.js';
 import { reviewKey, reviewOf } from '../api/review-model.js';
@@ -39,6 +39,16 @@ function Detail({ item }: { item: ReviewItem }) {
   const cue = cuelist.data?.cues.find((c) => c.id === item.cueId) ?? null;
   const review = reviewOf(cue) ?? item.review;
   const diff = useMemo(() => (cue ? diffCues(review.previous, cue) : null), [cue, review]);
+  // The cached cuelist can pre-date the cue that was just recorded (the change event can land
+  // while the cuelist is not on screen): ask the server once for the current one.
+  const { data: cuelistData, isFetching, refetch } = cuelist;
+  const askedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (cuelistData && !cue && !isFetching && askedFor.current !== item.cueId) {
+      askedFor.current = item.cueId;
+      void refetch();
+    }
+  }, [cuelistData, cue, isFetching, item.cueId, refetch]);
   const isNew = review.previous === null;
   const target = {
     cuelistId: item.cuelistId,

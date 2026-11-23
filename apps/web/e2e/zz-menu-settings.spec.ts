@@ -297,7 +297,7 @@ test('a Programmer sees only the setup screens their role allows', async ({ page
   await expect(
     items.filter({ hasText: /Users|Audit|Settings|Integrations|Control surfaces/ }),
   ).toHaveCount(0);
-  await expect(items.filter({ hasText: 'Patch' })).toHaveCount(1);
+  await expect(items.filter({ hasText: /^Patch/ })).toHaveCount(1);
 });
 
 test('an Operator has no Setup or Admin menu, and a locked layout never gets them', async ({

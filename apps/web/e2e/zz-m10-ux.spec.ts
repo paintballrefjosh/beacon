@@ -435,6 +435,9 @@ test('patch: the universe grid', async ({ page }) => {
   await expect(tabs).toHaveCount(2);
   await expect(tabs.first()).toHaveAttribute('aria-selected', 'true');
   await expect(map.getByRole('tabpanel')).toHaveAccessibleName('Universe 1 patch grid');
+  // A selection kept from the previous test replaces the summary with the selection bar: clear it.
+  const clear = map.getByTestId('patch-selection-bar').getByRole('button', { name: 'Clear' });
+  if (await clear.isVisible()) await clear.click();
   await expect(page.getByTestId('patch-universe-summary')).toContainText('1 overlapping range');
   await expect(map.getByRole('list', { name: 'Overlapping addresses' })).toContainText(
     '1.003–1.004 is used by 1 Par 1, 7 Spare 7',
@@ -450,7 +453,9 @@ test('patch: the universe grid', async ({ page }) => {
   await expect(par1).toBeVisible();
   await expect(par1).toContainText('Par 1');
   await expect(par1).toHaveAttribute('title', /1\.001–1\.004 \(4 channels\)/);
-  await expect(par1).toHaveAttribute('data-conflict', 'true');
+  // Only the shared addresses (3 and 4) are marked, not the whole fixture.
+  await expect(map.locator('[data-address="3"]')).toHaveAttribute('data-conflict', 'true');
+  await expect(map.locator('[data-address="1"]')).not.toHaveAttribute('data-conflict', 'true');
   const par4 = map.getByRole('button', { name: /^4 Par 4/ });
   expect(await par4.getAttribute('data-conflict')).toBeNull();
   await shot(page, 'universe-grid-dark');
@@ -493,6 +498,7 @@ test('patch: the universe grid', async ({ page }) => {
   await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true');
   await expect(map.getByRole('button', { name: /^5 Wash 5/ })).toBeVisible();
   await expect(map.locator('[data-conflict="true"]')).toHaveCount(0);
+  if (await clear.isVisible()) await clear.click();
   await expect(page.getByTestId('patch-universe-summary')).not.toContainText('overlapping');
   // A universe nobody uses can be shown with the plus tab, and is all free.
   await map.getByRole('button', { name: 'Show another universe' }).click();
