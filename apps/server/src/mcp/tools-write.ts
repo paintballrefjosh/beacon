@@ -8,12 +8,12 @@ import {
   newId,
   timingStrictError,
 } from '@beacon/core';
-import type { CueRecord, CuelistRecord, EffectId, EffectInstance } from '@beacon/core';
+import type { CueRecord, CuelistRecord, EffectId, EffectInstance, Preset } from '@beacon/core';
 import { z } from 'zod';
 import { computeCueState, computeProgrammerPreview } from '../playback/cue-state.js';
 import { parseColor } from './colors.js';
 import { clusterSchema, describeEffect, effectLines, summarizeState } from './describe-state.js';
-import { findPreset, loadRig, plural, resolveTargets } from './rig.js';
+import { categoryName, findPreset, loadRig, plural, resolveTargets } from './rig.js';
 import type { RigModel } from './rig.js';
 import {
   colorInput,
@@ -116,9 +116,12 @@ const createLook = defineTool({
     const color = input.color === undefined ? undefined : parseColor(input.color);
     const presets = (input.presets ?? []).map((p) => findPreset(rig, p));
     const position = input.position === undefined ? undefined : findPreset(rig, input.position);
-    if (position && position.category !== 'Position' && position.category !== 'All') {
+    const positionFamily = (p: Preset): boolean =>
+      rig.presetCategories.find((c) => c.id === p.category)?.families.includes('Position') ??
+      p.category === 'Position';
+    if (position && !positionFamily(position)) {
       throw BeaconError.validation(
-        `"${position.name}" is a ${position.category} preset, not a Position preset. Pass it in "presets" instead.`,
+        `"${position.name}" is a ${categoryName(rig, position)} preset, not a Position preset. Pass it in "presets" instead.`,
         [{ path: ['position'], message: 'not a Position preset' }],
       );
     }

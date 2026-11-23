@@ -295,6 +295,44 @@ describe('migration runner', () => {
     again.db.close();
   });
 
+  it('show migration 6 seeds the five preset categories and keeps every preset in its own', () => {
+    const dir = makeTempDir();
+    const path = join(dir, 'show.sqlite');
+    const old = openDatabase(path, {
+      kind: 'show',
+      migrations: SHOW_MIGRATIONS.slice(0, 5),
+      backupDir: join(dir, 'backups'),
+    });
+    const insert = old.db.prepare('INSERT INTO presets (id, data) VALUES (?, ?)');
+    for (const [id, category] of [
+      ['p1', 'Color'],
+      ['p2', 'All'],
+    ] as const) {
+      insert.run(
+        id,
+        JSON.stringify({ id, number: 1, name: id, category, scope: 'show', values: {} }),
+      );
+    }
+    old.db.close();
+    const upgraded = openDatabase(path, {
+      kind: 'show',
+      migrations: SHOW_MIGRATIONS,
+      backupDir: join(dir, 'backups'),
+    });
+    const categories = (
+      upgraded.db.prepare('SELECT data FROM preset_categories').all() as { data: string }[]
+    )
+      .map((row) => JSON.parse(row.data) as { id: string; order: number; families: string[] })
+      .sort((a, b) => a.order - b.order);
+    expect(categories.map((c) => c.id)).toEqual(['Intensity', 'Position', 'Color', 'Beam', 'All']);
+    expect(categories[4]?.families).toEqual(['Intensity', 'Color', 'Position', 'Beam', 'Other']);
+    expect(upgraded.db.prepare('SELECT id, category FROM presets ORDER BY id').all()).toEqual([
+      { id: 'p1', category: 'Color' },
+      { id: 'p2', category: 'All' },
+    ]);
+    upgraded.db.close();
+  });
+
   it('rolls a failing migration back and keeps the previous version', () => {
     const dir = makeTempDir();
     const path = join(dir, 'show.sqlite');

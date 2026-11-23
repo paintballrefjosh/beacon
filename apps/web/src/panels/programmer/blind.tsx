@@ -3,7 +3,14 @@ import type { BlindTarget, CueId, CuelistId, PresetId } from '@beacon/core';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { LiveCommand } from '../../api/live-command.js';
-import { useCuelist, useCuelists, usePresets, useProgramRun } from '../../api/program.js';
+import {
+  useCuelist,
+  useCuelists,
+  usePresetCategories,
+  usePresets,
+  useProgramRun,
+} from '../../api/program.js';
+import { categoryName } from '../../lib/preset-categories.js';
 import { errorMessage } from '../../lib/errors.js';
 import { cueFocus } from '../../state/cue-focus.js';
 import { Button } from '../../ui/button.js';
@@ -33,6 +40,7 @@ export function BlindBar({ target, hasValues, canEdit, run }: BlindBarProps) {
   const program = useProgramRun();
   const cuelists = useCuelists();
   const presets = usePresets();
+  const categories = usePresetCategories();
   const [kind, setKind] = useState<Kind>(kindOf(target));
   const [cuelistId, setCuelistId] = useState<string>(
     target?.kind === 'cue' ? target.cuelistId : (cueFocus.get().cuelistId ?? ''),
@@ -171,7 +179,7 @@ export function BlindBar({ target, hasValues, canEdit, run }: BlindBarProps) {
             <option value="">{t('programmer.pickPreset')}</option>
             {presetList.map((preset) => (
               <option key={preset.id} value={preset.id}>
-                {t(`presets.category.${preset.category}`)} {preset.number} {preset.name}
+                {categoryName(categories.data, preset.category)} {preset.number} {preset.name}
               </option>
             ))}
           </select>

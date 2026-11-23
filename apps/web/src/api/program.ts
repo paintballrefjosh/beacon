@@ -2,6 +2,7 @@ import {
   cuelistRecordSchema,
   cuelistWithCuesSchema,
   groupSchema,
+  presetCategorySchema,
   presetSchema,
 } from '@beacon/core';
 import type { AnyCommandDefinition, CommandOutput, CommandRawInput } from '@beacon/core';
@@ -54,6 +55,17 @@ export function usePresets() {
   });
 }
 
+/** The open show's preset categories in display order. */
+export function usePresetCategories() {
+  const client = useClient();
+  return useQuery({
+    queryKey: queryKeys.presetCategories,
+    queryFn: () =>
+      client.request('GET', '/preset-categories', { schema: z.array(presetCategorySchema) }),
+    retry,
+  });
+}
+
 /** Cuelists of the open show with their cue counts. */
 export function useCuelists() {
   const client = useClient();
@@ -93,7 +105,13 @@ export function useCuelist(cuelistId: string | null) {
   });
 }
 
-const PROGRAM_KEYS = [queryKeys.groups, queryKeys.presets, queryKeys.cuelists, queryKeys.history];
+const PROGRAM_KEYS = [
+  queryKeys.groups,
+  queryKeys.presets,
+  queryKeys.presetCategories,
+  queryKeys.cuelists,
+  queryKeys.history,
+];
 
 /**
  * Run a programming command (groups, presets, cuelists, cues, undo) and wait until the cached

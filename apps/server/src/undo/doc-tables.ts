@@ -7,6 +7,7 @@ import {
   fixtureProfileSchema,
   fixtureSchema,
   groupSchema,
+  presetCategorySchema,
   presetSchema,
   proPresenterConnectionSchema,
   proPresenterTriggerSchema,
@@ -109,6 +110,14 @@ registerDocTable({
   entity: 'preset',
   parse: (doc) => toJsonDoc(presetSchema.parse(doc)),
   label: presetLabel,
+});
+
+registerDocTable({
+  scope: 'show',
+  table: 'preset_categories',
+  entity: 'presetCategory',
+  parse: (doc) => toJsonDoc(presetCategorySchema.parse(doc)),
+  label: (doc) => `preset category "${str(field(doc, 'name'))}"`,
 });
 
 registerDocTable({

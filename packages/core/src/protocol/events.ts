@@ -29,6 +29,7 @@ export const CHANGE_ENTITIES = [
   'scene',
   'group',
   'preset',
+  'presetCategory',
   'cuelist',
   'cue',
   'effect',

@@ -4,6 +4,7 @@ import {
   cuelistRecordSchema,
   effectTemplateSchema,
   groupSchema,
+  presetCategorySchema,
   presetSchema,
 } from '@beacon/core';
 import type {
@@ -14,6 +15,7 @@ import type {
   Group,
   Preset,
   PresetCategory,
+  PresetCategoryId,
 } from '@beacon/core';
 import type { Database as Db } from 'better-sqlite3';
 
@@ -77,10 +79,27 @@ export class ProgramReader {
     return row ? groupSchema.parse(JSON.parse(row.data)) : undefined;
   }
 
+  // ---- preset categories -----------------------------------------------------------------
+
+  /** The show's preset categories in display order. */
+  presetCategories(): PresetCategory[] {
+    return (this.showDb.prepare('SELECT data FROM preset_categories').all() as DataRow[])
+      .map((row) => presetCategorySchema.parse(JSON.parse(row.data)))
+      .sort(
+        (a, b) => a.order - b.order || a.name.localeCompare(b.name) || a.id.localeCompare(b.id),
+      );
+  }
+
+  presetCategory(id: string): PresetCategory | undefined {
+    const row = this.showDb.prepare('SELECT data FROM preset_categories WHERE id = ?').get(id) as
+      DataRow | undefined;
+    return row ? presetCategorySchema.parse(JSON.parse(row.data)) : undefined;
+  }
+
   // ---- presets ---------------------------------------------------------------------------
 
   /** Venue presets then show presets, each ordered by category and number. */
-  presets(filter: { scope?: 'venue' | 'show'; category?: PresetCategory } = {}): Preset[] {
+  presets(filter: { scope?: 'venue' | 'show'; category?: PresetCategoryId } = {}): Preset[] {
     const result: Preset[] = [];
     for (const scope of ['venue', 'show'] as const) {
       if (filter.scope && filter.scope !== scope) continue;
@@ -108,7 +127,7 @@ export class ProgramReader {
 
   presetByNumber(
     scope: 'venue' | 'show',
-    category: PresetCategory,
+    category: PresetCategoryId,
     number: number,
   ): Preset | undefined {
     const db = scope === 'venue' ? this.venueDb : this.showDb;

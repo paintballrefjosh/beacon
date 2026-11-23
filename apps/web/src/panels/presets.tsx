@@ -1,17 +1,38 @@
-import { PRESET_CATEGORIES, presetDelete, presetUpdate } from '@beacon/core';
-import type { Preset, PresetCategory } from '@beacon/core';
+import {
+  presetCategoryCreate,
+  presetCategoryDelete,
+  presetCategoryReorder,
+  presetCategoryUpdate,
+  presetDelete,
+  presetDuplicate,
+  presetUpdate,
+} from '@beacon/core';
+import type { Preset, PresetCategory, PresetFamily } from '@beacon/core';
 import { useEffect, useMemo, useState } from 'react';
-import type { FormEvent } from 'react';
+import type { FormEvent, KeyboardEvent, MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HistoryButtons, useProgramHistory } from '../api/history.js';
-import { useCuelistsWithCues, usePresets, useProgramRun } from '../api/program.js';
+import {
+  useCuelistsWithCues,
+  usePresetCategories,
+  usePresets,
+  useProgramRun,
+} from '../api/program.js';
 import { useCan } from '../api/session.js';
 import { parsePoolNumber } from '../lib/cue-format.js';
 import { errorMessage } from '../lib/errors.js';
-import { presetSwatch } from '../lib/program-colors.js';
+import {
+  FALLBACK_CATEGORIES,
+  FAMILY_ORDER,
+  UNCATEGORIZED,
+  groupPresets,
+} from '../lib/preset-categories.js';
 import { countPresetReferences } from '../lib/preset-refs.js';
+import { presetSwatch } from '../lib/program-colors.js';
 import { useWatchChanges } from '../state/change-watch.js';
 import { Button } from '../ui/button.js';
+import { ContextMenu } from '../ui/context-menu.js';
+import type { ContextMenuItem } from '../ui/context-menu.js';
 import controls from '../ui/controls.module.css';
 import { Modal } from '../ui/dialog.js';
 import dialogStyles from '../ui/dialog.module.css';
@@ -21,36 +42,79 @@ import { PresetIcon } from '../ui/program-icons.js';
 import { useToast } from '../ui/toast.js';
 import { definePanel } from './panel-definition.js';
 import { usePresetActions } from './preset-actions.js';
+import { RecordPresetDialog } from './preset-record-dialog.js';
 import styles from './pool.module.css';
 
-type DialogState = { kind: 'edit'; preset: Preset } | { kind: 'delete'; preset: Preset } | null;
+type DialogState =
+  | { kind: 'edit'; preset: Preset }
+  | { kind: 'delete'; preset: Preset }
+  | { kind: 'update'; preset: Preset }
+  | { kind: 'category'; category: PresetCategory | null }
+  | { kind: 'deleteCategory'; category: PresetCategory }
+  | null;
+
+type MenuState =
+  | { x: number; y: number; kind: 'preset'; preset: Preset }
+  | { x: number; y: number; kind: 'category'; category: PresetCategory }
+  | null;
+
+/** Is this the key press that opens a context menu from the keyboard? */
+const opensMenu = (event: KeyboardEvent): boolean =>
+  event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10');
+
+/** Where a keyboard-opened menu appears: just under the element. */
+function anchorOf(element: HTMLElement): { x: number; y: number } {
+  const rect = element.getBoundingClientRect();
+  return { x: rect.left + 12, y: rect.bottom - 8 };
+}
 
 /** Presets pool: tiles per category (SPEC §4.6, §10.2). */
 function PresetsPanel() {
   const { t } = useTranslation();
   const can = useCan();
   const canEdit = can('program.edit');
+  const canManage = can('show.manage');
   const history = useProgramHistory();
   const presets = usePresets();
+  const categoriesQuery = usePresetCategories();
+  const run = useProgramRun();
+  const toast = useToast();
   const actions = usePresetActions();
-  const [tab, setTab] = useState<PresetCategory | null>(null);
+  const [tab, setTab] = useState<string | null>(null);
   const [editMode, setEditMode] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);
   const [dialog, setDialog] = useState<DialogState>(null);
+  const [menu, setMenu] = useState<MenuState>(null);
   useWatchChanges({ entity: 'preset' });
+  useWatchChanges({ entity: 'presetCategory' });
 
-  const byCategory = useMemo(() => {
-    const map = new Map<PresetCategory, Preset[]>(PRESET_CATEGORIES.map((c) => [c, []]));
-    for (const preset of presets.data ?? []) map.get(preset.category)?.push(preset);
-    for (const list of map.values()) {
-      list.sort((a, b) => a.scope.localeCompare(b.scope) || a.number - b.number);
-    }
-    return map;
-  }, [presets.data]);
+  const categories: readonly PresetCategory[] = categoriesQuery.data ?? FALLBACK_CATEGORIES;
+  const byCategory = useMemo(() => groupPresets(presets.data ?? []), [presets.data]);
+  const known = useMemo(() => new Set(categories.map((c) => c.id)), [categories]);
+  // Presets whose category is gone (a venue preset made in another show) get a tab of their own.
+  const orphans = useMemo(
+    () => (presets.data ?? []).filter((p) => !known.has(p.category)),
+    [presets.data, known],
+  );
+  const tabs: { id: string; name: string; category: PresetCategory | null }[] = [
+    ...categories.map((c) => ({ id: c.id, name: c.name, category: c })),
+    ...(orphans.length > 0
+      ? [{ id: UNCATEGORIZED, name: t('presets.uncategorized'), category: null }]
+      : []),
+  ];
 
-  const firstFilled = PRESET_CATEGORIES.find((c) => (byCategory.get(c)?.length ?? 0) > 0);
-  const current: PresetCategory = tab ?? firstFilled ?? 'Intensity';
-  const tiles = byCategory.get(current) ?? [];
+  const countOf = (id: string): number =>
+    id === UNCATEGORIZED ? orphans.length : (byCategory.get(id)?.length ?? 0);
+  const firstFilled = tabs.find((c) => countOf(c.id) > 0);
+  const current: string =
+    tab !== null && tabs.some((c) => c.id === tab)
+      ? tab
+      : (firstFilled?.id ?? tabs[0]?.id ?? 'All');
+  const currentName = tabs.find((c) => c.id === current)?.name ?? current;
+  const tiles =
+    current === UNCATEGORIZED
+      ? [...orphans].sort((a, b) => a.number - b.number)
+      : (byCategory.get(current) ?? []);
   const pickedPreset = tiles.find((p) => p.id === picked) ?? null;
 
   const onTile = (preset: Preset) => {
@@ -65,6 +129,93 @@ function PresetsPanel() {
 
   const reason = actions.unavailableReason ?? undefined;
 
+  const duplicate = async (preset: Preset) => {
+    try {
+      const copy = await run(presetDuplicate, { presetId: preset.id });
+      toast.push({ kind: 'success', message: t('presets.duplicated', { name: copy.name }) });
+    } catch (e) {
+      toast.push({ kind: 'error', message: errorMessage(t, e) });
+    }
+  };
+
+  const moveCategory = async (category: PresetCategory, direction: -1 | 1) => {
+    const ids = categories.map((c) => c.id);
+    const at = ids.indexOf(category.id);
+    const to = at + direction;
+    if (at < 0 || to < 0 || to >= ids.length) return;
+    [ids[at], ids[to]] = [ids[to] as string, ids[at] as string];
+    try {
+      await run(presetCategoryReorder, { categoryIds: ids });
+    } catch (e) {
+      toast.push({ kind: 'error', message: errorMessage(t, e) });
+    }
+  };
+
+  const presetMenu = (preset: Preset): ContextMenuItem[] => [
+    {
+      id: 'update',
+      label: t('presets.menu.update'),
+      disabled: !actions.record,
+      onSelect: () => setDialog({ kind: 'update', preset }),
+    },
+    {
+      id: 'rename',
+      label: t('presets.menu.rename'),
+      shortcut: 'F2',
+      disabled: !canEdit,
+      onSelect: () => setDialog({ kind: 'edit', preset }),
+    },
+    {
+      id: 'duplicate',
+      label: t('presets.menu.duplicate'),
+      disabled: !canEdit,
+      onSelect: () => void duplicate(preset),
+    },
+    {
+      id: 'delete',
+      label: t('presets.menu.delete'),
+      separatorBefore: true,
+      disabled: !canEdit,
+      onSelect: () => setDialog({ kind: 'delete', preset }),
+    },
+  ];
+
+  const categoryMenu = (category: PresetCategory): ContextMenuItem[] => {
+    const at = categories.findIndex((c) => c.id === category.id);
+    return [
+      {
+        id: 'edit',
+        label: t('presets.menu.editCategory'),
+        onSelect: () => setDialog({ kind: 'category', category }),
+      },
+      {
+        id: 'left',
+        label: t('presets.menu.moveLeft'),
+        disabled: at <= 0,
+        onSelect: () => void moveCategory(category, -1),
+      },
+      {
+        id: 'right',
+        label: t('presets.menu.moveRight'),
+        disabled: at < 0 || at >= categories.length - 1,
+        onSelect: () => void moveCategory(category, 1),
+      },
+      {
+        id: 'delete',
+        label: t('presets.menu.deleteCategory'),
+        separatorBefore: true,
+        disabled: categories.length <= 1,
+        onSelect: () => setDialog({ kind: 'deleteCategory', category }),
+      },
+    ];
+  };
+
+  const openPresetMenu = (preset: Preset, event: MouseEvent) => {
+    if (!canEdit) return;
+    event.preventDefault();
+    setMenu({ x: event.clientX, y: event.clientY, kind: 'preset', preset });
+  };
+
   let body;
   if (presets.isError) {
     body = (
@@ -77,7 +228,7 @@ function PresetsPanel() {
   } else if (tiles.length === 0) {
     body = (
       <div className={panel.empty}>
-        <p>{t('presets.empty', { category: t(`presets.category.${current}`) })}</p>
+        <p>{t('presets.empty', { category: currentName })}</p>
       </div>
     );
   } else {
@@ -85,7 +236,7 @@ function PresetsPanel() {
       <div
         className={styles.pool}
         role="tabpanel"
-        aria-label={t('presets.poolLabel', { category: t(`presets.category.${current}`) })}
+        aria-label={t('presets.poolLabel', { category: currentName })}
       >
         {tiles.map((preset) => {
           const swatch = presetSwatch(preset);
@@ -96,14 +247,19 @@ function PresetsPanel() {
               type="button"
               className={`${styles.tile} ${isPicked ? styles.active : ''} ${editMode ? styles.editing : ''}`}
               aria-pressed={editMode ? undefined : isPicked}
+              aria-haspopup={canEdit ? 'menu' : undefined}
               data-number={preset.number}
               data-scope={preset.scope}
               title={editMode ? t('presets.editTile', { name: preset.name }) : undefined}
               onClick={() => onTile(preset)}
+              onContextMenu={(event) => openPresetMenu(preset, event)}
               onKeyDown={(event) => {
                 if (event.key === 'F2' && canEdit) {
                   event.preventDefault();
                   setDialog({ kind: 'edit', preset });
+                } else if (opensMenu(event) && canEdit) {
+                  event.preventDefault();
+                  setMenu({ ...anchorOf(event.currentTarget), kind: 'preset', preset });
                 }
               }}
             >
@@ -149,7 +305,12 @@ function PresetsPanel() {
           <Button
             size="touch"
             disabled={!actions.record || !canEdit}
-            onClick={() => void actions.record?.(current, pickedPreset ?? undefined)}
+            onClick={() =>
+              void actions.record?.(
+                current === UNCATEGORIZED ? 'All' : current,
+                pickedPreset ?? undefined,
+              )
+            }
           >
             {t('presets.record')}
           </Button>
@@ -173,38 +334,110 @@ function PresetsPanel() {
           {t('presets.summary', { count: presets.data?.length ?? 0 })}
         </span>
       </div>
-      <div className={styles.tabs} role="tablist" aria-label={t('presets.categories')}>
-        {PRESET_CATEGORIES.map((category) => (
+      <div className={styles.tabRow}>
+        <div className={styles.tabs} role="tablist" aria-label={t('presets.categories')}>
+          {tabs.map((entry) => (
+            <button
+              key={entry.id}
+              type="button"
+              role="tab"
+              className={styles.tab}
+              aria-selected={entry.id === current}
+              aria-haspopup={canManage && entry.category ? 'menu' : undefined}
+              data-category={entry.id}
+              onClick={() => {
+                setTab(entry.id);
+                setPicked(null);
+              }}
+              onContextMenu={(event) => {
+                if (!canManage || !entry.category) return;
+                event.preventDefault();
+                setMenu({
+                  x: event.clientX,
+                  y: event.clientY,
+                  kind: 'category',
+                  category: entry.category,
+                });
+              }}
+              onKeyDown={(event) => {
+                if (canManage && entry.category && opensMenu(event)) {
+                  event.preventDefault();
+                  setMenu({
+                    ...anchorOf(event.currentTarget),
+                    kind: 'category',
+                    category: entry.category,
+                  });
+                }
+              }}
+            >
+              {entry.name}
+              <span className={styles.count}>{countOf(entry.id)}</span>
+            </button>
+          ))}
+        </div>
+        {canManage ? (
           <button
-            key={category}
             type="button"
-            role="tab"
-            className={styles.tab}
-            aria-selected={category === current}
-            onClick={() => {
-              setTab(category);
-              setPicked(null);
-            }}
+            className={`${styles.tab} ${styles.tabAdd}`}
+            aria-label={t('presets.addCategory')}
+            title={t('presets.addCategory')}
+            onClick={() => setDialog({ kind: 'category', category: null })}
           >
-            {t(`presets.category.${category}`)}
-            <span className={styles.count}>{byCategory.get(category)?.length ?? 0}</span>
+            +
           </button>
-        ))}
+        ) : null}
       </div>
       {canEdit && editMode ? <p className={styles.hint}>{t('presets.editHint')}</p> : null}
       {body}
       {actions.dialog}
 
+      {menu ? (
+        <ContextMenu
+          x={menu.x}
+          y={menu.y}
+          label={
+            menu.kind === 'preset'
+              ? t('presets.menu.presetLabel', { name: menu.preset.name })
+              : t('presets.menu.categoryLabel', { name: menu.category.name })
+          }
+          items={menu.kind === 'preset' ? presetMenu(menu.preset) : categoryMenu(menu.category)}
+          onClose={() => setMenu(null)}
+        />
+      ) : null}
+
       {canEdit ? (
         <>
           <EditPresetDialog
             preset={dialog?.kind === 'edit' ? dialog.preset : null}
+            categories={categories}
             onClose={() => setDialog(null)}
             onDelete={(preset) => setDialog({ kind: 'delete', preset })}
           />
           <DeletePresetDialog
             preset={dialog?.kind === 'delete' ? dialog.preset : null}
             onClose={() => setDialog(null)}
+          />
+          <RecordPresetDialog
+            open={dialog?.kind === 'update'}
+            over={dialog?.kind === 'update' ? dialog.preset : undefined}
+            onClose={() => setDialog(null)}
+          />
+        </>
+      ) : null}
+      {canManage ? (
+        <>
+          <CategoryDialog
+            open={dialog?.kind === 'category'}
+            category={dialog?.kind === 'category' ? dialog.category : null}
+            onClose={() => setDialog(null)}
+            onSaved={(id) => setTab(id)}
+          />
+          <DeleteCategoryDialog
+            category={dialog?.kind === 'deleteCategory' ? dialog.category : null}
+            categories={categories}
+            count={dialog?.kind === 'deleteCategory' ? countOf(dialog.category.id) : 0}
+            onClose={() => setDialog(null)}
+            onDeleted={() => setTab(null)}
           />
         </>
       ) : null}
@@ -214,6 +447,7 @@ function PresetsPanel() {
 
 function EditPresetDialog(props: {
   preset: Preset | null;
+  categories: readonly PresetCategory[];
   onClose: () => void;
   onDelete: (preset: Preset) => void;
 }) {
@@ -265,7 +499,8 @@ function EditPresetDialog(props: {
       description={
         preset
           ? t('presets.editDescription', {
-              category: t(`presets.category.${preset.category}`),
+              category:
+                props.categories.find((c) => c.id === preset.category)?.name ?? preset.category,
               scope: t(`presets.scope.${preset.scope}`),
             })
           : undefined
@@ -419,6 +654,235 @@ function DeletePresetDialog(props: { preset: Preset | null; onClose: () => void 
         </Button>
         <Button size="touch" variant="danger" disabled={busy} onClick={() => void submit()}>
           {t('presets.delete')}
+        </Button>
+      </div>
+    </Modal>
+  );
+}
+
+/** Add a preset category, or rename one and change the value types it records by default. */
+function CategoryDialog(props: {
+  open: boolean;
+  /** The category being edited; `null` creates one. */
+  category: PresetCategory | null;
+  onClose: () => void;
+  onSaved: (categoryId: string) => void;
+}) {
+  const { t } = useTranslation();
+  const run = useProgramRun();
+  const { category } = props;
+  const [name, setName] = useState('');
+  const [families, setFamilies] = useState<ReadonlySet<PresetFamily>>(new Set());
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!props.open) return;
+    setName(category?.name ?? '');
+    setFamilies(new Set(category?.families ?? ['Intensity']));
+    setError(null);
+  }, [props.open, category]);
+
+  const toggle = (family: PresetFamily) => {
+    const next = new Set(families);
+    if (next.has(family)) next.delete(family);
+    else next.add(family);
+    setFamilies(next);
+  };
+  const valid = name.trim() !== '' && families.size > 0;
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!valid || busy) return;
+    setBusy(true);
+    setError(null);
+    const chosen = FAMILY_ORDER.filter((f) => families.has(f));
+    try {
+      if (category) {
+        await run(presetCategoryUpdate, {
+          categoryId: category.id,
+          name: name.trim(),
+          families: chosen,
+        });
+        props.onSaved(category.id);
+      } else {
+        const made = await run(presetCategoryCreate, { name: name.trim(), families: chosen });
+        props.onSaved(made.id);
+      }
+      props.onClose();
+    } catch (e) {
+      setError(errorMessage(t, e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal
+      open={props.open}
+      onOpenChange={(open) => {
+        if (!open) props.onClose();
+      }}
+      title={
+        category
+          ? t('presets.categoryEditTitle', { name: category.name })
+          : t('presets.categoryNewTitle')
+      }
+      description={t('presets.categoryDescription')}
+    >
+      <form className={dialogStyles.form} onSubmit={(event) => void submit(event)}>
+        <Field
+          label={t('presets.name')}
+          error={name.trim() === '' ? t('presets.nameRequired') : undefined}
+        >
+          <input
+            className={controls.input}
+            value={name}
+            maxLength={200}
+            autoFocus
+            onChange={(event) => setName(event.target.value)}
+          />
+        </Field>
+        <Field
+          label={t('presets.recordFamilies')}
+          hint={t('presets.categoryFamiliesHint')}
+          error={families.size === 0 ? t('presets.familiesRequired') : undefined}
+        >
+          <div className={styles.choiceWrap} role="group" aria-label={t('presets.recordFamilies')}>
+            {FAMILY_ORDER.map((family) => (
+              <label key={family} className={styles.radio}>
+                <input
+                  type="checkbox"
+                  name="category-family"
+                  value={family}
+                  checked={families.has(family)}
+                  onChange={() => toggle(family)}
+                />
+                <span>{t(`presets.family.${family}`)}</span>
+              </label>
+            ))}
+          </div>
+        </Field>
+        {error ? (
+          <div className={controls.errorBanner} role="alert">
+            {error}
+          </div>
+        ) : null}
+        <div className={dialogStyles.footer}>
+          <Button size="touch" onClick={props.onClose}>
+            {t('common.cancel')}
+          </Button>
+          <Button size="touch" variant="primary" type="submit" disabled={busy || !valid}>
+            {category ? t('common.save') : t('presets.categoryCreate')}
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+/**
+ * Delete a category. An empty one is just removed; one that holds presets needs a category to
+ * move them to (the presets are never deleted, so cues that use them keep working).
+ */
+function DeleteCategoryDialog(props: {
+  category: PresetCategory | null;
+  categories: readonly PresetCategory[];
+  /** How many presets the category holds. */
+  count: number;
+  onClose: () => void;
+  onDeleted: () => void;
+}) {
+  const { t } = useTranslation();
+  const run = useProgramRun();
+  const toast = useToast();
+  const { category } = props;
+  const others = props.categories.filter((c) => c.id !== category?.id);
+  const [moveTo, setMoveTo] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (category) {
+      setMoveTo(others[0]?.id ?? '');
+      setError(null);
+    }
+    // The first other category is picked when the dialog opens.
+  }, [category]);
+
+  const submit = async () => {
+    if (!category) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const out = await run(presetCategoryDelete, {
+        categoryId: category.id,
+        ...(props.count > 0 ? { moveTo } : {}),
+      });
+      toast.push({
+        kind: 'success',
+        message:
+          out.moved > 0
+            ? t('presets.categoryDeletedMoved', {
+                name: category.name,
+                count: out.moved,
+                target: others.find((c) => c.id === out.movedTo)?.name ?? '',
+              })
+            : t('presets.categoryDeleted', { name: category.name }),
+      });
+      props.onDeleted();
+      props.onClose();
+    } catch (e) {
+      setError(errorMessage(t, e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal
+      open={category !== null}
+      onOpenChange={(open) => {
+        if (!open) props.onClose();
+      }}
+      title={t('presets.categoryDeleteTitle', { name: category?.name ?? '' })}
+      description={
+        props.count === 0
+          ? t('presets.categoryDeleteEmpty')
+          : t('presets.categoryDeleteUsed', { count: props.count })
+      }
+    >
+      {props.count > 0 ? (
+        <Field label={t('presets.categoryMoveTo')} hint={t('presets.categoryMoveHint')}>
+          <select
+            className={controls.select}
+            value={moveTo}
+            onChange={(event) => setMoveTo(event.target.value)}
+          >
+            {others.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+      ) : null}
+      {error ? (
+        <div className={controls.errorBanner} role="alert">
+          {error}
+        </div>
+      ) : null}
+      <div className={dialogStyles.footer}>
+        <Button size="touch" onClick={props.onClose}>
+          {t('common.cancel')}
+        </Button>
+        <Button
+          size="touch"
+          variant="danger"
+          disabled={busy || (props.count > 0 && moveTo === '')}
+          onClick={() => void submit()}
+        >
+          {props.count > 0 ? t('presets.categoryMoveAndDelete') : t('presets.categoryDelete')}
         </Button>
       </div>
     </Modal>

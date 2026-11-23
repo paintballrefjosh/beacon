@@ -708,7 +708,7 @@ describe('Programmer panel: record bar', () => {
   it('records a preset from the record bar', async () => {
     const user = userEvent.setup();
     const rig = recordSetup();
-    rig.program.on('preset.recordFromProgrammer', () => ({
+    rig.program.on('preset.recordFromOutput', () => ({
       preset: {
         id: newId(),
         number: 1,
@@ -727,11 +727,15 @@ describe('Programmer panel: record bar', () => {
     await user.selectOptions(within(dialog).getByLabelText('Category'), 'Intensity');
     await user.click(within(dialog).getByRole('checkbox', { name: /Global/ }));
     await user.click(within(dialog).getByRole('button', { name: 'Record preset' }));
-    await waitFor(() => expect(rig.program.callsOf('preset.recordFromProgrammer')).toHaveLength(1));
-    expect(rig.program.callsOf('preset.recordFromProgrammer')[0]?.input).toEqual({
+    await waitFor(() => expect(rig.program.callsOf('preset.recordFromOutput')).toHaveLength(1));
+    expect(rig.program.callsOf('preset.recordFromOutput')[0]?.input).toEqual({
       category: 'Intensity',
+      source: 'selected',
+      fixtureIds: [rig.par1.id],
+      families: ['Intensity'],
       merge: false,
       global: true,
+      includeEffects: false,
     });
   });
 });

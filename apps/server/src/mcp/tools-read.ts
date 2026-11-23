@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { openProgramReader } from '../commands/program-support.js';
 import { computeCueState } from '../playback/cue-state.js';
 import { clusterSchema, describeEffect, effectLines, summarizeState } from './describe-state.js';
-import { capabilityMatches, loadRig, plural, rangeText, zoneMatches } from './rig.js';
+import { capabilityMatches, categoryName, loadRig, plural, rangeText, zoneMatches } from './rig.js';
 import type { FixtureEntry, RigModel } from './rig.js';
 import { cuelistRef, defineTool, findCue, findCuelist, pct } from './tool-kit.js';
 import type { McpTool } from './types.js';
@@ -138,7 +138,7 @@ const describeRig = defineTool({
     } else lines.push('No groups are defined.');
     if (rig.presets.length > 0) {
       lines.push(
-        `Presets: ${rig.presets.map((p) => `${p.name} (${p.category} ${p.number})`).join(', ')}.`,
+        `Presets: ${rig.presets.map((p) => `${p.name} (${categoryName(rig, p)} ${p.number})`).join(', ')}.`,
       );
     }
     if (full) {
@@ -172,7 +172,11 @@ const describeRig = defineTool({
           fixtureNumbers: members.map((m) => m.fixture.number),
           location: members.length > 0 ? groupLocation(members) : 'no fixtures',
         })),
-        presets: rig.presets.map((p) => ({ name: p.name, category: p.category, number: p.number })),
+        presets: rig.presets.map((p) => ({
+          name: p.name,
+          category: categoryName(rig, p),
+          number: p.number,
+        })),
         ...(full ? { fixtures: rig.fixtures.map(fixtureData) } : {}),
       },
     };

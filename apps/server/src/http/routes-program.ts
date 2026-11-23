@@ -18,6 +18,7 @@ import {
   groupIdSchema,
   groupSchema,
   groupUpdate,
+  presetCategoryIdSchema,
   presetCategorySchema,
   presetDelete,
   presetIdSchema,
@@ -130,6 +131,19 @@ export function programRoutes(deps: RouteDeps): RouteDef[] {
     // ---- presets --------------------------------------------------------------------------
     defineRoute({
       method: 'GET',
+      path: '/preset-categories',
+      summary: 'List preset categories',
+      description:
+        'The preset categories (pools) of the open show in display order, each with the value ' +
+        'families a record into it captures by default. Manage them with the ' +
+        '`presetCategory.*` commands (`POST /commands/{name}`).',
+      tags: ['Presets'],
+      auth: { permission: 'show.view' },
+      response: z.array(presetCategorySchema),
+      handler: () => openProgramReader(services).program.presetCategories(),
+    }),
+    defineRoute({
+      method: 'GET',
       path: '/presets',
       summary: 'List presets',
       description:
@@ -139,7 +153,7 @@ export function programRoutes(deps: RouteDeps): RouteDef[] {
       auth: { permission: 'show.view' },
       query: z.object({
         scope: presetScopeSchema.optional(),
-        category: presetCategorySchema.optional(),
+        category: presetCategoryIdSchema.optional(),
       }),
       response: z.array(presetSchema),
       handler: ({ query }) => openProgramReader(services).program.presets(query),

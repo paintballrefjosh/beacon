@@ -573,6 +573,14 @@ export class ProgrammerService {
     return out;
   }
 
+  /**
+   * Slot key -> the value the Live layer holds for it (every live buffer merged, highlight
+   * included), before the Grand Master. Reads the same map `sync` pushes to the engine.
+   */
+  layerValues(compiled: CompiledShow): Map<string, number> {
+    return this.#desired(compiled);
+  }
+
   /** Push the merged live programmer to the engine (only what changed). */
   sync(fadeSec = 0, force = false): void {
     if (this.#hold && !force) return;

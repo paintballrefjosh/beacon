@@ -199,7 +199,7 @@ describe('presets', () => {
       (await h.get<Preset[]>('/presets?scope=show&category=Color')).body.map((p) => p.name),
     ).toEqual(['S']);
     expect((await h.get<Preset[]>('/presets?category=Beam')).body).toEqual([]);
-    expect((await h.get('/presets?category=Nope')).status).toBe(400);
+    expect((await h.get('/presets?category=Not%20valid')).status).toBe(400);
   });
 
   it('overwrites by number within category and scope, replacing or merging values', async () => {

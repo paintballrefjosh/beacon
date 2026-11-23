@@ -5,6 +5,7 @@ import type {
   FixtureProfile,
   Group,
   Preset,
+  PresetCategory,
   Show,
   Vec3,
   Venue,
@@ -109,6 +110,13 @@ export interface RigModel {
   fixtures: FixtureEntry[];
   groups: Group[];
   presets: Preset[];
+  /** The show's preset categories (their names label presets: "Worship Looks 3"). */
+  presetCategories: PresetCategory[];
+}
+
+/** The display name of a preset's category (its id when the category no longer exists). */
+export function categoryName(rig: Pick<RigModel, 'presetCategories'>, preset: Preset): string {
+  return rig.presetCategories.find((c) => c.id === preset.category)?.name ?? preset.category;
 }
 
 /** Capabilities of a mode in words, from its channel attributes. */
@@ -185,7 +193,15 @@ export function loadRig(services: Services): RigModel {
       typeName: `${profile.manufacturer} ${profile.model}${mode ? ` (${mode.name})` : ''}`,
     };
   });
-  return { show, venue, plan, fixtures, groups, presets: program.presets() };
+  return {
+    show,
+    venue,
+    plan,
+    fixtures,
+    groups,
+    presets: program.presets(),
+    presetCategories: program.presetCategories(),
+  };
 }
 
 /** "101-108, 110, 112-113" from fixture (or any) numbers. */
@@ -336,15 +352,19 @@ export function findPreset(rig: RigModel, ref: string): Preset {
   if (byName.length > 1) {
     throw BeaconError.conflict(
       `Several presets are named "${ref}" (${byName
-        .map((p) => `${p.category} ${p.number}`)
-        .join(', ')}). Use "Category number", e.g. "${byName[0]?.category} ${byName[0]?.number}".`,
+        .map((p) => `${categoryName(rig, p)} ${p.number}`)
+        .join(
+          ', ',
+        )}). Use "Category number", e.g. "${byName[0] ? categoryName(rig, byName[0]) : ''} ${byName[0]?.number}".`,
     );
   }
-  const numbered = /^(intensity|position|color|colour|beam|all)\s*#?(\d+)$/.exec(t);
+  const numbered = /^(.+?)\s*#?(\d+)$/.exec(t);
   if (numbered) {
-    const category = (numbered[1] === 'colour' ? 'color' : (numbered[1] as string)).toLowerCase();
+    const wanted = norm((numbered[1] as string) === 'colour' ? 'color' : (numbered[1] as string));
     const hit = rig.presets.find(
-      (p) => p.category.toLowerCase() === category && p.number === Number(numbered[2]),
+      (p) =>
+        (norm(categoryName(rig, p)) === wanted || p.category.toLowerCase() === wanted) &&
+        p.number === Number(numbered[2]),
     );
     if (hit) return hit;
   }
@@ -352,7 +372,8 @@ export function findPreset(rig: RigModel, ref: string): Preset {
   if (byId) return byId;
   throw BeaconError.notFound(
     `No preset named "${ref}". Presets: ${
-      rig.presets.map((p) => `${p.name} (${p.category} ${p.number})`).join(', ') || '(none)'
+      rig.presets.map((p) => `${p.name} (${categoryName(rig, p)} ${p.number})`).join(', ') ||
+      '(none)'
     }.`,
     { preset: ref },
   );

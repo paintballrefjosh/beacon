@@ -376,7 +376,7 @@ function ProgrammerPanel() {
         </Button>
         <Button
           size="touch"
-          disabled={!canEdit || !hasProgrammed}
+          disabled={!canEdit}
           title={t('programmer.recordPresetHint')}
           onClick={() => setRecordPreset(true)}
         >

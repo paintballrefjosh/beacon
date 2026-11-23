@@ -1,5 +1,4 @@
-import { attributeCategory, parseAttributeKey } from '../attributes.js';
-import type { AttributeCategory } from '../attributes.js';
+import { parseAttributeKey } from '../attributes.js';
 import type {
   AttributeValue,
   AttributeValues,
@@ -64,11 +63,7 @@ export interface ValueSink {
 
 export type Reporter = (diagnostic: Diagnostic) => void;
 
-type PresetFilter = AttributeCategory | 'All' | null;
-
 interface State {
-  /** Categories a preset context lets through; `null` lets nothing through. */
-  allowed: PresetFilter;
   /** Preset ids being resolved, outermost first (cycle guard). */
   chain: readonly string[];
   ref: DiagnosticRef;
@@ -77,17 +72,6 @@ interface State {
 
 function clamp01(v: number): number {
   return v < 0 ? 0 : v > 1 ? 1 : v;
-}
-
-function permits(allowed: PresetFilter, category: AttributeCategory): boolean {
-  return allowed === 'All' || allowed === category;
-}
-
-function intersect(outer: PresetFilter, presetCategory: Preset['category']): PresetFilter {
-  if (outer === null) return null;
-  if (outer === 'All') return presetCategory;
-  if (presetCategory === 'All' || presetCategory === outer) return outer;
-  return null;
 }
 
 function applyCapability(
@@ -153,8 +137,6 @@ function applyPreset(
   const byProfile = preset.values.byProfile as Record<string, AttributeValues | undefined>;
   const values = byFixture[fixtureId] ?? (fixture ? byProfile[fixture.profileId] : undefined);
   if (!values) return; // the preset simply has nothing for this fixture
-  const allowed = intersect(st.allowed, preset.category);
-  if (allowed === null) return;
   const cell = parseAttributeKey(key).cell;
   const target: ValueSink =
     cell === undefined
@@ -164,7 +146,7 @@ function applyPreset(
             if (ctx.index.cellOf(slot) === cell) sink.set(slot, v);
           },
         };
-  applyValues(target, fixtureId, values, ctx, { ...st, allowed, chain: [...st.chain, presetId] });
+  applyValues(target, fixtureId, values, ctx, { ...st, chain: [...st.chain, presetId] });
 }
 
 function applyValues(
@@ -181,27 +163,19 @@ function applyValues(
     const v = values[key];
     if (v?.kind === 'preset') applyPreset(sink, fixtureId, key, v.presetId, ctx, st);
   }
-  if (permits(st.allowed, 'Color')) {
-    const model = ctx.index.colorModel(fixtureId);
-    for (const key in values) {
-      const v = values[key];
-      if (v?.kind !== 'color') continue;
-      const resolved = resolveColor(v.color, model, parseAttributeKey(key).cell);
-      for (const attr in resolved) {
-        const slot = ctx.index.slotByKey(fixtureId, attr);
-        if (slot >= 0) sink.set(slot, resolved[attr] as number);
-      }
+  const model = ctx.index.colorModel(fixtureId);
+  for (const key in values) {
+    const v = values[key];
+    if (v?.kind !== 'color') continue;
+    const resolved = resolveColor(v.color, model, parseAttributeKey(key).cell);
+    for (const attr in resolved) {
+      const slot = ctx.index.slotByKey(fixtureId, attr);
+      if (slot >= 0) sink.set(slot, resolved[attr] as number);
     }
   }
   for (const key in values) {
     const v = values[key];
     if (!v || v.kind === 'preset' || v.kind === 'color') continue;
-    if (
-      st.allowed !== 'All' &&
-      !permits(st.allowed, attributeCategory(parseAttributeKey(key).attribute))
-    ) {
-      continue;
-    }
     if (v.kind === 'raw') {
       const value = clamp01(v.value);
       for (const slot of ctx.index.slotsForKey(fixtureId, key)) sink.set(slot, value);
@@ -231,7 +205,7 @@ export function resolveFixtureInto(
     });
     return;
   }
-  applyValues(sink, fixtureId, values, ctx, { allowed: 'All', chain: [], ref, report });
+  applyValues(sink, fixtureId, values, ctx, { chain: [], ref, report });
 }
 
 /**
@@ -244,7 +218,7 @@ export function resolveFixtureInto(
  * - `color`: {@link resolveColor} with the fixture's colour model. The key is only a label
  *   (convention: `COLOR_ATTRIBUTE`); a `.N` suffix restricts it to cell N.
  * - `preset`: expands the preset (`byFixture[fixtureId]`, else `byProfile[profileId]`),
- *   honouring its category (only attributes of that category apply, unless `All`) and nesting
+ *   applying everything it holds (its category only organizes it) and nesting
  *   up to {@link MAX_PRESET_DEPTH}. Missing presets and cycles are skipped with a diagnostic.
  *   A `.N` suffix on the key restricts the preset's effect to cell N.
  *

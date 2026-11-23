@@ -9,6 +9,8 @@ import {
   mergeKeyedValues,
   newId,
   normalizeCueNumber,
+  PRESET_FAMILIES,
+  presetRecordFromOutput,
   presetRecordFromProgrammer,
   presetSchema,
   programmerCommitBlind,
@@ -24,15 +26,16 @@ import type {
   EffectInstance,
   FixtureValues,
   Preset,
-  PresetCategory,
+  PresetFamily,
 } from '@beacon/core';
 import {
   expandPresetRefs,
-  inCategory,
+  inFamilies,
   isEmptyValues,
   mergeEffectsById,
   mergeFixtureValues,
 } from '../playback/values.js';
+import { readOutputValues } from '../playback/output-values.js';
 import type { ServerContext } from '../services.js';
 import { savePreset } from './handlers-program.js';
 import {
@@ -250,23 +253,25 @@ function recordCue(
   return { cue: stored, created: !existing };
 }
 
-/** Entries of `values` that belong to a preset category (colour intents are Colour). */
-function categoryEntries(values: AttributeValues, category: PresetCategory): AttributeValues {
+const ALL_FAMILIES: ReadonlySet<PresetFamily> = new Set(PRESET_FAMILIES);
+
+/** Entries of `values` that belong to the families (colour intents are Color). */
+function familyEntries(
+  values: AttributeValues,
+  families: ReadonlySet<PresetFamily>,
+): AttributeValues {
   const out: AttributeValues = {};
   for (const key in values) {
     const value = values[key] as AttributeValue;
-    const ok =
-      category === 'All' ||
-      (value.kind === 'color' ? category === 'Color' : inCategory(key, category));
-    if (ok) out[key] = value;
+    if (inFamilies(key, value, families)) out[key] = value;
   }
   return out;
 }
 
-/** The programmer's values for a preset: references resolved, category filtered, per fixture. */
+/** The programmer's values for a preset: references resolved, family filtered, per fixture. */
 function presetValuesFromProgrammer(
   source: Source,
-  category: PresetCategory,
+  families: ReadonlySet<PresetFamily>,
 ): Record<string, AttributeValues> {
   const byFixture: Record<string, AttributeValues> = {};
   for (const fixtureId of Object.keys(source.values)) {
@@ -276,10 +281,29 @@ function presetValuesFromProgrammer(
       source.profileOf(fixtureId),
       source.lookup,
     );
-    const filtered = categoryEntries(expanded, category);
+    const filtered = familyEntries(expanded, families);
     if (Object.keys(filtered).length > 0) byFixture[fixtureId] = filtered;
   }
   return byFixture;
+}
+
+/** The default families of a category (every family for one that no longer exists). */
+function familiesOf(s: ProgramSession, categoryId: string): ReadonlySet<PresetFamily> {
+  const category = s.program.presetCategory(categoryId);
+  return category ? new Set(category.families) : ALL_FAMILIES;
+}
+
+/** Per profile, from the first recorded fixture of each profile (`global: true`). */
+function globalize(
+  byFixture: Record<string, AttributeValues>,
+  profileOf: (fixtureId: string) => string | undefined,
+): Record<string, AttributeValues> {
+  const byProfile: Record<string, AttributeValues> = {};
+  for (const [fixtureId, values] of Object.entries(byFixture)) {
+    const profileId = profileOf(fixtureId);
+    if (profileId !== undefined && !(profileId in byProfile)) byProfile[profileId] = values;
+  }
+  return byProfile;
 }
 
 /** Bind the recording commands (cues and presets from the programmer, blind commit). */
@@ -315,23 +339,17 @@ export function registerRecordHandlers(registry: CommandRegistry<ServerContext>)
   registry.register(presetRecordFromProgrammer, (input, ctx) => {
     const s = openProgramSession(ctx);
     const source = sourceOf(ctx, s);
-    let byFixture: Record<string, AttributeValues> = presetValuesFromProgrammer(
-      source,
-      input.category,
-    );
-    const withEffects = input.includeEffects ?? input.category === 'All';
+    const families = familiesOf(s, input.category);
+    let byFixture: Record<string, AttributeValues> = presetValuesFromProgrammer(source, families);
+    const withEffects = input.includeEffects ?? families.size === ALL_FAMILIES.size;
     if (Object.keys(byFixture).length === 0 && !(withEffects && source.effects.length > 0)) {
       throw BeaconError.conflict(
-        `The programmer has no ${input.category === 'All' ? '' : `${input.category} `}values to record`,
+        `The Live layer has no ${[...families].join('/')} values to record`,
       );
     }
-    const byProfile: Record<string, AttributeValues> = {};
+    let byProfile: Record<string, AttributeValues> = {};
     if (input.global) {
-      // Per profile, from the first programmed fixture of each profile.
-      for (const [fixtureId, values] of Object.entries(byFixture)) {
-        const profileId = source.profileOf(fixtureId);
-        if (profileId !== undefined && !(profileId in byProfile)) byProfile[profileId] = values;
-      }
+      byProfile = globalize(byFixture, source.profileOf);
       byFixture = {};
     }
     const result = savePreset(s, ctx, {
@@ -346,6 +364,42 @@ export function registerRecordHandlers(registry: CommandRegistry<ServerContext>)
     });
     afterRecord(ctx, input.clearProgrammer);
     return result;
+  });
+
+  registry.register(presetRecordFromOutput, (input, ctx) => {
+    const s = openProgramSession(ctx);
+    const families = new Set(input.families ?? familiesOf(s, input.category));
+    let fixtureIds: Set<string> | null = null;
+    if (input.source === 'selected') {
+      const chosen = input.fixtureIds ?? ctx.services.programmer.selection(ctx.actor);
+      if (chosen.length === 0) {
+        throw BeaconError.conflict('No fixtures selected. Select fixtures or choose all fixtures.');
+      }
+      fixtureIds = new Set(chosen);
+    }
+    let byFixture = readOutputValues(ctx.services, { fixtureIds, families });
+    const source = sourceOf(ctx, s, Object.keys(byFixture));
+    const effects = input.includeEffects ? source.effects : [];
+    if (Object.keys(byFixture).length === 0 && effects.length === 0) {
+      throw BeaconError.conflict(
+        `Nothing to record: ${input.source === 'all' ? 'the fixtures have' : 'the selected fixtures have'} no ${[...families].join('/')} output`,
+      );
+    }
+    let byProfile: Record<string, AttributeValues> = {};
+    if (input.global) {
+      byProfile = globalize(byFixture, source.profileOf);
+      byFixture = {};
+    }
+    return savePreset(s, ctx, {
+      category: input.category,
+      scope: input.scope,
+      number: input.number,
+      name: input.name,
+      merge: input.merge,
+      byFixture,
+      byProfile,
+      ...(effects.length > 0 ? { effects } : {}),
+    });
   });
 
   registry.register(programmerCommitBlind, (input, ctx) => {
@@ -379,10 +433,13 @@ export function registerRecordHandlers(registry: CommandRegistry<ServerContext>)
     const current = s.program.preset(target.presetId);
     if (!current) throw BeaconError.notFound('Preset not found', { presetId: target.presetId });
     const source = sourceOf(ctx, s);
-    const incoming = presetValuesFromProgrammer(source, current.category);
-    const withEffects = current.category === 'All' && source.effects.length > 0;
+    const families = familiesOf(s, current.category);
+    const incoming = presetValuesFromProgrammer(source, families);
+    const withEffects = families.size === ALL_FAMILIES.size && source.effects.length > 0;
     if (Object.keys(incoming).length === 0 && !withEffects) {
-      throw BeaconError.conflict(`The programmer has no ${current.category} values to commit`);
+      throw BeaconError.conflict(
+        `The programmer has no ${[...families].join('/')} values to commit`,
+      );
     }
     assertFixturesExist(s, Object.keys(incoming));
     const next = presetSchema.parse({

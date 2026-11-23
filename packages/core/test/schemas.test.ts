@@ -303,7 +303,7 @@ describe('presetSchema', () => {
     expect(p.values.byProfile).toEqual({});
   });
 
-  it('rejects unknown categories, scopes and non-uuid fixture keys', () => {
+  it('rejects malformed category ids, scopes and non-uuid fixture keys', () => {
     const good = {
       id: newId<PresetId>(),
       number: 1,
@@ -315,7 +315,8 @@ describe('presetSchema', () => {
     expect(presetSchema.safeParse(good).success).toBe(true);
     expect(presetSchema.safeParse({ ...good, values: undefined }).success).toBe(false);
     expect(
-      presetSchema.safeParse({ ...good, values: { byFixture: {} }, category: 'Control' }).success,
+      presetSchema.safeParse({ ...good, values: { byFixture: {} }, category: 'not a valid id' })
+        .success,
     ).toBe(false);
     expect(
       presetSchema.safeParse({ ...good, values: { byFixture: {} }, scope: 'global' }).success,
