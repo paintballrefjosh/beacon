@@ -437,9 +437,7 @@ export function registerRecordHandlers(registry: CommandRegistry<ServerContext>)
     const incoming = presetValuesFromProgrammer(source, families);
     const withEffects = families.size === ALL_FAMILIES.size && source.effects.length > 0;
     if (Object.keys(incoming).length === 0 && !withEffects) {
-      throw BeaconError.conflict(
-        `Live has no ${[...families].join('/')} values to commit`,
-      );
+      throw BeaconError.conflict(`Live has no ${[...families].join('/')} values to commit`);
     }
     assertFixturesExist(s, Object.keys(incoming));
     const next = presetSchema.parse({
