@@ -1212,6 +1212,7 @@
   },
   "cueMenu": {
     "label": "Cue actions",
+    "edit": "Edit…",
     "copy": "Copy",
     "cut": "Cut",
     "paste": "Paste",
@@ -1263,7 +1264,7 @@
     "delete": "Delete",
     "renumber": "Renumber…",
     "summary": "{{count}} cues, {{selected}} selected",
-    "editHint": "Double-click a cell (or select a row and press Enter) to edit. Enter saves, Tab moves on, Escape cancels.",
+    "editHint": "Double-click a cell (or select a row and press Enter) to edit. Enter saves, Tab moves on, Escape cancels. Right-click a cue and choose Edit… for all of its settings.",
     "noShow": "No show is open, so there are no cues to show.",
     "noCuelists": "There are no cuelists yet. Create one in the Cuelists panel.",
     "emptyEdit": "This cuelist has no cues yet.",
@@ -1326,7 +1327,7 @@
     "timecodeTitle": "The time at which the cuelist timecode fires this cue",
     "timecodeOf": "Timecode of cue {{number}}: {{frame}}. Press to change.",
     "timecodeEdit": "Change the timecode trigger",
-    "editHintStrip": "Click a card to select it. Double-click it (or press Enter) to open it in the Cue Editor. Use the arrow keys to move between cues.",
+    "editHintStrip": "Click a card to select it. Double-click it (or press Enter) to open it in the Cue Editor. Right-click it and choose Edit… for all of its settings. Use the arrow keys to move between cues.",
     "layout": {
       "label": "Cue sheet layout",
       "vertical": "Vertical",
@@ -1358,6 +1359,38 @@
       "mark": "Mark (move in black): when a light is off before this cue, its position, colour and beam changes for this cue are set in the dark during the cue before, so you never see it move. Switch it off for this cue to let those lights move when the cue runs.",
       "notes": "Your own notes about the cue, such as what to watch for. They do not change the lights."
     }
+  },
+  "cueEdit": {
+    "title": "Edit cue {{number}}",
+    "titleNamed": "Edit cue {{number}} · {{name}}",
+    "description": "Number, name, timing, trigger, link, notes, values and effects of this cue. Apply or OK saves the General and Timing tabs as one change you can undo. Contents and Effects change the cue as you edit them.",
+    "readOnly": "You can look at everything in this cue, but you cannot change it.",
+    "tabs": "Cue settings",
+    "tab": {
+      "general": "General",
+      "timing": "Timing",
+      "contents": "Contents",
+      "effects": "Effects"
+    },
+    "mark": "Mark (move in black)",
+    "externalRef": "Made from Planning Center plan {{plan}}, item {{item}}.",
+    "fade": "Fade time (seconds)",
+    "curve": "Fade curve",
+    "curveHint": "The shape of the fade. Linear is an even fade, Ease starts and ends gently, Snap changes at once.",
+    "curveOption": {
+      "linear": "Linear",
+      "ease": "Ease",
+      "snap": "Snap"
+    },
+    "waitSeconds": "Wait (seconds)",
+    "loopCount": "Loop count",
+    "loopHint": "How many times the link jumps. Leave empty to jump every time.",
+    "loopInvalid": "Enter a whole number of 1 or more, or leave it empty.",
+    "liveNote": "Changes on this tab are saved as you make them. Each one can be undone with Undo.",
+    "contentsReadOnly": "These are the values and effects the cue records. They cannot be changed with your role.",
+    "noEffects": "This cue does not run or stop any effects.",
+    "apply": "Apply",
+    "ok": "OK"
   },
   "cueEditor": {
     "panelTitle": "Cue Editor",

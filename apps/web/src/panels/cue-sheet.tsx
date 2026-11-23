@@ -50,6 +50,8 @@ import { CueFill } from './cue-fill.js';
 import type { CueFillState } from './cue-fill.js';
 import { dropPositionOf, interactionProps } from './cue-dnd.js';
 import type { CueInteraction, DropPosition } from './cue-dnd.js';
+import { CueEditDialog } from './cue-edit-dialog.js';
+import type { CueEditTarget } from './cue-edit-dialog.js';
 import { CueStrip } from './cue-strip.js';
 import type { CellRef } from './cell-editor.js';
 import grid from './grid.module.css';
@@ -133,7 +135,9 @@ export function CueSheetView(props: CueSheetViewProps) {
   const [dialog, setDialog] = useState<'delete' | 'renumber' | 'import' | 'sync' | null>(null);
   const [timecodeTarget, setTimecodeTarget] = useState<TimecodeTriggerTarget | null>(null);
   const [busy, setBusy] = useState(false);
-  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; cueId: string } | null>(null);
+  /** The cue open in the Edit dialog (right-click, Edit…). */
+  const [editingCue, setEditingCue] = useState<CueEditTarget | null>(null);
   const [pasteSpecial, setPasteSpecial] = useState(false);
   const [dragging, setDragging] = useState<string | null>(null);
   const [over, setOver] = useState<{ id: string; position: DropPosition } | null>(null);
@@ -553,14 +557,22 @@ export function CueSheetView(props: CueSheetViewProps) {
         selectRows([id]);
         anchor.current = id;
       }
-      setMenu({ x: event.clientX, y: event.clientY });
+      setMenu({ x: event.clientX, y: event.clientY, cueId: id });
     },
   };
 
   const menuItems: ContextMenuItem[] = [
     {
+      id: 'edit',
+      label: t('cueMenu.edit'),
+      onSelect: () => {
+        if (menu) setEditingCue({ cuelistId, cueId: menu.cueId });
+      },
+    },
+    {
       id: 'copy',
       label: t('cueMenu.copy'),
+      separatorBefore: true,
       shortcut: 'Ctrl+C',
       disabled: selection.length === 0,
       onSelect: copySelected,
@@ -1182,6 +1194,14 @@ export function CueSheetView(props: CueSheetViewProps) {
           onClose={closeMenu}
         />
       ) : null}
+      <CueEditDialog
+        target={editingCue}
+        editable={editable}
+        onClose={() => {
+          setEditingCue(null);
+          scroller.current?.focus();
+        }}
+      />
       {canEdit ? (
         <>
           <PasteSpecialDialog
