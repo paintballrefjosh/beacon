@@ -264,13 +264,13 @@ describe('the default layouts as dockview builds them', () => {
     return { api: api as unknown as DockviewApi, added };
   }
 
-  it('2D: a right column of 25% of the width, the cuelists 30% of the height above the plan', () => {
+  it('2D: a right column of 25% of the width, the cuelists 36% of the height above the plan', () => {
     const { api, added } = sizedStub();
     applyLayoutSpec(api, PAGE_LAYOUTS['2d'], title);
     const byId = (id: string) => added.find((options) => options['id'] === id);
     expect(byId('plan2d')).toBeDefined();
     expect(byId('programmer')?.['initialWidth']).toBe(250);
-    expect(byId('cuelistTabs')?.['initialHeight']).toBe(240);
+    expect(byId('cuelistTabs')?.['initialHeight']).toBe(288);
     // The masters sit under the programmer, 38% of its column.
     expect(byId('playback')?.['initialHeight']).toBe(304);
   });
