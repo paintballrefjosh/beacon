@@ -111,7 +111,8 @@ export const libraryKeys = {
   all: ['library'] as const,
   status: ['library', 'status'] as const,
   manufacturers: ['library', 'manufacturers'] as const,
-  search: (q: string, manufacturer: string) => ['library', 'search', q, manufacturer] as const,
+  search: (q: string, manufacturer: string, source = '') =>
+    ['library', 'search', q, manufacturer, source] as const,
   fixture: (key: string) => ['library', 'fixture', key] as const,
 };
 
@@ -168,13 +169,18 @@ export function useLibraryManufacturers() {
   });
 }
 
-export function useLibrarySearch(q: string, manufacturer: string, limit = 60) {
+export function useLibrarySearch(
+  q: string,
+  manufacturer: string,
+  limit = 60,
+  source?: 'user' | 'ofl',
+) {
   const client = useClient();
   return useQuery({
-    queryKey: libraryKeys.search(q, manufacturer),
+    queryKey: libraryKeys.search(q, manufacturer, source),
     queryFn: () =>
       client.request('GET', '/library/search', {
-        query: { q, manufacturer: manufacturer || undefined, limit },
+        query: { q, manufacturer: manufacturer || undefined, source, limit },
         schema: librarySearchSchema,
       }),
     retry: false,

@@ -5,10 +5,12 @@ import { clockPanel } from './clock.js';
 import { cueEditorPanel } from './cue-editor.js';
 import { cuelistTabsPanel } from './cuelist-tabs.js';
 import { effectsPanel } from './effects.js';
+import { fixtureDetailsPanel } from './fixture-details.js';
 import { fixtureInspectorPanel } from './fixture-inspector.js';
 import { groupsPanel } from './groups.js';
 import { libraryPanel } from './library.js';
 import { outputMonitorPanel } from './output-monitor.js';
+import { patchAddPanel } from './patch-add.js';
 import { patchPanel } from './patch.js';
 import { plan2dPanel } from './plan2d.js';
 import { playbackPanel } from './playback.js';
@@ -36,6 +38,8 @@ export const PANELS: readonly PanelDefinition[] = [
   plan2dPanel,
   fixtureInspectorPanel,
   patchPanel,
+  fixtureDetailsPanel,
+  patchAddPanel,
   groupsPanel,
   presetsPanel,
   cuelistTabsPanel,

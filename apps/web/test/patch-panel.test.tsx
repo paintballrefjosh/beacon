@@ -23,7 +23,11 @@ function rigWith(...fixtures: (typeof f101)[]) {
 
 const rowOf = (name: string) => screen.getByText(name).closest('[role="row"]') as HTMLElement;
 
-beforeEach(() => fixtureSelection.clear());
+beforeEach(() => {
+  fixtureSelection.clear();
+  // These tests drive the spreadsheet; the grid is the default view.
+  localStorage.setItem('beacon.patch.view', 'list');
+});
 
 describe('Patch panel', () => {
   it('shows a friendly empty state with an Add fixtures button', async () => {

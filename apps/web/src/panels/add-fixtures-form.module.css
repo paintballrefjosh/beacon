@@ -1,14 +1,25 @@
+.wrap {
+  container-type: inline-size;
+  container-name: addform;
+}
+
 .layout {
   display: grid;
-  grid-template-columns: minmax(240px, 1fr) minmax(300px, 1.2fr);
+  grid-template-columns: 1fr;
   gap: var(--space-4);
   align-items: start;
 }
 
-@media (max-width: 720px) {
+/* Wide enough (the dialog, or a wide panel): chooser and settings side by side. */
+@container addform (min-width: 640px) {
   .layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(240px, 1fr) minmax(300px, 1.2fr);
   }
+}
+
+/* The dockable panel keeps its list short so the form below is reachable. */
+.panelLayout .results {
+  max-height: 200px;
 }
 
 .chooser,
@@ -150,4 +161,30 @@
 .footer {
   grid-column: 1 / -1;
   margin-top: 0;
+}
+
+.hint {
+  margin: 0;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+.autoRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.danger {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  background: var(--danger-bg);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+}
+
+.overlapRow td {
+  color: var(--danger);
 }

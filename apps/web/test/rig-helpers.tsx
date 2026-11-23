@@ -125,6 +125,7 @@ export class FakeRig {
     entries: [],
     details: {},
   };
+  rdm: { lines: unknown[]; devices: Record<string, unknown[]> } = { lines: [], devices: {} };
   importResult: unknown = null;
   importError: Error | null = null;
   nextFree: unknown = { universe: 1, length: 3, address: 1, suggestion: null };
@@ -154,6 +155,11 @@ export class FakeRig {
         return { universes: [], unpatched: [], conflicts: this.conflicts };
       }
       if (path === '/patch/next-free') return this.nextFree;
+      if (path === '/rdm/lines') return this.rdm.lines;
+      if (path.startsWith('/rdm/lines/') && path.endsWith('/devices')) {
+        const id = decodeURIComponent(path.slice('/rdm/lines/'.length, -'/devices'.length));
+        return this.rdm.devices[id] ?? [];
+      }
       if (path === '/library/status') {
         return {
           available: this.library.available,
@@ -168,10 +174,12 @@ export class FakeRig {
         };
       }
       if (path === '/library/search') {
-        const params = options?.['query'] as { q?: string } | undefined;
+        const params = options?.['query'] as { q?: string; source?: string } | undefined;
         const query = (params?.q ?? '').toLowerCase();
-        const results = this.library.entries.filter((e) =>
-          JSON.stringify(e).toLowerCase().includes(query),
+        const results = this.library.entries.filter(
+          (e) =>
+            JSON.stringify(e).toLowerCase().includes(query) &&
+            (params?.source === undefined || (e as { source?: string }).source === params.source),
         );
         return { available: this.library.available, results };
       }

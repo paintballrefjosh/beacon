@@ -1,7 +1,7 @@
 import { DIMMER_CURVES, fixtureMove, fixtureUpdate } from '@beacon/core';
 import type { CommandRawInput, Fixture } from '@beacon/core';
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { profileMap, useFixtures, useProfiles } from '../api/rig-queries.js';
 import { useCan, useClient } from '../api/session.js';
@@ -21,6 +21,7 @@ import { useFixtureSelection } from '../state/selection.js';
 import controls from '../ui/controls.module.css';
 import { useToast } from '../ui/toast.js';
 import panel from '../ui/panel.module.css';
+import { CommitField } from './commit-field.js';
 import { EditTargetBanner } from './edit-target-banner.js';
 import { InspectorValues } from './inspector-values.js';
 import { InspectorIcon } from './plan/icons.js';
@@ -28,100 +29,6 @@ import { definePanel } from './panel-definition.js';
 import styles from './fixture-inspector.module.css';
 
 const MIXED = '—';
-
-interface CommitFieldProps {
-  label: string;
-  /** What the field shows now: the common value, or nothing when mixed. */
-  value: string;
-  mixed: boolean;
-  disabled: boolean;
-  type?: 'text' | 'number' | 'textarea';
-  unit?: string;
-  /** Validate and apply `text`; return an error message to keep the field open, or `null`. */
-  onCommit: (text: string) => string | null | Promise<string | null>;
-}
-
-/** A text field that applies its value when focus leaves it or Enter is pressed. */
-function CommitField({
-  label,
-  value,
-  mixed,
-  disabled,
-  type = 'text',
-  unit,
-  onCommit,
-}: CommitFieldProps) {
-  const id = useId();
-  const [text, setText] = useState(value);
-  const [error, setError] = useState<string | null>(null);
-  const focused = useRef(false);
-
-  // Follow the data while the user is not typing.
-  useEffect(() => {
-    if (!focused.current) {
-      setText(value);
-      setError(null);
-    }
-  }, [value]);
-
-  const commit = () => {
-    focused.current = false;
-    if (text === value) {
-      setError(null);
-      return;
-    }
-    if (mixed && text === '') return;
-    const result = onCommit(text);
-    if (typeof result === 'string' || result === null) setError(result);
-    else void result.then(setError);
-  };
-
-  const common = {
-    id,
-    className: type === 'textarea' ? `${controls.input} ${styles.textarea}` : controls.input,
-    value: text,
-    disabled,
-    placeholder: mixed ? MIXED : undefined,
-    'aria-invalid': error ? true : undefined,
-    'aria-describedby': error ? `${id}-error` : undefined,
-    onFocus: () => {
-      focused.current = true;
-    },
-    onBlur: commit,
-  };
-
-  return (
-    <div className={controls.field}>
-      <label className={controls.label} htmlFor={id}>
-        {label}
-        {unit ? <span className={styles.unit}> ({unit})</span> : null}
-      </label>
-      {type === 'textarea' ? (
-        <textarea {...common} rows={3} onChange={(event) => setText(event.target.value)} />
-      ) : (
-        <input
-          {...common}
-          type="text"
-          inputMode={type === 'number' ? 'decimal' : undefined}
-          onChange={(event) => setText(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') event.currentTarget.blur();
-            if (event.key === 'Escape') {
-              setText(value);
-              setError(null);
-              event.currentTarget.blur();
-            }
-          }}
-        />
-      )}
-      {error ? (
-        <span id={`${id}-error`} className={controls.error} role="alert">
-          {error}
-        </span>
-      ) : null}
-    </div>
-  );
-}
 
 function CheckField(props: {
   label: string;

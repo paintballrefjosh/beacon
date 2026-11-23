@@ -421,6 +421,7 @@ test('M9: a room model through the scene dialog, and an MVR through the import w
 
   // The same fixtures are in Patch.
   await page.getByRole('tab', { name: 'Patch' }).click();
+  await page.getByTestId('patch-view-toggle').getByRole('button', { name: 'List' }).click();
   await expect(page.getByText('Beam 3')).toBeVisible();
   await expect(page.getByText('Beam 4')).toBeVisible();
   await shot(page, 'patch-imported');
