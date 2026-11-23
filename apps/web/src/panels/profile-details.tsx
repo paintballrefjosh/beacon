@@ -117,13 +117,23 @@ export function ProfileDetails({
   profile,
   license,
   heading,
+  modeIndex: controlledIndex,
+  onModeIndexChange,
 }: {
   profile: FixtureProfile;
   license?: { name: string; attribution: string; url: string } | undefined;
   heading?: 'h2' | 'h3';
+  /** The mode shown, when the parent keeps track of it (the Library's "Use in patch"). */
+  modeIndex?: number;
+  onModeIndexChange?: (index: number) => void;
 }) {
   const { t } = useTranslation();
-  const [modeIndex, setModeIndex] = useState(0);
+  const [ownIndex, setOwnIndex] = useState(0);
+  const modeIndex = controlledIndex ?? ownIndex;
+  const setModeIndex = (index: number) => {
+    setOwnIndex(index);
+    onModeIndexChange?.(index);
+  };
   const mode = profile.modes[Math.min(modeIndex, profile.modes.length - 1)] as FixtureMode;
   const Heading = heading ?? 'h2';
   const physical = profile.physical;

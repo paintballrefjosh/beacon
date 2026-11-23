@@ -35,6 +35,8 @@ const searchQuery = z.object({
   q: z.string().max(200).default(''),
   manufacturer: z.string().max(200).optional(),
   category: z.string().max(100).optional(),
+  /** Only the user library (`user`) or only the bundled Open Fixture Library (`ofl`). */
+  source: z.enum(['user', 'ofl']).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),
 });
 
@@ -115,8 +117,9 @@ export function libraryRoutes(deps: RouteDeps): RouteDef[] {
       path: '/library/search',
       summary: 'Search the fixture library',
       description:
-        'Search by manufacturer and model text (`q`), optionally restricted to a manufacturer or ' +
-        'category. Includes fixtures saved in the user library (`source: "user"`).',
+        'Search by manufacturer and model text (`q`), optionally restricted to a manufacturer, ' +
+        'category or source (`source=user` lists only the user library). Includes fixtures saved ' +
+        'in the user library (`source: "user"`).',
       tags: ['Library'],
       auth: { permission: 'show.view' },
       query: searchQuery,
@@ -127,6 +130,7 @@ export function libraryRoutes(deps: RouteDeps): RouteDef[] {
           limit: query.limit,
           ...(query.manufacturer ? { manufacturer: query.manufacturer } : {}),
           ...(query.category ? { category: query.category } : {}),
+          ...(query.source ? { source: query.source } : {}),
         });
         return {
           available: status.available,

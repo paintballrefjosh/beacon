@@ -55,6 +55,8 @@ export interface SearchOptions {
   manufacturer?: string;
   /** Restrict to a category such as `Moving Head` (case-insensitive). */
   category?: string;
+  /** Restrict to one source: `user` for the saved/imported profiles, `ofl` for the bundled data. */
+  source?: 'user' | 'ofl';
   /** Maximum number of results (default 50). */
   limit?: number;
 }

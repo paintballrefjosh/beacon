@@ -1,9 +1,11 @@
 import { BeaconError } from '@beacon/core';
-import { screen, waitFor, within } from '@testing-library/react';
+import { createEvent, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PanelProps } from '../src/panels/panel-definition.js';
 import { libraryPanel } from '../src/panels/library.js';
+import { PATCH_DND_TYPE } from '../src/lib/patch-dnd.js';
+import { patchAddStore } from '../src/state/patch-add.js';
 import { profileEditorRequest } from '../src/state/profile-editor.js';
 import { FakeRig, makeFixture, makeProfile, renderSignedIn } from './rig-helpers.js';
 
@@ -56,7 +58,10 @@ function renderPanel(r: FakeRig, role: 'admin' | 'operator' | 'programmer' = 'ad
   return { ...view, api };
 }
 
-beforeEach(() => profileEditorRequest.clear());
+beforeEach(() => {
+  profileEditorRequest.clear();
+  patchAddStore.reset();
+});
 
 describe('Fixture Library panel', () => {
   it('lists library fixtures and shows channels, modes and the license on selection', async () => {
@@ -143,6 +148,109 @@ describe('Fixture Library panel', () => {
     await user.click(await screen.findByRole('button', { name: 'Add fixtures…' }));
     const dialog = await screen.findByRole('dialog');
     expect(await within(dialog).findByText('Chauvet DJ Rogue R2 Wash')).toBeInTheDocument();
+  });
+
+  it('lists the bundled library and the custom profiles, and can show only the custom ones', async () => {
+    const user = userEvent.setup();
+    const r = rig();
+    r.library.entries.push({
+      key: 'user/acme/blinder',
+      source: 'user',
+      manufacturer: 'Acme',
+      model: 'Mega Blinder',
+      categories: ['Blinder'],
+      modes: [{ name: 'default', footprint: 2 }],
+    });
+    renderPanel(r);
+    const list = await screen.findByRole('list', { name: 'Library fixture types' });
+    expect(await within(list).findByRole('button', { name: /Rogue R2 Wash/ })).toBeInTheDocument();
+    const custom = within(list).getByRole('button', { name: /Mega Blinder/ });
+    expect(custom).toHaveTextContent('Custom');
+    expect(within(list).getByRole('button', { name: /Rogue R2 Wash/ })).not.toHaveTextContent(
+      'Custom',
+    );
+
+    await user.click(screen.getByLabelText('Custom only'));
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: /Rogue R2 Wash/ })).not.toBeInTheDocument(),
+    );
+    expect(screen.getByRole('button', { name: /Mega Blinder/ })).toBeInTheDocument();
+    const last = r.requestsTo('GET', '/library/search').at(-1);
+    expect(last?.options).toMatchObject({ query: { source: 'user' } });
+
+    await user.click(screen.getByLabelText('Custom only'));
+    expect(await screen.findByRole('button', { name: /Rogue R2 Wash/ })).toBeInTheDocument();
+  });
+
+  it('searches by manufacturer and model', async () => {
+    const user = userEvent.setup();
+    const r = rig();
+    r.library.entries.push({
+      key: 'user/acme/blinder',
+      source: 'user',
+      manufacturer: 'Acme',
+      model: 'Mega Blinder',
+      categories: ['Blinder'],
+      modes: [{ name: 'default', footprint: 2 }],
+    });
+    renderPanel(r);
+    await screen.findByRole('button', { name: /Rogue R2 Wash/ });
+    await user.type(screen.getByLabelText('Search'), 'blinder');
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: /Rogue R2 Wash/ })).not.toBeInTheDocument(),
+    );
+    expect(screen.getByRole('button', { name: /Mega Blinder/ })).toBeInTheDocument();
+  });
+
+  it('"Use in patch" hands the type and the mode being looked at to the Add Fixtures panel', async () => {
+    const user = userEvent.setup();
+    const { api } = renderPanel(rig());
+    await user.click(await screen.findByRole('button', { name: /Rogue R2 Wash/ }));
+    await user.click(await screen.findByRole('tab', { name: /7-channel/ }));
+    await user.click(screen.getByRole('button', { name: 'Use in patch' }));
+    expect(patchAddStore.get()).toMatchObject({
+      choice: { kind: 'library', key: KEY },
+      modeIndex: 1,
+    });
+    expect(api.addPanel).toHaveBeenCalledWith(expect.objectContaining({ component: 'patchAdd' }));
+  });
+
+  it('"Use in patch" works for a type already in this venue too', async () => {
+    const user = userEvent.setup();
+    renderPanel(rig());
+    await user.click(await screen.findByRole('tab', { name: 'This venue' }));
+    await user.click(await screen.findByRole('button', { name: /SlimPAR 56/ }));
+    await user.click(await screen.findByRole('button', { name: 'Use in patch' }));
+    expect(patchAddStore.get()).toMatchObject({
+      choice: { kind: 'venue', profileId: venueProfile.id },
+      modeIndex: 0,
+    });
+  });
+
+  it('lets an admin drag a type onto the grid, and gives viewers no patch actions', async () => {
+    const user = userEvent.setup();
+    const { unmount } = renderPanel(rig());
+    const item = await screen.findByRole('button', { name: /Rogue R2 Wash/ });
+    expect(item).toHaveAttribute('draggable', 'true');
+    const store = new Map<string, string>();
+    const event = createEvent.dragStart(item);
+    Object.defineProperty(event, 'dataTransfer', {
+      value: { setData: (k: string, v: string) => store.set(k, v), effectAllowed: 'none' },
+    });
+    fireEvent(item, event);
+    expect(JSON.parse(store.get(PATCH_DND_TYPE) ?? '{}')).toEqual({
+      kind: 'profile',
+      choice: { kind: 'library', key: KEY },
+      modeIndex: 0,
+    });
+    unmount();
+
+    renderPanel(rig(), 'operator');
+    const viewerItem = await screen.findByRole('button', { name: /Rogue R2 Wash/ });
+    expect(viewerItem).toHaveAttribute('draggable', 'false');
+    await user.click(viewerItem);
+    await screen.findByRole('heading', { name: 'Chauvet DJ Rogue R2 Wash' });
+    expect(screen.queryByRole('button', { name: 'Use in patch' })).not.toBeInTheDocument();
   });
 
   it('hides editing actions from viewers without library.edit', async () => {

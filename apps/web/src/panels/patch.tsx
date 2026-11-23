@@ -2,8 +2,6 @@ import {
   BeaconError,
   fixtureDelete,
   fixtureUnpatch,
-  fixtureUpdate,
-  fixturePatch,
   redo as redoCommand,
   undo as undoCommand,
 } from '@beacon/core';
@@ -13,9 +11,8 @@ import { useTranslation } from 'react-i18next';
 import { useFixtures, useHistory, usePatchMap, useProfiles } from '../api/rig.js';
 import { useCan } from '../api/session.js';
 import { useRigRun } from '../api/use-rig-run.js';
-import { describeError } from '../lib/command-errors.js';
 import { errorMessage } from '../lib/errors.js';
-import { buildRows, formatAddress, parseAddressInput } from '../lib/patch-rows.js';
+import { buildRows } from '../lib/patch-rows.js';
 import type { PatchRow } from '../lib/patch-rows.js';
 import { fixtureSelection, useFixtureSelection } from '../state/selection.js';
 import { Button } from '../ui/button.js';
@@ -29,21 +26,22 @@ import { FixtureEditDialog } from './fixture-edit-dialog.js';
 import { definePanel } from './panel-definition.js';
 import { PatchSequentialDialog, RenumberDialog } from './patch-dialogs.js';
 import { PatchTable } from './patch-table.js';
-import { PatchUniverses } from './patch-universes.js';
-import type { EditField, EditResult } from './patch-table.js';
+import { PatchGrid } from './patch-grid.js';
+import { usePatchDrop } from './use-patch-drop.js';
+import { usePatchEdits } from './use-patch-edits.js';
 import styles from './patch.module.css';
 
 type DialogKind = 'add' | 'patch' | 'renumber' | 'delete' | 'mvr' | null;
-type PatchView = 'list' | 'universes';
+type PatchView = 'grid' | 'list';
 
 const VIEW_KEY = 'beacon.patch.view';
 
-/** The view last used in this browser (the list when there is none or storage is blocked). */
+/** The view last used in this browser (the grid when there is none or storage is blocked). */
 function readView(): PatchView {
   try {
-    return globalThis.localStorage.getItem(VIEW_KEY) === 'universes' ? 'universes' : 'list';
+    return globalThis.localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'grid';
   } catch {
-    return 'list';
+    return 'grid';
   }
 }
 
@@ -106,60 +104,8 @@ function PatchPanel() {
   const undoEntry = history.data?.undo[0];
   const redoEntry = history.data?.redo[0];
 
-  const onEdit = async (
-    row: PatchRow,
-    field: EditField,
-    text: string,
-    force: boolean,
-  ): Promise<EditResult> => {
-    const fail = (message: string): EditResult => ({
-      ok: false,
-      message,
-      details: [],
-      canForce: false,
-    });
-    try {
-      if (field === 'name') {
-        const name = text.trim();
-        if (!name) return fail(t('patch.nameRequired'));
-        await run(fixtureUpdate, { updates: [{ id: row.id, name }] });
-      } else if (field === 'number') {
-        const value = text.trim();
-        const number = Number(value);
-        if (!/^\d+$/.test(value) || !Number.isInteger(number) || number < 1) {
-          return fail(t('patch.numberInvalid'));
-        }
-        await run(fixtureUpdate, { updates: [{ id: row.id, number }] });
-      } else {
-        const parsed = parseAddressInput(text, row.universe);
-        if (parsed.kind === 'error') return fail(t(`patch.addressError.${parsed.reason}`));
-        if (parsed.kind === 'unpatch') {
-          await run(fixtureUnpatch, { ids: [row.id] });
-        } else {
-          await run(fixturePatch, {
-            assignments: [{ id: row.id, universe: parsed.universe, address: parsed.address }],
-            allowOverlap: force,
-          });
-        }
-      }
-      return { ok: true };
-    } catch (error) {
-      const described = describeError(t, error);
-      return {
-        ok: false,
-        message: described.message,
-        details: described.details,
-        canForce: field === 'address' && described.overlaps !== null,
-      };
-    }
-  };
-
-  /** A block dragged to a new start address on the universe map. */
-  const moveFixture = async (row: PatchRow, universe: number, address: number) => {
-    const result = await onEdit(row, 'address', formatAddress(universe, address), false);
-    if (result.ok) return null;
-    return [result.message, ...result.details].join(' ');
-  };
+  const { edit: onEdit, move: moveFixture } = usePatchEdits();
+  const dropPayload = usePatchDrop(allRows);
 
   const guarded = async (action: () => Promise<void>) => {
     setBusy(true);
@@ -254,14 +200,17 @@ function PatchPanel() {
     );
   } else {
     body =
-      view === 'universes' ? (
-        <PatchUniverses
+      view === 'grid' ? (
+        <PatchGrid
           rows={allRows}
           selection={selection}
           onSelectionChange={(ids) => fixtureSelection.set(ids)}
           canEdit={canEdit}
           onEditRow={(row) => setEditId(row.id)}
+          onReaddress={() => setDialog('patch')}
+          onDeleteSelected={() => setDialog('delete')}
           onMove={moveFixture}
+          onDropPayload={dropPayload}
         />
       ) : (
         <PatchTable
@@ -359,7 +308,7 @@ function PatchPanel() {
             aria-label={t('patchView.toggle')}
             data-testid="patch-view-toggle"
           >
-            {(['list', 'universes'] as const).map((kind) => (
+            {(['grid', 'list'] as const).map((kind) => (
               <button
                 key={kind}
                 type="button"
@@ -368,7 +317,7 @@ function PatchPanel() {
                 data-view={kind}
                 onClick={() => setView(kind)}
               >
-                {t(kind === 'list' ? 'patchView.list' : 'patchView.universesView')}
+                {t(kind === 'list' ? 'patchView.list' : 'patchGrid.gridView')}
               </button>
             ))}
           </div>

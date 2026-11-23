@@ -26,9 +26,10 @@ const rowOf = (name: string) => screen.getByText(name).closest('[role="row"]') a
 beforeEach(() => {
   fixtureSelection.clear();
   try {
-    localStorage.clear();
+    // These tests drive the spreadsheet; the grid is the default view.
+    localStorage.setItem('beacon.patch.view', 'list');
   } catch {
-    // no storage: the view just starts as the list
+    // no storage: the view starts as the grid
   }
 });
 
@@ -272,53 +273,53 @@ describe('Patch: the Edit button and dialog', () => {
   });
 });
 
-describe('Patch: the List / Universes view toggle', () => {
-  it('starts on the list, switches to the universe map and back, and remembers the choice', async () => {
+describe('Patch: the Grid / List view toggle', () => {
+  it('starts on the grid, switches to the list and back, and remembers the choice', async () => {
     const user = userEvent.setup();
+    localStorage.removeItem('beacon.patch.view');
     const rig = rigWith(front1, front2, spare);
     const first = renderSignedIn(<PatchPanel {...panelProps} />, { rig });
-    await screen.findByText('Front 1');
-    const toggle = screen.getByTestId('patch-view-toggle');
-    expect(within(toggle).getByRole('button', { name: 'List' })).toHaveAttribute(
+    const toggle = await screen.findByTestId('patch-view-toggle');
+    expect(within(toggle).getByRole('button', { name: 'Grid' })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
-    expect(screen.getByRole('grid', { name: 'Fixtures' })).toBeInTheDocument();
-
-    await user.click(within(toggle).getByRole('button', { name: 'Universes' }));
-    expect(screen.getByTestId('patch-universes')).toBeInTheDocument();
+    expect(screen.getByTestId('patch-grid')).toBeInTheDocument();
     expect(screen.queryByRole('grid', { name: 'Fixtures' })).toBeNull();
     // The toolbar and the summary stay.
     expect(screen.getByRole('button', { name: 'Add fixtures' })).toBeInTheDocument();
     expect(screen.getByText(/3 fixtures/)).toBeInTheDocument();
 
+    await user.click(within(toggle).getByRole('button', { name: 'List' }));
+    expect(await screen.findByRole('grid', { name: 'Fixtures' })).toBeInTheDocument();
+    expect(screen.queryByTestId('patch-grid')).toBeNull();
+
     first.unmount();
     renderSignedIn(<PatchPanel {...panelProps} />, { rig });
-    expect(await screen.findByTestId('patch-universes')).toBeInTheDocument();
-    await user.click(
-      within(screen.getByTestId('patch-view-toggle')).getByRole('button', { name: 'List' }),
-    );
     expect(await screen.findByRole('grid', { name: 'Fixtures' })).toBeInTheDocument();
+    await user.click(
+      within(screen.getByTestId('patch-view-toggle')).getByRole('button', { name: 'Grid' }),
+    );
+    expect(await screen.findByTestId('patch-grid')).toBeInTheDocument();
   });
 
   it('keeps the selection when switching view', async () => {
     const user = userEvent.setup();
     renderSignedIn(<PatchPanel {...panelProps} />, { rig: rigWith(front1, front2) });
     await user.click(await screen.findByText('Front 2'));
-    await user.click(screen.getByRole('button', { name: 'Universes' }));
+    await user.click(screen.getByRole('button', { name: 'Grid' }));
     expect(screen.getByRole('button', { name: /^102 Front 2/ })).toHaveAttribute(
       'aria-pressed',
       'true',
     );
   });
 
-  it('moving a block runs the same address edit as the table', async () => {
+  it('a double-click on a fixture in the grid opens the edit dialog', async () => {
     const rig = rigWith(front1);
     const user = userEvent.setup();
     renderSignedIn(<PatchPanel {...panelProps} />, { rig });
     await screen.findByText('Front 1');
-    await user.click(screen.getByRole('button', { name: 'Universes' }));
-    // A double-click opens the dialog from the map too.
+    await user.click(screen.getByRole('button', { name: 'Grid' }));
     await user.dblClick(screen.getByRole('button', { name: /^101 Front 1/ }));
     expect(
       await screen.findByRole('dialog', { name: 'Edit fixture 101 Front 1' }),

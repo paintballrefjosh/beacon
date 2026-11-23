@@ -71,6 +71,8 @@ test('admin imports a fixture, patches it, edits the address and live-tests the 
   await shot(page, 'add-fixtures');
   await dialog.getByRole('button', { name: 'Add 4 fixtures' }).click();
   await expect(dialog).toHaveCount(0);
+  // The spreadsheet (List) view is where the addresses are edited in place.
+  await page.getByTestId('patch-view-toggle').getByRole('button', { name: 'List' }).click();
   await expect(page.getByRole('row').filter({ hasText: 'COREpar 40 USB 1' }).first()).toBeVisible();
 
   // Select a row with the keyboard and edit the address of the second one inline.

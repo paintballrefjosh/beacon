@@ -341,6 +341,18 @@ describe('user library', () => {
     expect(search.body.results).toEqual([
       expect.objectContaining({ key: 'user/chauvet/corepar-40-usb', source: 'user' }),
     ]);
+    // `source=user` lists only the custom profiles, whatever else matches.
+    const custom = await api<SearchBody>(ctx.server, 'GET', v1('/library/search'), {
+      cookie: ctx.operator,
+      query: { source: 'user' },
+    });
+    expect(custom.body.results.map((r) => r.key)).toEqual(['user/chauvet/corepar-40-usb']);
+    const bundled = await api<SearchBody>(ctx.server, 'GET', v1('/library/search'), {
+      cookie: ctx.operator,
+      query: { source: 'ofl' },
+    });
+    expect(bundled.body.results).toHaveLength(3);
+    expect(bundled.body.results.every((r) => r.source === 'ofl')).toBe(true);
     const status = await api<{ counts: { user: number; total: number } }>(
       ctx.server,
       'GET',

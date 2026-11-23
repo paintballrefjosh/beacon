@@ -138,6 +138,7 @@ export class FixtureLibrary {
     const scored: { p: Prepared; s: number }[] = [];
     for (const p of this.prepared) {
       if (man !== undefined && p.manufacturer !== man) continue;
+      if (options.source !== undefined && p.entry.source !== options.source) continue;
       if (cat !== undefined && !p.categories.includes(cat)) continue;
       if (tokens.length === 0) {
         scored.push({ p, s: 0 });

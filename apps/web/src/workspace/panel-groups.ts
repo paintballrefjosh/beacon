@@ -30,6 +30,8 @@ const GROUP_OF: Readonly<Record<string, PanelGroupId>> = {
   effects: 'program',
   aiReview: 'program',
   patch: 'rig',
+  fixtureDetails: 'rig',
+  patchAdd: 'rig',
   library: 'rig',
   profileEditor: 'rig',
   fixtureInspector: 'rig',

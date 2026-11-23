@@ -34,6 +34,8 @@ import type { FixtureChoice } from './add-fixtures-dialog.js';
 import { LibraryImportDialog } from './library-import-dialog.js';
 import styles from './library.module.css';
 import { focusOrOpenPanel } from './open-panel.js';
+import { writePatchDrag } from '../lib/patch-dnd.js';
+import { patchAddStore } from '../state/patch-add.js';
 import { definePanel } from './panel-definition.js';
 import type { PanelProps } from './panel-definition.js';
 import { ProfileDetails } from './profile-details.js';
@@ -61,6 +63,8 @@ function LibraryPanel(props: PanelProps) {
   const [manufacturer, setManufacturer] = useState('');
   const [selected, setSelected] = useState<Selected>(null);
   const [importOpen, setImportOpen] = useState(false);
+  const [customOnly, setCustomOnly] = useState(false);
+  const [modeIndex, setModeIndex] = useState(0);
   const [dropped, setDropped] = useState<File | null>(null);
   const [dragging, setDragging] = useState(false);
   const [addChoice, setAddChoice] = useState<FixtureChoice | null>(null);
@@ -71,7 +75,7 @@ function LibraryPanel(props: PanelProps) {
   const debounced = useDebounced(query, 250);
   const status = useLibraryStatus();
   const manufacturers = useLibraryManufacturers();
-  const search = useLibrarySearch(debounced, manufacturer);
+  const search = useLibrarySearch(debounced, manufacturer, 60, customOnly ? 'user' : undefined);
   const venueProfiles = useProfiles();
   const fixtures = useFixtures();
 
@@ -103,6 +107,18 @@ function LibraryPanel(props: PanelProps) {
 
   const openEditor = () =>
     focusOrOpenPanel(props.containerApi, 'profileEditor', t('profileEditor.panelTitle'));
+
+  /** "Use in patch": hand the chosen type and mode to the Add fixtures panel and show it. */
+  const sendToPatch = () => {
+    if (!selected) return;
+    patchAddStore.useProfile(
+      selected.scope === 'venue'
+        ? { kind: 'venue', profileId: selected.profileId }
+        : { kind: 'library', key: selected.key },
+      modeIndex,
+    );
+    focusOrOpenPanel(props.containerApi, 'patchAdd', t('patchAdd.panelTitle'));
+  };
 
   const editCopy = () => {
     if (!shownProfile) return;
@@ -196,8 +212,20 @@ function LibraryPanel(props: PanelProps) {
               <button
                 type="button"
                 className={styles.item}
+                draggable={canPatch}
+                onDragStart={(event) =>
+                  writePatchDrag(event.dataTransfer, {
+                    kind: 'profile',
+                    choice: { kind: 'library', key: entry.key },
+                    modeIndex:
+                      selected?.scope === 'library' && selected.key === entry.key ? modeIndex : 0,
+                  })
+                }
                 aria-current={selected?.scope === 'library' && selected.key === entry.key}
-                onClick={() => setSelected({ scope: 'library', key: entry.key })}
+                onClick={() => {
+                  setSelected({ scope: 'library', key: entry.key });
+                  setModeIndex(0);
+                }}
               >
                 <span className={styles.itemTitle}>
                   <strong>{entry.model}</strong>
@@ -231,8 +259,20 @@ function LibraryPanel(props: PanelProps) {
             <button
               type="button"
               className={styles.item}
+              draggable={canPatch}
+              onDragStart={(event) =>
+                writePatchDrag(event.dataTransfer, {
+                  kind: 'profile',
+                  choice: { kind: 'venue', profileId: p.id },
+                  modeIndex:
+                    selected?.scope === 'venue' && selected.profileId === p.id ? modeIndex : 0,
+                })
+              }
               aria-current={selected?.scope === 'venue' && selected.profileId === p.id}
-              onClick={() => setSelected({ scope: 'venue', profileId: p.id })}
+              onClick={() => {
+                setSelected({ scope: 'venue', profileId: p.id });
+                setModeIndex(0);
+              }}
             >
               <span className={styles.itemTitle}>
                 <strong>{p.model}</strong>
@@ -294,6 +334,16 @@ function LibraryPanel(props: PanelProps) {
             onChange={(event) => setQuery(event.target.value)}
           />
         </Field>
+        {scope === 'library' ? (
+          <label className={`${controls.checkbox} ${styles.customOnly}`}>
+            <input
+              type="checkbox"
+              checked={customOnly}
+              onChange={(event) => setCustomOnly(event.target.checked)}
+            />
+            {t('libraryPatch.customOnly')}
+          </label>
+        ) : null}
         <Field label={t('libraryPanel.manufacturer')}>
           <select
             className={controls.select}
@@ -350,8 +400,12 @@ function LibraryPanel(props: PanelProps) {
             <>
               <div className={styles.actions}>
                 {canPatch ? (
+                  <Button variant="primary" onClick={sendToPatch}>
+                    {t('libraryPatch.useInPatch')}
+                  </Button>
+                ) : null}
+                {canPatch ? (
                   <Button
-                    variant="primary"
                     onClick={() =>
                       setAddChoice(
                         selected.scope === 'venue'
@@ -404,6 +458,8 @@ function LibraryPanel(props: PanelProps) {
               </div>
               <ProfileDetails
                 profile={shownProfile}
+                modeIndex={modeIndex}
+                onModeIndexChange={setModeIndex}
                 license={selected.scope === 'library' ? libraryFixture.data?.license : undefined}
               />
             </>

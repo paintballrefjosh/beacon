@@ -126,6 +126,18 @@ describe('FixtureLibrary.search', () => {
     expect(lib.search('rogue', { manufacturer: 'Cameo' })).toEqual([]);
   });
 
+  it('can restrict to the user library or the bundled data', () => {
+    const mixed = library([
+      ...INDEX,
+      entry('user/acme/blinder', 'Acme', 'Mega Blinder', { source: 'user' }),
+    ]);
+    expect(keys(mixed.search('', { source: 'user' }))).toEqual(['user/acme/blinder']);
+    expect(keys(mixed.search('blinder', { source: 'ofl' }))).toEqual([]);
+    expect(mixed.search('', { source: 'ofl', limit: 100 })).toHaveLength(
+      INDEX.filter((e) => e.source === 'ofl').length,
+    );
+  });
+
   it('honours the limit and returns everything sorted for an empty query', () => {
     expect(lib.search('rogue', { limit: 1 })).toHaveLength(1);
     expect(lib.search('')).toHaveLength(INDEX.length);

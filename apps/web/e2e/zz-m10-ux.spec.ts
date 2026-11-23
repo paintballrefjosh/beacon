@@ -341,6 +341,7 @@ test('patch: what the yellow pill was, and how to edit a patch', async ({ page }
   await signIn(page, 'Admin', '1234');
   await closeAllPanels(page);
   await addPanel(page, /^Patch/);
+  await page.getByTestId('patch-view-toggle').getByRole('button', { name: 'List' }).click();
   const grid = page.getByRole('grid', { name: 'Fixtures' });
   const rowN = (n: number) => grid.locator(`[role="row"][data-number="${n}"]`);
   await expect(rowN(2)).toBeVisible();
@@ -415,13 +416,17 @@ test('patch: what the yellow pill was, and how to edit a patch', async ({ page }
   await setTheme(page, 'Dark');
 });
 
-test('patch: the universe map', async ({ page }) => {
+test('patch: the universe grid', async ({ page }) => {
   await signIn(page, 'Admin', '1234');
   await closeAllPanels(page);
   await addPanel(page, /^Patch/);
+  // The grid is the default view.
   const toggle = page.getByTestId('patch-view-toggle');
-  await toggle.getByRole('button', { name: 'Universes' }).click();
-  const map = page.getByTestId('patch-universes');
+  await expect(toggle.getByRole('button', { name: 'Grid' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  const map = page.getByTestId('patch-grid');
   await expect(map).toBeVisible();
 
   // One tab per universe in use; the first is open. Universe 1 has an overlap (Spare 7 sits on
@@ -429,86 +434,102 @@ test('patch: the universe map', async ({ page }) => {
   const tabs = map.getByRole('tab');
   await expect(tabs).toHaveCount(2);
   await expect(tabs.first()).toHaveAttribute('aria-selected', 'true');
-  await expect(map.getByRole('tabpanel')).toHaveAccessibleName('Universe 1 patch map');
+  await expect(map.getByRole('tabpanel')).toHaveAccessibleName('Universe 1 patch grid');
+  // A selection kept from the previous test replaces the summary with the selection bar: clear it.
+  const clear = map.getByTestId('patch-selection-bar').getByRole('button', { name: 'Clear' });
+  if (await clear.isVisible()) await clear.click();
   await expect(page.getByTestId('patch-universe-summary')).toContainText('1 overlapping range');
   await expect(map.getByRole('list', { name: 'Overlapping addresses' })).toContainText(
     '1.003–1.004 is used by 1 Par 1, 7 Spare 7',
   );
-  await expect(map.locator('[data-overlap]').first()).toBeVisible();
+  await expect(map.locator('[data-conflict="true"]').first()).toBeVisible();
   // 512 addresses, every one a cell.
   expect(await map.locator('[data-address]').count()).toBe(512);
+  // One fixture is not patched: it is listed under the tabs.
+  await expect(page.getByTestId('patch-unpatched-chip')).toHaveText('Not patched (1)');
 
-  // Blocks carry the fixture number and name, and a tooltip with the address range.
+  // The first cell of a fixture carries its name and a tooltip with the address range.
   const par1 = map.getByRole('button', { name: /^1 Par 1/ });
   await expect(par1).toBeVisible();
+  await expect(par1).toContainText('Par 1');
   await expect(par1).toHaveAttribute('title', /1\.001–1\.004 \(4 channels\)/);
-  await expect(par1).toHaveAttribute('data-conflict', 'true');
+  // Only the shared addresses (3 and 4) are marked, not the whole fixture.
+  await expect(map.locator('[data-address="3"]')).toHaveAttribute('data-conflict', 'true');
+  await expect(map.locator('[data-address="1"]')).not.toHaveAttribute('data-conflict', 'true');
   const par4 = map.getByRole('button', { name: /^4 Par 4/ });
   expect(await par4.getAttribute('data-conflict')).toBeNull();
-  await shot(page, 'universe-map-dark');
+  await shot(page, 'universe-grid-dark');
+
+  // Hovering any cell of a fixture outlines all of its cells.
+  await map.locator('[data-address="15"]').hover();
+  await expect(map.locator('[data-address="13"]')).toHaveAttribute('data-hover', 'true');
+  await expect(map.locator('[data-address="16"]')).toHaveAttribute('data-hover', 'true');
+  await expect(map.locator('[data-address="9"]')).not.toHaveAttribute('data-hover', 'true');
 
   // Click selects the fixture, and the selection is shared with the list.
-  await par4.click();
+  await map.locator('[data-address="15"]').click();
   await expect(par4).toHaveAttribute('aria-pressed', 'true');
+  await expect(map.getByTestId('patch-selection-bar')).toContainText('1 fixture selected');
   await toggle.getByRole('button', { name: 'List' }).click();
   await expect(page.locator('[role="row"][data-number="4"]')).toHaveAttribute(
     'aria-selected',
     'true',
   );
-  await toggle.getByRole('button', { name: 'Universes' }).click();
+  await toggle.getByRole('button', { name: 'Grid' }).click();
   await expect(par4).toHaveAttribute('aria-pressed', 'true');
 
-  // Double-click opens the edit dialog; F2 on a focused block does too.
+  // Double-click opens the edit dialog; Enter on a focused fixture does too.
   await par4.dblclick();
   await expect(page.getByRole('dialog', { name: /Edit fixture 4 Par 4/ })).toBeVisible();
   await page.keyboard.press('Escape');
   await par4.focus();
-  await page.keyboard.press('F2');
+  await page.keyboard.press('Enter');
   await expect(page.getByRole('dialog', { name: /Edit fixture 4 Par 4/ })).toBeVisible();
   await page.keyboard.press('Escape');
 
-  // Arrow keys move between blocks.
+  // Arrow keys move between fixtures.
   await par1.focus();
   await page.keyboard.press('ArrowRight');
-  await expect(map.locator('button[data-fixture]:focus')).toHaveCount(1);
+  await expect(map.locator('[data-anchor]:focus')).toHaveCount(1);
 
   // The second universe, by keyboard, has the two washes and no overlap.
   await tabs.first().focus();
   await page.keyboard.press('ArrowRight');
   await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true');
   await expect(map.getByRole('button', { name: /^5 Wash 5/ })).toBeVisible();
-  await expect(map.locator('[data-overlap]')).toHaveCount(0);
+  await expect(map.locator('[data-conflict="true"]')).toHaveCount(0);
+  if (await clear.isVisible()) await clear.click();
   await expect(page.getByTestId('patch-universe-summary')).not.toContainText('overlapping');
-  // Free addresses are plain cells; a universe nobody uses is all free.
-  await map.getByLabel('Go to universe').fill('9');
-  await map.getByLabel('Go to universe').press('Enter');
+  // A universe nobody uses can be shown with the plus tab, and is all free.
+  await map.getByRole('button', { name: 'Show another universe' }).click();
+  await map.getByLabel('Universe number').fill('9');
+  await map.getByLabel('Universe number').press('Enter');
   await expect(map.getByRole('status')).toContainText('All 512 addresses are free');
   await tabs.first().click();
 
   // Drag Par 4 (13-16) to 1.101: grab it on its first address, drop on address 101.
+  await par4.click();
   const cell = async (address: number) =>
     (await map.locator(`[data-address="${address}"]`).boundingBox())!;
-  const block = (await par4.boundingBox())!;
+  const block = await cell(13);
   const drop = await cell(101);
-  await page.mouse.move(block.x + 6, block.y + block.height / 2);
+  await page.mouse.move(block.x + block.width / 2, block.y + block.height / 2);
   await page.mouse.down();
   await page.mouse.move(drop.x + drop.width / 2, drop.y + drop.height / 2, { steps: 15 });
-  await expect(page.getByTestId('patch-drop-target').first()).toBeVisible();
-  await shot(page, 'universe-map-drag');
+  await expect(map.locator('[data-address="101"]')).toHaveAttribute('data-ghost', 'true');
+  await shot(page, 'universe-grid-drag');
   await page.mouse.up();
   await expect(par4).toHaveAttribute('title', /1\.101–1\.104/);
 
   // Dragging onto another fixture is refused with the reason, and nothing moves.
-  const moved = (await par4.boundingBox())!;
+  const moved = await cell(101);
   const onFrontLeft = await cell(40);
-  await page.mouse.move(moved.x + 6, moved.y + moved.height / 2);
+  await page.mouse.move(moved.x + moved.width / 2, moved.y + moved.height / 2);
   await page.mouse.down();
   await page.mouse.move(
     onFrontLeft.x + onFrontLeft.width / 2,
     onFrontLeft.y + onFrontLeft.height / 2,
-    {
-      steps: 15,
-    },
+    { steps: 15 },
   );
   await page.mouse.up();
   await expect(map.getByRole('alert')).toContainText(/overlap/i);
@@ -516,10 +537,10 @@ test('patch: the universe map', async ({ page }) => {
 
   // Light theme.
   await setTheme(page, 'Light');
-  await shot(page, 'universe-map-light');
+  await shot(page, 'universe-grid-light');
   await setTheme(page, 'Dark');
 
-  // Narrow: a phone-sized window gets a 16 or 8 column map and nothing runs off the side.
+  // Narrow: a phone-sized window scrolls the grid sideways and nothing runs off the page.
   await page.setViewportSize({ width: 390, height: 800 });
   await expect(map).toBeVisible();
   // The dock re-lays itself out after the resize, so wait for it before measuring.
@@ -530,15 +551,23 @@ test('patch: the universe map', async ({ page }) => {
       ),
     )
     .toBeLessThanOrEqual(0);
-  const narrow = await map.evaluate((el) => ({ box: el.getBoundingClientRect().right }));
-  expect(narrow.box).toBeLessThanOrEqual(390);
-  await shot(page, 'universe-map-narrow');
+  const narrow = await map.getByRole('tabpanel').evaluate((el) => {
+    const scroller = el.parentElement!;
+    return {
+      scrolls: scroller.scrollWidth > scroller.clientWidth,
+      right: scroller.getBoundingClientRect().right,
+    };
+  });
+  expect(narrow.scrolls).toBe(true);
+  expect(narrow.right).toBeLessThanOrEqual(390);
+  await shot(page, 'universe-grid-narrow');
   await page.setViewportSize({ width: 1440, height: 860 });
 });
 
 test('patch: an operator sees a read-only patch, with the reason', async ({ page }) => {
   await signIn(page, 'Sarah', '2468');
   await addPanel(page, /^Patch/);
+  await page.getByTestId('patch-view-toggle').getByRole('button', { name: 'List' }).click();
   const grid = page.getByRole('grid', { name: 'Fixtures' });
   const par1 = grid.locator('[role="row"][data-number="1"]');
   await expect(par1).toBeVisible();
@@ -554,11 +583,11 @@ test('patch: an operator sees a read-only patch, with the reason', async ({ page
   await expect(page.getByRole('textbox')).toHaveCount(0);
   await shot(page, 'patch-readonly');
 
-  // The map is there too; double-click and dragging do nothing for them.
-  await page.getByTestId('patch-view-toggle').getByRole('button', { name: 'Universes' }).click();
+  // The grid is there too; double-click and dragging do nothing for them.
+  await page.getByTestId('patch-view-toggle').getByRole('button', { name: 'Grid' }).click();
   const block = page.getByRole('button', { name: /^1 Par 1/ });
   await block.dblclick();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByText(/Only an administrator can change the patch/)).toBeVisible();
-  await shot(page, 'universe-map-readonly');
+  await shot(page, 'universe-grid-readonly');
 });
