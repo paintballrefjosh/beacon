@@ -9,7 +9,7 @@ import { z } from 'zod';
 import { cuelistTab } from './dock.js';
 
 /**
- * The cue context menu (Copy, Cut, Paste, Paste Special, Delete, Insert before / after,
+ * The cue context menu (Edit…, Copy, Cut, Paste, Paste Special, Delete, Insert before / after,
  * Duplicate), the Ctrl+C / X / V keys with undo, and drag and drop (and Alt+arrow) to reorder
  * cues in both layouts, in a real browser against the real server. Screenshots (dark and light,
  * 1366x768) when E2E_SHOTS is set.
@@ -220,6 +220,7 @@ test('Cue menu: copy, cut, paste, paste special, duplicate, insert, undo and reo
   await expect(menu).toBeVisible();
   await expect(row('2')).toHaveAttribute('aria-selected', 'true');
   await expect(menu.getByRole('menuitem')).toHaveText([
+    /^Edit…/,
     /^Copy/,
     /^Cut/,
     /^Paste\s*Ctrl\+V/,
@@ -393,6 +394,11 @@ test('Cue menu: copy, cut, paste, paste special, duplicate, insert, undo and reo
   await expect(row('1')).toHaveAttribute('draggable', 'false');
   await row('1').locator('[data-col="name"]').click({ button: 'right' });
   await expect(menu.getByRole('menuitem', { name: /^Copy/ })).not.toHaveAttribute(
+    'aria-disabled',
+    'true',
+  );
+  // Edit… stays: it opens the cue read only.
+  await expect(menu.getByRole('menuitem', { name: /^Edit…/ })).not.toHaveAttribute(
     'aria-disabled',
     'true',
   );

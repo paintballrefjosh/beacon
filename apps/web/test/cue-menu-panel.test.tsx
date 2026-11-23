@@ -84,6 +84,7 @@ describe('Cue context menu', () => {
         .getAllByRole('menuitem')
         .map((el) => el.getAttribute('data-id')),
     ).toEqual([
+      'edit',
       'copy',
       'cut',
       'paste',
@@ -294,6 +295,8 @@ describe('Cue context menu', () => {
     await screen.findByRole('grid', { name: 'Cues' });
     await openMenu('1');
     expect(item('Copy')).not.toHaveAttribute('aria-disabled');
+    // Edit… is there for every role (it opens the cue read only).
+    expect(item('Edit…')).not.toHaveAttribute('aria-disabled');
     for (const name of [
       'Cut',
       'Paste',
