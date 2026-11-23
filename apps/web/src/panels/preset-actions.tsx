@@ -1,5 +1,5 @@
 import { programmerApplyPreset } from '@beacon/core';
-import type { Preset, PresetCategory } from '@beacon/core';
+import type { Preset } from '@beacon/core';
 import { useCallback, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -8,19 +8,19 @@ import { useCan } from '../api/session.js';
 import { fixtureSelection } from '../state/selection.js';
 import { flushSelectionSync } from '../state/selection-sync.js';
 import { useToast } from '../ui/toast.js';
-import { RecordPresetDialog } from './programmer/record.js';
+import { RecordPresetDialog } from './preset-record-dialog.js';
 
 /**
- * What the Presets pool can do with the programmer: apply a preset to the selected fixtures
- * (`programmer.applyPreset`, by reference) and record the programmer into a preset (opens the
- * record dialog, which asks before overwriting). Both need `program.edit`; without it they are
+ * What the Presets pool can do: apply a preset to the selected fixtures (by reference, into the
+ * edit target) and record the live output into a preset (opens the record dialog, which asks
+ * before overwriting). Both need `program.edit`; without it they are
  * `null` and `unavailableReason` says why.
  */
 export interface PresetActions {
   /** Apply a preset to the selected fixtures in the programmer. */
   apply: ((preset: Preset) => void | Promise<void>) | null;
-  /** Record the programmer into a new preset of `category`, or overwrite `over`. */
-  record: ((category: PresetCategory, over?: Preset) => void | Promise<void>) | null;
+  /** Record the live output into a new preset of `category`, or update `over`. */
+  record: ((category: string, over?: Preset) => void | Promise<void>) | null;
   /** Why the actions are unavailable (tooltip text); `null` when they work. */
   unavailableReason: string | null;
   /** The record dialog; render it once next to the pool. */
@@ -28,7 +28,7 @@ export interface PresetActions {
 }
 
 interface RecordTarget {
-  category: PresetCategory;
+  category: string;
   over: Preset | undefined;
 }
 
@@ -63,7 +63,7 @@ export function usePresetActions(): PresetActions {
     [run, target.blocked, toast, t],
   );
 
-  const record = useCallback((category: PresetCategory, over?: Preset) => {
+  const record = useCallback((category: string, over?: Preset) => {
     setRecording({ category, over });
   }, []);
 

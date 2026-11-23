@@ -10,7 +10,7 @@ import { useEffect } from 'react';
  * so pop-out windows count too.
  */
 export type WatchFilter =
-  | { entity: 'group' | 'preset' }
+  | { entity: 'group' | 'preset' | 'presetCategory' }
   /** `id: null` watches every cuelist. */
   | { entity: 'cuelist'; id: string | null }
   /** `cuelistId: null` watches the cues of every cuelist. */

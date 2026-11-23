@@ -1,5 +1,5 @@
 import type { BeaconClient } from '@beacon/client';
-import { newId } from '@beacon/core';
+import { DEFAULT_PRESET_CATEGORIES, newId } from '@beacon/core';
 import type {
   CueId,
   CueRecord,
@@ -10,6 +10,7 @@ import type {
   GroupId,
   Preset,
   PresetCategory,
+  PresetCategoryId,
   PlaybackState,
   PresetId,
   ProgrammerBuffer,
@@ -35,7 +36,7 @@ export function makeGroup(
 }
 
 export function makePreset(
-  category: PresetCategory,
+  category: PresetCategoryId,
   number: number,
   name: string,
   fixtureValues: Preset['values']['byFixture'] = {},
@@ -104,6 +105,8 @@ export class FakeProgram {
   readonly rig = new FakeRig();
   groups: Group[] = [];
   presets: Preset[] = [];
+  /** `GET /preset-categories`: the built-in categories unless a test changes them. */
+  categories: PresetCategory[] = structuredClone([...DEFAULT_PRESET_CATEGORIES]);
   cuelists: CuelistWithCues[] = [];
   readonly calls: RecordedCall[] = [];
   /** How many times `GET /playback` was fetched (the polling fallback). */
@@ -317,6 +320,9 @@ export class FakeProgram {
           if (path === '/reviews') return Promise.resolve({ items: this.reviewItems() });
           if (path === '/groups') return Promise.resolve(structuredClone(this.groups));
           if (path === '/presets') return Promise.resolve(structuredClone(this.presets));
+          if (path === '/preset-categories') {
+            return Promise.resolve(structuredClone(this.categories));
+          }
           if (path === '/cuelists') {
             const withCues = (options?.['query'] as { include?: string } | undefined)?.include;
             return Promise.resolve(

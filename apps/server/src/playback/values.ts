@@ -1,10 +1,11 @@
-import { attributeCategory, parseAttributeKey } from '@beacon/core';
+import { attributeCategory, attributeFamily, parseAttributeKey } from '@beacon/core';
 import type {
   AttributeValue,
   AttributeValues,
   FixtureValues,
   Preset,
-  PresetCategory,
+  PresetCategoryId,
+  PresetFamily,
 } from '@beacon/core';
 
 /**
@@ -12,7 +13,7 @@ import type {
  * the programmer service (live edits) and by recording (cues and presets).
  *
  * A preset applied from the programmer is stored **by reference** under the key
- * `Preset_<Category>` (`Preset_Color`, `Preset_Position`, ...): one reference per category, so
+ * `Preset_<category id>` (`Preset_Color`, `Preset_Position`, ...): one reference per category, so
  * applying another Color preset replaces the previous one. The compiler expands a reference
  * whatever its key is (SPEC §4.6); explicit attribute values beat colour intents beat preset
  * references when they overlap, which is why merging has to drop the explicit values a newly
@@ -22,18 +23,22 @@ import type {
 export type PresetLookup = (presetId: string) => Preset | undefined;
 
 /** The key a preset reference is stored under. */
-export const presetRefKey = (category: PresetCategory): string => `Preset_${category}`;
+export const presetRefKey = (category: PresetCategoryId): string => `Preset_${category}`;
 
 const attributeOf = (key: string): string => parseAttributeKey(key).attribute;
 
-/** Whether an attribute key belongs to a preset category (`All` takes everything). */
-export function inCategory(key: string, category: PresetCategory): boolean {
-  return category === 'All' || attributeCategory(attributeOf(key)) === category;
+/** Whether an attribute key belongs to one of the value families (colour intents: Color). */
+export function inFamilies(
+  key: string,
+  value: AttributeValue,
+  families: ReadonlySet<PresetFamily>,
+): boolean {
+  return families.has(value.kind === 'color' ? 'Color' : attributeFamily(attributeOf(key)));
 }
 
 /**
  * What a preset gives one fixture: its `byFixture` entry, else the `byProfile` entry of the
- * fixture's profile, limited to the preset's category.
+ * fixture's profile. A preset applies everything it holds (its category only organizes it).
  */
 export function presetValuesFor(
   preset: Preset,
@@ -43,12 +48,7 @@ export function presetValuesFor(
   const byFixture = preset.values.byFixture as Record<string, AttributeValues | undefined>;
   const byProfile = preset.values.byProfile as Record<string, AttributeValues | undefined>;
   const own = byFixture[fixtureId] ?? (profileId === undefined ? undefined : byProfile[profileId]);
-  if (!own) return {};
-  const out: AttributeValues = {};
-  for (const key in own) {
-    if (inCategory(key, preset.category)) out[key] = own[key] as AttributeValue;
-  }
-  return out;
+  return own ? { ...own } : {};
 }
 
 /** Whether a stored value is overridden by a preset covering the attribute names `covered`. */

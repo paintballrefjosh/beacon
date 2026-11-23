@@ -1,9 +1,14 @@
 import { z } from 'zod';
 import { defineCommand } from '../define.js';
-import { cuelistIdSchema, cueIdSchema } from '../../ids.js';
+import { cuelistIdSchema, cueIdSchema, fixtureIdSchema } from '../../ids.js';
 import { cueModeSchema, cueNumberSchema, cueRecordSchema } from '../../schemas/cuelist.js';
 import { nameSchema } from '../../schemas/common.js';
-import { presetCategorySchema, presetSchema, presetScopeSchema } from '../../schemas/preset.js';
+import {
+  presetCategoryIdSchema,
+  presetFamilySchema,
+  presetSchema,
+  presetScopeSchema,
+} from '../../schemas/preset.js';
 
 // Recording from the programmer (SPEC §5.2, §9.3). They read the CALLER's programmer buffer,
 // need `program.edit`, are undoable and emit `show.changes`. After recording, the programmer
@@ -116,8 +121,9 @@ export const presetRecordFromProgrammer = defineCommand({
   name: 'preset.recordFromProgrammer',
   title: 'Record preset from programmer',
   description:
-    "Record a preset from the caller's programmer. Only attributes of the preset's category " +
-    'are stored (`All` stores everything); preset references in the programmer are resolved ' +
+    "Record a preset from the caller's programmer (the Live overrides, not the output: see " +
+    "`preset.recordFromOutput` for that). Only attributes of the category's families are " +
+    'stored (`All` stores everything); preset references in the programmer are resolved ' +
     'to values (presets cannot reference presets). By default values are stored per fixture ' +
     '(`byFixture`); with `global: true` they are stored per profile (`byProfile`, from the first ' +
     'programmed fixture of each profile) so the preset applies to any fixture of that profile. ' +
@@ -126,7 +132,7 @@ export const presetRecordFromProgrammer = defineCommand({
     "`includeEffects` is true (merged by effect id with `merge`, else replacing the preset's " +
     'effects); applying the preset then also starts them.',
   input: z.object({
-    category: presetCategorySchema,
+    category: presetCategoryIdSchema,
     scope: presetScopeSchema.optional(),
     number: z.number().int().min(1).max(999_999).optional(),
     name: nameSchema.optional(),
@@ -136,9 +142,42 @@ export const presetRecordFromProgrammer = defineCommand({
       .boolean()
       .optional()
       .describe(
-        "Store the programmer's effects in the preset. Default: only for the `All` category.",
+        "Store the programmer's effects in the preset. Default: only for a category that " +
+          'records every family (`All`).',
       ),
     clearProgrammer,
+  }),
+  output: z.object({ preset: presetSchema, created: z.boolean() }),
+});
+
+export const presetRecordFromOutput = defineCommand({
+  ...recording,
+  name: 'preset.recordFromOutput',
+  title: 'Record preset from output',
+  description:
+    'Record a preset from what the lights are doing now: the live output values (cues, Live ' +
+    'overrides, parked values and fades in progress), read per fixture and attribute. ' +
+    '`source` is the fixtures to read: `selected` (the `fixtureIds` given, else the ' +
+    "caller's selection) or `all` (every patched fixture). `families` are the value types to " +
+    "keep (Intensity, Color, Position, Beam, Other); default the category's own. Only " +
+    'fixtures with an output for a ticked family are recorded, and a fixture at zero ' +
+    'intensity is a real value. Intensity is recorded before the Grand Master, Blackout and ' +
+    'cuelist masters: a fixture at 100% with the Grand Master at 50% records 100%. Colors ' +
+    'are recorded as emitter values, positions as pan/tilt. By default values are stored per ' +
+    'fixture; with `global: true` per profile (from the first fixture of each profile). ' +
+    'Numbering, scope, naming and `merge` work as in `preset.record`. `includeEffects` also ' +
+    "stores the Live layer's effects (an FX preset).",
+  input: z.object({
+    category: presetCategoryIdSchema,
+    source: z.enum(['selected', 'all']).default('selected'),
+    fixtureIds: z.array(fixtureIdSchema).optional(),
+    families: z.array(presetFamilySchema).min(1).optional(),
+    scope: presetScopeSchema.optional(),
+    number: z.number().int().min(1).max(999_999).optional(),
+    name: nameSchema.optional(),
+    merge: z.boolean().default(false),
+    global: z.boolean().default(false),
+    includeEffects: z.boolean().default(false),
   }),
   output: z.object({ preset: presetSchema, created: z.boolean() }),
 });
@@ -167,5 +206,6 @@ export const recordingCommands = [
   cueInsert,
   cueUpdateFromProgrammer,
   presetRecordFromProgrammer,
+  presetRecordFromOutput,
   programmerCommitBlind,
 ] as const;

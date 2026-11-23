@@ -46,7 +46,7 @@ export const PERMISSION_DESCRIPTIONS: Readonly<Record<Permission, string>> = {
   'output.configure': 'Universes, protocols, interfaces',
   'surfaces.configure': 'MIDI/OSC/control surface mappings',
   'show.open': 'Open/switch shows (subset of show.manage)',
-  'show.manage': 'Create/open/duplicate/delete/export shows and venues',
+  'show.manage': 'Create/open/duplicate/delete/export shows and venues; manage preset categories',
   'integrations.manage': 'API tokens, MCP access, integrations',
   'users.manage': 'Users, roles, permissions',
   'system.settings': 'Server settings, network binding, updates',

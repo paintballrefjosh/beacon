@@ -100,11 +100,24 @@
   font-weight: 600;
 }
 
+.tabRow {
+  display: flex;
+  align-items: flex-end;
+  gap: var(--space-1);
+  border-bottom: 1px solid var(--border);
+}
+
 .tabs {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-1);
-  border-bottom: 1px solid var(--border);
+}
+
+.tab.tabAdd {
+  min-width: var(--control-h);
+  padding: 0 var(--space-3);
+  font-size: var(--text-lg);
+  line-height: 1;
 }
 
 .tab {
@@ -190,6 +203,12 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
+}
+
+.choiceWrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-4);
 }
 
 .radio {

@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import {
   BeaconError,
   effectCreate,
@@ -14,10 +15,18 @@ import {
   newId,
   patchFixtureValues,
   patchProfileValues,
+  BUILTIN_PRESET_CATEGORY_IDS,
+  presetCategoryCreate,
+  presetCategoryDelete,
+  presetCategoryReorder,
+  presetCategorySchema,
+  presetCategoryUpdate,
   presetDelete,
+  presetDuplicate,
   presetRecord,
   presetSchema,
   presetUpdate,
+  sortFamilies,
 } from '@beacon/core';
 import type {
   AttributeValues,
@@ -30,6 +39,7 @@ import type {
   GroupId,
   Preset,
   PresetCategory,
+  PresetCategoryId,
   PresetId,
   ProfileValues,
 } from '@beacon/core';
@@ -77,7 +87,7 @@ function requirePreset(s: ProgramSession, id: string): Preset {
 function assertPresetNumberFree(
   s: ProgramSession,
   scope: 'venue' | 'show',
-  category: PresetCategory,
+  category: PresetCategoryId,
   number: number,
   exceptId?: string,
 ): void {
@@ -116,11 +126,37 @@ function assertPresetValuesValid(
   }
 }
 
-const presetLabel = (p: Pick<Preset, 'category' | 'number' | 'name'>): string =>
-  `${p.category} preset ${p.number} "${p.name}"`;
+function requireCategory(s: ProgramSession, id: string): PresetCategory {
+  const category = s.program.presetCategory(id);
+  if (!category) throw BeaconError.notFound('Preset category not found', { categoryId: id });
+  return category;
+}
+
+const presetLabel = (
+  p: Pick<Preset, 'category' | 'number' | 'name'>,
+  categoryName?: string,
+): string => `${categoryName ?? p.category} preset ${p.number} "${p.name}"`;
+
+/** The category a preset is recorded into; custom ones only hold show presets. */
+function requireCategoryFor(
+  s: ProgramSession,
+  id: string,
+  scope: 'venue' | 'show' | undefined,
+): { category: PresetCategory; scope: 'venue' | 'show' } {
+  const category = s.program.presetCategory(id);
+  if (!category) throw BeaconError.notFound('Preset category not found', { categoryId: id });
+  const builtin = BUILTIN_PRESET_CATEGORY_IDS.includes(category.id);
+  const effective = scope ?? (category.id === 'Position' ? 'venue' : 'show');
+  if (effective === 'venue' && !builtin) {
+    throw BeaconError.validation(`"${category.name}" only holds show presets`, [
+      { path: ['scope'], message: 'custom categories cannot hold venue presets' },
+    ]);
+  }
+  return { category, scope: effective };
+}
 
 export interface SavePresetInput {
-  category: PresetCategory;
+  category: PresetCategoryId;
   scope?: 'venue' | 'show' | undefined;
   number?: number | undefined;
   name?: string | undefined;
@@ -140,7 +176,7 @@ export function savePreset(
   ctx: ServerContext,
   input: SavePresetInput,
 ): { preset: Preset; created: boolean } {
-  const scope = input.scope ?? (input.category === 'Position' ? 'venue' : 'show');
+  const { category, scope } = requireCategoryFor(s, input.category, input.scope);
   assertPresetValuesValid(s, input);
   const incomingFixture = input.byFixture;
   const incomingProfile = input.byProfile;
@@ -179,7 +215,7 @@ export function savePreset(
     preset = presetSchema.parse({
       id: newId<PresetId>(),
       number,
-      name: input.name ?? `${input.category} ${number}`,
+      name: input.name ?? `${category.name} ${number}`,
       category: input.category,
       scope,
       values: { byFixture: incomingFixture, byProfile: incomingProfile },
@@ -188,7 +224,7 @@ export function savePreset(
   }
   const writer = writerFor(s, scope);
   s.atomic(() => writer.put('presets', preset, existing ?? null));
-  ctx.recorder.summary = `Recorded ${presetLabel(preset)}`;
+  ctx.recorder.summary = `Recorded ${presetLabel(preset, category.name)}`;
   return { preset, created: !existing };
 }
 
@@ -412,6 +448,139 @@ export function registerProgramHandlers(registry: CommandRegistry<ServerContext>
       deleted: true as const,
       mode: input.mode,
       references: found.counts,
+    };
+  });
+
+  registry.register(presetDuplicate, (input, ctx) => {
+    const s = openProgramSession(ctx);
+    const source = requirePreset(s, input.presetId);
+    const number = lowestFreeNumber(
+      s.program.presets({ scope: source.scope, category: source.category }).map((p) => p.number),
+    );
+    const copy = presetSchema.parse({
+      ...structuredClone(source),
+      id: newId<PresetId>(),
+      number,
+      name: input.name ?? `${source.name} copy`.slice(0, 200),
+    });
+    s.atomic(() => writerFor(s, copy.scope).put('presets', copy, null));
+    ctx.recorder.summary = `Duplicated ${presetLabel(source)} as ${presetLabel(copy)}`;
+    return copy;
+  });
+
+  // ---- preset categories -------------------------------------------------------------------
+
+  registry.register(presetCategoryCreate, (input, ctx) => {
+    const s = openProgramSession(ctx);
+    const existing = s.program.presetCategories();
+    const category = presetCategorySchema.parse({
+      id: `C${randomBytes(6).toString('hex')}`,
+      name: input.name,
+      order: existing.reduce((max, c) => Math.max(max, c.order + 1), 0),
+      families: sortFamilies(input.families),
+    });
+    s.atomic(() => s.showWriter.put('preset_categories', category, null));
+    ctx.recorder.summary = `Added preset category "${category.name}"`;
+    return category;
+  });
+
+  registry.register(presetCategoryUpdate, (input, ctx) => {
+    const s = openProgramSession(ctx);
+    const current = requireCategory(s, input.categoryId);
+    const next = presetCategorySchema.parse({
+      ...current,
+      ...(input.name !== undefined ? { name: input.name } : {}),
+      ...(input.families !== undefined ? { families: sortFamilies(input.families) } : {}),
+    });
+    s.atomic(() => s.showWriter.put('preset_categories', next, current));
+    ctx.recorder.summary = `Updated preset category "${next.name}"`;
+    return next;
+  });
+
+  registry.register(presetCategoryReorder, (input, ctx) => {
+    const s = openProgramSession(ctx);
+    const current = s.program.presetCategories();
+    const ids = new Set(input.categoryIds);
+    const same =
+      ids.size === input.categoryIds.length &&
+      ids.size === current.length &&
+      current.every((c) => ids.has(c.id));
+    if (!same) {
+      throw BeaconError.validation('categoryIds must list every preset category once', [
+        { path: ['categoryIds'], message: 'must be a permutation of the existing category ids' },
+      ]);
+    }
+    const byId = new Map(current.map((c) => [c.id, c]));
+    const reordered = input.categoryIds.map((id, order) => ({
+      ...(byId.get(id) as PresetCategory),
+      order,
+    }));
+    s.atomic(() =>
+      s.showWriter.putMany(
+        'preset_categories',
+        reordered.map((after) => ({ after, before: byId.get(after.id) })),
+      ),
+    );
+    ctx.recorder.summary = 'Reordered preset categories';
+    return reordered;
+  });
+
+  registry.register(presetCategoryDelete, (input, ctx) => {
+    const s = openProgramSession(ctx);
+    const category = requireCategory(s, input.categoryId);
+    const held = s.program.presets({ category: category.id });
+    let movedTo: PresetCategory | undefined;
+    if (held.length > 0) {
+      if (input.moveTo === undefined) {
+        throw BeaconError.conflict(
+          `"${category.name}" holds ${plural(held.length, 'preset')}: choose a category to move them to`,
+          { categoryId: category.id, presets: held.length },
+        );
+      }
+      if (input.moveTo === category.id) {
+        throw BeaconError.validation('Cannot move presets into the category being deleted', [
+          { path: ['moveTo'], message: 'must be another category' },
+        ]);
+      }
+      movedTo = requireCategory(s, input.moveTo);
+      if (
+        held.some((p) => p.scope === 'venue') &&
+        !BUILTIN_PRESET_CATEGORY_IDS.includes(movedTo.id)
+      ) {
+        throw BeaconError.validation(`"${movedTo.name}" only holds show presets`, [
+          { path: ['moveTo'], message: 'venue presets can only move to a built-in category' },
+        ]);
+      }
+    }
+    s.atomic(() => {
+      if (movedTo) {
+        for (const scope of ['venue', 'show'] as const) {
+          const mine = held.filter((p) => p.scope === scope).sort((a, b) => a.number - b.number);
+          if (mine.length === 0) continue;
+          const taken = new Set(
+            s.program.presets({ scope, category: movedTo.id }).map((p) => p.number),
+          );
+          const moved = mine.map((preset) => {
+            const number = taken.has(preset.number) ? lowestFreeNumber([...taken]) : preset.number;
+            taken.add(number);
+            return {
+              before: preset,
+              after: { ...preset, number, category: movedTo.id },
+            };
+          });
+          writerFor(s, scope).putMany('presets', moved);
+        }
+      }
+      s.showWriter.remove('preset_categories', [{ id: category.id, before: category }]);
+    });
+    ctx.recorder.summary = movedTo
+      ? `Deleted preset category "${category.name}" and moved ${plural(held.length, 'preset')} to "${movedTo.name}"`
+      : `Deleted preset category "${category.name}"`;
+    return {
+      categoryId: category.id,
+      deleted: true as const,
+      moved: held.length,
+      ...(movedTo ? { movedTo: movedTo.id } : {}),
     };
   });
 }

@@ -178,41 +178,31 @@ describe('resolveAttributeValues: presets', () => {
     expect(forB.get(5 + 3)).toBe(1);
   });
 
-  it('applies only the preset category unless All', () => {
+  it('applies everything a preset holds, whatever its category', () => {
     const mixed = {
       byProfile: {
         [rgbDim.id]: { Color: color(1, 0, 0), Pan: raw(0.25), Dimmer: raw(0.5) },
       },
     };
     const ctx = ctxFor([a], [rgbDim], {
-      presets: [preset(1, 'Position', mixed), preset(2, 'Color', mixed), preset(3, 'All', mixed)],
+      presets: [preset(1, 'Position', mixed), preset(3, 'All', mixed)],
     });
-    expect(toObject(resolveAttributeValues(a.id, { P: presetRef(1) }, ctx))).toEqual({ 4: 0.25 });
-    expect(toObject(resolveAttributeValues(a.id, { P: presetRef(2) }, ctx))).toEqual({
-      1: 1,
-      2: 0,
-      3: 0,
-    });
-    expect(toObject(resolveAttributeValues(a.id, { P: presetRef(3) }, ctx))).toEqual({
-      0: 0.5,
-      1: 1,
-      2: 0,
-      3: 0,
-      4: 0.25,
-    });
+    const all = { 0: 0.5, 1: 1, 2: 0, 3: 0, 4: 0.25 };
+    expect(toObject(resolveAttributeValues(a.id, { P: presetRef(1) }, ctx))).toEqual(all);
+    expect(toObject(resolveAttributeValues(a.id, { P: presetRef(3) }, ctx))).toEqual(all);
   });
 
-  it('resolves nested preset references and intersects categories', () => {
+  it('resolves nested preset references', () => {
     const inner = preset(1, 'All', {
       byProfile: { [rgbDim.id]: { Color: color(0, 1, 0), Pan: raw(0.9) } },
     });
     const outer = preset(2, 'Color', { byProfile: { [rgbDim.id]: { Nested: presetRef(1) } } });
     const ctx = ctxFor([a], [rgbDim], { presets: [inner, outer] });
-    // Outer is Color-only, so the nested preset's Pan is filtered out.
     expect(toObject(resolveAttributeValues(a.id, { P: presetRef(2) }, ctx))).toEqual({
       1: 0,
       2: 1,
       3: 0,
+      4: 0.9,
     });
   });
 

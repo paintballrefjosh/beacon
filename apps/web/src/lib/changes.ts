@@ -25,6 +25,8 @@ export const queryKeys = {
   history: ['history'] as const,
   groups: ['groups'] as const,
   presets: ['presets'] as const,
+  /** The open show's preset categories (`GET /preset-categories`). */
+  presetCategories: ['preset-categories'] as const,
   /** The effect library (`GET /effects`). */
   effects: ['effects'] as const,
   /** Prefix of every cuelist query (list, one cuelist with cues, all cuelists with cues). */
@@ -45,7 +47,13 @@ export function cuelistKey(cuelistId: string): readonly string[] {
 }
 
 /** The entities of the programming data model (groups, presets, cuelists, cues). */
-export const PROGRAM_ENTITIES: ReadonlySet<string> = new Set(['group', 'preset', 'cuelist', 'cue']);
+export const PROGRAM_ENTITIES: ReadonlySet<string> = new Set([
+  'group',
+  'preset',
+  'presetCategory',
+  'cuelist',
+  'cue',
+]);
 
 /**
  * What a change toast needs to name things the event itself does not carry: the cue number
@@ -213,6 +221,7 @@ export function staleQueryKeys(event: ShowChangeEvent): (readonly string[])[] {
             queryKeys.shows,
             queryKeys.groups,
             queryKeys.presets,
+            queryKeys.presetCategories,
             queryKeys.cuelists,
             queryKeys.reviews,
             queryKeys.proPresenterTriggers,
@@ -228,6 +237,8 @@ export function staleQueryKeys(event: ShowChangeEvent): (readonly string[])[] {
       return [queryKeys.groups, queryKeys.history];
     case 'preset':
       return [queryKeys.presets, queryKeys.history];
+    case 'presetCategory':
+      return [queryKeys.presetCategories, queryKeys.presets, queryKeys.history];
     case 'effect':
       return [queryKeys.effects, queryKeys.history];
     case 'propresenter':

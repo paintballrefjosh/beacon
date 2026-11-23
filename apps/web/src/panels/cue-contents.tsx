@@ -1,7 +1,9 @@
 import type { EffectInstance, Preset } from '@beacon/core';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { usePresetCategories } from '../api/program.js';
 import { formatRate } from '../lib/fx-model.js';
+import { categoryName } from '../lib/preset-categories.js';
 import { formatPercent, toDmx } from '../lib/cue-format.js';
 import { capabilityName } from '../lib/cue-look.js';
 import type { FixtureLookRows, LookRow } from '../lib/cue-look.js';
@@ -19,6 +21,7 @@ export const resolutionOf = (row: LookRow): 8 | 16 | 24 => row.channel?.resoluti
 /** A colour swatch or a preset chip: the values that are not a plain number. */
 export function ValueChip(props: { row: LookRow; presets: ReadonlyMap<string, Preset> }) {
   const { t } = useTranslation();
+  const categories = usePresetCategories();
   const { value } = props.row;
   if (value.kind === 'color') {
     const color = colorIntentHex(value.color);
@@ -42,7 +45,9 @@ export function ValueChip(props: { row: LookRow; presets: ReadonlyMap<string, Pr
     return preset ? (
       <span
         className={styles.presetChip}
-        title={t('cueEditor.presetTitle', { category: preset.category })}
+        title={t('cueEditor.presetTitle', {
+          category: categoryName(categories.data, preset.category),
+        })}
       >
         {t('cueEditor.presetChip', { number: preset.number, name: preset.name })}
       </span>

@@ -417,4 +417,24 @@ export const SHOW_MIGRATIONS: readonly Migration[] = [
       }
     },
   },
+  {
+    version: 6,
+    name: 'preset categories',
+    up(db) {
+      // Preset categories (pools) became show data (SPEC §4.6): `(id, data JSON)` documents
+      // validated with `presetCategorySchema`. The five categories that used to be fixed are
+      // seeded with their old names as ids, so every stored preset keeps its category.
+      db.exec(`CREATE TABLE preset_categories (id TEXT PRIMARY KEY, data TEXT NOT NULL);`);
+      const all = ['Intensity', 'Color', 'Position', 'Beam', 'Other'];
+      const seed = [
+        { id: 'Intensity', name: 'Intensity', order: 0, families: ['Intensity'] },
+        { id: 'Position', name: 'Position', order: 1, families: ['Position'] },
+        { id: 'Color', name: 'Color', order: 2, families: ['Color'] },
+        { id: 'Beam', name: 'Beam', order: 3, families: ['Beam'] },
+        { id: 'All', name: 'All', order: 4, families: all },
+      ];
+      const insert = db.prepare('INSERT INTO preset_categories (id, data) VALUES (?, ?)');
+      for (const category of seed) insert.run(category.id, JSON.stringify(category));
+    },
+  },
 ];

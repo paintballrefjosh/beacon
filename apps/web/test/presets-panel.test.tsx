@@ -90,10 +90,10 @@ describe('Presets panel', () => {
     expect(program.callsOf('programmer.applyPreset')).toHaveLength(0);
   });
 
-  it('records the programmer into a preset through the record dialog', async () => {
+  it('records the live output into a preset through the record dialog', async () => {
     const user = userEvent.setup();
     const program = setup();
-    program.on('preset.recordFromProgrammer', () => ({
+    program.on('preset.recordFromOutput', () => ({
       preset: makePreset('Color', 3, 'Sunset'),
       created: true,
     }));
@@ -104,9 +104,12 @@ describe('Presets panel', () => {
     expect(within(dialog).getByLabelText('Category')).toHaveValue('Color');
     await user.type(within(dialog).getByLabelText('Name (optional)'), 'Sunset');
     await user.click(within(dialog).getByRole('button', { name: 'Record preset' }));
-    await waitFor(() => expect(program.callsOf('preset.recordFromProgrammer')).toHaveLength(1));
-    expect(program.callsOf('preset.recordFromProgrammer')[0]?.input).toMatchObject({
+    await waitFor(() => expect(program.callsOf('preset.recordFromOutput')).toHaveLength(1));
+    // Nothing is selected, so it reads every fixture; the Color category ticks Color only.
+    expect(program.callsOf('preset.recordFromOutput')[0]?.input).toMatchObject({
       category: 'Color',
+      source: 'all',
+      families: ['Color'],
       name: 'Sunset',
       merge: false,
       global: false,
@@ -116,7 +119,7 @@ describe('Presets panel', () => {
   it('asks before recording over an existing preset number', async () => {
     const user = userEvent.setup();
     const program = setup();
-    program.on('preset.recordFromProgrammer', () => ({
+    program.on('preset.recordFromOutput', () => ({
       preset: makePreset('Color', 1, 'Warm'),
       created: false,
     }));
@@ -127,10 +130,10 @@ describe('Presets panel', () => {
     await user.type(within(dialog).getByLabelText('Number'), '1');
     await user.click(within(dialog).getByRole('button', { name: 'Record preset' }));
     expect(await within(dialog).findByRole('alert')).toHaveTextContent(/already exists/);
-    expect(program.callsOf('preset.recordFromProgrammer')).toHaveLength(0);
+    expect(program.callsOf('preset.recordFromOutput')).toHaveLength(0);
     await user.click(within(dialog).getByRole('button', { name: 'Overwrite' }));
-    await waitFor(() => expect(program.callsOf('preset.recordFromProgrammer')).toHaveLength(1));
-    expect(program.callsOf('preset.recordFromProgrammer')[0]?.input).toMatchObject({ number: 1 });
+    await waitFor(() => expect(program.callsOf('preset.recordFromOutput')).toHaveLength(1));
+    expect(program.callsOf('preset.recordFromOutput')[0]?.input).toMatchObject({ number: 1 });
   });
 
   it('leaves Apply and Record disabled, with a tooltip, without program.edit', async () => {

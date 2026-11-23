@@ -60,7 +60,7 @@ role. The defaults are below.
 | `rdm.view` | View RDM devices, status and sensors | ✅ | ✅ | ✅ |
 | `output.configure` | Universes, protocols, interfaces | ❌ | ❌ | ✅ |
 | `surfaces.configure` | MIDI/OSC/control surface mappings | ❌ | ✅ | ✅ |
-| `show.manage` | Create/open/duplicate/delete/export shows and venues | ❌ | ✅ (open only) | ✅ |
+| `show.manage` | Create/open/duplicate/delete/export shows and venues; manage preset categories | ❌ | ✅ (open only) | ✅ |
 | `integrations.manage` | API tokens, MCP access, integrations | ❌ | ❌ | ✅ |
 | `users.manage` | Users, roles, permissions | ❌ | ❌ | ✅ |
 | `system.settings` | Server settings, network binding, updates | ❌ | ❌ | ✅ |
@@ -304,7 +304,8 @@ enhancement.
 
 ```ts
 Preset {
-  id, number, name, category: 'Intensity'|'Position'|'Color'|'Beam'|'All',
+  id, number, name,
+  category: PresetCategoryId,         // 'Intensity'|'Position'|'Color'|'Beam'|'All' or a custom id
   scope: 'venue'|'show',
   values: {
     byFixture: Record<FixtureId, Record<AttributeName, AttributeValue>>,
@@ -312,9 +313,48 @@ Preset {
   },
   effects?: EffectInstance[],         // FX presets
 }
+PresetCategory {                      // stored in the show (table preset_categories)
+  id, name, order,
+  families: ('Intensity'|'Color'|'Position'|'Beam'|'Other')[],   // at least one
+}
 ```
 Cues store **references** to presets. Updating a preset updates every cue that uses it. Recording
 offers "record by reference" (default) or "record as values".
+
+**Categories are data.** The five defaults (Intensity, Position, Color, Beam, All) are seeded into
+every show by a migration under their old names as ids, so existing presets keep their category.
+An admin (`show.manage`) can add, rename, reorder and delete categories and change their
+**families**. The families are only the **default ticks** of the Record dialog: a category never
+limits what a preset holds, and a preset applies everything it holds when it is used (the older
+resolve-time category filter is gone). A custom category gets a generated id (`C` and 12 hex
+digits) and holds **show** presets only; the built-in ones may also hold venue presets, because a
+venue is shared by many shows that do not share categories. Presets whose category no longer
+exists (a venue preset made in another show) are shown in an **Other** tab and still work.
+Deleting a category never deletes presets: an empty category is just removed, and one that holds
+presets needs a `moveTo` category (the presets are renumbered when a number is taken there; venue
+presets can only move to a built-in category). The commands are `presetCategory.create`,
+`.update`, `.reorder` and `.delete`; all are undoable and `GET /preset-categories` lists them.
+
+**Recording from the live output.** There is no separate programmer step: Record (and the
+right-click **Update**) opens the **Record preset** dialog, and `preset.recordFromOutput` reads
+**what the lights are doing now** (the engine's merged values behind DMX / Art-Net / sACN: cues
+and fades in progress, the Live layer and parked values), not the Live buffer alone.
+- **Source:** the selected fixtures (default when something is selected) or all fixtures.
+- **Value types:** Intensity, Color, Position, Beam and Other are ticked in the dialog; the
+  category's families are the default and can be changed for each record.
+- The dialog also asks for the name, the category, the slot (number, or the next free one),
+  where it is stored (show or venue, built-in categories only), global (by profile), merge and,
+  optionally, the running Live effects.
+- Only fixtures and attributes that have a value are recorded, and a fixture at 0 intensity is a
+  real value. Nothing to record (no selection, no ticked type with a value) is refused.
+- **Masters do not scale a recording.** Intensity is recorded **before** the Grand Master,
+  Blackout and cuelist masters: a fixture at 100% with the Grand Master at 50% records 100%.
+  The level is recovered exactly for values held by Live or parked, and by dividing the masters
+  out for values a cuelist drives (exact for one claimant; with several overlapping cuelists the
+  nearest candidate is used). When a master is at 0 and the level cannot be known, the command
+  refuses and asks to raise it or to leave Intensity out.
+- `preset.recordFromProgrammer` (the Live buffer only) and the blind commit stay for scripts and
+  the MCP tools; they use the category's families the same way.
 
 ### 4.7 Cuelists & Cues
 
@@ -571,6 +611,7 @@ interactive docs at `/api/docs`.
 | Fixtures | `GET/POST /fixtures`, `GET/PATCH/DELETE /fixtures/{id}`, `POST /fixtures/bulk` |
 | Groups | `GET/POST /groups`, `GET/PATCH/DELETE /groups/{id}` |
 | Presets | `GET/POST /presets`, `GET/PATCH/DELETE /presets/{id}` |
+| Preset categories | `GET /preset-categories` (changes through the `presetCategory.*` commands) |
 | Cuelists | `GET/POST /cuelists`, `GET/PATCH/DELETE /cuelists/{id}` |
 | Cues | `GET/POST /cuelists/{id}/cues`, `GET/PATCH/DELETE /cuelists/{id}/cues/{cueId}`, `GET …/state` |
 | Effects | `GET/POST /effects`, `GET/PATCH/DELETE /effects/{id}` |
@@ -595,7 +636,7 @@ description (used for OpenAPI, MCP and surface binding).
   `selection.prev`, `programmer.setAttribute`, `programmer.applyPreset`, `programmer.highlight`,
   `programmer.clear`, `programmer.setMode` (live/blind), `programmer.setTarget` (blind cue/preset)
 - **Recording:** `cue.record`, `cue.update`, `cue.insert`, `cue.delete`, `cue.move`, `cue.setMode`,
-  `cue.setTiming`, `cue.setValues` (set or release attribute values of some fixtures inside one cue; the edit target, §5.4), `cue.paste` (several cues added and/or changed in one undo step), `preset.record`, `preset.update`, `group.record`, `effect.create`, `effect.update`
+  `cue.setTiming`, `cue.setValues` (set or release attribute values of some fixtures inside one cue; the edit target, §5.4), `cue.paste` (several cues added and/or changed in one undo step), `preset.record`, `preset.recordFromOutput` (selected or all fixtures, chosen value types, before the masters), `preset.update`, `preset.duplicate`, `presetCategory.create` / `.update` / `.reorder` / `.delete` (admin, `show.manage`), `group.record`, `effect.create`, `effect.update`
 - **Patch:** `fixture.add`, `fixture.patch`, `fixture.unpatch`, `fixture.move`, `fixture.update`,
   `fixture.delete`
 - **RDM:** `rdm.discover`, `rdm.identify`, `rdm.setAddress`, `rdm.setPersonality`, `rdm.setLabel`
@@ -750,7 +791,7 @@ when; the change is pushed as `settings` events (`showLock`, `showLockedBy`).
 | **3D Visualizer** | The 3D view of the rig and its output; the main panel of the 3D page |
 | **Programmer** | Attribute controls: intensity, color picker (wheel, RGB, swatches), position pad, beam controls; shows selection. The controls edit the **edit target** (§5.4): the programmer, or the one selected cue, with the target banner |
 | **Groups** | Group pool: tap to select |
-| **Presets** | Preset pools by category: tap to apply, record, update |
+| **Presets** | Preset pools, one tab per category (the show's own: defaults plus any an admin adds; an **Other** tab for presets whose category is gone): tap to apply, Record opens the Record preset dialog (source, value types, name, category, slot). Right-click a preset (or press the context-menu key / Shift+F10) for **Update from live output**, **Rename** (F2), **Duplicate** and **Delete** (asks first, shows how many cues use it); each is one undo step, and none is offered without `program.edit`. With `show.manage`, the **+** after the tabs adds a category, and right-clicking a tab offers Edit (name and families), Move left / right and Delete (asks where its presets go) |
 | **Cuelists** | One tab per cuelist plus a **Live** tab (the programmer shown like a cue, with Clear, Record and Update cue); each tab has its own settings menu and a running dot. The selected cuelist's cues in a table or a horizontal strip with timing (one Fade time), trigger and mode (blocked/tracking), GO/Back/Release; selecting a cue drives Preview. Right-click a cue for Copy, Cut, Paste, Paste Special (choose fade, trigger, link, mark, mode, notes, effects and the intensity/color/position/beam values), Delete, Insert cue before/after and Duplicate; Ctrl+C/X/V work on the selection, between cuelists too, and every change is one undo step (`cue.paste`). Drag a cue (or press Alt+Up/Down, Alt+Left/Right) to reorder it: it is renumbered between its new neighbours (3 and 4 give 3.5), and if no number fits the panel offers to renumber the cuelist first |
 | **Cue Editor** | Per-fixture values in a cue, with tracked/recorded/released colouring |
 | **Effects** | Effect editor with a live waveform/phase preview |

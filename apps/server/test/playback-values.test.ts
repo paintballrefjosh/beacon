@@ -4,7 +4,7 @@ import { affectsProgram } from '../src/playback/program-service.js';
 import {
   expandFixtureValues,
   expandPresetRefs,
-  inCategory,
+  inFamilies,
   isEmptyValues,
   mergeFixtureValues,
   mergeOver,
@@ -27,20 +27,22 @@ const red = {
   category: 'Color',
   scope: 'show',
   values: {
-    byFixture: { F1: { ColorAdd_R: raw(1), Dimmer: raw(0.5) } },
+    byFixture: { F1: { ColorAdd_R: raw(1) } },
     byProfile: { PROFILE: { ColorAdd_R: raw(0.8) } },
   },
 } as unknown as Preset;
 const lookup = (id: string): Preset | undefined => (id === 'P1' ? red : undefined);
 
 describe('preset values', () => {
-  it('limits a preset to its category and falls back to the profile', () => {
+  it('applies what a preset holds and falls back to the profile', () => {
     expect(presetValuesFor(red, 'F1', 'PROFILE')).toEqual({ ColorAdd_R: raw(1) });
     expect(presetValuesFor(red, 'F2', 'PROFILE')).toEqual({ ColorAdd_R: raw(0.8) });
     expect(presetValuesFor(red, 'F3', 'OTHER')).toEqual({});
-    expect(inCategory('Dimmer', 'Intensity')).toBe(true);
-    expect(inCategory('Dimmer', 'Color')).toBe(false);
-    expect(inCategory('Pan', 'All')).toBe(true);
+    const intensity = new Set(['Intensity'] as const);
+    expect(inFamilies('Dimmer', raw(1), intensity)).toBe(true);
+    expect(inFamilies('ColorAdd_R', raw(1), intensity)).toBe(false);
+    expect(inFamilies('Color', color(1, 0, 0), new Set(['Color'] as const))).toBe(true);
+    expect(inFamilies('Reset', raw(1), new Set(['Other'] as const))).toBe(true);
     expect(presetRefKey('Color')).toBe('Preset_Color');
   });
 });
