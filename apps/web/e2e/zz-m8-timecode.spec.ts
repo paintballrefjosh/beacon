@@ -90,7 +90,7 @@ test('M8 exit: timecode cues fire from the internal generator', async ({ page })
     trigger: { kind: 'timecode', frame: '00:00:05:00' },
   });
 
-  await page.goto('/');
+  await page.goto('/#/custom');
   await page.getByLabel('Name').fill('Admin');
   for (const digit of '1234') await page.getByRole('button', { name: digit, exact: true }).click();
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();

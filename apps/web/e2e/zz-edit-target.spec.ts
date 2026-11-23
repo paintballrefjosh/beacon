@@ -201,7 +201,7 @@ test('Edit target: a selected cue takes the edits, Live takes the programmer', a
   };
 
   await page.setViewportSize({ width: 1366, height: 768 });
-  await page.goto('/');
+  await page.goto('/#/custom');
   await page.getByLabel('Name').fill('Admin');
   for (const digit of '1234') await page.getByRole('button', { name: digit, exact: true }).click();
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();

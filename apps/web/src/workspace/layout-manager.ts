@@ -4,6 +4,7 @@ import { isMovedPanel } from '../settings/registry.js';
 import type { PanelDefinition } from '../panels/panel-definition.js';
 import type { PanelPlacement } from './default-layouts.js';
 import type { LayoutSnapshot } from './layout-store.js';
+import type { PageId } from './pages.js';
 import { applyPlacements, capturePlacements, getScreens } from './popout-placement.js';
 
 /** The dockview panel id for a new instance of a registry panel. */
@@ -36,6 +37,21 @@ export function openPanel(api: DockviewApi, definition: PanelDefinition, title: 
   });
 }
 
+/**
+ * The size in pixels a placement asks for: its `size`, else its `ratio` of the reference group (or
+ * of the whole workspace) along the split. `undefined` when nothing can be measured yet (the
+ * workspace is not on screen), which leaves the split to dockview's even default.
+ */
+function placementSize(api: DockviewApi, placement: PanelPlacement): number | undefined {
+  if (placement.size) return placement.size;
+  if (!placement.ratio) return undefined;
+  const horizontal = placement.direction === 'left' || placement.direction === 'right';
+  const reference = placement.reference ? api.getPanel(placement.reference) : undefined;
+  const whole = reference ? reference.group.api : api;
+  const extent = horizontal ? whole.width : whole.height;
+  return extent > 0 ? Math.round(extent * placement.ratio) : undefined;
+}
+
 /** Replace the workspace with a default layout. `titles` maps panel ids to their translation. */
 export function applyLayoutSpec(
   api: DockviewApi,
@@ -47,6 +63,7 @@ export function applyLayoutSpec(
     const definition = getPanel(placement.panel);
     if (!definition) continue;
     const horizontal = placement.direction === 'left' || placement.direction === 'right';
+    const size = placementSize(api, placement);
     api.addPanel({
       id: nextPanelId(api, definition),
       component: definition.id,
@@ -60,11 +77,7 @@ export function applyLayoutSpec(
           }
         : {}),
       ...(placement.inactive ? { inactive: true } : {}),
-      ...(placement.size
-        ? horizontal
-          ? { initialWidth: placement.size }
-          : { initialHeight: placement.size }
-        : {}),
+      ...(size ? (horizontal ? { initialWidth: size } : { initialHeight: size }) : {}),
     });
   }
 }
@@ -140,13 +153,66 @@ export function closeForbiddenPanels(
   return closed;
 }
 
-export async function captureSnapshot(api: DockviewApi): Promise<LayoutSnapshot> {
+/** The layout on screen. `page` tags it for named layouts, which are offered on one page only. */
+export async function captureSnapshot(api: DockviewApi, page?: PageId): Promise<LayoutSnapshot> {
   const screens = await getScreens(false);
   return {
     dockview: api.toJSON(),
     popouts: capturePlacements(api.getPopouts(), screens),
     savedAt: new Date().toISOString(),
+    ...(page ? { page } : {}),
   };
+}
+
+/**
+ * A page's main panel cannot be closed (SPEC §10.1): the tab has no close button, and this puts
+ * the panel back when it is missing anyway, whether a stored layout never had it, an old layout
+ * was restored, or something closed it by code. It joins the active group as a tab (the layout
+ * the user arranged is otherwise left as it is). A user who may not use the panel is left
+ * alone: the page is hidden for them. Returns whether it had to be added.
+ */
+export function ensureMainPanel(
+  api: DockviewApi,
+  mainPanel: string | null,
+  title: (definition: PanelDefinition) => string,
+  can: (permission: PanelDefinition['permission']) => boolean,
+): boolean {
+  if (!mainPanel) return false;
+  const definition = getPanel(mainPanel);
+  if (!definition || !can(definition.permission)) return false;
+  if (api.panels.some((panel) => panel.api.component === mainPanel)) return false;
+  const reference = api.activeGroup ?? api.groups[0];
+  api.addPanel({
+    id: nextPanelId(api, definition),
+    component: definition.id,
+    title: title(definition),
+    ...(reference ? { position: { referenceGroup: reference, direction: 'within' as const } } : {}),
+  });
+  return true;
+}
+
+/**
+ * Draw the Cuelists panel's group without the dockview tab header while that panel is alone in
+ * it (the 2D and 3D pages): the panel's own LIVE and cuelist tabs are then the top-level tabs of
+ * the area. The header comes back as soon as another panel joins the group, so the user can
+ * switch tabs, and goes again when it leaves. `enabled` false shows every header (other pages).
+ * The flag is saved with the layout (`hideHeader`), and this is run after every load and change
+ * so the rule, not the saved flag, decides. Returns how many headers changed.
+ */
+export function syncBareCuelists(api: DockviewApi, enabled: boolean): number {
+  let changed = 0;
+  for (const group of api.groups) {
+    const bare =
+      enabled &&
+      group.panels.length === 1 &&
+      group.panels[0]?.api.component === CUELIST_TABS_PANEL_ID &&
+      group.api.location.type === 'grid';
+    if (group.header.hidden !== bare) {
+      group.header.hidden = bare;
+      changed++;
+    }
+  }
+  return changed;
 }
 
 /**

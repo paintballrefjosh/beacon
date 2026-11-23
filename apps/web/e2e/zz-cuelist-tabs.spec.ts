@@ -151,7 +151,7 @@ test('Cuelists panel: tabs, Live, Clear and a migrated layout', async ({ page })
   });
 
   await page.setViewportSize({ width: 1366, height: 768 });
-  await page.goto('/');
+  await page.goto('/#/custom');
   await page.getByLabel('Name').fill('Tabs Tester');
   for (const digit of '3434') await page.getByRole('button', { name: digit, exact: true }).click();
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();

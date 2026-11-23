@@ -153,7 +153,7 @@ test('Cue Sheet: double-click edit, layouts, progress, column help and colours',
   }
   const go = () => client.rawCommand('cuelist.go', { cuelistId: list.id });
 
-  await page.goto('/');
+  await page.goto('/#/custom');
   await page.getByLabel('Name').fill('Admin');
   for (const digit of '1234') await page.getByRole('button', { name: digit, exact: true }).click();
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();

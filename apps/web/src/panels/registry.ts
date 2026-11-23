@@ -19,6 +19,7 @@ import { profileEditorPanel } from './profile-editor.js';
 import type { PanelDefinition } from './panel-definition.js';
 import { servicePanel } from './service.js';
 import { showsPanel } from './shows.js';
+import { surfacesPanel } from './surfaces.js';
 import { timecodePanel } from './timecode.js';
 import { visualizer3dPanel } from './visualizer3d.js';
 
@@ -49,6 +50,7 @@ export const PANELS: readonly PanelDefinition[] = [
   timecodePanel,
   clockPanel,
   rdmPanel,
+  surfacesPanel,
 ];
 
 const BY_ID: ReadonlyMap<string, PanelDefinition> = new Map(

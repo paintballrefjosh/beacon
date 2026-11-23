@@ -11,7 +11,7 @@ async function shot(page: Page, name: string): Promise<void> {
 }
 
 async function signIn(page: Page, name: string, pin: string): Promise<void> {
-  await page.goto('/');
+  await page.goto('/#/custom');
   await expect(page.getByRole('heading', { name: 'Beacon' })).toBeVisible();
   await shot(page, `login-${name.toLowerCase()}`);
   await page.getByLabel('Name').fill(name);

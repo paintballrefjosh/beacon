@@ -304,7 +304,7 @@ test('M3 exit: program a 10-cue service, run it, preview any cue without output 
   expect(cues.filter((c) => c.mode === 'blocked').length).toBe(5);
 
   // ---- UI: the 2D plan beside the Cue Sheet -------------------------------------------------
-  await page.goto('/');
+  await page.goto('/#/custom');
   await page.getByLabel('Name').fill('Admin');
   for (const digit of '1234') await page.getByRole('button', { name: digit, exact: true }).click();
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();

@@ -61,6 +61,7 @@ describe('panel registry', () => {
         'rdm',
         'timecode',
         'clock',
+        'surfaces',
       ].sort(),
     );
   });
@@ -101,6 +102,7 @@ describe('panel registry', () => {
       'profileEditor',
       'timecode',
       'clock',
+      'surfaces',
     ]);
     expect(ids('admin')).toEqual([
       'service',
@@ -124,6 +126,7 @@ describe('panel registry', () => {
       'timecode',
       'clock',
       'rdm',
+      'surfaces',
     ]);
   });
 

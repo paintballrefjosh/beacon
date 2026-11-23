@@ -8,6 +8,7 @@ import type { SettingsSection } from '../src/settings/section-definition.js';
 import { MenuBar } from '../src/workspace/menu-bar.js';
 import { buildMenus } from '../src/workspace/menu-model.js';
 import type { MenuActionId } from '../src/workspace/menu-model.js';
+import type { PageId } from '../src/workspace/pages.js';
 import { FakeProgram, renderProgram } from './program-helpers.js';
 import { makeMe } from './helpers.js';
 
@@ -17,7 +18,11 @@ const idsOf = (role: Role, layoutLocked = false) => {
     (menu) => ({
       id: menu.id,
       entries: menu.entries.flatMap((entry) =>
-        entry.kind === 'section' ? [entry.section.id] : entry.kind === 'action' ? [entry.id] : [],
+        entry.kind === 'section'
+          ? [entry.section.id]
+          : entry.kind === 'action' || entry.kind === 'page'
+            ? [entry.id]
+            : [],
       ),
     }),
   );
@@ -74,6 +79,7 @@ function Bar(props: {
   layoutLocked?: boolean;
   onSection?: (section: SettingsSection) => void;
   onAction?: (action: MenuActionId) => void;
+  onPage?: (page: PageId) => void;
 }) {
   const can = useCan();
   return (
@@ -85,6 +91,7 @@ function Bar(props: {
         onThemeChange={vi.fn()}
         onSection={props.onSection ?? vi.fn()}
         onAction={props.onAction ?? vi.fn()}
+        onPage={props.onPage ?? vi.fn()}
       />
     </>
   );
@@ -190,6 +197,19 @@ describe('menu bar', () => {
     await user.click(title('Help'));
     await user.click(await screen.findByRole('menuitem', { name: 'About Beacon' }));
     expect(onAction).toHaveBeenCalledWith('about');
+  });
+
+  it('sends Setup > Control surfaces to the Consoles page, not to the Settings window', async () => {
+    const user = userEvent.setup();
+    const onSection = vi.fn();
+    const onPage = vi.fn();
+    renderProgram(<Bar onSection={onSection} onPage={onPage} />, { program: new FakeProgram() });
+    await screen.findByRole('menubar');
+    await user.click(title('Setup'));
+    await user.click(await screen.findByRole('menuitem', { name: 'Control surfaces' }));
+    expect(onPage).toHaveBeenCalledWith('consoles');
+    expect(onSection).not.toHaveBeenCalled();
+    expect(screen.queryByRole('menu')).toBeNull();
   });
 
   it('opens the menu under the pointer once another one is open, like a desktop menu bar', async () => {

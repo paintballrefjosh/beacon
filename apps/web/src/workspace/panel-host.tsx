@@ -30,6 +30,12 @@ import styles from './workspace.module.css';
  */
 export const LayoutLockContext = createContext(false);
 
+/**
+ * The panel id that is the point of the page being shown (`plan2d` on the 2D page): its tab has no
+ * close button. `null` on a free-form page.
+ */
+export const MainPanelContext = createContext<string | null>(null);
+
 /** Opens the "allow screen access" prompt (provided by the workspace). */
 export const ScreenAccessContext = createContext<(() => void) | null>(null);
 
@@ -141,6 +147,8 @@ export function PanelTab({ api }: IDockviewPanelHeaderProps) {
   const Icon = definition?.icon;
   const Badge = definition?.tabBadge;
   const locked = useContext(LayoutLockContext);
+  const mainPanel = useContext(MainPanelContext);
+  const required = mainPanel !== null && api.component === mainPanel;
   // A panel that names its own tab (the selected cuelist) pushes the name through `setTitle`.
   const [ownTitle, setOwnTitle] = useState<string | undefined>(api.title);
   useEffect(() => {
@@ -159,7 +167,7 @@ export function PanelTab({ api }: IDockviewPanelHeaderProps) {
       {Icon ? <Icon size={16} /> : null}
       <span className={styles.tabTitle}>{title}</span>
       {Badge ? <Badge /> : null}
-      {locked ? null : (
+      {locked || required ? null : (
         <button
           type="button"
           className={styles.tabClose}

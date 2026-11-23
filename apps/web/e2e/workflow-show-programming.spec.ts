@@ -174,7 +174,7 @@ test('programs a cuelist: create, add cues, edit timing and mode, see tracked va
   seed = await seedShow();
   const { client, fixtureIds, presetIds } = seed;
 
-  await page.goto('/');
+  await page.goto('/#/custom');
   await page.getByLabel('Name').fill('Admin');
   for (const digit of '1234') await page.getByRole('button', { name: digit, exact: true }).click();
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();

@@ -3,7 +3,7 @@ import { BeaconClient } from '@beacon/client';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { BASE } from './m4-seed.js';
-import { openSettings } from './menu.js';
+import { pickMenuItem } from './menu.js';
 
 /**
  * M7: the Control surfaces panel against the real server. Skips when the server has no
@@ -40,7 +40,7 @@ async function getPorts(client: BeaconClient): Promise<Ports | null> {
 }
 
 async function signIn(page: Page): Promise<void> {
-  await page.goto('/');
+  await page.goto('/#/custom');
   await page.getByLabel('Name').fill('Admin');
   for (const digit of '1234') await page.getByRole('button', { name: digit, exact: true }).click();
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
@@ -65,7 +65,9 @@ test('add a MIDI surface and apply the APC mini preset', async ({ page }) => {
   test.skip(ports === null, 'the server has no /surfaces API yet');
   await page.setViewportSize({ width: 1440, height: 900 });
   await signIn(page);
-  await openSettings(page, 'Setup', /Control surfaces/);
+  // Setup > Control surfaces goes to the Consoles page, where the manager now lives.
+  await pickMenuItem(page, 'Setup', /Control surfaces/);
+  await expect(page.getByTestId('page-consoles')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Add surface' })).toBeVisible();
 
   if (!ports?.midi.available) {
@@ -79,7 +81,7 @@ test('add a MIDI surface and apply the APC mini preset', async ({ page }) => {
   test.skip(input === undefined, 'the server exposes no MIDI input ports');
 
   await page.getByRole('button', { name: 'Add surface' }).click();
-  // The Settings window stays open under the dialogs a section opens: the newest dialog is last.
+  // Dialogs of the manager open over the page; the newest one is last.
   const dialog = page.getByRole('dialog').last();
   await dialog.getByLabel('MIDI input port').selectOption(input as string);
   await dialog.getByLabel('Name').fill('e2e APC');

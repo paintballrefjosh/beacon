@@ -38,6 +38,7 @@ const GROUP_OF: Readonly<Record<string, PanelGroupId>> = {
   rdm: 'rig',
   outputMonitor: 'output',
   channelTest: 'output',
+  surfaces: 'output',
 };
 
 export interface PanelGroup {

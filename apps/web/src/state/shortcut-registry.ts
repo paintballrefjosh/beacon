@@ -22,6 +22,11 @@ export const SHORTCUT_ACTIONS = [
   'tapTempo',
   'layoutUndo',
   'layoutRedo',
+  'pagePatch',
+  'page2d',
+  'page3d',
+  'pageConsoles',
+  'pageCustom',
 ] as const;
 export type ShortcutAction = (typeof SHORTCUT_ACTIONS)[number];
 
@@ -126,6 +131,23 @@ export const SHORTCUT_DEFINITIONS: readonly ShortcutDefinition[] = [
     defaults: ['Mod+Alt+Shift+Z', 'Mod+Alt+Y'],
     scope: 'workspace',
   },
+  // The workspace pages. Ctrl+1..5 would be nicer, but browsers keep Ctrl+digit for their own
+  // tabs and never hand it to a page, so the pages use the layout shortcuts' Ctrl+Alt.
+  ...(
+    [
+      ['pagePatch', '1'],
+      ['page2d', '2'],
+      ['page3d', '3'],
+      ['pageConsoles', '4'],
+      ['pageCustom', '5'],
+    ] as const
+  ).map(([action, digit]): ShortcutDefinition => ({
+    action,
+    labelKey: `shortcuts.actions.${action}`,
+    hintKey: `shortcuts.hints.${action}`,
+    defaults: [`Mod+Alt+${digit}`],
+    scope: 'workspace',
+  })),
 ];
 
 const BY_ACTION: ReadonlyMap<ShortcutAction, ShortcutDefinition> = new Map(

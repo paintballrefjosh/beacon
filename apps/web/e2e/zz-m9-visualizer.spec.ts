@@ -253,7 +253,7 @@ test('M9 exit: the 3D room render matches a programmed cue in Live and Preview',
   await client.rawCommand('programmer.setMode', { mode: 'live' }).catch(() => undefined);
 
   // ---- UI: the 3D Visualizer beside the Cue Sheet -------------------------------------------
-  await page.goto('/?vizDebug');
+  await page.goto('/?vizDebug#/custom');
   await page.getByLabel('Name').fill('Admin');
   for (const digit of '1234') await page.getByRole('button', { name: digit, exact: true }).click();
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();

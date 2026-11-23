@@ -117,10 +117,10 @@ describe('Settings window: opening', () => {
   it('lists only the sections a Programmer may use', async () => {
     const ui = userEvent.setup();
     renderProgram(<App />, { program: program(), role: 'programmer' });
-    await openFrom(ui, 'Setup', 'Control surfaces');
+    await openFrom(ui, 'Setup', 'ProPresenter triggers');
     const sidebar = within(nav());
+    // Control surfaces are not here: they live on the Consoles page.
     expect(sidebar.getAllByRole('button').map((el) => el.textContent)).toEqual([
-      'Control surfaces',
       'ProPresenter triggers',
       'Integrations',
     ]);
@@ -144,7 +144,9 @@ describe('Settings window: opening', () => {
     expect(open!('adminUsers')).toBe(false);
     expect(open!('nope')).toBe(false);
     expect(screen.queryByRole('dialog')).toBeNull();
-    expect(open!('surfaces')).toBe(true);
+    // Control surfaces moved to the Consoles page: there is no such section any more.
+    expect(open!('surfaces')).toBe(false);
+    expect(open!('propresenter')).toBe(true);
     expect(await windowEl()).toBeInTheDocument();
   });
 });

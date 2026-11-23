@@ -24,6 +24,8 @@ import { rememberMenuTrigger } from './menu-focus.js';
 import { buildMenus } from './menu-model.js';
 import { PANEL_GROUPS, groupPanels } from './panel-groups.js';
 import { PhoneRemoteDialog } from './phone-remote-dialog.js';
+import { hashForPage } from './pages.js';
+import type { PageDefinition, PageId } from './pages.js';
 import type { Theme } from './theme.js';
 import styles from './workspace.module.css';
 import menu from './menu.module.css';
@@ -45,6 +47,12 @@ export interface TopBarProps {
   /** Offer to enable multi-monitor placement (Window Management API). */
   onEnablePlacement: (() => void) | null;
   onOpenShortcuts: () => void;
+  /** The pages this user sees, in order. Omitted (or a locked layout): no page tabs. */
+  pages?: readonly PageDefinition[];
+  activePage?: PageId;
+  onSelectPage?: (page: PageId) => void;
+  /** Keys of a page shortcut, for the tab's tooltip (e.g. `Ctrl+Alt+2`); `''` when unbound. */
+  pageKeys?: (page: PageDefinition) => string;
   /** An administrator locked the layout: no Add panel or layout menus. */
   layoutLocked?: boolean;
   /** False while the saved layout is still being loaded: nothing to add panels to yet. */
@@ -75,7 +83,7 @@ function MenuButton({
   return (
     <Menu.Root>
       <Menu.Trigger asChild>
-        <Button size="touch" aria-label={label}>
+        <Button size="touch" aria-label={label} title={label}>
           {icon}
           <span className={styles.menuLabel}>{label}</span>
         </Button>
@@ -92,6 +100,53 @@ function MenuButton({
         </Menu.Content>
       </Menu.Portal>
     </Menu.Root>
+  );
+}
+
+/**
+ * The page switcher: Patch, 2D, 3D, Consoles, Custom. Plain links to `#/<page>` (so a middle
+ * click or a bookmark opens that page), marked with `aria-current`. They are links, not ARIA
+ * tabs, because the panels inside the pages have tabs of their own.
+ */
+function PageNav({
+  pages,
+  active,
+  onSelect,
+  keysOf,
+}: {
+  pages: readonly PageDefinition[];
+  active: PageId | undefined;
+  onSelect: (page: PageId) => void;
+  keysOf?: (page: PageDefinition) => string;
+}) {
+  const { t } = useTranslation();
+  return (
+    <nav className={styles.pageNav} aria-label={t('pages.nav')} data-testid="page-nav">
+      {pages.map((page) => {
+        const Icon = page.icon;
+        const keys = keysOf?.(page);
+        return (
+          <a
+            key={page.id}
+            href={hashForPage(page.id)}
+            className={styles.pageTab}
+            aria-current={page.id === active ? 'page' : undefined}
+            title={[t(page.descriptionKey), keys].filter(Boolean).join(' · ')}
+            data-testid={`page-tab-${page.id}`}
+            onClick={(event) => {
+              // Plain clicks go through the workspace (it keeps the other pages mounted); a
+              // modified click (new tab or window) is left to the browser.
+              if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey) return;
+              event.preventDefault();
+              onSelect(page.id);
+            }}
+          >
+            <Icon size={16} />
+            <span>{t(page.titleKey)}</span>
+          </a>
+        );
+      })}
+    </nav>
   );
 }
 
@@ -189,6 +244,7 @@ export function TopBar(props: TopBarProps) {
         onSection={(section) => {
           openSettings(section.id);
         }}
+        onPage={(page) => props.onSelectPage?.(page)}
         onAction={(action) => {
           if (action === 'phoneRemote') setRemoteOpen(true);
           else if (action === 'shortcuts') props.onOpenShortcuts();
@@ -200,6 +256,14 @@ export function TopBar(props: TopBarProps) {
           }
         }}
       />
+      {props.pages && props.onSelectPage && !props.layoutLocked ? (
+        <PageNav
+          pages={props.pages}
+          active={props.activePage}
+          onSelect={props.onSelectPage}
+          {...(props.pageKeys ? { keysOf: props.pageKeys } : {})}
+        />
+      ) : null}
       <span className={styles.showName} title={t('topBar.showName')}>
         {currentShow ? currentShow.name : t('topBar.noShow')}
       </span>

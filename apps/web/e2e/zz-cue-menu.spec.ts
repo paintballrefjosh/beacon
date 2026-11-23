@@ -193,7 +193,7 @@ test('Cue menu: copy, cut, paste, paste special, duplicate, insert, undo and reo
   await admin.rawCommand('cue.setTiming', { cueId: first.cues[0]?.id, timing: { fadeSec: 7 } });
 
   await page.setViewportSize({ width: 1366, height: 768 });
-  await page.goto('/');
+  await page.goto('/#/custom');
   await page.getByLabel('Name').fill('Admin');
   for (const digit of '1234') await page.getByRole('button', { name: digit, exact: true }).click();
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();

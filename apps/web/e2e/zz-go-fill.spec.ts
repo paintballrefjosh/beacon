@@ -168,7 +168,7 @@ async function seed(): Promise<Seed> {
 }
 
 async function signIn(page: Page): Promise<void> {
-  await page.goto('/');
+  await page.goto('/#/custom');
   await page.getByLabel('Name').fill('Admin');
   for (const digit of '1234') await page.getByRole('button', { name: digit, exact: true }).click();
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
