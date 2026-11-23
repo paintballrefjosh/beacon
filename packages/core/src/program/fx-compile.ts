@@ -14,7 +14,7 @@ import type { ProgramContext, Reporter } from './values.js';
 
 /**
  * Effect compilation (SPEC §6): turns an {@link EffectInstance} into a {@link ProgramEffect}
- * (slots, baked per-slot phases, resolved chase colours). Pure; never throws on bad data.
+ * (slots, baked per-slot phases, resolved chase colors). Pure; never throws on bad data.
  *
  * ## Targets
  * `targets.groupId` (expanded in group order with {@link expandSelection}) followed by
@@ -28,7 +28,7 @@ import type { ProgramContext, Reporter } from './values.js';
  * category, all cells, **except snap slots** (wheel selectors and other discrete channels
  * cannot be modulated). A fixture with a virtual dimmer exposes it as `Dimmer`/category
  * `Intensity`, so an Intensity waveform drives the virtual slot. `position-shape` always drives
- * `Pan`/`Tilt` (every cell) and `color-chase` the colour slots the colour engine writes;
+ * `Pan`/`Tilt` (every cell) and `color-chase` the color slots the color engine writes;
  * `attributes` is ignored for those two. Fixtures without any matching slot are skipped; one
  * warning per effect lists them. An effect that ends up driving nothing compiles to `null`.
  *
@@ -59,10 +59,10 @@ import type { ProgramContext, Reporter } from './values.js';
  * `hypot(x, y)` from the venue origin); `direction: 'reverse'` negates `d`.
  *
  * ## Chase
- * `steps = colors.length`. Each colour is resolved per fixture with {@link resolveColor}; one
- * entry per colour slot the fixture has, `stepValues[entry * steps + step]`. Emitted
+ * `steps = colors.length`. Each color is resolved per fixture with {@link resolveColor}; one
+ * entry per color slot the fixture has, `stepValues[entry * steps + step]`. Emitted
  * `mode: 'absolute'`. `duty` is the lit fraction of each step (the rest is dark, for strobing
- * chases) and defaults to `1` (solid colours). `stepFade` is `0` (steps snap); the schema has no
+ * chases) and defaults to `1` (solid colors). `stepFade` is `0` (steps snap); the schema has no
  * crossfade field yet.
  *
  * ## Other fields

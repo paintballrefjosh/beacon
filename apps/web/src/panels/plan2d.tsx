@@ -40,14 +40,12 @@ import {
   ZoomOutIcon,
 } from './plan/icons.js';
 import { PlanLookReadout } from './plan/look-readout.js';
-import { PlanQuickControls } from './plan/quick-controls.js';
 import { PlanCanvas } from './plan/plan-canvas.js';
 import type { PlanCanvasHandle } from './plan/plan-canvas.js';
 import { PlanSettingsDialog } from './plan/plan-settings.js';
 import { SceneSettingsDialog } from './scene/scene-settings-dialog.js';
 import { PlanToolbar } from './plan/plan-toolbar.js';
 import { UnplacedDrawer } from './plan/unplaced-drawer.js';
-import { EditTargetBanner } from './edit-target-banner.js';
 import { definePanel } from './panel-definition.js';
 import styles from './plan2d.module.css';
 
@@ -59,7 +57,6 @@ function Plan2dPanel() {
   const toast = useToast();
   const can = useCan();
   const canEdit = can('patch.edit');
-  const canProgram = can('program.edit');
   const plan = usePlan();
   const fixtures = useFixtures();
   const profiles = useProfiles();
@@ -382,15 +379,6 @@ function Plan2dPanel() {
           </Button>
         ) : null}
       </div>
-
-      <EditTargetBanner compact>
-        {target.kind === 'cue' && !previewing ? (
-          <Button onClick={() => chooseMode('preview')} data-testid="edit-target-show-preview">
-            {t('editTarget.showPreview')}
-          </Button>
-        ) : null}
-      </EditTargetBanner>
-      {canProgram ? <PlanQuickControls selection={selection} /> : null}
 
       <PlanToolbar
         points={selectedPoints}

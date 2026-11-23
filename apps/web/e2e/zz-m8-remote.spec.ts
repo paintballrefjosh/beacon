@@ -180,8 +180,6 @@ test('an Operator on the remote gets the "ask an admin" message on Focus', async
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('button', { name: 'GO', exact: true })).toBeVisible();
   await page.getByRole('tab', { name: 'Focus' }).click();
-  await expect(page.getByTestId('remote-no-access')).toContainText(
-    'Ask an admin for programmer access',
-  );
+  await expect(page.getByTestId('remote-no-access')).toContainText('Ask an admin for edit access');
   await shot(page, 'phone-operator-no-access');
 });

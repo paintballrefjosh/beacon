@@ -77,7 +77,7 @@ describe('M7 exit: an APC mini mk2 runs cuelists with LED feedback', () => {
     const surface = await addApc(h, { templateId: 'akai-apc-mini-mk2' });
     await applyCuelistPlayback(h, surface.id);
 
-    // On connect the LEDs get their idle colours (a full refresh).
+    // On connect the LEDs get their idle colors (a full refresh).
     await waitUntil(() => lastForNote(h, GO_PAD_COL2) === LED_IDLE, 'idle LEDs on connect');
     expect(await activeCue(h, 2)).toBeNull();
 
@@ -501,7 +501,7 @@ describe('feedback', () => {
     h.driver.clearSent(APC);
     await waitUntil(() => lastForNote(h, GO_PAD_COL2) === LED_IDLE, 'periodic refresh', 4000);
 
-    // Disabling the surface blanks it (velocity 0, not the dim idle colour).
+    // Disabling the surface blanks it (velocity 0, not the dim idle color).
     await h.ok('surface.update', { surfaceId: surface.id, enabled: false });
     expect(lastForNote(h, GO_PAD_COL2)).toBe(LED_OFF);
 

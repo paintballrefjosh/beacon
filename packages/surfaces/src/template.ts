@@ -107,7 +107,7 @@ export const surfaceTemplateSchema = z.object({
   controls: z.array(templateControlSchema).min(1),
   feedback: z
     .object({
-      /** Named colours (name to velocity) for UI pickers. */
+      /** Named colors (name to velocity) for UI pickers. */
       palette: z.record(z.string(), z.number().int().min(0).max(127)).default({}),
       /** Default look per source kind; `default` is the fallback. */
       styles: z.record(z.string(), feedbackStyleSchema).default({}),

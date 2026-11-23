@@ -43,7 +43,7 @@ interface QlcChannel {
   group?: string;
   /** 0 = MSB / only byte, 1 = LSB (fine). */
   byte: number;
-  colour?: string;
+  color?: string;
   defaultValue?: number;
   caps: QlcCap[];
 }
@@ -233,8 +233,8 @@ class Qlc {
     if (preset) ch.preset = preset;
     const group = text(groupNode);
     if (group) ch.group = group;
-    const colour = text(child(node, 'Colour'));
-    if (colour) ch.colour = colour;
+    const colorText = text(child(node, 'Colour'));
+    if (colorText) ch.color = colorText;
     const def = numAttr(node, 'Default');
     if (def !== undefined) ch.defaultValue = def;
     this.channels.set(name, ch);
@@ -246,7 +246,7 @@ class Qlc {
     const existing = this.wheelByChannel.get(ch.name);
     if (existing) return existing;
     const slots: WheelSlot[] = [];
-    let splitColours = 0;
+    let splitColors = 0;
     const slotOfCap = new Map<number, number>();
     const slotByResource = new Map<string, number>();
     ch.caps.forEach((cap, i) => {
@@ -255,7 +255,7 @@ class Qlc {
         const slot: WheelSlot = { name: truncate(cap.name || 'Color', 200) };
         const hex = normalizeHex(cap.res1);
         if (hex) slot.color = hex;
-        if (p === 'ColorDoubleMacro' && cap.res2) splitColours++;
+        if (p === 'ColorDoubleMacro' && cap.res2) splitColors++;
         slotOfCap.set(i, slots.length);
         slots.push(slot);
       } else if (
@@ -276,9 +276,9 @@ class Qlc {
         slots.push(slot);
       }
     });
-    if (splitColours > 0) {
+    if (splitColors > 0) {
       this.warnings.add(
-        `channel "${ch.name}": ${splitColours} split-colour slot(s) keep only their first colour as swatch`,
+        `channel "${ch.name}": ${splitColors} split-color slot(s) keep only their first color as swatch`,
       );
     }
     if (slots.length === 0) return undefined;
@@ -356,8 +356,8 @@ class Qlc {
     const hasPreset = (re: RegExp): boolean => ch.caps.some((c) => c.preset && re.test(c.preset));
     switch (ch.group) {
       case 'Intensity': {
-        if (ch.colour) {
-          const key = colorKey(ch.colour);
+        if (ch.color) {
+          const key = colorKey(ch.color);
           const attr = key ? colorAttribute(key, false) : undefined;
           if (attr) return attr;
         }
@@ -523,7 +523,7 @@ const TYPE_CATEGORY: Readonly<Record<string, string>> = {
 /**
  * Convert a QLC+ fixture definition (`.qxf`, XML text) to a Beacon profile.
  * Heads become cells, `Byte="1"` / `*Fine` channels become the low byte of 16-bit channels,
- * wheel-like channels (colour / gobo capabilities with resources) become wheels.
+ * wheel-like channels (color / gobo capabilities with resources) become wheels.
  */
 export function importQlcPlus(xml: string, options: QlcPlusImportOptions = {}): ImportResult {
   const root = parseXml(xml, 'FixtureDefinition');

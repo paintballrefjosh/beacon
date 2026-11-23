@@ -9,12 +9,12 @@ function toSrgbByte(linear: number): number {
 
 const hex = (n: number) => n.toString(16).padStart(2, '0');
 
-/** `#rrggbb` for a colour intent (linear RGB), for swatches. */
+/** `#rrggbb` for a color intent (linear RGB), for swatches. */
 export function colorIntentHex(color: Pick<ColorIntent, 'r' | 'g' | 'b'>): string {
   return `#${hex(toSrgbByte(color.r))}${hex(toSrgbByte(color.g))}${hex(toSrgbByte(color.b))}`;
 }
 
-/** A swatch colour from one fixture's attribute values, or `null` when they carry no colour. */
+/** A swatch color from one fixture's attribute values, or `null` when they carry no color. */
 export function swatchFromValues(values: AttributeValues): string | null {
   for (const value of Object.values(values)) {
     if (value.kind === 'color') return colorIntentHex(value.color);
@@ -31,8 +31,8 @@ export function swatchFromValues(values: AttributeValues): string | null {
 }
 
 /**
- * The swatch of a preset tile: the colour of the first fixture (then the first profile) that has
- * one. `null` for presets with no colour value (intensity, position, beam).
+ * The swatch of a preset tile: the color of the first fixture (then the first profile) that has
+ * one. `null` for presets with no color value (intensity, position, beam).
  */
 export function presetSwatch(preset: Pick<Preset, 'values'>): string | null {
   for (const values of Object.values(preset.values.byFixture)) {

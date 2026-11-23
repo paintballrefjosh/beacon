@@ -63,7 +63,7 @@ async function roundTrip(h: Harness, mutate: () => Promise<unknown>) {
 }
 
 describe('groups', () => {
-  it('creates groups with automatic numbers, ordered fixtures and a colour', async () => {
+  it('creates groups with automatic numbers, ordered fixtures and a color', async () => {
     const { h, ids } = await rig();
     const a = await h.ok<Group>('group.create', {
       name: 'Front',
@@ -90,7 +90,7 @@ describe('groups', () => {
     expect((await h.get<Group[]>('/groups')).body).toHaveLength(1);
   });
 
-  it('updates name, number, colour and fixtures; renumbering onto a used number fails', async () => {
+  it('updates name, number, color and fixtures; renumbering onto a used number fails', async () => {
     const { h, ids } = await rig();
     const a = await h.ok<Group>('group.create', { name: 'A', color: '#000000' });
     const b = await h.ok<Group>('group.create', { name: 'B' });
@@ -107,7 +107,7 @@ describe('groups', () => {
     expect((await h.run('group.update', { groupId: crypto.randomUUID() })).status).toBe(404);
   });
 
-  it('records a selection: new, by number, by id, keeping name and colour', async () => {
+  it('records a selection: new, by number, by id, keeping name and color', async () => {
     const { h, ids } = await rig();
     const first = await h.ok<{ group: Group; created: boolean }>('group.record', {
       fixtureIds: [ids[0], ids[1]],

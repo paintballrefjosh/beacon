@@ -373,7 +373,7 @@ describe('other templates', () => {
     expect(solo2 && bytesToHex(solo2.bytes)).toBe('b0 21 00');
   });
 
-  it('Launchpad pads use static colour on channel 1 and pulse on channel 3', () => {
+  it('Launchpad pads use static color on channel 1 and pulse on channel 3', () => {
     const { engine } = engineFor('novation-launchpad-mini-mk3');
     const out = engine.update(
       state({ cuelists: [{ number: 1, active: true, running: true, master: 1 }] }),

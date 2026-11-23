@@ -45,8 +45,8 @@ export const groupUpdate = defineCommand({
   idempotent: true,
   title: 'Update group',
   description:
-    'Rename a group, change its number or colour, or replace its ordered fixture list. Only ' +
-    'the given fields change; `color: null` clears the colour.',
+    'Rename a group, change its number or color, or replace its ordered fixture list. Only ' +
+    'the given fields change; `color: null` clears the color.',
   input: z.object({
     groupId: groupIdSchema,
     name: nameSchema.optional(),

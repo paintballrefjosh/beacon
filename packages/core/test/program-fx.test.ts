@@ -457,7 +457,7 @@ describe('compileEffect: color-chase', () => {
       ...extra,
     });
 
-  it('RGB: one entry per colour slot, step values per colour', () => {
+  it('RGB: one entry per color slot, step values per color', () => {
     const rgb = rgbProfile();
     const fs = [fixture(1, rgb), fixture(2, rgb, { patch: { universe: 1, address: 10 } })];
     const ctx = ctxFor(fs, [rgb]);
@@ -499,7 +499,7 @@ describe('compileEffect: color-chase', () => {
     expect(row('ColorAdd_W')).toEqual([0, 0, 1]);
   });
 
-  it('colour wheel: the nearest slot per step', () => {
+  it('color wheel: the nearest slot per step', () => {
     const wheelProfile = profile(
       [
         ch(0, 'Color1', {
@@ -528,7 +528,7 @@ describe('compileEffect: color-chase', () => {
     expect([...out.stepValues]).toEqual(expected);
   });
 
-  it('skips fixtures without colour control; duty is the lit fraction, solid by default', () => {
+  it('skips fixtures without color control; duty is the lit fraction, solid by default', () => {
     const rgb = rgbProfile();
     const fs = [fixture(1, rgb), fixture(2, dimmer, { patch: { universe: 1, address: 9 } })];
     const ctx = ctxFor(fs, [rgb, dimmer]);

@@ -315,7 +315,7 @@ describe('MCP high-level tools', () => {
     expect(data.fixtureCount).toBe(14);
     expect(data.types).toHaveLength(3);
     const par = data.types.find((t) => t.name.includes('RGBW Par'));
-    expect(par?.capabilities).toContain('RGBW colour mixing');
+    expect(par?.capabilities).toContain('RGBW color mixing');
     expect(data.types.find((t) => t.name.includes('Spot'))?.capabilities).toContain(
       'moving head (pan/tilt)',
     );
@@ -390,7 +390,7 @@ describe('MCP high-level tools', () => {
     expect(text).toContain('Front wash (101–108): 70%, blue');
     expect(text).toMatch(/Nothing changed on stage/);
 
-    // Colours as hex and RGB; fixture numbers, ranges and "all"; presets and positions.
+    // Colors as hex and RGB; fixture numbers, ranges and "all"; presets and positions.
     const hex = await okTool<{ groups: { color: string }[] }>(c, 'create_look', {
       targets: ['201-202', '204'],
       color: '#ff7a00',
@@ -416,16 +416,16 @@ describe('MCP high-level tools', () => {
     );
   });
 
-  it('create_look rejects unknown targets, colours and empty requests with helpful errors', async () => {
+  it('create_look rejects unknown targets, colors and empty requests with helpful errors', async () => {
     const rig = await mcpRig();
     const c = await mcpClient(rig);
     const target = await callTool(c, 'create_look', { targets: ['Balcony'], intensity: 50 });
     expect(target.isError).toBe(true);
     expect(textOf(target)).toMatch(/NOT_FOUND/);
     expect(textOf(target)).toContain('Front wash');
-    const colour = await callTool(c, 'create_look', { targets: ['all'], color: 'splorange' });
-    expect(colour.isError).toBe(true);
-    expect(textOf(colour)).toMatch(/Unknown colour/);
+    const color = await callTool(c, 'create_look', { targets: ['all'], color: 'splorange' });
+    expect(color.isError).toBe(true);
+    expect(textOf(color)).toMatch(/Unknown color/);
     const empty = await callTool(c, 'create_look', { targets: ['all'] });
     expect(empty.isError).toBe(true);
     expect(textOf(empty)).toMatch(/VALIDATION/);
@@ -463,7 +463,7 @@ describe('MCP high-level tools', () => {
       attribute: 'color',
       color: 'lavender',
     });
-    // Moving heads have no colour control: the par is coloured, the heads are skipped.
+    // Moving heads have no color control: the par is colored, the heads are skipped.
     expect(colored.data.applied).toBe(1);
     const cleared = await okTool<{ selectedFixtures: number[] }>(c, 'select', { action: 'clear' });
     expect(cleared.data.selectedFixtures).toEqual([]);
@@ -506,7 +506,7 @@ describe('MCP high-level tools', () => {
     // Without a number the next whole number is used; the programmer was cleared after recording.
     const empty = await callTool(c, 'record_cue', { cuelist: '1' });
     expect(empty.isError).toBe(true);
-    expect(textOf(empty)).toMatch(/programmer is empty/);
+    expect(textOf(empty)).toMatch(/Nothing is set yet/);
 
     await okTool(c, 'create_look', { targets: ['Back wash'], color: 'amber', intensity: 60 });
     const second = await okTool<{ cue: { number: string } }>(c, 'record_cue', {

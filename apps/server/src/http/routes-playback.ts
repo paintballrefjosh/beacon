@@ -115,7 +115,7 @@ export function playbackRoutes(deps: RouteDeps): RouteDef[] {
         'What the cue looks like when played, without playing it: the resolved look with the ' +
         'source of every value (`recorded` here or `tracked` from an earlier cue), fixtures it ' +
         'releases or holds, the slot values, and a per-fixture visual summary (intensity, ' +
-        'colour, pan/tilt), the `effects` running in the cue (with their source: recorded, ' +
+        'color, pan/tilt), the `effects` running in the cue (with their source: recorded, ' +
         'tracked or from an FX preset) and the same compiled as `programEffects` (JSON form of ' +
         `the engine's effects, evaluable with fx-eval). ${MERGED_DOC}`,
       tags: ['Cuelists'],

@@ -9,9 +9,9 @@ import { z } from 'zod';
 import { cuelistTab, dockTab } from './dock.js';
 
 /**
- * Editing a cue from the 2D plan (the edit target): select a cue that is not live, change its
- * colour in the plan, see the change in the plan preview while the DMX output stays put, GO to the
- * cue to see the colour on the output, undo it, and then edit the programmer from the Live tab.
+ * Editing a cue from Fixture Controls (the edit target): select a cue that is not live, change its
+ * color there, see the change in the plan preview while the DMX output stays put, GO to the
+ * cue to see the color on the output, undo it, and then edit Live from the Live tab.
  * Screenshots (dark and light, 1366x768) when E2E_SHOTS is set.
  *
  * Own server with the real engine on E2E_PORT + 11.
@@ -134,7 +134,9 @@ const programmerSchema = z.object({
   values: z.record(z.string(), z.record(z.string(), z.unknown())),
 });
 
-test('Edit target: a selected cue takes the edits, Live takes the programmer', async ({ page }) => {
+test('Edit target: a selected cue takes the edits, Live takes the Live values', async ({
+  page,
+}) => {
   test.setTimeout(180_000);
   const admin = new BeaconClient({ baseUrl: BASE });
   await admin.login({ name: 'Admin', pin: '1234' });
@@ -209,16 +211,17 @@ test('Edit target: a selected cue takes the edits, Live takes the programmer', a
   await closeAllPanels(page);
   await addPanel(page, /^2D Plan/);
   await addPanel(page, /^Cuelists/);
-  await addPanel(page, /^Programmer/);
+  await addPanel(page, /^Fixture Controls/);
   await addPanel(page, /^(Fixture )?Inspector/);
-  // Plan on the left over the whole height, Cuelists top right, Programmer bottom right.
+  // Plan on the left over the whole height, Cuelists top right, Fixture Controls bottom right.
   await split(page, 'Worship Set', '2D Plan', 'right');
-  await split(page, 'Programmer', 'Worship Set', 'bottom');
+  await split(page, 'Fixture Controls', 'Worship Set', 'bottom');
   await dockTab(page, '2D Plan').first().click();
   await cuelistTab(page, 'Worship Set').click();
 
-  const banner = page.getByTestId('edit-target-banner').first();
-  const bannerText = page.getByTestId('edit-target-text').first();
+  // The quiet line in Fixture Controls says where edits go (there is no banner in the plan or there).
+  const banner = page.getByTestId('edits-to');
+  const bannerText = banner;
   const row = (n: string) => page.locator(`[role="row"][data-number="${n}"]`);
   const look = (id: string) => page.locator(`li[data-fixture-id="${id}"]`);
   const plan = page.getByLabel('2D plan of the stage');
@@ -230,23 +233,23 @@ test('Edit target: a selected cue takes the edits, Live takes the programmer', a
   await expect(page.getByText('2 selected').first()).toBeVisible();
 
   // Nothing selected in the cuelist: the programmer, and the plan stays on Live.
-  await expect(bannerText).toHaveText('Live (programmer)');
+  await expect(bannerText).toHaveText('→ Live');
   await expect(plan.first()).toHaveAttribute('data-mode', 'live');
   expect((await readUniverse(page)).slice(0, 8)).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
   await shots(page, '1-live');
 
   // Select cue 3 (not live): the plan previews it and the banner says so.
   await row('3').getByRole('gridcell').first().click();
-  await expect(bannerText).toHaveText('Editing Cue 3 · Worship Set (not live)');
+  await expect(bannerText).toHaveText('→ Cue 3');
   await expect(banner).toHaveAttribute('data-kind', 'cue');
   await expect(plan.first()).toHaveAttribute('data-mode', 'preview');
   await expect(page.getByTestId('plan-preview-badge')).toBeVisible();
   await expect(look(fixtures[0]?.id ?? '')).toHaveAttribute('data-lit', 'true');
   await expect(look(fixtures[0]?.id ?? '')).toHaveAttribute('data-color', '#ffffff');
 
-  // Change the colour in the plan: the preview shows it ...
+  // Change the color in Fixture Controls: the preview shows it ...
   await page
-    .getByTestId('plan-quick-controls')
+    .getByRole('group', { name: 'Color swatches' })
     .getByRole('button', { name: 'Red', exact: true })
     .click();
   await expect(look(fixtures[0]?.id ?? '')).toHaveAttribute('data-color', '#ff0000');
@@ -261,7 +264,7 @@ test('Edit target: a selected cue takes the edits, Live takes the programmer', a
   // ... and the output does not move.
   await page.waitForTimeout(400);
   expect((await readUniverse(page)).slice(0, 8)).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
-  // The programmer is untouched.
+  // Live is untouched.
   expect((await admin.request('GET', '/programmer', { schema: programmerSchema })).values).toEqual(
     {},
   );
@@ -271,19 +274,19 @@ test('Edit target: a selected cue takes the edits, Live takes the programmer', a
     Color: WHITE,
   });
 
-  // GO to cue 3: the colour is on the output.
+  // GO to cue 3: the color is on the output.
   await admin.rawCommand('cuelist.jump', { cuelistId: list.id, cueNumber: '3' });
   await expect
     .poll(async () => (await readUniverse(page)).slice(0, 8), { timeout: 8000 })
     .toEqual([255, 255, 0, 0, 255, 255, 0, 0]);
   // The cue is running now: the banner says LIVE, and an edit shows on the output at once.
-  await expect(bannerText).toHaveText('Editing Cue 3 · LIVE');
+  await expect(bannerText).toHaveText('→ Cue 3');
   await expect(banner).toHaveAttribute('data-cue-live', 'true');
   await shots(page, '3-cue-live');
   // Edits of the same values within a second are one undo step, so let the red one settle.
   await page.waitForTimeout(1200);
   await page
-    .getByTestId('plan-quick-controls')
+    .getByRole('group', { name: 'Color swatches' })
     .getByRole('button', { name: 'Green', exact: true })
     .click();
   await expect
@@ -323,20 +326,24 @@ test('Edit target: a selected cue takes the edits, Live takes the programmer', a
     .click({ modifiers: ['Control'] });
   await expect(bannerText).toHaveText('Select one cue to edit it');
   await expect(
-    page.getByTestId('plan-quick-controls').getByRole('button', { name: 'Red', exact: true }),
+    page
+      .getByRole('group', { name: 'Color swatches' })
+      .getByRole('button', { name: 'Red', exact: true }),
   ).toBeDisabled();
+  // The plan has no value controls of its own.
+  await expect(page.getByTestId('plan-quick-controls')).toHaveCount(0);
   await shots(page, '4-many');
 
-  // The Live tab: edits go to the programmer again, and Back to Live does the same.
+  // The Live tab: edits go to Live again.
   await row('3').getByRole('gridcell').first().click();
-  await expect(bannerText).toHaveText('Editing Cue 3 · LIVE');
-  await page.getByTestId('edit-target-back').first().click();
-  await expect(bannerText).toHaveText('Live (programmer)');
+  await expect(bannerText).toHaveText('→ Cue 3');
+  await cuelistTab(page, 'Live').click();
+  await expect(bannerText).toHaveText('→ Live');
   await expect(cuelistTab(page, 'Live')).toHaveAttribute('aria-selected', 'true');
   await expect(plan.first()).toHaveAttribute('data-mode', 'live');
   const before = await cueOf('3');
   await page
-    .getByTestId('plan-quick-controls')
+    .getByRole('group', { name: 'Color swatches' })
     .getByRole('button', { name: 'Blue', exact: true })
     .click();
   await expect
@@ -362,5 +369,5 @@ test('Edit target: a selected cue takes the edits, Live takes the programmer', a
     )
     .toBe(true);
   expect(await cueOf('3')).toEqual(before);
-  await shots(page, '5-live-programmer');
+  await shots(page, '5-live');
 });

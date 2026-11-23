@@ -1,6 +1,6 @@
 /*
  * The progress background of the running cue (Cue Sheet row, strip card). A row or card sets
- * `--cue-fill` to recolour it, for example on hover.
+ * `--cue-fill` to recolor it, for example on hover.
  */
 .fill {
   position: absolute;
@@ -23,7 +23,7 @@
   opacity: 0.9;
 }
 
-/* A release drains the bar, in the warning colour with diagonal stripes so it reads differently. */
+/* A release drains the bar, in the warning color with diagonal stripes so it reads differently. */
 .fill[data-kind='out'] {
   background:
     repeating-linear-gradient(

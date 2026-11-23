@@ -56,11 +56,11 @@ export interface ColorComponent {
   additive: string;
   /** Subtractive (CMY flag) attribute, for cyan/magenta/yellow only. */
   subtractive?: string;
-  /** Nominal swatch colour for UI previews (not a measured value). */
+  /** Nominal swatch color for UI previews (not a measured value). */
   hex: string;
 }
 
-/** Colour components by canonical lower-case key (`red`, `warmwhite`, ...). */
+/** Color components by canonical lower-case key (`red`, `warmwhite`, ...). */
 export const COLOR_COMPONENTS: Readonly<Record<string, ColorComponent>> = {
   red: { name: 'Red', additive: 'ColorAdd_R', hex: '#ff0000' },
   green: { name: 'Green', additive: 'ColorAdd_G', hex: '#00ff00' },
@@ -82,7 +82,7 @@ export const COLOR_COMPONENTS: Readonly<Record<string, ColorComponent>> = {
   indigo: { name: 'Indigo', additive: 'ColorAdd_I', hex: '#4b0082' },
 };
 
-/** Canonicalize a colour name from any source (`Warm White`, `warm-white`, `WW`). */
+/** Canonicalize a color name from any source (`Warm White`, `warm-white`, `WW`). */
 export function colorKey(name: string): string | undefined {
   const k = name.toLowerCase().replace(/[^a-z]/g, '');
   const aliases: Record<string, string> = {
@@ -106,7 +106,7 @@ export function colorKey(name: string): string | undefined {
   return COLOR_COMPONENTS[key] ? key : undefined;
 }
 
-/** Attribute for a colour channel. `subtractive` only matters for cyan/magenta/yellow. */
+/** Attribute for a color channel. `subtractive` only matters for cyan/magenta/yellow. */
 export function colorAttribute(key: string, subtractive: boolean): string | undefined {
   const c = COLOR_COMPONENTS[key];
   if (!c) return undefined;
@@ -134,7 +134,7 @@ export function sanitizeAttributeName(raw: string): string {
 /**
  * Name for a source channel that has no GDTF equivalent: `Control_<Name>`. The `Control` prefix
  * guarantees the Control category (core's `attributeCategory`), so unrecognised channels never
- * leak into intensity / colour / position workflows.
+ * leak into intensity / color / position workflows.
  */
 export function customAttribute(raw: string, fallback = 'Channel'): string {
   const body = sanitizeAttributeName(raw) || fallback;

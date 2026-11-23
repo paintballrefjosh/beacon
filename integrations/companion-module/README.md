@@ -97,17 +97,17 @@ Companion log with an explanation.
 
 ## Feedbacks
 
-| Feedback                                                                | Default style                                        |
-| ----------------------------------------------------------------------- | ---------------------------------------------------- |
-| Cuelist: active (optionally for one cue number)                         | white on green                                       |
-| Cuelist: running (fading or releasing)                                  | black on amber                                       |
-| Cuelist: has a next cue                                                 | white on dark grey                                   |
-| Cuelist: master level at or above X%                                    | white on green                                       |
-| Grand Master: level at or above X%                                      | white on green                                       |
-| Blackout on                                                             | white on red                                         |
-| Tempo: beat flash                                                       | black on white                                       |
-| Connected to Beacon                                                     | white on green (invert it to flag a lost connection) |
-| Cuelist: status colours (advanced; one feedback for active and running) | configurable                                         |
+| Feedback                                                               | Default style                                        |
+| ---------------------------------------------------------------------- | ---------------------------------------------------- |
+| Cuelist: active (optionally for one cue number)                        | white on green                                       |
+| Cuelist: running (fading or releasing)                                 | black on amber                                       |
+| Cuelist: has a next cue                                                | white on dark grey                                   |
+| Cuelist: master level at or above X%                                   | white on green                                       |
+| Grand Master: level at or above X%                                     | white on green                                       |
+| Blackout on                                                            | white on red                                         |
+| Tempo: beat flash                                                      | black on white                                       |
+| Connected to Beacon                                                    | white on green (invert it to flag a lost connection) |
+| Cuelist: status colors (advanced; one feedback for active and running) | configurable                                         |
 
 The beat flash follows the beat position Beacon reports (about ten times a second while a cuelist or
 effect is running), so it flashes while something is playing.

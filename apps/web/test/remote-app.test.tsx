@@ -151,12 +151,12 @@ describe('Remote: controls', () => {
     expect(calls.at(-1)?.input).toEqual({ level: 0.8 });
   });
 
-  it('colour: swatches send a linear colour intent; a par has no position controls', async () => {
+  it('color: swatches send a linear color intent; a par has no position controls', async () => {
     const user = userEvent.setup();
     const rig = setup();
     rig.program.programmer = { ...rig.program.programmer, selection: [rig.f12.id] };
     renderProgram(<RemoteShell />, { program: rig.program });
-    await screen.findByRole('region', { name: 'Colour' });
+    await screen.findByRole('region', { name: 'Color' });
     expect(screen.queryByRole('region', { name: 'Position' })).toBeNull();
     expect(screen.queryByRole('region', { name: 'Zoom' })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Red' }));
@@ -305,7 +305,7 @@ describe('Remote: modes, permissions and connection', () => {
     expect(screen.queryByTestId('remote-mode')).toBeNull();
     await user.click(screen.getByRole('tab', { name: 'Focus' }));
     expect(screen.getByTestId('remote-no-access')).toHaveTextContent(
-      'Ask an admin for programmer access',
+      'Ask an admin for edit access',
     );
     expect(screen.queryByRole('button', { name: 'Highlight' })).toBeNull();
   });

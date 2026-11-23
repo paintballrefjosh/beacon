@@ -184,7 +184,7 @@ const PREFIX_CATEGORY: readonly (readonly [RegExp, AttributeCategory])[] = [
 
 /**
  * Map an attribute name to its category. Unknown names fall back to `Control` so that
- * unrecognised channels never leak into intensity/colour/position workflows.
+ * unrecognised channels never leak into intensity/color/position workflows.
  */
 export function attributeCategory(name: AttributeName): AttributeCategory {
   const exact = EXACT_CATEGORY[name];

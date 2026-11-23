@@ -40,7 +40,7 @@ export interface VizFixture {
   /** `physical.beamAngleDeg` (`[narrow, wide]`), `null` when the profile does not state it. */
   beamRangeDeg: readonly [number, number] | null;
   profileId: string;
-  /** The slots of the profile's non-colour wheels by wheel id (gobo lookup for `look.gobo`). */
+  /** The slots of the profile's non-color wheels by wheel id (gobo lookup for `look.gobo`). */
   wheels: ReadonlyMap<string, readonly VizWheelSlot[]>;
   /** Stable text of `wheels`, to compare fixtures cheaply. */
   wheelsKey: string;

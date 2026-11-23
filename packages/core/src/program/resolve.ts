@@ -20,7 +20,7 @@ import type { ProgramContext } from './values.js';
  * nothing changed (structural sharing), so treat results as read-only.
  */
 
-/** Where a resolved value comes from, for the cue sheet's recorded/tracked colouring. */
+/** Where a resolved value comes from, for the cue sheet's recorded/tracked coloring. */
 export type LookSource =
   { kind: 'recorded' } | { kind: 'tracked'; cueId: string; cueNumber: string };
 

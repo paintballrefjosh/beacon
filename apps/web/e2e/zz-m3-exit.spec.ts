@@ -215,7 +215,7 @@ async function seedService(): Promise<Seed> {
     })) as { cue: { id: string } };
     cueIds[number] = out.cue.id;
   };
-  const colour = (fixtureIds: string[], r: number, g: number, b: number): Step[] => [
+  const color = (fixtureIds: string[], r: number, g: number, b: number): Step[] => [
     [fixtureIds, 'ColorAdd_R', r],
     [fixtureIds, 'ColorAdd_G', g],
     [fixtureIds, 'ColorAdd_B', b],
@@ -228,42 +228,42 @@ async function seedService(): Promise<Seed> {
   await record('1', 'Pre-service', 'blocked', [
     [dims, 'Dimmer', 0.2],
     [pars, 'Dimmer', 0.2],
-    ...colour(pars, 1, 0.6, 0.2),
+    ...color(pars, 1, 0.6, 0.2),
   ]);
   await record('2', 'Welcome', 'blocked', [
     [dims, 'Dimmer', 1],
     [pars, 'Dimmer', 0.8],
-    ...colour(pars, 1, 0.4, 0),
+    ...color(pars, 1, 0.4, 0),
   ]);
   await record('3', 'Worship 1', 'tracking', [
     [pars, 'Dimmer', 1],
-    ...colour(pars, 0, 0.2, 1),
+    ...color(pars, 0, 0.2, 1),
     [movers, 'Dimmer', 1],
-    ...colour(movers, 1, 1, 1),
+    ...color(movers, 1, 1, 1),
     ...aim(0.25, 0.75),
   ]);
   await record('4', 'Worship 2', 'tracking', [[dims, 'Dimmer', 0.6], ...aim(0.75, 0.6)]);
   await record('5', 'Message', 'blocked', [
     [dims, 'Dimmer', 0.4],
     [pars, 'Dimmer', 0.6],
-    ...colour(pars, 1, 0.6, 0.2),
+    ...color(pars, 1, 0.6, 0.2),
     [movers, 'Dimmer', 0],
   ]);
   await record('6', 'Prayer', 'tracking', [[pars, 'Dimmer', 0.4]]);
-  await record('7', 'Response', 'tracking', [[dims, 'Dimmer', 0.8], ...colour(pars, 0, 1, 0.2)]);
+  await record('7', 'Response', 'tracking', [[dims, 'Dimmer', 0.8], ...color(pars, 0, 1, 0.2)]);
   await record('8', 'Offering', 'blocked', [
     [dims, 'Dimmer', 0.6],
     [pars, 'Dimmer', 0.6],
-    ...colour(pars, 0.6, 0, 1),
+    ...color(pars, 0.6, 0, 1),
     [movers, 'Dimmer', 1],
-    ...colour(movers, 1, 1, 1),
+    ...color(movers, 1, 1, 1),
     ...aim(0.5, 0.8),
   ]);
   await record('9', 'Closing song', 'tracking', [[pars, 'Dimmer', 1], ...aim(0.2, 0.8)]);
   await record('10', 'Postlude', 'blocked', [
     [dims, 'Dimmer', 0.4],
     [pars, 'Dimmer', 0.4],
-    ...colour(pars, 1, 0.6, 0.2),
+    ...color(pars, 1, 0.6, 0.2),
   ]);
 
   // Cue 6 follows cue 5 (after 1 s); cue 10 links back to cue 1 once.
@@ -362,7 +362,7 @@ test('M3 exit: program a 10-cue service, run it, preview any cue without output 
   await go(client, cuelistId); // cue 5 -> cue 6 follows
   const frame6 = await readUniverse(page);
   expectClose(slots(frame6, 1, 8), eight(102));
-  expectClose(slots(frame6, PAR_BASE, 4), [102, 255, 153, 51]); // cue 5 colour, cue 6 level
+  expectClose(slots(frame6, PAR_BASE, 4), [102, 255, 153, 51]); // cue 5 color, cue 6 level
   expectClose(slots(frame6, MOVER_BASE + 2, 1), [0]);
   expect(await activeCue(client)).toBe('6');
 

@@ -32,7 +32,7 @@ function required(args: Record<string, string | undefined>, name: string): strin
 }
 
 const SAFETY =
-  'Work blind: build looks with create_look (your programmer is blind, so nothing changes on stage) and store them with record_cue, which marks the cues "pending review" for a person to approve. Do not run go/back/jump/release or touch live output unless the user asked. If a call fails with SHOW_LOCKED, stop and tell the user.';
+  'Work blind: build looks with create_look (your workspace is blind, so nothing changes on stage) and store them with record_cue, which marks the cues "pending review" for a person to approve. Do not run go/back/jump/release or touch live output unless the user asked. If a call fails with SHOW_LOCKED, stop and tell the user.';
 
 const buildLookForSong: McpPrompt = {
   name: 'build-look-for-song',
@@ -64,7 +64,7 @@ const buildLookForSong: McpPrompt = {
 
 Steps:
 1. Call describe_rig to learn the fixtures, groups, presets and where things are on stage. Use list_cuelists to see what exists; put the cues in a cuelist named after the song (or ask which cuelist to use).
-2. Plan the look for each part of the song (intro, verse, chorus, bridge, ending) as a short list: which groups, what colour, what intensity. Prefer the rig's groups and presets; warm, low-saturation colours for intimate moments, saturated and brighter for climaxes.
+2. Plan the look for each part of the song (intro, verse, chorus, bridge, ending) as a short list: which groups, what color, what intensity. Prefer the rig's groups and presets; warm, low-saturation colors for intimate moments, saturated and brighter for climaxes.
 3. For each part: call create_look, read the preview text it returns, adjust if needed, then record_cue with a clear name (e.g. "${song} - Chorus") and sensible fade times (slow fades for gentle moments, quick for hits).
 4. Verify with get_cue_state for each cue.
 5. Finish with a short summary: the cues you recorded (number, name, what it does) and that they are pending review. Ask the user to review them in Beacon.
@@ -108,7 +108,7 @@ ${order}
 Steps:
 1. Call describe_rig and list_cuelists. Check whether a cuelist named "${name}" exists; if it does, ask before adding to it.
 2. Give every item its own cue, numbered in order (1, 2, 3, ... leave gaps of 1 so cues can be inserted later), named after the item.
-3. For each item choose a fitting look: e.g. a bright, warm general wash for welcome and announcements; richer colour and more contrast for worship songs; a calm, focused look on the speaker position for the sermon; a gentle close. Use the rig's groups and presets (a "Pulpit"/"Speaker" position preset for the sermon if one exists).
+3. For each item choose a fitting look: e.g. a bright, warm general wash for welcome and announcements; richer color and more contrast for worship songs; a calm, focused look on the speaker position for the sermon; a gentle close. Use the rig's groups and presets (a "Pulpit"/"Speaker" position preset for the sermon if one exists).
 4. Build each look with create_look and store it with record_cue ("createCuelist": true for the first one). Use "follow"-free manual cues (the operator presses GO) unless the user asked otherwise.
 5. Check the whole list with get_cuelist and summarise: cue number, name and one line about the look. Remind the user that every cue is pending review and that nothing was played.
 
@@ -127,7 +127,7 @@ const diagnoseFixtures: McpPrompt = {
     {
       name: 'symptom',
       description:
-        'What is wrong, e.g. "the front wash does not turn on" or "fixture 204 is the wrong colour".',
+        'What is wrong, e.g. "the front wash does not turn on" or "fixture 204 is the wrong color".',
       required: false,
     },
   ],
@@ -146,7 +146,7 @@ Investigate read-only:
 4. rdm_status for device errors and lamp hours (it may report that RDM is not available yet).
 5. Report likely causes in order of probability, with what you saw as evidence, and what a person should check at the fixture (DMX address, mode, cabling, universe).
 
-Do NOT change anything: no recording, no playback, no programmer changes. This is an investigation only.`,
+Do NOT change anything: no recording, no playback, no workspace changes. This is an investigation only.`,
         ),
       ],
     };

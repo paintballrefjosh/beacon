@@ -13,7 +13,7 @@ interface EffectResult {
 }
 
 describe('MCP create_effect', () => {
-  it('builds a tempo-locked colour chase in the blind programmer and records it', async () => {
+  it('builds a tempo-locked color chase in the blind programmer and records it', async () => {
     const rig = await mcpRig();
     const c = await mcpClient(rig);
     const silence = rig.universe();
@@ -28,7 +28,7 @@ describe('MCP create_effect', () => {
     });
     expect(data.mode).toBe('blind');
     expect(data.fixtureNumbers).toEqual([101, 102, 103, 104, 105, 106, 107, 108]);
-    expect(data.description).toMatch(/colour chase through 3 colours/);
+    expect(data.description).toMatch(/color chase through 3 colors/);
     expect(data.description).toMatch(/tempo x1/);
     expect(data.description).toMatch(/phase spread 360/);
     expect(text).toMatch(/Nothing changed on stage/);
@@ -59,7 +59,7 @@ describe('MCP create_effect', () => {
       cue: '1',
     });
     expect(state.data.effects).toHaveLength(1);
-    expect(state.data.effects[0]).toMatch(/colour chase/);
+    expect(state.data.effects[0]).toMatch(/color chase/);
   });
 
   it('builds waves and shapes, with a fixed rate in Hz', async () => {

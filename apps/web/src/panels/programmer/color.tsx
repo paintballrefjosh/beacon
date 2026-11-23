@@ -42,8 +42,8 @@ const COLOR_ATTRIBUTES = [
 const OWN_EDIT_MS = 1200;
 
 /**
- * Colour: a hue/saturation wheel with a brightness fader, RGB and hex inputs, gel-like
- * swatches and a white-boost toggle (all `programmer.setColor`), plus the colour-wheel slots
+ * Color: a hue/saturation wheel with a brightness fader, RGB and hex inputs, gel-like
+ * swatches and a white-boost toggle (all `programmer.setColor`), plus the color-wheel slots
  * of the fixtures' profiles (`programmer.setAttribute` with a capability).
  */
 export function ColorSection(props: SectionProps) {
@@ -61,12 +61,12 @@ export function ColorSection(props: SectionProps) {
   const lastEdit = useRef(0);
   const [hex, setHex] = useState('');
 
-  // Follow a colour programmed elsewhere (another window, a preset) unless we are editing.
+  // Follow a color programmed elsewhere (another window, a preset) unless we are editing.
   useEffect(() => {
     if (programmed?.kind !== 'color' || Date.now() - lastEdit.current < OWN_EDIT_MS) return;
     setHsv(rgbToHsv(srgbOfIntent(programmed.color)));
     setBoost(programmed.color.whiteBoost);
-    // `programmedKey` is the programmed colour's identity.
+    // `programmedKey` is the programmed color's identity.
   }, [programmedKey]);
 
   const rgb = hsvToRgb(hsv);

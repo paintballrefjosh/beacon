@@ -6,7 +6,7 @@ import { program, slot, slotValues } from './program-helper.js';
 
 /**
  * Pipeline with Beacon's own look driven by parked values (absolute, no fades):
- * u1 ch1 = dimmer slot 0 (intensity), ch2 = colour slot 1 (not intensity), ch3 = dimmer slot 2.
+ * u1 ch1 = dimmer slot 0 (intensity), ch2 = color slot 1 (not intensity), ch3 = dimmer slot 2.
  */
 function rig(config?: InputLayerConfig, events?: InputEvent[]): Pipeline {
   const p = new Pipeline(2, undefined, undefined, {
@@ -280,7 +280,7 @@ describe('InputLayer: masters option', () => {
 
   it('scales only the channels Beacon knows as intensity with applyMasters: intensity', () => {
     const p = withMasters('intensity');
-    expect(out(p, 2)).toEqual([100, 200]); // ch1 is a dimmer, ch2 a colour channel
+    expect(out(p, 2)).toEqual([100, 200]); // ch1 is a dimmer, ch2 a color channel
     p.state.blackout = true;
     p.run(23);
     expect(out(p, 2)).toEqual([0, 200]);

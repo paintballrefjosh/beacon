@@ -96,7 +96,7 @@ describe('resolveAttributeValues: raw and capability', () => {
   });
 });
 
-describe('resolveAttributeValues: bar cells and colour', () => {
+describe('resolveAttributeValues: bar cells and color', () => {
   const bar = profile(
     [
       ch(0, 'Dimmer'),
@@ -122,28 +122,28 @@ describe('resolveAttributeValues: bar cells and colour', () => {
     });
   });
 
-  it('a colour intent resolves per cell; Color.N restricts to one cell', () => {
+  it('a color intent resolves per cell; Color.N restricts to one cell', () => {
     const all = resolveAttributeValues(f.id, { Color: color(1, 0, 0.5) }, ctx);
     expect(toObject(all)).toEqual({ 1: 1, 2: 0, 3: 0.5, 4: 1, 5: 0, 6: 0.5 });
     const one = resolveAttributeValues(f.id, { 'Color.0': color(1, 0, 0.5) }, ctx);
     expect(toObject(one)).toEqual({ 1: 1, 2: 0, 3: 0.5 });
   });
 
-  it('explicit raw values beat a colour intent regardless of key order', () => {
+  it('explicit raw values beat a color intent regardless of key order', () => {
     const values: AttributeValues = { 'ColorAdd_R.0': raw(0.1), Color: color(1, 1, 1) };
     const out = resolveAttributeValues(f.id, values, ctx);
     expect(out.get(1)).toBeCloseTo(0.1);
     expect(out.get(4)).toBe(1);
   });
 
-  it('colour on a plain-dimmer fixture is ignored', () => {
+  it('color on a plain-dimmer fixture is ignored', () => {
     const dim = profile([ch(0, 'Dimmer')]);
     const d = fixture(2, dim);
     const c = ctxFor([d], [dim]);
     expect(resolveAttributeValues(d.id, { Color: color(1, 0, 0) }, c).size).toBe(0);
   });
 
-  it('colour on a virtual-dimmer fixture sets emitters only (not the virtual Dimmer)', () => {
+  it('color on a virtual-dimmer fixture sets emitters only (not the virtual Dimmer)', () => {
     const p = rgbProfile();
     const r = fixture(3, p);
     const c = ctxFor([r], [p]);

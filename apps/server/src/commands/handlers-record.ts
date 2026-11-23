@@ -114,7 +114,7 @@ function requireCue(s: ProgramSession, id: string): CueRecord {
 
 function requireNonEmpty(source: Source, values: FixtureValues, what: string): void {
   if (isEmptyValues(values) && source.effects.length === 0) {
-    throw BeaconError.conflict(`The programmer is empty: there is nothing to record ${what}`);
+    throw BeaconError.conflict(`Nothing is set yet: there is nothing to record ${what}`);
   }
 }
 
@@ -216,7 +216,7 @@ function recordCue(
     source.effects.length === 0 &&
     (merging || (isEmptyValues(base) && baseEffects.length === 0))
   ) {
-    throw BeaconError.conflict('The programmer is empty: there is nothing to record');
+    throw BeaconError.conflict('Nothing is set yet: there is nothing to record');
   }
 
   const start: FixtureValues = merging ? (existing as CueRecord).values : base;
@@ -255,7 +255,7 @@ function recordCue(
 
 const ALL_FAMILIES: ReadonlySet<PresetFamily> = new Set(PRESET_FAMILIES);
 
-/** Entries of `values` that belong to the families (colour intents are Color). */
+/** Entries of `values` that belong to the families (color intents are Color). */
 function familyEntries(
   values: AttributeValues,
   families: ReadonlySet<PresetFamily>,
@@ -438,7 +438,7 @@ export function registerRecordHandlers(registry: CommandRegistry<ServerContext>)
     const withEffects = families.size === ALL_FAMILIES.size && source.effects.length > 0;
     if (Object.keys(incoming).length === 0 && !withEffects) {
       throw BeaconError.conflict(
-        `The programmer has no ${[...families].join('/')} values to commit`,
+        `Live has no ${[...families].join('/')} values to commit`,
       );
     }
     assertFixturesExist(s, Object.keys(incoming));

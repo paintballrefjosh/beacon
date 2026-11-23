@@ -103,7 +103,7 @@ describe('fades', () => {
     rig.step(2000); // halfway through the 2 s fade, for all of them
     near(rig.value(0), 0.5); // intensity falling
     near(rig.value(1), 0.5); // intensity rising
-    near(rig.value(2), 0.6); // colour
+    near(rig.value(2), 0.6); // color
     near(rig.value(3), 0.5); // position
     rig.step(3000);
     near(rig.value(0), 0);
@@ -902,7 +902,7 @@ describe('mark (move-in-black)', () => {
     near(rig.value(0), 0);
   });
 
-  it('never marks fixtures whose intensity the cuelist does not control (colour-only lists)', () => {
+  it('never marks fixtures whose intensity the cuelist does not control (color-only lists)', () => {
     const slots = [
       slot({ key: 'f1/Dimmer', address: 1 }),
       slot({ key: 'f1/ColorAdd_R', address: 2 }),

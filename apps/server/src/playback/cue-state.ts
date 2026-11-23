@@ -150,7 +150,7 @@ export function computeProgrammerPreview(
   }
 
   // Resolve the programmer over the base look, fixture by fixture, so preset references and
-  // colour intents win over the cue's explicit values exactly as recording would store them.
+  // color intents win over the cue's explicit values exactly as recording would store them.
   const presets = new Map<string, Preset | undefined>();
   const lookup = (id: string): Preset | undefined => {
     if (!presets.has(id)) presets.set(id, reader.preset(id));

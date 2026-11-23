@@ -10,7 +10,7 @@ afterEach(() => {
 });
 
 describe('remote page setup', () => {
-  it('adds the manifest, the mobile web-app tags and a theme colour (once)', () => {
+  it('adds the manifest, the mobile web-app tags and a theme color (once)', () => {
     installRemoteMeta();
     installRemoteMeta();
     expect(document.head.querySelectorAll('link[rel="manifest"]')).toHaveLength(1);

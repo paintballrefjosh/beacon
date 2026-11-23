@@ -126,7 +126,7 @@ describe('Groups panel', () => {
     });
   });
 
-  it('renames, renumbers and recolours in edit mode, sending only what changed', async () => {
+  it('renames, renumbers and recolors in edit mode, sending only what changed', async () => {
     const user = userEvent.setup();
     const program = setup();
     renderProgram(<GroupsPanel {...panelProps} />, { program });
@@ -142,7 +142,7 @@ describe('Groups panel', () => {
     const number = within(dialog).getByLabelText('Number');
     await user.clear(number);
     await user.type(number, '7');
-    await user.click(within(dialog).getByRole('radio', { name: 'No colour' }));
+    await user.click(within(dialog).getByRole('radio', { name: 'No color' }));
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(program.callsOf('group.update')).toHaveLength(1));
     expect(program.callsOf('group.update')[0]?.input).toEqual({

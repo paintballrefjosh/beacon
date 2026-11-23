@@ -53,7 +53,7 @@ const lookOut = z.object({
   fixtureNumbers: z.array(z.number().int()),
   lines: z
     .array(z.string())
-    .describe('The programmer look in words, one line per group of fixtures.'),
+    .describe('The workspace look in words, one line per group of fixtures.'),
   groups: z.array(clusterSchema),
   notes: z.array(z.string()),
 });
@@ -62,9 +62,9 @@ const lookOut = z.object({
 
 const createLook = defineTool({
   name: 'create_look',
-  title: 'Build a look in the blind programmer',
+  title: 'Build a look in the blind workspace',
   description:
-    'Build a lighting look from intent in YOUR BLIND PROGRAMMER: nothing you do here changes what the audience sees. Choose "targets" (fixture numbers, ranges, group names or "all"), then optionally an "intensity" in percent, a "color" (name like "warm white", "congo blue", "amber"; hex; or RGB), "presets" (preset names to apply, e.g. a colour preset) and a "position" preset (e.g. "Pulpit Focus"). The call replaces what was in your programmer ("clearFirst": true, the default) and returns a preview summary such as "Front wash (101-108): 70%, blue". Adjust with set_attribute / apply_preset / another create_look (set "clearFirst": false to add to the current look), then store it with record_cue.',
+    'Build a lighting look from intent in YOUR BLIND WORKSPACE: nothing you do here changes what the audience sees. Choose "targets" (fixture numbers, ranges, group names or "all"), then optionally an "intensity" in percent, a "color" (name like "warm white", "congo blue", "amber"; hex; or RGB), "presets" (preset names to apply, e.g. a color preset) and a "position" preset (e.g. "Pulpit Focus"). The call replaces what was in your workspace ("clearFirst": true, the default) and returns a preview summary such as "Front wash (101-108): 70%, blue". Adjust with set_attribute / apply_preset / another create_look (set "clearFirst": false to add to the current look), then store it with record_cue.',
   requires: ['program.edit', 'programmer.blind'],
   hints: { idempotent: true },
   input: z
@@ -82,7 +82,7 @@ const createLook = defineTool({
         .max(20)
         .optional()
         .describe(
-          'Names of presets to apply to the targets (a colour or beam preset). Preset names are listed by describe_rig.',
+          'Names of presets to apply to the targets (a color or beam preset). Preset names are listed by describe_rig.',
         ),
       position: z
         .string()
@@ -94,7 +94,7 @@ const createLook = defineTool({
         .boolean()
         .default(true)
         .describe(
-          'Start from an empty programmer (default). Set false to add to what is already there.',
+          'Start from an empty workspace (default). Set false to add to what is already there.',
         ),
     })
     .refine(
@@ -143,7 +143,7 @@ const createLook = defineTool({
         fixtureIds: targets.fixtureIds,
         color: color.intent,
       });
-      const note = skippedNote(rig, `Colour "${color.label}"`, r.skipped);
+      const note = skippedNote(rig, `Color "${color.label}"`, r.skipped);
       if (note) notes.push(note);
     }
     for (const preset of [...presets, ...(position ? [position] : [])]) {
@@ -161,7 +161,7 @@ const createLook = defineTool({
     const preview = computeProgrammerPreview(services, env.actor, 'none');
     const summary = summarizeState(rig, preview, 'look');
     const text = [
-      `Blind programmer set for ${targets.label}. Nothing changed on stage (blind).`,
+      `Blind workspace set for ${targets.label}. Nothing changed on stage (blind).`,
       ...summary.lines.map((l) => `- ${l}`),
       ...notes,
       'Next: adjust it, or record_cue to store it as a cue (it will be marked pending review).',
@@ -185,9 +185,9 @@ const ATTRIBUTE_NAME_HINT = 'an attribute name such as "intensity", "pan", "zoom
 
 const createEffect = defineTool({
   name: 'create_effect',
-  title: 'Add an effect to the blind programmer',
+  title: 'Add an effect to the blind workspace',
   description:
-    'Add a moving effect to YOUR BLIND PROGRAMMER (nothing changes on stage). "kind": "chase" steps a list of "colors" across the targets (colour names such as "red", "blue", "warm white"); "waveform" modulates one attribute (default intensity) with a wave ("sine", "triangle", "square", "sawUp", "sawDown", "ramp", "random", "step") for pulses and fades; "shape" moves pan/tilt in a "circle", "figure8", "panWave", "tiltWave" or "square". Speed: "rateMultiplier" locks it to the global tempo (1 = one cycle per beat, 2 = twice as fast, 0.5 = half; the tempo is set by tempo.set / tap, default 120 BPM), or "rateHz" gives a fixed speed in cycles per second. "spreadDegrees" (0-360) offsets the targets in order so the effect travels along them: 360 spreads one full cycle over the targets (a chase across a row of lights), 0 moves them all together; "direction" is forward, reverse, bounce or center-out. "sizePercent" is the amplitude for waves and shapes (default 100). Optionally also set "intensity" (percent) on the targets so the effect is visible. The effect is stored with the programmer: record_cue records it in the cue (a cue can hold several effects; call create_effect again for more). Use clearFirst to drop earlier programmer values and effects.',
+    'Add a moving effect to YOUR BLIND WORKSPACE (nothing changes on stage). "kind": "chase" steps a list of "colors" across the targets (color names such as "red", "blue", "warm white"); "waveform" modulates one attribute (default intensity) with a wave ("sine", "triangle", "square", "sawUp", "sawDown", "ramp", "random", "step") for pulses and fades; "shape" moves pan/tilt in a "circle", "figure8", "panWave", "tiltWave" or "square". Speed: "rateMultiplier" locks it to the global tempo (1 = one cycle per beat, 2 = twice as fast, 0.5 = half; the tempo is set by tempo.set / tap, default 120 BPM), or "rateHz" gives a fixed speed in cycles per second. "spreadDegrees" (0-360) offsets the targets in order so the effect travels along them: 360 spreads one full cycle over the targets (a chase across a row of lights), 0 moves them all together; "direction" is forward, reverse, bounce or center-out. "sizePercent" is the amplitude for waves and shapes (default 100). Optionally also set "intensity" (percent) on the targets so the effect is visible. The effect is stored with the workspace: record_cue records it in the cue (a cue can hold several effects; call create_effect again for more). Use clearFirst to drop earlier programmer values and effects.',
   requires: ['program.edit', 'programmer.blind'],
   input: z
     .object({
@@ -199,7 +199,7 @@ const createEffect = defineTool({
         .min(2)
         .max(32)
         .optional()
-        .describe('For a chase: the colours in order, e.g. ["red", "blue", "white"].'),
+        .describe('For a chase: the colors in order, e.g. ["red", "blue", "white"].'),
       waveform: z.enum(WAVEFORMS).default('sine').describe('For kind "waveform".'),
       attribute: z
         .string()
@@ -237,7 +237,7 @@ const createEffect = defineTool({
       clearFirst: z
         .boolean()
         .default(false)
-        .describe('Start from an empty programmer (values and effects). Default: add to it.'),
+        .describe('Start from an empty workspace (values and effects). Default: add to it.'),
     })
     .superRefine((v, ctx) => {
       if (v.kind === 'chase' && !v.colors) {
@@ -307,9 +307,9 @@ const createEffect = defineTool({
           ? { mode: 'hz', hz: input.rateHz }
           : { mode: 'tempo', multiplier: input.rateMultiplier ?? 1 },
       size: input.kind === 'chase' ? 1 : input.sizePercent / 100,
-      // Solid chase colours (without a duty a chase goes dark for half of every step).
+      // Solid chase colors (without a duty a chase goes dark for half of every step).
       ...(input.kind === 'chase' ? { duty: 1 } : {}),
-      // Solid chase colours (without a duty a chase goes dark for half of every step).
+      // Solid chase colors (without a duty a chase goes dark for half of every step).
       ...(input.kind === 'chase' ? { duty: 1 } : {}),
       offset: 0,
       // A wave is an absolute pulse (0..size); a shape moves around the current pan/tilt.
@@ -324,7 +324,7 @@ const createEffect = defineTool({
     const bpm = services.playback.tempo().bpm;
     const description = describeEffect(rig, stored.effect, bpm);
     const text = [
-      `Added effect ${description} to your blind programmer for ${targets.label}. Nothing changed on stage (blind).`,
+      `Added effect ${description} to your blind workspace for ${targets.label}. Nothing changed on stage (blind).`,
       ...notes,
       'Next: record_cue to store it in a cue (it will be marked pending review), or add more with create_look / create_effect.',
     ].join('\n');
@@ -345,9 +345,9 @@ const createEffect = defineTool({
 
 const recordCue = defineTool({
   name: 'record_cue',
-  title: 'Record the blind programmer as a cue',
+  title: 'Record the blind workspace as a cue',
   description:
-    'Store what is in your programmer (see create_look and create_effect: its values and effects) as a cue in a cuelist, then return how the cue looks. The cue is marked PENDING REVIEW: it plays like any cue, but a person must approve it in Beacon (you cannot approve your own work; they can also reject it, which restores the cue as it was). "cuelist" is a number, name or id; with "createCuelist": true a missing cuelist is created. Without "cueNumber" the next whole number is used. "mode": "blocked" (default) records a complete look (the current look of that cuelist plus your programmer); "tracking" records only your programmer and inherits the rest from the cue before. If the cue number already exists its values are replaced ("ifExists": "replace", default) or merged ("merge"). Timing: "fadeSec" is optional (default 2 s): ONE fade time for every parameter, rising and falling intensity and all colour/position/beam changes together, no delays. The old "fadeInSec", "fadeOutSec" and "delayInSec" no longer exist and are rejected.',
+    'Store what is in your workspace (see create_look and create_effect: its values and effects) as a cue in a cuelist, then return how the cue looks. The cue is marked PENDING REVIEW: it plays like any cue, but a person must approve it in Beacon (you cannot approve your own work; they can also reject it, which restores the cue as it was). "cuelist" is a number, name or id; with "createCuelist": true a missing cuelist is created. Without "cueNumber" the next whole number is used. "mode": "blocked" (default) records a complete look (the current look of that cuelist plus your workspace); "tracking" records only your workspace and inherits the rest from the cue before. If the cue number already exists its values are replaced ("ifExists": "replace", default) or merged ("merge"). Timing: "fadeSec" is optional (default 2 s): ONE fade time for every parameter, rising and falling intensity and all color/position/beam changes together, no delays. The old "fadeInSec", "fadeOutSec" and "delayInSec" no longer exist and are rejected.',
   requires: ['program.edit'],
   input: z.strictObject(
     {
@@ -385,7 +385,7 @@ const recordCue = defineTool({
         .boolean()
         .default(false)
         .describe(
-          'Keep the programmer after recording so you can record more cues from it. Default: it is cleared.',
+          'Keep the workspace after recording so you can record more cues from it. Default: it is cleared.',
         ),
     },
     { error: timingStrictError },
@@ -484,15 +484,15 @@ const programmerOut = z.object({
 
 function liveWarning(mode: 'live' | 'blind'): string {
   return mode === 'live'
-    ? ' WARNING: your programmer is LIVE, so this change is visible on stage right now.'
+    ? ' WARNING: your workspace is LIVE, so this change is visible on stage right now.'
     : ' (blind: nothing changed on stage)';
 }
 
 const applyPreset = defineTool({
   name: 'apply_preset',
-  title: 'Apply a preset to the programmer',
+  title: 'Apply a preset to the workspace',
   description:
-    'Apply a preset (e.g. a colour or position preset such as "Warm Blue" or "Pulpit Focus") to fixtures in your programmer, by reference: if you record it, the cue keeps the link to the preset, so editing the preset later updates the cue. "targets" defaults to your current selection. Preset names are listed by describe_rig.',
+    'Apply a preset (e.g. a color or position preset such as "Warm Blue" or "Pulpit Focus") to fixtures in your workspace, by reference: if you record it, the cue keeps the link to the preset, so editing the preset later updates the cue. "targets" defaults to your current selection. Preset names are listed by describe_rig.',
   requires: ['program.edit'],
   hints: { idempotent: true },
   input: z.object({
@@ -551,9 +551,9 @@ function resolveAttribute(name: string): string {
 
 const setAttribute = defineTool({
   name: 'set_attribute',
-  title: 'Set one attribute in the programmer',
+  title: 'Set one attribute in the workspace',
   description:
-    'Set one attribute on fixtures in your programmer. "attribute" is a name such as "intensity", "pan", "tilt", "zoom", "focus", "iris", "frost", "gobo", "strobe", or an exact attribute key (e.g. "ColorAdd_R", "Gobo1", "Pan.3" for cell 3). Give exactly one of: "percent" (0-100), "delta" (relative change in percent points, e.g. -10), "capability" (a named range such as a gobo or "Open") or "color". "targets" defaults to your current selection. In your blind programmer this only stages the change.',
+    'Set one attribute on fixtures in your workspace. "attribute" is a name such as "intensity", "pan", "tilt", "zoom", "focus", "iris", "frost", "gobo", "strobe", or an exact attribute key (e.g. "ColorAdd_R", "Gobo1", "Pan.3" for cell 3). Give exactly one of: "percent" (0-100), "delta" (relative change in percent points, e.g. -10), "capability" (a named range such as a gobo or "Open") or "color". "targets" defaults to your current selection. In your blind workspace this only stages the change.',
   requires: ['program.edit'],
   input: z
     .object({
@@ -579,7 +579,7 @@ const setAttribute = defineTool({
     if (input.color !== undefined) {
       const color = parseColor(input.color);
       r = await env.run<EditResult>('programmer.setColor', { ...fixtureIds, color: color.intent });
-      what = `colour "${color.label}"`;
+      what = `color "${color.label}"`;
     } else {
       const attribute = resolveAttribute(input.attribute);
       const value =
@@ -590,7 +590,7 @@ const setAttribute = defineTool({
             : { kind: 'capability', id: input.capability };
       r = await env.run<EditResult>('programmer.setAttribute', { ...fixtureIds, attribute, value });
       what = `${attribute}${input.percent !== undefined ? ` ${input.percent}%` : input.delta !== undefined ? ` ${input.delta >= 0 ? '+' : ''}${input.delta}%` : ` ${input.capability}`}`;
-      if (attribute === COLOR_ATTRIBUTE) what = 'colour';
+      if (attribute === COLOR_ATTRIBUTE) what = 'color';
     }
     const skipped = rig.fixtures
       .filter((e) => r.skipped.includes(e.fixture.id))
@@ -607,7 +607,7 @@ const select = defineTool({
   name: 'select',
   title: 'Select fixtures',
   description:
-    'Choose which fixtures later programmer tools (set_attribute, apply_preset) act on when you do not pass "targets". "action": "set" (default) replaces the selection, "add" appends, "clear" empties it. Selecting never changes the stage output.',
+    'Choose which fixtures later workspace tools (set_attribute, apply_preset) act on when you do not pass "targets". "action": "set" (default) replaces the selection, "add" appends, "clear" empties it. Selecting never changes the stage output.',
   requires: ['program.edit'],
   hints: { idempotent: true },
   input: z.object({

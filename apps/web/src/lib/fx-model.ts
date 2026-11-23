@@ -97,7 +97,7 @@ export function newDraft(kind: EffectKind = 'waveform'): EffectDraft {
   };
 }
 
-/** A colour intent (linear, no white boost) for a `#rrggbb` swatch. */
+/** A color intent (linear, no white boost) for a `#rrggbb` swatch. */
 export function hexIntent(hex: string): ColorIntent {
   const rgb = parseHex(hex) ?? [255, 255, 255];
   return { ...intentFromSrgb(rgb), whiteBoost: false };
@@ -179,7 +179,7 @@ export function effectToDraft(
 
 /**
  * The `EffectInstance` a draft stands for: only the fields of its kind are included (a
- * position-shape effect has no waveform, colours or spatial settings), and `attributes` is the
+ * position-shape effect has no waveform, colors or spatial settings), and `attributes` is the
  * category that kind drives.
  */
 export function draftToEffect(draft: EffectDraft, targets: EffectTargets): EffectInstance {
@@ -304,7 +304,7 @@ export interface AttributeChoices {
 
 /**
  * What the selected fixtures offer an effect to drive. Attributes whose channel is a set of
- * discrete capabilities (a gobo or colour wheel selector) are left out: they cannot be modulated
+ * discrete capabilities (a gobo or color wheel selector) are left out: they cannot be modulated
  * (the compiler skips such snap slots).
  */
 export function attributeChoices(
@@ -458,7 +458,7 @@ export interface PreviewDot {
   value: number;
   /** Tilt of a position shape. */
   tilt?: number;
-  /** Linear colour of a chase. */
+  /** Linear color of a chase. */
   rgb?: [number, number, number];
 }
 
@@ -534,7 +534,7 @@ export function sampleShape(model: PreviewModel, n = 96): { pan: number; tilt: n
   return out;
 }
 
-/** The colour along one cycle of a chase (`n` samples), as sRGB bytes. */
+/** The color along one cycle of a chase (`n` samples), as sRGB bytes. */
 export function sampleChase(model: PreviewModel, n = 96): [number, number, number][] {
   const fx = curveEffect(model, 3);
   const out: [number, number, number][] = [];
@@ -549,12 +549,12 @@ export function sampleChase(model: PreviewModel, n = 96): [number, number, numbe
   return out;
 }
 
-/** `rgb()` text of a linear colour, for drawing. */
+/** `rgb()` text of a linear color, for drawing. */
 export function linearCss(rgb: readonly [number, number, number]): string {
   return `rgb(${linearToSrgbByte(rgb[0])}, ${linearToSrgbByte(rgb[1])}, ${linearToSrgbByte(rgb[2])})`;
 }
 
-/** `#rrggbb` of a colour intent (for the swatches of the colour list). */
+/** `#rrggbb` of a color intent (for the swatches of the color list). */
 export function intentHex(color: Pick<ColorIntent, 'r' | 'g' | 'b'>): string {
   const byte = (v: number) => linearToSrgbByte(v).toString(16).padStart(2, '0');
   return `#${byte(color.r)}${byte(color.g)}${byte(color.b)}`;

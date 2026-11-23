@@ -15,7 +15,7 @@ export function fillAmount(fill: CueFillState): number {
 }
 
 /**
- * The coloured background of a cue's row or card, scaled from the left edge to show the
+ * The colored background of a cue's row or card, scaled from the left edge to show the
  * transition. Playback reports progress about ten times a second; the CSS transition fills the
  * gaps so the bar moves smoothly. The parent must be `position: relative`.
  */

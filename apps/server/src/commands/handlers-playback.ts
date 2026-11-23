@@ -273,7 +273,7 @@ export function registerPlaybackHandlers(registry: CommandRegistry<ServerContext
     }
     const offending = Object.entries(input.values).filter(([, v]) => v.kind === 'preset');
     if (offending.length > 0) {
-      throw BeaconError.validation('Parked values must be raw, capability or colour values', [
+      throw BeaconError.validation('Parked values must be raw, capability or color values', [
         { path: ['values'], message: 'preset references cannot be parked' },
       ]);
     }

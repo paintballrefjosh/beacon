@@ -243,7 +243,7 @@ test('Presets: record from the live output, the right-click menu and custom cate
   await expect(page.getByRole('button', { name: /Live full/ })).toBeVisible();
   const liveFull = await byName('Live full');
   expect(liveFull.category).toBe('Intensity');
-  // Only intensity, for both fixtures: the one at zero is a real value, the colour is left out.
+  // Only intensity, for both fixtures: the one at zero is a real value, the color is left out.
   expect(liveFull.values.byFixture[a]).toEqual({ Dimmer: { kind: 'raw', value: 1 } });
   expect(liveFull.values.byFixture[b]).toEqual({ Dimmer: { kind: 'raw', value: 0 } });
   await shots(page, '3-recorded');

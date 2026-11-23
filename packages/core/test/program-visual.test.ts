@@ -30,7 +30,7 @@ function values(
 }
 
 describe('fixtureVisualState', () => {
-  it('reports intensity, colour and pan/tilt per fixture', () => {
+  it('reports intensity, color and pan/tilt per fixture', () => {
     const par = profile([
       ch(0, 'Dimmer'),
       ch(1, 'ColorAdd_R'),
@@ -51,7 +51,7 @@ describe('fixtureVisualState', () => {
     expect(visuals[1]).toMatchObject({ pan: 0.25, tilt: 0.75, intensity: 0 });
   });
 
-  it('colours are not multiplied by intensity and are sRGB encoded', () => {
+  it('colors are not multiplied by intensity and are sRGB encoded', () => {
     const { fixtures, ctx, layout } = setup([
       profile([ch(0, 'Dimmer'), ch(1, 'ColorAdd_R'), ch(2, 'ColorAdd_G'), ch(3, 'ColorAdd_B')]),
     ]);
@@ -68,7 +68,7 @@ describe('fixtureVisualState', () => {
     expect(visual?.color.r).toBeCloseTo(visual?.color.g ?? 0, 5);
   });
 
-  it('shows fixtures without colour control as white and without intensity as always on', () => {
+  it('shows fixtures without color control as white and without intensity as always on', () => {
     const { ctx, layout } = setup([profile([ch(0, 'Zoom')])]);
     const [visual] = fixtureVisualState(new Float32Array(ctx.slots.length), layout);
     expect(visual?.intensity).toBe(1);

@@ -13,7 +13,7 @@ export const attributeValueSchema = z.discriminatedUnion('kind', [
     id: z.string().min(1).max(100),
     value: normalizedSchema.optional(),
   }),
-  /** A colour resolved per fixture by the colour engine. */
+  /** A color resolved per fixture by the color engine. */
   z.object({ kind: z.literal('color'), color: colorIntentSchema }),
   /** A reference to a preset, resolved at playback time. */
   z.object({ kind: z.literal('preset'), presetId: presetIdSchema }),

@@ -134,7 +134,7 @@ describe('QLC+ importer: moving head with wheels (Chauvet Intimidator Spot 255 I
     expect(profile.physical).toMatchObject({ panRangeDeg: 540, tiltRangeDeg: 270 });
   });
 
-  it('builds wheels from capability colours and resources', () => {
+  it('builds wheels from capability colors and resources', () => {
     const color = profile.wheels?.find((w) => w.kind === 'color');
     const gobo = profile.wheels?.find((w) => w.kind === 'gobo');
     expect(color?.slots.slice(0, 3)).toEqual([
@@ -159,9 +159,9 @@ describe('QLC+ importer: moving head with wheels (Chauvet Intimidator Spot 255 I
     expect(channel(m13, 'Gobo1').capabilities?.[1]?.slotIndex).toBe(1);
   });
 
-  it('warns for split colours and for unknown channels', () => {
+  it('warns for split colors and for unknown channels', () => {
     expect(warnings).toEqual([
-      'channel "Color Wheel": 9 split-colour slot(s) keep only their first colour as swatch',
+      'channel "Color Wheel": 9 split-color slot(s) keep only their first color as swatch',
       'channel "Special Function" has no GDTF equivalent; mapped to Control_SpecialFunction',
     ]);
   });

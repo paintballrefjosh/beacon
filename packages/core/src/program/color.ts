@@ -2,7 +2,7 @@ import { formatAttributeKey } from '../attributes.js';
 import type { ChannelDef, ColorIntent, FixtureProfile } from '../schemas/index.js';
 
 /**
- * The colour engine (SPEC §4.5). Pure functions that turn a {@link ColorIntent} (linear RGB
+ * The color engine (SPEC §4.5). Pure functions that turn a {@link ColorIntent} (linear RGB
  * plus a white-boost flag) into attribute values for one fixture, based on a
  * {@link FixtureColorModel} derived from the fixture's channels.
  *
@@ -11,31 +11,31 @@ import type { ChannelDef, ColorIntent, FixtureProfile } from '../schemas/index.j
  * 1. **Additive emitters** (`ColorAdd_*`, needs at least one of R/G/B): RGB, RGBW, RGBA,
  *    RGBAW, RGBAL+UV and white-pair (WW/CW) variants.
  * 2. **CMY** (`ColorSub_C/M/Y`): `C = 1 - r`, `M = 1 - g`, `Y = 1 - b` (whiteBoost ignored).
- * 3. **Colour wheel** (`Color1`, else the first `ColorN` with coloured slots): the slot whose
- *    hex colour is nearest the intent in CIE L*a*b* (ΔE76); the value is the slot's capability
+ * 3. **Color wheel** (`Color1`, else the first `ColorN` with colored slots): the slot whose
+ *    hex color is nearest the intent in CIE L*a*b* (ΔE76); the value is the slot's capability
  *    DMX range midpoint, normalized. `whiteBoost` is ignored.
- * 4. Otherwise (plain dimmers, single-colour fixtures): no colour support, nothing is output.
+ * 4. Otherwise (plain dimmers, single-color fixtures): no color support, nothing is output.
  *
  * Emitter rules (all on linear values, residuals never go negative):
  * - **White** (`ColorAdd_W`, or `WW`+`CW` when there is no plain `W`): only when
  *   `whiteBoost`. `w = min(r, g, b)`, subtracted from r/g/b (extraction), so hue and
- *   saturation are preserved and neutral colours move onto the white emitter. Without
+ *   saturation are preserved and neutral colors move onto the white emitter. Without
  *   `whiteBoost` the white emitters get 0.
  * - **Amber** (`ColorAdd_A`, modelled as RGB (1, 0.5, 0)) is extracted when `r > g`:
  *   `a = min(r, 2g)`. **Lime** (`ColorAdd_L`, modelled as (0.5, 1, 0)) when `g > r`:
  *   `l = min(g, 2r)`. Both apply regardless of `whiteBoost` (they extend gamut rather than
  *   change appearance) and run after white extraction. Best effort: real emitter chromaticity
  *   is not used yet.
- * - **UV** (`ColorAdd_UV`) is output as 0: a colour intent has no UV component.
+ * - **UV** (`ColorAdd_UV`) is output as 0: a color intent has no UV component.
  */
 
-/** Conventional attribute key under which a colour intent is stored in cue/preset values. */
+/** Conventional attribute key under which a color intent is stored in cue/preset values. */
 export const COLOR_ATTRIBUTE = 'Color';
 
 export interface ColorWheelEntry {
   /** Normalized channel value to select this slot (capability range midpoint). */
   value: number;
-  /** L*a*b* of the slot colour, for nearest-colour matching. */
+  /** L*a*b* of the slot color, for nearest-color matching. */
   lab: readonly [number, number, number];
 }
 
@@ -55,12 +55,12 @@ export interface ColorCellModel {
   wheel: ColorWheelModel | null;
 }
 
-/** Colour capability of one fixture: one entry per cell (or a single un-celled entry). */
+/** Color capability of one fixture: one entry per cell (or a single un-celled entry). */
 export interface FixtureColorModel {
   cells: readonly ColorCellModel[];
 }
 
-/** The model of a fixture with no colour control. */
+/** The model of a fixture with no color control. */
 export const NO_COLOR_MODEL: FixtureColorModel = { cells: [] };
 
 function clamp01(v: number): number {
@@ -118,8 +118,8 @@ function wheelModel(
 }
 
 /**
- * Derive the colour model of a fixture from the channels of its mode. Channels are grouped by
- * `cell`; a group with no colour capability is dropped.
+ * Derive the color model of a fixture from the channels of its mode. Channels are grouped by
+ * `cell`; a group with no color capability is dropped.
  */
 export function buildColorModel(
   profile: FixtureProfile,
@@ -209,9 +209,9 @@ function resolveCell(intent: ColorIntent, cell: ColorCellModel, out: Record<stri
 }
 
 /**
- * Resolve a colour intent for one fixture. Returns attribute-key → normalized value, with a
+ * Resolve a color intent for one fixture. Returns attribute-key → normalized value, with a
  * `.cell` suffix on keys of celled channels. With `onlyCell`, only that cell's channels are
- * resolved (for `Color.3`-style scoped values). Fixtures without colour support yield `{}`.
+ * resolved (for `Color.3`-style scoped values). Fixtures without color support yield `{}`.
  */
 export function resolveColor(
   intent: ColorIntent,

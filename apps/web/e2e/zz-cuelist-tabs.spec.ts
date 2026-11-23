@@ -201,7 +201,7 @@ test('Cuelists panel: tabs, Live, Clear and a migrated layout', async ({ page })
   await expect(table.getByText('2 Dim 2')).toBeVisible();
   await expect(table.locator('[data-attribute="Dimmer"]')).toHaveCount(2);
   await expect(table.locator('[data-attribute="Dimmer"]').first()).toContainText('80%');
-  await expect(page.getByTestId('live-owner')).toHaveText("Tabs Tester's programmer");
+  await expect(page.getByTestId('live-owner')).toHaveText("Tabs Tester's Live values");
   await shots(page, 'live-values');
 
   await page.getByRole('button', { name: 'Clear', exact: true }).click();

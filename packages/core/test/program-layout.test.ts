@@ -321,7 +321,7 @@ describe('buildSlotLayout', () => {
     expect(diagnostics[0]?.level).toBe('warning');
   });
 
-  it('builds wheel colour data only for coloured wheels', () => {
+  it('builds wheel color data only for colored wheels', () => {
     const p = profile(
       [
         ch(0, 'Color1', {

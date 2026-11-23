@@ -36,7 +36,7 @@ export interface FxPreviewProps {
 }
 
 /**
- * The live preview of an effect: its curve (or pan/tilt path, or colour strip) with one dot per
+ * The live preview of an effect: its curve (or pan/tilt path, or color strip) with one dot per
  * fixture at its baked phase, moving with the effect. Tempo-locked effects follow the tempo
  * clock, so the preview is on the beat of the output; Hz effects run on wall time. It animates
  * on its own animation frames and never re-renders React: the wrapper's data attributes

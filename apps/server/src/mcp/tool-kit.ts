@@ -143,7 +143,7 @@ export const colorInput = z
     }),
   ])
   .describe(
-    'A colour: a name ("warm white", "cool white", "amber", "red", "blue", "congo blue", "lavender", ...), a hex string ("#ff8800") or RGB as {"r":255,"g":128,"b":0} with 0-255 values.',
+    'A color: a name ("warm white", "cool white", "amber", "red", "blue", "congo blue", "lavender", ...), a hex string ("#ff8800") or RGB as {"r":255,"g":128,"b":0} with 0-255 values.',
   );
 
 export const targetsInput = z

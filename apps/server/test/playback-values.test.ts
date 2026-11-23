@@ -54,7 +54,7 @@ describe('mergeOver', () => {
     ).toEqual({ Dimmer: raw(0.9), Pan: raw(0.1) });
   });
 
-  it('a preset reference drops the explicit values and colour intents it covers', () => {
+  it('a preset reference drops the explicit values and color intents it covers', () => {
     const merged = mergeOver(
       { ColorAdd_R: raw(0.2), Color: color(0, 1, 0), Pan: raw(0.1) },
       { Preset_Color: ref('P1') },
@@ -65,7 +65,7 @@ describe('mergeOver', () => {
     expect(merged).toEqual({ Pan: raw(0.1), Preset_Color: ref('P1') });
   });
 
-  it('a colour intent drops explicit colour values but not other attributes', () => {
+  it('a color intent drops explicit color values but not other attributes', () => {
     const merged = mergeOver(
       { ColorAdd_G: raw(0.4), Dimmer: raw(1) },
       { Color: color(1, 0, 0) },

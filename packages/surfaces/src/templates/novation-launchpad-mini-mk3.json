@@ -9,7 +9,7 @@
     "Written from the public Launchpad Mini [MK3] / X Programmer Reference from memory; not tested on hardware.",
     "The device must be in Programmer mode (SysEx F0 00 20 29 02 0D 0E 01 F7 on the MIDI/DAW port, or via its Setup menu).",
     "Pads send notes 11..88 (10 * row + column, row 1 at the bottom); top buttons CC 91..98; side buttons CC 89 (top) down to 19.",
-    "LEDs: note-on (pads) or CC (top/side buttons) on channel 1 = static colour, channel 2 = flashing, channel 3 = pulsing; the value is a palette index (red 5, orange 9, yellow 13, green 21, blue 45, pink 53).",
+    "LEDs: note-on (pads) or CC (top/side buttons) on channel 1 = static color, channel 2 = flashing, channel 3 = pulsing; the value is a palette index (red 5, orange 9, yellow 13, green 21, blue 45, pink 53).",
     "The dim shades used for \"off\" (bright + 2: 7 dark red, 11 dark orange, 23 dark green, 47 dark blue) are UNCERTAIN.",
     "The port to use is the one named \"... MIDI\" / \"DAW\" (not the \"MIDI\" port in some operating systems); check both."
   ],

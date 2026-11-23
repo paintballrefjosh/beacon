@@ -31,7 +31,7 @@ function setup() {
       });
       return [
         makeCue(id, '4', { name: 'Verse' }),
-        // An AI changed cue 5: dimmer 20% -> 80%, plus a new colour and a renamed cue.
+        // An AI changed cue 5: dimmer 20% -> 80%, plus a new color and a renamed cue.
         {
           ...reviewedCue(
             id,

@@ -121,7 +121,7 @@ Early development. **Milestone 1 ("Server core")** is implemented:
 - `bench` (`@beacon/bench`): engine benchmark at 16/64/256/512 universes with real sACN output
   (`pnpm bench`, see [bench/README.md](bench/README.md)).
 
-Not yet there: fixtures and patching (M2), the programmer, cuelists and playback (M3), the full web
+Not yet there: fixtures and patching (M2), fixture controls, cuelists and playback (M3), the full web
 UI (M2 ships the workspace shell), MCP server, effects, hardware surfaces, Enttec USB output and RDM. Until fixtures exist,
 `output.setChannelTest` is the way to drive raw DMX channels.
 

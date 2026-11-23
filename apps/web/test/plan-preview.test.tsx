@@ -299,10 +299,8 @@ describe('Plan2d Preview mode', () => {
     await screen.findByLabelText('2D plan of the stage');
     await screen.findByLabelText('Unplaced fixtures');
     fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Show programmer' }));
-    expect(screen.getByTestId('plan-preview-label')).toHaveTextContent(
-      'Preview: Programmer (blind)',
-    );
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Show Live values' }));
+    expect(screen.getByTestId('plan-preview-label')).toHaveTextContent('Preview: blind edits');
     await waitFor(() => expect(stateCalls()).toHaveLength(1));
     expect(stateCalls()[0]?.path).toBe('/preview/programmer');
     await waitFor(() => expect(row(front.id)).toHaveAttribute('data-intensity', '0.75'));
@@ -315,7 +313,7 @@ describe('Plan2d Preview mode', () => {
     expect(command).not.toHaveBeenCalled();
 
     // Back to the cue.
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Show programmer' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Show Live values' }));
     await waitFor(() => expect(socket.handlers.get('programmer')?.size ?? 0).toBe(1));
   });
 

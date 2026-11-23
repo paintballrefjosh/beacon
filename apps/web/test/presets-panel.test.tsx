@@ -53,17 +53,17 @@ describe('Presets panel', () => {
     expect(screen.getByText('No Beam presets yet.')).toBeInTheDocument();
   });
 
-  it('shows a colour swatch for colour presets and a scope badge on every tile', async () => {
+  it('shows a color swatch for color presets and a scope badge on every tile', async () => {
     const user = userEvent.setup();
     renderProgram(<PresetsPanel {...panelProps} />, { program: setup() });
     await user.click(await screen.findByRole('tab', { name: /^Color/ }));
     const warm = screen.getByRole('button', { name: /Warm/ });
-    expect(within(warm).getByRole('img', { name: /Colour #ff/i })).toBeInTheDocument();
+    expect(within(warm).getByRole('img', { name: /Color #ff/i })).toBeInTheDocument();
     expect(within(warm).getByText('Show')).toBeInTheDocument();
     const blue = screen.getByRole('button', { name: /Blue/ });
-    expect(within(blue).getByRole('img', { name: 'Colour #0000ff' })).toBeInTheDocument();
+    expect(within(blue).getByRole('img', { name: 'Color #0000ff' })).toBeInTheDocument();
     expect(within(blue).getByText('Venue')).toBeInTheDocument();
-    // Intensity presets have no colour to show.
+    // Intensity presets have no color to show.
     await user.click(screen.getByRole('tab', { name: /^Intensity/ }));
     expect(within(screen.getByRole('button', { name: /Full/ })).queryByRole('img')).toBeNull();
   });

@@ -20,7 +20,7 @@ export const clusterSchema = z.object({
     .number()
     .nullable()
     .describe('0-100; null when the look does not set intensity.'),
-  color: z.string().nullable().describe('Colour in words, null for fixtures without colour.'),
+  color: z.string().nullable().describe('Color in words, null for fixtures without color.'),
   position: z.string().nullable().describe('Pan/tilt values in percent, if the look sets them.'),
   other: z.array(z.string()).describe('Any other attributes the look sets ("zoom 40%").'),
   description: z.string().describe('The same line as in the text summary.'),
@@ -85,7 +85,7 @@ export function summarizeState(
     const look =
       (preview.look as Record<string, Record<string, { value: AttributeValue }>>)[id] ?? {};
     const v = visual.get(id);
-    const hasColor = entry.capabilities.some((c) => /colour|white/.test(c));
+    const hasColor = entry.capabilities.some((c) => /color|white/.test(c));
     const dimmer = rawPercent(look['Dimmer']?.value);
     const intensity = v ? Math.round(v.intensity * 100) : dimmer;
     const color =
@@ -181,7 +181,7 @@ function labelClusters(
 
 /**
  * Describe an effect in words: what it does, to which fixtures and how fast, e.g.
- * `"Chase" (Front wash (101-108)): colour chase through 3 colours, locked to the tempo x1
+ * `"Chase" (Front wash (101-108)): color chase through 3 colors, locked to the tempo x1
  * (120 steps a minute at 120 BPM), phase spread 360 degrees`.
  */
 export function describeEffect(rig: RigModel, effect: EffectInstance, bpm: number): string {
@@ -203,7 +203,7 @@ export function describeEffect(rig: RigModel, effect: EffectInstance, bpm: numbe
   let what: string;
   switch (effect.kind) {
     case 'color-chase':
-      what = `colour chase through ${effect.colors?.length ?? 0} colours`;
+      what = `color chase through ${effect.colors?.length ?? 0} colors`;
       break;
     case 'position-shape':
       what = `${effect.shape ?? 'circle'} movement (pan/tilt)`;

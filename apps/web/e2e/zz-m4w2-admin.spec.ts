@@ -353,7 +353,7 @@ test('Layouts live on the server: autosave once, named layouts, migration', asyn
   const before = (await saves()).length;
 
   // Three quick changes are one save, once the layout has been left alone.
-  for (const name of ['RDM', 'Channel Test', 'Programmer']) {
+  for (const name of ['RDM', 'Channel Test', 'Fixture Controls']) {
     await page
       .getByRole('tab', { name })
       .getByRole('button', { name: 'Close panel' })

@@ -102,7 +102,7 @@ export const cueUpdateFromProgrammer = defineCommand({
   ...recording,
   name: 'cue.updateFromProgrammer',
   idempotent: true,
-  title: 'Update cue from programmer',
+  title: 'Update cue from Live',
   description:
     'Merge the caller\'s programmer into an existing cue (Vista "update"): programmed ' +
     "attributes replace the cue's, and its effects are added or replace the cue's by effect " +
@@ -119,7 +119,7 @@ export const cueUpdateFromProgrammer = defineCommand({
 export const presetRecordFromProgrammer = defineCommand({
   ...recording,
   name: 'preset.recordFromProgrammer',
-  title: 'Record preset from programmer',
+  title: 'Record preset from Live',
   description:
     "Record a preset from the caller's programmer (the Live overrides, not the output: see " +
     "`preset.recordFromOutput` for that). Only attributes of the category's families are " +

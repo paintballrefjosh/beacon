@@ -253,7 +253,7 @@ describe('fixtureVisualState beam fields', () => {
     expect(setup([ch(0, 'Iris')]).visual({ Iris: 1 })).not.toHaveProperty('iris');
   });
 
-  it('colour wheel slots still colour the fixture and the schema accepts the beam fields', () => {
+  it('color wheel slots still color the fixture and the schema accepts the beam fields', () => {
     const { visual } = setup(
       [
         ch(0, 'Dimmer'),

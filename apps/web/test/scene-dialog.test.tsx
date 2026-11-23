@@ -91,7 +91,7 @@ describe('scene changes (pure)', () => {
     });
   });
 
-  it('applies changes like the server: vectors merge, a null colour clears', () => {
+  it('applies changes like the server: vectors merge, a null color clears', () => {
     const scene = withModel({ position: { x: 1, y: 2, z: 3 } });
     const next = applySceneChanges(
       { ...scene, floor: { visible: true, color: '#ff0000' } },
@@ -187,7 +187,7 @@ describe('Scene settings dialog', () => {
     expect(sent(updateScene)).toEqual({ haze: { enabled: true, density: 0.6 } });
   });
 
-  it('sets the floor colour and returns to the default', async () => {
+  it('sets the floor color and returns to the default', async () => {
     const user = userEvent.setup();
     const { updateScene } = setup();
     await dialog();

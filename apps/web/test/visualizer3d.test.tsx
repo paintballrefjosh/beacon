@@ -376,7 +376,7 @@ describe('3D Visualizer panel', () => {
     // Merge with live and the programmer are the same toggles as in the plan.
     fireEvent.click(screen.getByLabelText('Merge with live'));
     await waitFor(() => expect(stateCalls().at(-1)?.query).toEqual({ merged: 'live' }));
-    fireEvent.click(screen.getByLabelText('Show programmer'));
+    fireEvent.click(screen.getByLabelText('Show Live values'));
     await waitFor(() => expect(stateCalls().at(-1)?.path).toBe('/preview/programmer'));
     expect(command).not.toHaveBeenCalled();
 

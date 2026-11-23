@@ -92,7 +92,7 @@ describe('programming command definitions', () => {
 });
 
 describe('input schemas', () => {
-  it('group.create rejects duplicate fixture ids and bad colours', () => {
+  it('group.create rejects duplicate fixture ids and bad colors', () => {
     const id = newId();
     expect(groupCreate.input.safeParse({ fixtureIds: [id, id] }).success).toBe(false);
     expect(groupCreate.input.safeParse({ color: 'red' }).success).toBe(false);

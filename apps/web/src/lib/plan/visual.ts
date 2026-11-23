@@ -4,18 +4,18 @@ import type { FixtureProfile, FixtureStateEvent } from '@beacon/core';
  * How the 2D plan turns the per-fixture visual summary of the server (`state:fixtures`, cue
  * state previews; SPEC §5.4, §9.4) into pixels. Everything here is pure.
  *
- * - **Intensity** drives how strongly the body is filled with the fixture colour
+ * - **Intensity** drives how strongly the body is filled with the fixture color
  *   ({@link intensityToAlpha}) and how big and strong the glow around it is
  *   ({@link intensityToGlow}). Both follow a gamma-2 curve, because a 10 % dimmer already looks
  *   clearly lit to the eye. A fixture below {@link DARK_BELOW} (about one DMX step) is dark: it
  *   keeps its outline and neutral body, so it stays visible on the plan.
- * - **Colour** is the server's colour at full intensity (sRGB, 0..1). It is not multiplied by
+ * - **Color** is the server's color at full intensity (sRGB, 0..1). It is not multiplied by
  *   intensity; the alpha does that.
  * - **Beam** (moving heads): see {@link beamOf}.
  */
 
 /**
- * One entry of a `state:fixtures` event or a cue state preview. Besides intensity, colour, pan
+ * One entry of a `state:fixtures` event or a cue state preview. Besides intensity, color, pan
  * and tilt it carries the beam fields the server derives (`zoom`, `strobeHz`, `shutterClosed`,
  * `gobo`, `prism`, `iris`; see `fixtureVisualState` in `@beacon/core`), absent at their defaults.
  */
@@ -30,7 +30,7 @@ export const DEFAULT_TILT_RANGE_DEG = 270;
 
 const clamp01 = (value: number): number => (value < 0 ? 0 : value > 1 ? 1 : value);
 
-/** Opacity (0..1) of the colour fill over the fixture body for an intensity (0 when dark). */
+/** Opacity (0..1) of the color fill over the fixture body for an intensity (0 when dark). */
 export function intensityToAlpha(intensity: number): number {
   const value = clamp01(intensity);
   return value < DARK_BELOW ? 0 : Math.sqrt(value);
@@ -61,9 +61,9 @@ export function colorToHex(color: { r: number; g: number; b: number }): string {
 export interface FixtureLook {
   /** 0..1 as the server reports it. */
   intensity: number;
-  /** `rgb(...)`, the colour at full intensity. */
+  /** `rgb(...)`, the color at full intensity. */
   css: string;
-  /** `#rrggbb` of the same colour. */
+  /** `#rrggbb` of the same color. */
   hex: string;
   /** Fill opacity of the body, 0 when the fixture is dark. */
   alpha: number;
@@ -95,12 +95,12 @@ export interface GoboLook {
   spinHz: number;
 }
 
-/** A fixture is dark when it emits nothing: no intensity, or a black colour. */
+/** A fixture is dark when it emits nothing: no intensity, or a black color. */
 export function isDark(look: Pick<FixtureLook, 'alpha'>): boolean {
   return look.alpha <= 0;
 }
 
-/** The {@link FixtureLook} of a visual summary. A black colour emits nothing, so it is dark. */
+/** The {@link FixtureLook} of a visual summary. A black color emits nothing, so it is dark. */
 export function lookOf(visual: VisualInput): FixtureLook {
   const { color } = visual;
   const black = color.r < DARK_BELOW && color.g < DARK_BELOW && color.b < DARK_BELOW;

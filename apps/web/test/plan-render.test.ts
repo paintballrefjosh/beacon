@@ -121,7 +121,7 @@ describe('drawPlan with fixture looks', () => {
     expect(ctx.strokeStyles).toContain(FALLBACK_THEME.fixtureStroke);
   });
 
-  it('tints a lit fixture with its colour at its intensity, and adds a halo under it', () => {
+  it('tints a lit fixture with its color at its intensity, and adds a halo under it', () => {
     const store = new FixtureLookStore();
     store.replaceAll([visual('a', 0.64)]);
     const ctx = new RecordingContext();
@@ -237,7 +237,7 @@ describe('pale fixtures on the light theme', () => {
   const lightScene = (fixtures: RenderFixture[]): Scene => ({ ...scene(fixtures), theme: light });
   const white = { r: 1, g: 1, b: 1 };
 
-  it('parses CSS colours and measures contrast', () => {
+  it('parses CSS colors and measures contrast', () => {
     expect(parseCssColor('rgb(255, 0, 0)')).toEqual([255, 0, 0]);
     expect(parseCssColor('#0f0')).toEqual([0, 255, 0]);
     expect(parseCssColor('#16202a')).toEqual([22, 32, 42]);
@@ -246,7 +246,7 @@ describe('pale fixtures on the light theme', () => {
     expect(contrastRatio('#000000', '#ffffff')).toBeCloseTo(21, 5);
   });
 
-  it('outlines a white fixture, its halo and its beam with the strong outline colour', () => {
+  it('outlines a white fixture, its halo and its beam with the strong outline color', () => {
     const store = new FixtureLookStore();
     store.replaceAll([visual('a', 1, white), visual('m', 1, white, { pan: 0.75, tilt: 0.8 })]);
     const ctx = new RecordingContext();
@@ -264,7 +264,7 @@ describe('pale fixtures on the light theme', () => {
     ).toBeGreaterThanOrEqual(4);
   });
 
-  it('leaves a coloured fixture with the normal outline', () => {
+  it('leaves a colored fixture with the normal outline', () => {
     const store = new FixtureLookStore();
     store.replaceAll([visual('a', 1, { r: 0.8, g: 0, b: 0 })]);
     const ctx = new RecordingContext();

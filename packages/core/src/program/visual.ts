@@ -19,14 +19,14 @@ import type { ProgramSlot } from './types.js';
  * - **intensity**: the highest value of the fixture's intensity slots (real and virtual
  *   dimmers; several cells give the brightest). A fixture with no intensity channel at all is
  *   always on (1).
- * - **color**: the colour the fixture emits at full intensity (NOT multiplied by intensity),
- *   sRGB-encoded 0..1, averaged over the fixture's coloured cells.
+ * - **color**: the color the fixture emits at full intensity (NOT multiplied by intensity),
+ *   sRGB-encoded 0..1, averaged over the fixture's colored cells.
  *   - additive emitters (`ColorAdd_*`) are summed with approximate primaries (R, G, B, white
  *     emitters, amber (1, .5, 0), lime (.5, 1, 0), UV, ...) and clamped;
  *   - CMY (`ColorSub_*`): `rgb = 1 - cmy`;
- *   - colour wheels: the entry whose DMX value is nearest to the wheel slot's value (needs
+ *   - color wheels: the entry whose DMX value is nearest to the wheel slot's value (needs
  *     `wheels`, see {@link visualWheelsFromContext}; without it a wheel fixture shows white);
- *   - fixtures with no colour control are white.
+ *   - fixtures with no color control are white.
  * - **pan / tilt**: the normalized values of the first `Pan` / `Tilt` slot, when present.
  * - **beam fields** (`zoom`, `strobeHz`, `shutterClosed`, `gobo`, `prism`, `iris`): see
  *   `visual-beam.ts`. They need the channel capabilities, so they are only derived for a layout
@@ -48,7 +48,7 @@ export interface FixtureVisual extends BeamVisual {
   tilt?: number;
 }
 
-/** A colour wheel's slots as (DMX-normalized value, linear RGB) pairs. */
+/** A color wheel's slots as (DMX-normalized value, linear RGB) pairs. */
 export interface WheelColors {
   entries: readonly { value: number; rgb: readonly [number, number, number] }[];
 }
@@ -96,7 +96,7 @@ const PRIMARIES: Readonly<Record<string, readonly [number, number, number]>> = {
 
 /**
  * Build the per-fixture lookups from a program's slots. `wheels` maps a slot index to its
- * colour wheel table (see {@link visualWheelsFromContext}).
+ * color wheel table (see {@link visualWheelsFromContext}).
  */
 export function buildVisualLayout(
   slots: readonly ProgramSlot[],
@@ -256,7 +256,7 @@ export function fixtureVisualAt(
   return f ? visualOf(slotValues, f) : undefined;
 }
 
-/** CIE L*a*b* (D65) to linear sRGB, clamped; the inverse of the colour engine's conversion. */
+/** CIE L*a*b* (D65) to linear sRGB, clamped; the inverse of the color engine's conversion. */
 function labToLinearRgb(L: number, a: number, b: number): [number, number, number] {
   const fy = (L + 16) / 116;
   const fx = fy + a / 500;
@@ -273,9 +273,9 @@ function labToLinearRgb(L: number, a: number, b: number): [number, number, numbe
 }
 
 /**
- * Colour wheel tables for {@link buildVisualLayout}, from a compiled program context: for each
- * fixture cell with a colour wheel (and no emitters), the wheel slot's index and its slot
- * colours.
+ * Color wheel tables for {@link buildVisualLayout}, from a compiled program context: for each
+ * fixture cell with a color wheel (and no emitters), the wheel slot's index and its slot
+ * colors.
  */
 export function visualWheelsFromContext(
   ctx: Pick<ProgramContext, 'index' | 'slots'>,
@@ -302,7 +302,7 @@ export function visualWheelsFromContext(
   return out;
 }
 
-/** {@link buildVisualLayout} for a program context, including colour wheels. */
+/** {@link buildVisualLayout} for a program context, including color wheels. */
 export function buildVisualLayoutFromContext(
   ctx: Pick<ProgramContext, 'index' | 'slots'> &
     Partial<Pick<ProgramContext, 'fixtures' | 'profiles'>>,

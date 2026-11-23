@@ -469,11 +469,11 @@
     },
     "plan2d": {
       "title": "2D",
-      "description": "The 2D plan with the open cuelists above it, the programmer and the masters beside it"
+      "description": "The 2D plan with the open cuelists above it, Fixture Controls and the masters beside it"
     },
     "visualizer3d": {
       "title": "3D",
-      "description": "The 3D visualizer with the open cuelists above it, the programmer and the masters beside it"
+      "description": "The 3D visualizer with the open cuelists above it, Fixture Controls and the masters beside it"
     },
     "consoles": {
       "title": "Consoles",
@@ -626,7 +626,7 @@
   "panels": {
     "visualizer3d": {
       "title": "3D Visualizer",
-      "description": "The rig in 3D: beams, colour and movement, in Live and Preview"
+      "description": "The rig in 3D: beams, color and movement, in Live and Preview"
     },
     "shows": {
       "title": "Shows",
@@ -698,7 +698,7 @@
       "label": "Plan view",
       "live": "Live",
       "preview": "Preview",
-      "previewHint": "Show a cue or the blind programmer without changing the output"
+      "previewHint": "Show a cue or your blind edits without changing the output"
     },
     "preview": {
       "badge": "PREVIEW",
@@ -706,10 +706,10 @@
       "cueNamed": "Preview: {{cuelist}} — Cue {{number}} {{name}}",
       "noCue": "Preview: {{cuelist}} — select a cue in the Cue Sheet",
       "none": "Preview: select a cue in the Cue Sheet",
-      "programmer": "Preview: Programmer (blind)",
+      "programmer": "Preview: blind edits",
       "error": "Preview unavailable",
       "mergeLive": "Merge with live",
-      "showProgrammer": "Show programmer"
+      "showProgrammer": "Show Live values"
     },
     "tool": {
       "label": "Pointer tool",
@@ -974,9 +974,9 @@
     "nothingToDo": "Nothing to undo or redo."
   },
   "colorField": {
-    "none": "No colour",
+    "none": "No color",
     "noneShort": "None",
-    "custom": "Pick another colour"
+    "custom": "Pick another color"
   },
   "groups": {
     "panelTitle": "Groups",
@@ -987,7 +987,7 @@
     "recordNeedsSelection": "Select some fixtures first",
     "editMode": "Edit tiles",
     "hint": "Tap a group to select its fixtures. Shift-tap adds them to the selection.",
-    "editHint": "Edit mode: tap a group to rename, renumber, recolour or delete it.",
+    "editHint": "Edit mode: tap a group to rename, renumber, recolor or delete it.",
     "summary": "{{selected}} fixtures selected",
     "emptyEdit": "No groups yet. Select some fixtures, then press Record group.",
     "emptyView": "There are no groups in this show's venue yet.",
@@ -1004,7 +1004,7 @@
     "name": "Name",
     "nameHint": "Leave empty to call it Group <number>.",
     "nameRequired": "A name is required.",
-    "color": "Colour",
+    "color": "Color",
     "number": "Number",
     "numberInvalid": "Use a whole number from 1 to 999999.",
     "recordButton": "Record",
@@ -1030,8 +1030,8 @@
     },
     "poolLabel": "{{category}} presets",
     "empty": "No {{category}} presets yet.",
-    "swatch": "Colour {{color}}",
-    "needsProgrammer": "Applying and recording presets needs permission to edit programming.",
+    "swatch": "Color {{color}}",
+    "needsProgrammer": "Applying and recording presets needs permission to edit fixture values.",
     "apply": "Apply",
     "record": "Record",
     "editMode": "Edit tiles",
@@ -1181,8 +1181,8 @@
   },
   "editTarget": {
     "label": "What your edits change",
-    "live": "Live (programmer)",
-    "liveHint": "Edits go to your programmer, which is on the output now",
+    "live": "Live",
+    "liveHint": "Edits go to Live, which is on the output now",
     "cue": "Editing Cue {{number}} · {{cuelist}} (not live)",
     "cueLive": "Editing Cue {{number}} · LIVE",
     "cueHint": "Edits are stored in this cue. The output does not change.",
@@ -1195,25 +1195,18 @@
     "badgeLive": "LIVE",
     "badgeEditing": "EDITING",
     "backToLive": "Back to Live",
-    "backToLiveHint": "Stop editing the cue and edit your programmer again",
-    "showPreview": "Show preview",
+    "backToLiveHint": "Stop editing the cue and edit Live again",
     "inCue": "In cue",
     "releaseSection": "Remove {{section}} from the cue",
     "releaseAttribute": "Remove {{attribute}} from the cue",
     "effectsNote": "Effects are edited in the Effects panel; they are not changed by editing a cue here.",
     "values": "Values in the target",
     "valuesCue": "Values this cue holds",
-    "valuesLive": "Values your programmer holds",
+    "valuesLive": "Values set in Live",
     "valuesNone": "Nothing is set for the selected fixtures.",
     "valuesSelect": "Select fixtures to see their values.",
     "remove": "Remove {{attribute}} from the cue",
-    "releaseLive": "Release {{attribute}} from the programmer",
-    "quick": "Quick look",
-    "quickIntensity": "Intensity",
-    "quickColor": "Colour",
-    "quickFull": "Full",
-    "quickNeedFixtures": "Select fixtures to change their look.",
-    "swatches": "Colours",
+    "releaseLive": "Release {{attribute}} from Live",
     "removeValues": "Remove from cue"
   },
   "cuelistTabs": {
@@ -1221,7 +1214,7 @@
     "panelDescription": "One tab per cuelist with its cues and GO, plus a Live tab for what is set by hand",
     "tabs": "Cuelists",
     "live": "Live",
-    "liveTitle": "What is set by hand right now (your programmer). Click to see it and clear it.",
+    "liveTitle": "What is set by hand right now (Live). Click to see it and clear it.",
     "liveBadge_one": "{{count}} value set by hand",
     "liveBadge_other": "{{count}} values set by hand",
     "running": "Running",
@@ -1241,7 +1234,7 @@
   },
   "live": {
     "title": "Live",
-    "programmerOf": "{{name}}'s programmer",
+    "programmerOf": "{{name}}'s Live values",
     "programmerHint": "Values set by hand on top of the cuelists. They win until you clear them.",
     "empty": "Nothing is set by hand. The lights follow the cuelists.",
     "table": "Values set by hand",
@@ -1395,13 +1388,13 @@
       "name": "A label so you can recognise the cue, for example \"Song 1\". It does not change the lights.",
       "review": "A change suggested by the AI assistant that waits for you. Approve keeps it, Reject undoes it.",
       "mode": "Blocked: the cue is a complete look and does not depend on the cues before it. Tracking: the cue stores only what it changes and everything else carries on from the cue before.",
-      "fx": "Effects (moving colours, chases) this cue starts, and effects from earlier cues that it stops.",
-      "fade": "Fade: how many seconds all the lights take to change to this cue's look. Brighter, dimmer, colour, position and everything else fade together over this one time.",
+      "fx": "Effects (moving colors, chases) this cue starts, and effects from earlier cues that it stops.",
+      "fade": "Fade: how many seconds all the lights take to change to this cue's look. Brighter, dimmer, color, position and everything else fade together over this one time.",
       "trigger": "What starts the cue. Go: when you press GO. Follow: by itself, as soon as the cue before it has finished fading. Wait: by itself, a set time after the cue before it started. Timecode: at a set time on the timecode clock.",
       "timecode": "The timecode time at which the cuelist starts this cue by itself.",
       "wait": "For Follow and Wait cues, how many seconds to wait. Follow counts from when the cue before finishes its fade, Wait from when it starts. Not used for Go cues.",
       "link": "After this cue, jump straight to the chosen cue instead of the next one in the list. Use it to loop or to skip ahead.",
-      "mark": "Mark (move in black): when a light is off before this cue, its position, colour and beam changes for this cue are set in the dark during the cue before, so you never see it move. Switch it off for this cue to let those lights move when the cue runs.",
+      "mark": "Mark (move in black): when a light is off before this cue, its position, color and beam changes for this cue are set in the dark during the cue before, so you never see it move. Switch it off for this cue to let those lights move when the cue runs.",
       "notes": "Your own notes about the cue, such as what to watch for. They do not change the lights."
     }
   },
@@ -1439,7 +1432,7 @@
   },
   "cueEditor": {
     "panelTitle": "Cue Editor",
-    "panelDescription": "Per-fixture values of a cue, coloured recorded, tracked or released",
+    "panelDescription": "Per-fixture values of a cue, colored recorded, tracked or released",
     "toolbar": "Cue editor tools",
     "heading": "Cue {{number}} {{name}} in {{cuelist}} ({{mode}})",
     "unnamed": "(no name)",
@@ -1473,7 +1466,7 @@
       "percent": "%",
       "dmx": "DMX"
     },
-    "legend": "Colour code",
+    "legend": "Color code",
     "legendItem": {
       "recorded": "Recorded here",
       "tracked": "Tracked from an earlier cue",
@@ -1496,7 +1489,7 @@
     "editValue": "Edit value of {{name}}",
     "editValueHint": "Double-click (or press Enter) to edit",
     "capabilityOf": "Capability of {{name}}",
-    "swatch": "Colour {{color}}",
+    "swatch": "Color {{color}}",
     "whiteBoost": "+W",
     "presetTitle": "{{category}} preset",
     "presetMissing": "P ? (deleted)",
@@ -1523,30 +1516,22 @@
     "timecodeChip": "Timecode trigger {{frame}}. Press to change."
   },
   "programmer": {
-    "panelTitle": "Programmer",
-    "panelDescription": "Intensity, colour, position and beam controls for the selection; record cues and presets",
-    "toolbar": "Programmer tools",
+    "panelTitle": "Fixture Controls",
+    "panelDescription": "Intensity, color, position and beam controls for the selected fixtures; edits go to Live or the selected cue",
     "selected_one": "{{count}} fixture selected",
     "selected_other": "{{count}} fixtures selected",
     "more": "+{{count}} more",
+    "editsToLive": "→ Live",
+    "editsToCue": "→ Cue {{number}}",
+    "editsToHint": "Where your changes go: Live, or the one cue selected in the Cuelists panel",
     "selectHint": "Select fixtures in the Plan, Patch or Groups.",
     "emptySelection": "Nothing selected. Pick fixtures in the 2D Plan, the Patch or a group to program them.",
     "nothingToControl": "The selected fixtures have no controls this panel knows about.",
     "stepping": "Fixture {{index}} of {{total}}",
-    "prev": "Prev",
-    "next": "Next",
-    "prevFixture": "Previous fixture (step through the selection)",
-    "nextFixture": "Next fixture (step through the selection)",
-    "highlight": "Highlight",
-    "highlightHint": "Highlight the selected fixtures on the output (never recorded)",
-    "highlightLiveOnly": "Highlight only works in live mode",
-    "clearSelection": "Deselect",
-    "clearSelectionHint": "Clear the selection (Esc)",
-    "modeLabel": "Programmer mode",
-    "live": "Live",
-    "blind": "Blind",
     "blindBanner": "BLIND",
     "blindBannerText": "Edits are staged and previewed. Nothing reaches the output until you commit to the target.",
+    "goLive": "Go live",
+    "goLiveHint": "Leave blind: the staged values go to the output now",
     "blindTarget": "Blind target",
     "targetKind": "Target",
     "targetNone": "No target",
@@ -1567,15 +1552,15 @@
     "fade": "Fade",
     "clearFade": "Fade time for Clear",
     "fadeNone": "Instant",
-    "clear": "Clear",
-    "inProgrammer": "In programmer",
+    "inProgrammer": "In Live",
     "release": "Release",
-    "releaseSection": "Release {{section}} from the programmer",
-    "releaseAttribute": "Release {{attribute}} from the programmer",
+    "releaseSection": "Release {{section}} from Live",
+    "releaseAttribute": "Release {{attribute}} from Live",
     "mixed": "mixed",
     "intensity": "Intensity",
     "intensityFader": "Intensity",
-    "intensityValue": "Intensity level",
+    "intensityInput": "Intensity in percent",
+    "intensityInputHint": "Type a level from 0 to 100 and press Enter",
     "quickLevels": "Quick intensity levels",
     "levelFull": "Intensity full",
     "levelPercent": "Intensity {{n}} percent",
@@ -1583,11 +1568,11 @@
     "minus10": "Intensity minus 10 percent",
     "plus10": "Intensity plus 10 percent",
     "color": "Color",
-    "colorWheelPicker": "Colour wheel: hue and saturation",
-    "colorBrightness": "Colour brightness",
+    "colorWheelPicker": "Color wheel: hue and saturation",
+    "colorBrightness": "Color brightness",
     "rgbChannel": "{{channel}} (0 to 255)",
-    "hex": "Hex colour",
-    "swatches": "Colour swatches",
+    "hex": "Hex color",
+    "swatches": "Color swatches",
     "swatch": {
       "white": "White",
       "warmWhite": "Warm white",
@@ -1605,7 +1590,7 @@
       "lime": "Lime"
     },
     "whiteBoost": "White boost",
-    "whiteBoostHint": "Add the white emitter to saturated colours (RGBW and similar fixtures)",
+    "whiteBoostHint": "Add the white emitter to saturated colors (RGBW and similar fixtures)",
     "wheelSlots": "{{attribute}} wheel slots",
     "position": "Position",
     "panTiltPad": "Pan and tilt pad",
@@ -1622,13 +1607,9 @@
     "range": "Position",
     "rangeUnit": "Position ({{unit}})",
     "preset": "preset",
-    "recordBar": "Record",
-    "valueCount_one": "{{count}} value programmed",
-    "valueCount_other": "{{count}} values programmed",
     "recordCue": "Record cue",
-    "recordCueHint": "Record the programmer into a cue of the focused cuelist",
     "recordCueTitle": "Record cue",
-    "recordCueDescription": "Record what you programmed (and, for a blocked cue, the look the cuelist is running) into a cue.",
+    "recordCueDescription": "Record what is set in Live (and, for a blocked cue, the look the cuelist is running) into a cue.",
     "recordCuelist": "Cuelist",
     "recordCueNumber": "Cue number",
     "recordCueNumberHint": "Leave empty for the next whole number.",
@@ -1641,8 +1622,8 @@
       "insert": "Insert a new cue"
     },
     "recordModeHint": {
-      "merge": "Programmed values are merged into the cue; its other values stay.",
-      "replace": "The cue's values are replaced by what you programmed.",
+      "merge": "The Live values are merged into the cue; its other values stay.",
+      "replace": "The cue's values are replaced by the Live values.",
       "insert": "Always creates a new cue; fails if the number is taken."
     },
     "cueType": "Cue type",
@@ -1654,20 +1635,19 @@
     },
     "recordAsValues": "Record preset values instead of preset references",
     "auto": "Auto",
-    "confirmMerge": "Cue {{number}} in {{cuelist}} already exists. Merge the programmer into it?",
-    "confirmReplace": "Cue {{number}} in {{cuelist}} already exists. Replace its values with the programmer?",
+    "confirmMerge": "Cue {{number}} in {{cuelist}} already exists. Merge the Live values into it?",
+    "confirmReplace": "Cue {{number}} in {{cuelist}} already exists. Replace its values with the Live values?",
     "mergeCue": "Merge into cue {{number}}",
     "replaceCue": "Replace cue {{number}}",
     "recordedCue": "Recorded cue {{number}} in {{cuelist}}",
     "updatedCue": "Updated cue {{number}} in {{cuelist}}",
     "updateCue": "Update cue",
     "updateCueNumber": "Update cue {{number}}",
-    "updateCueHint": "Merge the programmer into the focused cue",
+    "updateCueHint": "Merge the Live values into the focused cue",
     "updateCueNeedsFocus": "Pick a cue in the Cue Sheet first",
     "updateCueTitle": "Update cue {{number}}?",
-    "updateCueMessage": "The programmed values replace the same attributes in this cue of {{cuelist}}. Everything else stays.",
+    "updateCueMessage": "The Live values replace the same attributes in this cue of {{cuelist}}. Everything else stays.",
     "recordPreset": "Record preset",
-    "recordPresetHint": "Record the live output into a preset",
     "recordPresetTitle": "Record preset",
     "recordPresetDescription": "Store what the lights are doing now as a preset.",
     "presetCategory": "Category",
@@ -1683,8 +1663,6 @@
     "overwritePreset": "Overwrite",
     "recordedPreset": "Recorded preset {{name}}",
     "updatedPreset": "Updated preset {{name}}",
-    "effectCount_one": "{{count}} effect",
-    "effectCount_other": "{{count}} effects",
     "presetIncludeEffects_one": "Include the running Live effect ({{count}})",
     "presetIncludeEffects_other": "Include the running Live effects ({{count}})",
     "presetEffectsAll_one": "The running effect is recorded in the preset too ({{count}}).",
@@ -2090,7 +2068,7 @@
     "restoreHouseMessage": "Every running cuelist is released and the house look comes on.",
     "houseRestored": "House look restored.",
     "pickCuelist": "Service cuelist",
-    "noCuelists": "No cuelists yet. Ask a programmer to set one up.",
+    "noCuelists": "No cuelists yet. Ask someone with a Programmer account to set one up.",
     "reasonNoPermission": "You do not have permission to run playback.",
     "reasonDisconnected": "Not connected to the server. GO is off until the connection is back.",
     "reasonNoCuelist": "No cuelist selected.",
@@ -2162,8 +2140,8 @@
       "perm": {
         "show.view": "View show data, cues and preview",
         "playback.run": "GO, Back, release, masters, blackout",
-        "programmer.live": "Use the programmer on live output",
-        "programmer.blind": "Use the programmer in blind",
+        "programmer.live": "Edit values on the live output",
+        "programmer.blind": "Edit values in blind",
         "program.edit": "Record and edit cues, cuelists, presets, groups",
         "layout.edit": "Edit their own layouts",
         "layout.publish": "Publish default layouts for a role",
@@ -2228,7 +2206,7 @@
     },
     "settings": {
       "panelTitle": "Settings",
-      "panelDescription": "Playback, programmer and server settings",
+      "panelDescription": "Playback, Live and server settings",
       "save": "Save settings",
       "saved": "Settings saved.",
       "discard": "Discard changes",
@@ -2248,9 +2226,9 @@
       "backTimeEnabled": "Back uses its own fade time",
       "backTimeHint": "Off: Back fades with the cue's own timing.",
       "backTime": "Back time (seconds)",
-      "programmer": "Programmer",
-      "clearAfterRecord": "Clear the programmer after recording",
-      "clearAfterRecordHint": "After Record, start the next look from a clean programmer.",
+      "programmer": "Live",
+      "clearAfterRecord": "Clear Live after recording",
+      "clearAfterRecordHint": "After Record, start the next look from a clean Live.",
       "venue": "Venue",
       "createHouseLook": "Create a house look for new venues",
       "createHouseLookHint": "Adds a \"House Lights\" preset and cuelist, the target of Restore House Look.",
@@ -2446,14 +2424,14 @@
     "copied": "Copied.",
     "copyFailed": "Could not copy. Select the text and copy it by hand.",
     "safetyTitle": "Keeping the show safe",
-    "safetyBlind": "The assistant works \"blind\": it builds looks in a private programmer, so what it does never changes the lights on stage by itself.",
+    "safetyBlind": "The assistant works \"blind\": it builds looks in a private blind workspace, so what it does never changes the lights on stage by itself.",
     "safetyReview": "Cues it records are marked \"AI\" and wait for your approval in the AI Review panel. Preview them in the 2D plan, then approve or reject.",
     "safetyLock": "Show Lock stops AI changes during a service. Turn it on before the doors open.",
     "safetyRevoke": "You can switch an assistant off at any time by revoking its token in the API tokens panel."
   },
   "fx": {
     "panelTitle": "Effects",
-    "panelDescription": "Build waveform, position, colour-chase and spatial effects with a live preview",
+    "panelDescription": "Build waveform, position, color-chase and spatial effects with a live preview",
     "toolbar": "Effect editor tools",
     "name": "Effect name",
     "new": "New effect",
@@ -2465,13 +2443,13 @@
     "defaultName": {
       "waveform": "Waveform effect",
       "position-shape": "Position effect",
-      "color-chase": "Colour chase",
+      "color-chase": "Color chase",
       "spatial": "Spatial effect"
     },
     "kind": {
       "waveform": "Waveform",
       "position-shape": "Position shape",
-      "color-chase": "Colour chase",
+      "color-chase": "Color chase",
       "spatial": "Spatial"
     },
     "quick": {
@@ -2488,7 +2466,7 @@
       "hint": {
         "waveform": "Each dot is a fixture at its own phase on the curve; the level is the height. Relative effects are drawn around the middle.",
         "position-shape": "Each dot is a fixture at its own phase along the pan/tilt path.",
-        "color-chase": "The strip is one cycle of the chase; the triangles are the fixtures' phases and the circles show the colour each fixture has right now.",
+        "color-chase": "The strip is one cycle of the chase; the triangles are the fixtures' phases and the circles show the color each fixture has right now.",
         "spatial": "Each dot is a fixture; its phase comes from where it stands on the plan."
       }
     },
@@ -2509,7 +2487,7 @@
       "attributeList": "Attributes to drive",
       "noAttributes": "Select fixtures to choose from their attributes.",
       "panTilt": "Position shapes drive Pan and Tilt.",
-      "colour": "Colour chases drive the colour of each fixture."
+      "color": "Color chases drive the color of each fixture."
     },
     "waveform": {
       "title": "Waveform",
@@ -2531,15 +2509,15 @@
       "square": "Square"
     },
     "colors": {
-      "title": "Colours",
-      "list": "Chase colours in order",
-      "colorN": "Colour {{n}}",
-      "earlier": "Move colour {{n}} earlier",
-      "later": "Move colour {{n}} later",
+      "title": "Colors",
+      "list": "Chase colors in order",
+      "colorN": "Color {{n}}",
+      "earlier": "Move color {{n}} earlier",
+      "later": "Move color {{n}} later",
       "up": "Up",
       "down": "Down",
-      "remove": "Remove colour {{n}}",
-      "add": "Add a colour",
+      "remove": "Remove color {{n}}",
+      "add": "Add a color",
       "addSwatch": "Add {{name}}"
     },
     "rate": {
@@ -2561,12 +2539,12 @@
       "offset": "Offset",
       "duty": "Duty",
       "hold": "Step hold",
-      "holdHint": "At 100% every colour is held solid; less leaves each fixture dark for the rest of its step.",
+      "holdHint": "At 100% every color is held solid; less leaves each fixture dark for the rest of its step.",
       "mode": "How the effect is applied",
       "relative": "Relative",
       "absolute": "Absolute",
       "modeHint": {
-        "relative": "Adds to the value underneath (the programmed or cue value)",
+        "relative": "Adds to the value underneath (the Live or cue value)",
         "absolute": "Replaces the value underneath"
       }
     },
@@ -2606,7 +2584,7 @@
       "invalid": "This setting is not valid.",
       "name": "The effect needs a name.",
       "attributes": "Pick at least one attribute.",
-      "colors": "A chase needs at least one colour.",
+      "colors": "A chase needs at least one color.",
       "rate": "The rate must be greater than zero.",
       "size": "Size cannot be negative.",
       "offset": "This offset is not valid.",
@@ -2622,15 +2600,15 @@
     "actions": "Effect actions",
     "apply": "Apply to selection",
     "update": "Update effect",
-    "applyHint": "Start this effect on the selected fixtures in the programmer",
+    "applyHint": "Start this effect on the selected fixtures in Live",
     "applyNeedsSelection": "Select fixtures first",
     "saveNeedsSelection": "Select fixtures first, or load a running effect",
     "remove": "Remove effect",
     "applied": "Started effect {{name}}",
     "updated": "Updated effect {{name}}",
     "running": {
-      "title": "Running in the programmer",
-      "empty": "No effects are running in your programmer.",
+      "title": "Running in Live",
+      "empty": "No effects are running in Live.",
       "clear": "Stop all",
       "edit": "Edit effect {{name}}",
       "editShort": "Edit",
@@ -2664,9 +2642,9 @@
       "addQuick": "Add {{name}} effect",
       "openEditor": "Effect editor",
       "empty": "No effects running. Add one to start from a ready-made effect.",
-      "list": "Effects in the programmer",
+      "list": "Effects in Live",
       "remove": "Remove effect {{name}}",
-      "releaseAll": "Remove all effects from the programmer"
+      "releaseAll": "Remove all effects from Live"
     }
   },
   "tempo": {
@@ -2739,7 +2717,7 @@
       "grand": "Shows the Grand Master level",
       "blackout": "Lit while blackout is on",
       "beat": "Blinks on the beat",
-      "blind": "Lit while the programmer is in blind"
+      "blind": "Lit while blind editing is on"
     },
     "behavior": {
       "trigger": "Button",
@@ -3024,8 +3002,8 @@
       "off": "Screen may turn off (needs a secure connection)"
     },
     "noAccess": {
-      "title": "Ask an admin for programmer access",
-      "body": "Your account cannot use the programmer, so the focus remote is off. An administrator can give you the Programmer role. You can still use the Playback tab."
+      "title": "Ask an admin for edit access",
+      "body": "Your account cannot edit fixture values, so the focus remote is off. An administrator can give you the Programmer role. You can still use the Playback tab."
     },
     "picker": {
       "title": "Fixture",
@@ -3050,7 +3028,7 @@
     "zoom": "Zoom",
     "focus": "Focus",
     "blind": {
-      "title": "Your programmer is in blind mode",
+      "title": "Your edits are in blind mode",
       "body": "Changes are staged and do not reach the lights.",
       "goLive": "Go live",
       "noLive": "You do not have permission to go live."
@@ -3064,10 +3042,10 @@
       "zero": "0"
     },
     "color": {
-      "title": "Colour",
-      "swatches": "Colour swatches",
-      "wheel": "Colour wheel",
-      "brightness": "Colour brightness",
+      "title": "Color",
+      "swatches": "Color swatches",
+      "wheel": "Color wheel",
+      "brightness": "Color brightness",
       "slots": "{{attribute}} slots"
     },
     "position": {
@@ -3351,8 +3329,8 @@
     "density": "Density ({{percent}}%)",
     "floor": "Floor",
     "floorVisible": "Show the floor",
-    "floorColor": "Stage floor colour",
-    "floorDefault": "Default colour",
+    "floorColor": "Stage floor color",
+    "floorDefault": "Default color",
     "upload": {
       "working": "Uploading {{name}}…",
       "progress": "Uploading {{name}} ({{percent}}%)",

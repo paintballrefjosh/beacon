@@ -81,7 +81,7 @@ const DEFER_MAX_MS = 2000;
  * MCP actors and actors without the `programmer.live` permission start in blind mode.
  *
  * **Output.** After each change the merged live values are compiled against the current
- * program (`compileSlotValues`, so presets, colour intents and capabilities resolve like cue
+ * program (`compileSlotValues`, so presets, color intents and capabilities resolve like cue
  * values) and diffed against what was last sent; only changed slots are pushed to the engine
  * (`setProgrammer`), and a shrinking set is replaced (`clearProgrammer` + `setProgrammer`).
  * Highlight is overlaid on the compiled slots (intensity to the channel's `highlight` value,
@@ -188,7 +188,7 @@ export class ProgrammerService {
   assertMayUse(actor: Actor, mode: ProgrammerMode): void {
     const permission = mode === 'live' ? 'programmer.live' : 'programmer.blind';
     if (!hasPermission(actor, permission)) {
-      throw BeaconError.forbidden(`Missing permission "${permission}" for the ${mode} programmer`);
+      throw BeaconError.forbidden(`Missing permission "${permission}" for ${mode} editing`);
     }
   }
 
@@ -262,7 +262,7 @@ export class ProgrammerService {
 
   // ---- values ------------------------------------------------------------------------------
 
-  /** Whether a fixture has what `value` needs: the attribute, or any colour control. */
+  /** Whether a fixture has what `value` needs: the attribute, or any color control. */
   hasAttribute(
     compiled: CompiledShow,
     fixtureId: string,

@@ -61,7 +61,7 @@ export interface SlotIndex {
   channelOf(slotIndex: number): ChannelDef | undefined;
   /** Cell of a slot, or -1 when the channel has none. */
   cellOf(slotIndex: number): number;
-  /** Colour capability of a fixture. */
+  /** Color capability of a fixture. */
   colorModel(fixtureId: string): FixtureColorModel;
 }
 

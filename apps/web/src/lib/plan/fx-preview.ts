@@ -21,8 +21,8 @@ import type { VisualInput } from './visual.js';
  *
  * Mapping to what the plan draws (a fixture's visual summary):
  *  - `Dimmer` replaces the intensity;
- *  - `ColorAdd_R/G/B` replace the colour component (emitter values are linear, the summary's
- *    colour is sRGB-encoded, so they are converted); a white emitter lifts all three,
+ *  - `ColorAdd_R/G/B` replace the color component (emitter values are linear, the summary's
+ *    color is sRGB-encoded, so they are converted); a white emitter lifts all three,
  *    `ColorSub_C/M/Y` set `1 - value`;
  *  - `Pan` / `Tilt` replace the beam direction;
  *  - cells of one attribute are averaged; everything else is ignored.

@@ -449,7 +449,7 @@ function EffectsPanel() {
           </section>
         ) : (
           <p className={panel.muted}>
-            {draft.kind === 'position-shape' ? t('fx.drives.panTilt') : t('fx.drives.colour')}
+            {draft.kind === 'position-shape' ? t('fx.drives.panTilt') : t('fx.drives.color')}
           </p>
         )}
 

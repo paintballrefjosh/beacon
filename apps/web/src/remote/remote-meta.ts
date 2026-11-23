@@ -11,7 +11,7 @@ function ensureMeta(doc: Document, name: string, content: string): HTMLMetaEleme
 
 /**
  * Give the page its "installable app" feel when it is the remote: a web manifest (a static
- * file in `public/`), the mobile web-app meta tags, a theme colour that follows the theme, and
+ * file in `public/`), the mobile web-app meta tags, a theme color that follows the theme, and
  * a flag on `<html>` the stylesheet keys on (safe areas, no overscroll). Only the remote does
  * this, so the desktop page stays what it was.
  */

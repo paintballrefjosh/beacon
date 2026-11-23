@@ -430,7 +430,7 @@
 /* ---- the PCO badge -----------------------------------------------------------------------
    In the Cue Sheet toolbar it sits beside the Sync button, so it takes that button's height,
    padding, font and radius (`--control-h`, `--text-sm`, weight 600): a status label that reads
-   as one of the controls, in every theme (the colour is the --info token). In a cuelist row
+   as one of the controls, in every theme (the color is the --info token). In a cuelist row
    (`li[data-number]`) it stays a small chip beside the other row badges. */
 
 .pcoBadge {

@@ -7,7 +7,7 @@ import type { AttributeCategory } from '../attributes.js';
  * Everything is resolved to **slots**. A slot is one logical attribute channel of one fixture
  * (one cell of it, for multi-cell fixtures): e.g. "fixture 101 Dimmer" or "fixture 201
  * ColorAdd_R cell 3". Values are normalized 0..1 floats. The compiler has already resolved
- * blocked/tracking cue state, preset references, groups and colour intents, so the engine only
+ * blocked/tracking cue state, preset references, groups and color intents, so the engine only
  * fades numbers between looks and encodes them.
  *
  * Every type here is structured-cloneable (it crosses `postMessage`). Typed arrays are used
@@ -49,7 +49,7 @@ export interface ProgramSlot {
   /**
    * Virtual dimmer (SPEC §4.2): index of the virtual intensity slot that scales this emitter
    * slot after the merge, or -1. Fixtures without a real `Dimmer` get one virtual slot
-   * (universe 0) and every colour emitter slot of the fixture points at it.
+   * (universe 0) and every color emitter slot of the fixture points at it.
    */
   scaledBy: number;
 }
@@ -130,7 +130,7 @@ export interface PlaybackProgram {
 export type ProgramWaveformId = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
 /**
- * A compiled effect. The compiler has resolved targets (groups/fixtures), attributes, colour
+ * A compiled effect. The compiler has resolved targets (groups/fixtures), attributes, color
  * intents and position presets to slots, and has baked every per-slot phase (start + spread +
  * blocks/wings/direction + spatial position) into `phases`. The engine (and the web preview,
  * through the shared evaluator) only needs time/tempo to produce values.
@@ -166,11 +166,11 @@ export interface ProgramEffect {
    * cos/sin); 0 for everything else.
    */
   roles: Uint8Array;
-  /** `chase` kind: number of steps (colours) per cycle; 0 otherwise. */
+  /** `chase` kind: number of steps (colors) per cycle; 0 otherwise. */
   steps: number;
   /**
    * `chase` kind: absolute value per (entry, step), row-major `values[entry * steps + step]`
-   * (each colour already resolved per fixture by the colour engine). Empty otherwise.
+   * (each color already resolved per fixture by the color engine). Empty otherwise.
    */
   stepValues: Float32Array;
   /** `chase` kind: crossfade fraction between steps (0 = snap, 1 = full fade). */

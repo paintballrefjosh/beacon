@@ -68,7 +68,7 @@ describe('Cue Editor panel', () => {
     expect(await screen.findByText(/Select a cue in the Cue Sheet/)).toBeInTheDocument();
   });
 
-  it('shows what a tracking cue records, tracks and releases, colour-coded by state', async () => {
+  it('shows what a tracking cue records, tracks and releases, color-coded by state', async () => {
     const { program, cue2 } = setup();
     cueFocus.focusCue(program.cuelists[0]?.id ?? '', cue2?.id ?? '');
     renderProgram(<CueEditorPanel {...panelProps} />, { program });

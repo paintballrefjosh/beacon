@@ -103,7 +103,7 @@ describe('resolveColor', () => {
     });
   });
 
-  it('colour wheel picks the nearest slot and its range midpoint', () => {
+  it('color wheel picks the nearest slot and its range midpoint', () => {
     const m = model(
       [
         ch(0, 'Color1', {
@@ -128,11 +128,11 @@ describe('resolveColor', () => {
     expect(resolveColor(rgb(1, 0.05, 0), m)).toEqual({ Color1: 14.5 / 255 });
     expect(resolveColor(rgb(0, 0.1, 1), m)).toEqual({ Color1: 24.5 / 255 });
     expect(resolveColor(rgb(0.1, 1, 0.1), m)).toEqual({ Color1: 34.5 / 255 });
-    // The open slot has no colour and is treated as white.
+    // The open slot has no color and is treated as white.
     expect(resolveColor(rgb(1, 1, 1), m)).toEqual({ Color1: 4.5 / 255 });
   });
 
-  it('16-bit colour wheel normalizes by 65535', () => {
+  it('16-bit color wheel normalizes by 65535', () => {
     const m = model(
       [
         ch(0, 'Color1', {
@@ -147,14 +147,14 @@ describe('resolveColor', () => {
     expect(resolveColor(rgb(1, 0, 0), m)['Color1']).toBeCloseTo(0.5, 4);
   });
 
-  it('ignores fixtures with no colour (plain dimmer, white-only, uncoloured wheel)', () => {
+  it('ignores fixtures with no color (plain dimmer, white-only, uncolored wheel)', () => {
     expect(resolveColor(rgb(1, 0, 0), model([ch(0, 'Dimmer')]))).toEqual({});
     expect(resolveColor(rgb(1, 0, 0), model([ch(0, 'Dimmer'), ch(1, 'ColorAdd_W')]))).toEqual({});
-    const noColours = model(
+    const noColors = model(
       [ch(0, 'Color1', { capabilities: [{ id: 'a', name: 'A', dmxFrom: 0, dmxTo: 9 }] })],
       {},
     );
-    expect(noColours.cells).toHaveLength(0);
+    expect(noColors.cells).toHaveLength(0);
   });
 
   it('prefers emitters over CMY and wheel', () => {

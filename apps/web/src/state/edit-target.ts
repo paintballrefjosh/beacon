@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
 /**
- * The edit target (SPEC §5.4): where colour, intensity, position and beam edits go.
+ * The edit target (SPEC §5.4): where color, intensity, position and beam edits go.
  *
  *  - `live`: the user's programmer, which is live output (the Live tab, or no cue selected);
  *  - `cue`: exactly one cue is selected in a cuelist tab, so edits go INTO that cue and the

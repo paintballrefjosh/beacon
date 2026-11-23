@@ -107,7 +107,7 @@ export function IntensityControl({ values, ids, run, disabled }: ControlProps) {
   );
 }
 
-/** Colour: swatches, a hue and saturation wheel with a brightness slider, colour-wheel slots. */
+/** Color: swatches, a hue and saturation wheel with a brightness slider, color-wheel slots. */
 export function ColorControl(props: ControlProps & { controls: RemoteControls }) {
   const { values, ids, run, disabled, controls } = props;
   const { t } = useTranslation();
@@ -120,7 +120,7 @@ export function ColorControl(props: ControlProps & { controls: RemoteControls })
   useEffect(() => {
     if (programmed?.kind !== 'color' || Date.now() - lastEdit.current < OWN_EDIT_MS) return;
     setHsv(rgbToHsv(srgbOfIntent(programmed.color)));
-    // `programmedKey` is the programmed colour's identity.
+    // `programmedKey` is the programmed color's identity.
   }, [programmedKey]);
 
   const sendColor = (value: Hsv) => {

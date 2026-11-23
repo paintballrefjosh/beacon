@@ -4,6 +4,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { PanelProps } from '../src/panels/panel-definition.js';
+import { LiveView } from '../src/panels/live-view.js';
 import { programmerPanel } from '../src/panels/programmer.js';
 import { cueFocus } from '../src/state/cue-focus.js';
 import { fixtureSelection } from '../src/state/selection.js';
@@ -24,7 +25,7 @@ function profile(
     shortName: model,
     source: 'user',
     wheels: [
-      { id: 'cw', name: 'Colour', kind: 'color', slots: [{ name: 'Red', color: '#ff0000' }] },
+      { id: 'cw', name: 'Color', kind: 'color', slots: [{ name: 'Red', color: '#ff0000' }] },
     ],
     modes: [
       {
@@ -143,7 +144,6 @@ describe('Programmer panel: selection and sections', () => {
     renderProgram(<ProgrammerPanel {...panelProps} />, { program: rig.program, role: 'operator' });
     await screen.findByRole('region', { name: 'Intensity' });
     expect(screen.getByRole('button', { name: 'Intensity full' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Record cue' })).toBeDisabled();
     expect(screen.getByRole('slider', { name: 'Intensity' })).toHaveAttribute(
       'aria-disabled',
       'true',
@@ -164,7 +164,7 @@ describe('Programmer panel: intensity', () => {
     const elapsed = Date.now() - started;
     // Optimistic: the fader and readout show the new value before any server answer.
     expect(fader).toHaveAttribute('aria-valuenow', '80');
-    expect(screen.getByLabelText('Intensity level')).toHaveTextContent('80%');
+    expect(screen.getByRole('textbox', { name: 'Intensity in percent' })).toHaveValue('80');
     pointer(fader, 'pointerup', 160);
     await waitFor(() =>
       expect(rig.program.callsOf('programmer.setIntensity').length).toBeGreaterThan(1),
@@ -198,6 +198,105 @@ describe('Programmer panel: intensity', () => {
     });
   });
 
+  describe('typed intensity', () => {
+    const field = () => screen.getByRole('textbox', { name: 'Intensity in percent' });
+    const levels = (rig: ReturnType<typeof setup>) =>
+      rig.program.callsOf('programmer.setIntensity').map((c) => c.input['level']);
+
+    async function open(held?: number[]) {
+      const user = userEvent.setup();
+      const rig = setup();
+      const ids = [rig.par1.id, rig.par2.id];
+      if (held) {
+        rig.program.programmer = {
+          ...rig.program.programmer,
+          values: Object.fromEntries(
+            ids.map((id, i) => [id, { Dimmer: { kind: 'raw', value: held[i] ?? held[0] ?? 0 } }]),
+          ),
+        };
+      }
+      fixtureSelection.set(ids);
+      renderProgram(<ProgrammerPanel {...panelProps} />, { program: rig.program });
+      await screen.findByRole('region', { name: 'Intensity' });
+      return { user, rig };
+    }
+
+    it('is blank with a dash when nothing is set', async () => {
+      await open();
+      expect(field()).toHaveValue('');
+      expect(field()).toHaveAttribute('placeholder', '—');
+    });
+
+    it('shows the programmed level, and a mixed placeholder for different levels', async () => {
+      await open([0.6]);
+      await waitFor(() => expect(field()).toHaveValue('60'));
+    });
+
+    it('is blank with a mixed placeholder when the levels differ', async () => {
+      await open([0.2, 0.8]);
+      await waitFor(() => expect(field()).toHaveAttribute('placeholder', 'mixed'));
+      expect(field()).toHaveValue('');
+    });
+
+    it('applies on Enter and on blur, not on every keystroke, and sits right of the quick levels', async () => {
+      const { user, rig } = await open();
+      await user.click(field());
+      await user.keyboard('4');
+      await user.keyboard('2');
+      expect(levels(rig)).toEqual([]);
+      await user.keyboard('{Enter}');
+      await waitFor(() => expect(levels(rig)).toEqual([0.42]));
+      expect(rig.program.callsOf('programmer.setIntensity')[0]?.input).toEqual({
+        fixtureIds: [rig.par1.id, rig.par2.id],
+        level: 0.42,
+      });
+      await user.clear(field());
+      await user.type(field(), '75');
+      await user.tab();
+      await waitFor(() => expect(levels(rig)).toEqual([0.42, 0.75]));
+      // The field is on the row of the quick levels.
+      const row = screen.getByRole('group', { name: 'Quick intensity levels' });
+      expect(row).toContainElement(field());
+    });
+
+    it('clamps, accepts a percent sign, and reverts on invalid text or Escape', async () => {
+      const { user, rig } = await open([0.6]);
+      await waitFor(() => expect(field()).toHaveValue('60'));
+      await user.clear(field());
+      await user.type(field(), '250{Enter}');
+      await waitFor(() => expect(levels(rig)).toEqual([1]));
+      await user.clear(field());
+      await user.type(field(), '-5{Enter}');
+      await waitFor(() => expect(levels(rig)).toEqual([1, 0]));
+      await user.clear(field());
+      await user.type(field(), '30 %{Enter}');
+      await waitFor(() => expect(levels(rig)).toEqual([1, 0, 0.3]));
+
+      const before = levels(rig).length;
+      await user.clear(field());
+      await user.type(field(), 'abc{Enter}');
+      expect(levels(rig)).toHaveLength(before);
+      await user.clear(field());
+      await user.type(field(), '{Enter}');
+      expect(levels(rig)).toHaveLength(before);
+      await user.clear(field());
+      await user.type(field(), '90{Escape}');
+      expect(levels(rig)).toHaveLength(before);
+      await waitFor(() => expect(field()).not.toHaveValue('90'));
+    });
+
+    it('is disabled for an actor that cannot edit the programmer', async () => {
+      const rig = setup();
+      fixtureSelection.set([rig.par1.id]);
+      renderProgram(<ProgrammerPanel {...panelProps} />, {
+        program: rig.program,
+        role: 'operator',
+      });
+      await screen.findByRole('region', { name: 'Intensity' });
+      expect(field()).toBeDisabled();
+    });
+  });
+
   it('marks programmed intensity as active and releases just that attribute', async () => {
     const user = userEvent.setup();
     const rig = setup();
@@ -218,13 +317,14 @@ describe('Programmer panel: intensity', () => {
     renderProgram(<ProgrammerPanel {...panelProps} />, { program: rig.program });
     const section = await screen.findByRole('region', { name: 'Intensity' });
     await waitFor(() => expect(section).toHaveAttribute('data-active', 'true'));
-    expect(within(section).getByText('In programmer')).toBeInTheDocument();
-    expect(within(section).getByLabelText('Intensity level')).toHaveTextContent('60%');
+    expect(within(section).getByText('In Live')).toBeInTheDocument();
+    expect(within(section).getByRole('textbox', { name: 'Intensity in percent' })).toHaveValue(
+      '60',
+    );
     expect(screen.getByRole('region', { name: 'Color' })).toHaveAttribute('data-active', 'true');
-    expect(screen.getByText('4 values programmed')).toBeInTheDocument();
 
     await user.click(within(section).getByRole('button', { name: /Release Intensity/ }));
-    // The server only clears everything, so the colour is put back.
+    // The server only clears everything, so the color is put back.
     await waitFor(() => expect(rig.program.callsOf('programmer.setAttribute')).toHaveLength(1));
     expect(rig.program.calls.map((c) => c.name)).toEqual([
       'programmer.clear',
@@ -238,8 +338,8 @@ describe('Programmer panel: intensity', () => {
   });
 });
 
-describe('Programmer panel: colour', () => {
-  it('sends a linear colour intent for swatches, RGB inputs and the white boost', async () => {
+describe('Programmer panel: color', () => {
+  it('sends a linear color intent for swatches, RGB inputs and the white boost', async () => {
     const user = userEvent.setup();
     const rig = setup();
     fixtureSelection.set([rig.par1.id]);
@@ -261,7 +361,7 @@ describe('Programmer panel: colour', () => {
       };
       expect(last.color.g).toBe(1);
     });
-    expect(screen.getByLabelText('Hex colour')).toHaveValue('#ffff00');
+    expect(screen.getByLabelText('Hex color')).toHaveValue('#ffff00');
 
     await user.click(screen.getByRole('checkbox', { name: 'White boost' }));
     await waitFor(() => {
@@ -276,7 +376,7 @@ describe('Programmer panel: colour', () => {
     const rig = setup();
     fixtureSelection.set([rig.par1.id]);
     renderProgram(<ProgrammerPanel {...panelProps} />, { program: rig.program });
-    const wheel = await screen.findByRole('application', { name: /Colour wheel/ });
+    const wheel = await screen.findByRole('application', { name: /Color wheel/ });
     layoutTrack(wheel, 200, 200);
     // Right of centre, full radius: hue 90 (between yellow and green), saturation 1.
     pointer(wheel, 'pointerdown', 200, 100);
@@ -294,7 +394,7 @@ describe('Programmer panel: colour', () => {
     expect(color.g).toBeGreaterThan(0.9);
   });
 
-  it('shows the colour wheel slots of the profile and sends them as capabilities', async () => {
+  it('shows the color wheel slots of the profile and sends them as capabilities', async () => {
     const user = userEvent.setup();
     const rig = setup();
     fixtureSelection.set([rig.mover1.id]);
@@ -438,38 +538,8 @@ describe('Programmer panel: position and beam', () => {
   });
 });
 
-describe('Programmer panel: selection tools, clear and mode', () => {
-  it('steps through the selection and highlights', async () => {
-    const user = userEvent.setup();
-    const rig = setup();
-    rig.program.on('selection.next', () => ({
-      selection: [rig.par2.id],
-      stepping: { index: 1, total: 2 },
-    }));
-    fixtureSelection.set([rig.par1.id, rig.par2.id]);
-    renderProgram(<ProgrammerPanel {...panelProps} />, { program: rig.program });
-    await screen.findByRole('region', { name: 'Intensity' });
-    await user.click(screen.getByRole('button', { name: /^Next fixture/ }));
-    await waitFor(() => expect(fixtureSelection.get()).toEqual([rig.par2.id]));
-    await user.click(screen.getByRole('button', { name: 'Highlight' }));
-    await waitFor(() => expect(rig.program.callsOf('programmer.highlight')).toHaveLength(1));
-    expect(rig.program.callsOf('programmer.highlight')[0]?.input).toEqual({ on: true });
-    // The programmer's own pushes drive the stepping label.
-    const { socket } = renderProgram(<ProgrammerPanel {...panelProps} />, { program: rig.program });
-    await waitFor(() => expect(socket.handlers.get('programmer')?.size).toBe(1));
-    act(() =>
-      socket.emit('programmer', {
-        ...rig.program.programmer,
-        selection: [rig.par2.id],
-        stepping: { index: 1, total: 2 },
-        highlight: true,
-      }),
-    );
-    expect((await screen.findAllByText('Fixture 2 of 2')).length).toBeGreaterThan(0);
-  });
-
-  it('clears the programmer, with an optional fade, and the selection', async () => {
-    const user = userEvent.setup();
+describe('Programmer panel: no console buttons, blind exit', () => {
+  it('has no step, highlight, deselect, mode, fade or clear buttons and no edit-target banner', async () => {
     const rig = setup();
     rig.program.programmer = {
       ...rig.program.programmer,
@@ -477,21 +547,35 @@ describe('Programmer panel: selection tools, clear and mode', () => {
     };
     fixtureSelection.set([rig.par1.id]);
     renderProgram(<ProgrammerPanel {...panelProps} />, { program: rig.program });
-    const clear = await screen.findByRole('button', { name: 'Clear' });
-    await waitFor(() => expect(clear).toBeEnabled());
-    await user.click(clear);
-    await user.selectOptions(screen.getByLabelText('Fade time for Clear'), '2');
-    await user.click(clear);
-    await waitFor(() => expect(rig.program.callsOf('programmer.clear')).toHaveLength(2));
-    expect(rig.program.callsOf('programmer.clear').map((c) => c.input)).toEqual([
-      {},
-      { fadeSec: 2 },
-    ]);
-    await user.click(screen.getByRole('button', { name: 'Deselect' }));
-    expect(fixtureSelection.get()).toEqual([]);
+    await screen.findByRole('region', { name: 'Intensity' });
+    for (const name of [/^Prev/, /^Next/, 'Highlight', 'Deselect', 'Live', 'Blind', 'Clear']) {
+      expect(screen.queryByRole('button', { name })).toBeNull();
+    }
+    expect(screen.queryByLabelText('Fade time for Clear')).toBeNull();
+    expect(screen.queryByTestId('edit-target-banner')).toBeNull();
+    expect(screen.queryByText('BLIND')).toBeNull();
+    for (const name of [/^Record/, /^Update cue/]) {
+      expect(screen.queryByRole('button', { name })).toBeNull();
+    }
+    expect(screen.getByTestId('edits-to')).toHaveTextContent('→ Live');
   });
 
-  it('switches to blind with a banner, a target picker and a confirmed commit', async () => {
+  it('shows the stepping label the programmer pushes', async () => {
+    const rig = setup();
+    fixtureSelection.set([rig.par1.id, rig.par2.id]);
+    const { socket } = renderProgram(<ProgrammerPanel {...panelProps} />, { program: rig.program });
+    await waitFor(() => expect(socket.handlers.get('programmer')?.size).toBe(1));
+    act(() =>
+      socket.emit('programmer', {
+        ...rig.program.programmer,
+        selection: [rig.par2.id],
+        stepping: { index: 1, total: 2 },
+      }),
+    );
+    expect((await screen.findAllByText('Fixture 2 of 2')).length).toBeGreaterThan(0);
+  });
+
+  it('shows a blind banner with a way out when the programmer is blind, plus a target picker and a confirmed commit', async () => {
     const user = userEvent.setup();
     const rig = setup();
     const cuelist = rig.program.cuelists[0];
@@ -501,18 +585,13 @@ describe('Programmer panel: selection tools, clear and mode', () => {
     }));
     rig.program.programmer = {
       ...rig.program.programmer,
+      mode: 'blind',
       values: { [rig.par1.id]: { Dimmer: { kind: 'raw', value: 1 } } },
     };
     fixtureSelection.set([rig.par1.id]);
     const { socket } = renderProgram(<ProgrammerPanel {...panelProps} />, { program: rig.program });
     await screen.findByRole('region', { name: 'Intensity' });
-    expect(screen.queryByText('BLIND')).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Blind' }));
-    expect(rig.program.callsOf('programmer.setMode').at(-1)?.input).toEqual({ mode: 'blind' });
-    // The server confirms on the programmer topic.
-    act(() => socket.emit('programmer', { ...rig.program.programmer, mode: 'blind' }));
     expect(await screen.findByText('BLIND')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Highlight' })).toBeDisabled();
 
     // Pick a cue as the blind target.
     const bar = screen.getByRole('group', { name: 'Blind target' });
@@ -538,6 +617,18 @@ describe('Programmer panel: selection tools, clear and mode', () => {
     expect(rig.program.callsOf('programmer.commitBlind')).toHaveLength(0);
     await user.click(within(dialog).getByRole('button', { name: 'Commit to target' }));
     await waitFor(() => expect(rig.program.callsOf('programmer.commitBlind')).toHaveLength(1));
+  });
+
+  it('leaves blind only when the banner button is pressed', async () => {
+    const user = userEvent.setup();
+    const rig = setup();
+    rig.program.programmer = { ...rig.program.programmer, mode: 'blind' };
+    renderProgram(<ProgrammerPanel {...panelProps} />, { program: rig.program });
+    await screen.findByText('BLIND');
+    // Nothing switches the mode behind the user's back.
+    expect(rig.program.callsOf('programmer.setMode')).toHaveLength(0);
+    await user.click(screen.getByRole('button', { name: 'Go live' }));
+    expect(rig.program.callsOf('programmer.setMode').at(-1)?.input).toEqual({ mode: 'live' });
   });
 
   it('can target a preset while blind', async () => {
@@ -568,7 +659,7 @@ describe('Programmer panel: selection tools, clear and mode', () => {
   });
 });
 
-describe('Programmer panel: record bar', () => {
+describe('Live tab: record and update cue (moved out of the panel)', () => {
   function recordSetup() {
     const rig = setup();
     const cuelist = rig.program.cuelists[0];
@@ -592,8 +683,8 @@ describe('Programmer panel: record bar', () => {
     const user = userEvent.setup();
     const rig = recordSetup();
     cueFocus.focusCuelist(rig.cuelist?.id ?? '');
-    renderProgram(<ProgrammerPanel {...panelProps} />, { program: rig.program });
-    await user.click(await screen.findByRole('button', { name: 'Record cue' }));
+    renderProgram(<LiveView />, { program: rig.program });
+    await user.click(await screen.findByRole('button', { name: 'Record…' }));
     const dialog = await screen.findByRole('dialog');
     await waitFor(() =>
       expect(within(dialog).getByLabelText('Cuelist')).toHaveValue(rig.cuelist?.id),
@@ -613,8 +704,8 @@ describe('Programmer panel: record bar', () => {
     const user = userEvent.setup();
     const rig = recordSetup();
     cueFocus.focusCuelist(rig.cuelist?.id ?? '');
-    renderProgram(<ProgrammerPanel {...panelProps} />, { program: rig.program });
-    await user.click(await screen.findByRole('button', { name: 'Record cue' }));
+    renderProgram(<LiveView />, { program: rig.program });
+    await user.click(await screen.findByRole('button', { name: 'Record…' }));
     const dialog = await screen.findByRole('dialog');
     await user.type(within(dialog).getByLabelText('Cue number'), '5.5');
     await user.type(within(dialog).getByLabelText('Name (optional)'), 'Bridge');
@@ -636,8 +727,8 @@ describe('Programmer panel: record bar', () => {
     const user = userEvent.setup();
     const rig = recordSetup();
     cueFocus.focusCuelist(rig.cuelist?.id ?? '');
-    renderProgram(<ProgrammerPanel {...panelProps} />, { program: rig.program });
-    await user.click(await screen.findByRole('button', { name: 'Record cue' }));
+    renderProgram(<LiveView />, { program: rig.program });
+    await user.click(await screen.findByRole('button', { name: 'Record…' }));
     const dialog = await screen.findByRole('dialog');
     const number = within(dialog).getByLabelText('Cue number');
     await user.type(number, 'abc');
@@ -670,8 +761,8 @@ describe('Programmer panel: record bar', () => {
       throw new Error('Cue 7 already exists');
     });
     cueFocus.focusCuelist(rig.cuelist?.id ?? '');
-    renderProgram(<ProgrammerPanel {...panelProps} />, { program: rig.program });
-    await user.click(await screen.findByRole('button', { name: 'Record cue' }));
+    renderProgram(<LiveView />, { program: rig.program });
+    await user.click(await screen.findByRole('button', { name: 'Record…' }));
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('button', { name: 'Record cue' }));
     expect(await within(dialog).findByRole('alert')).toBeInTheDocument();
@@ -684,7 +775,7 @@ describe('Programmer panel: record bar', () => {
     const cue2 = rig.cuelist?.cues[1];
     rig.program.on('cue.updateFromProgrammer', () => ({ cue: cue2 }));
     cueFocus.focusCue(rig.cuelist?.id ?? '', cue2?.id ?? null);
-    renderProgram(<ProgrammerPanel {...panelProps} />, { program: rig.program });
+    renderProgram(<LiveView />, { program: rig.program });
     const update = await screen.findByRole('button', { name: 'Update cue 2' });
     await waitFor(() => expect(update).toBeEnabled());
     await user.click(update);
@@ -701,41 +792,7 @@ describe('Programmer panel: record bar', () => {
 
   it('leaves Update cue disabled until a cue is focused', async () => {
     const rig = recordSetup();
-    renderProgram(<ProgrammerPanel {...panelProps} />, { program: rig.program });
+    renderProgram(<LiveView />, { program: rig.program });
     expect(await screen.findByRole('button', { name: 'Update cue' })).toBeDisabled();
-  });
-
-  it('records a preset from the record bar', async () => {
-    const user = userEvent.setup();
-    const rig = recordSetup();
-    rig.program.on('preset.recordFromOutput', () => ({
-      preset: {
-        id: newId(),
-        number: 1,
-        name: 'Mine',
-        category: 'Intensity',
-        scope: 'show',
-        values: {},
-      },
-      created: true,
-    }));
-    renderProgram(<ProgrammerPanel {...panelProps} />, { program: rig.program });
-    const open = await screen.findByRole('button', { name: 'Record preset' });
-    await waitFor(() => expect(open).toBeEnabled());
-    await user.click(open);
-    const dialog = await screen.findByRole('dialog');
-    await user.selectOptions(within(dialog).getByLabelText('Category'), 'Intensity');
-    await user.click(within(dialog).getByRole('checkbox', { name: /Global/ }));
-    await user.click(within(dialog).getByRole('button', { name: 'Record preset' }));
-    await waitFor(() => expect(rig.program.callsOf('preset.recordFromOutput')).toHaveLength(1));
-    expect(rig.program.callsOf('preset.recordFromOutput')[0]?.input).toEqual({
-      category: 'Intensity',
-      source: 'selected',
-      fixtureIds: [rig.par1.id],
-      families: ['Intensity'],
-      merge: false,
-      global: true,
-      includeEffects: false,
-    });
   });
 });

@@ -1,4 +1,4 @@
-/* The AI "pending review" pill: accent colour, so it reads as "needs a person" in every theme. */
+/* The AI "pending review" pill: accent color, so it reads as "needs a person" in every theme. */
 .badge {
   display: inline-flex;
   align-items: center;

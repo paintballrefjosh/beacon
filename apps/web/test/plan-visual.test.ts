@@ -50,7 +50,7 @@ describe('intensity mapping', () => {
   });
 });
 
-describe('colour mapping', () => {
+describe('color mapping', () => {
   it('formats sRGB 0..1 as css and hex', () => {
     expect(colorToCss({ r: 1, g: 0.5, b: 0 })).toBe('rgb(255, 128, 0)');
     expect(colorToHex({ r: 1, g: 0.5, b: 0 })).toBe('#ff8000');
@@ -72,7 +72,7 @@ describe('lookOf', () => {
     expect(isDark(look)).toBe(false);
   });
 
-  it('treats a fixture at zero intensity as dark but keeps its colour', () => {
+  it('treats a fixture at zero intensity as dark but keeps its color', () => {
     const look = lookOf(visual({ intensity: 0 }));
     expect(isDark(look)).toBe(true);
     expect(look.alpha).toBe(0);
@@ -80,7 +80,7 @@ describe('lookOf', () => {
     expect(look.hex).toBe('#ff8000');
   });
 
-  it('treats a black colour as dark even at full intensity', () => {
+  it('treats a black color as dark even at full intensity', () => {
     const look = lookOf(visual({ intensity: 1, color: { r: 0, g: 0, b: 0 } }));
     expect(isDark(look)).toBe(true);
     expect(look.intensity).toBe(1);

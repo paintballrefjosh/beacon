@@ -121,7 +121,7 @@ export function buildFeedbackDefinitions(
     },
     cuelist_status: {
       type: 'advanced',
-      name: 'Cuelist: status colours',
+      name: 'Cuelist: status colors',
       description: 'One feedback for both states: green while active, amber while fading.',
       affectedProperties: ['color', 'bgcolor'],
       options: [

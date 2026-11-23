@@ -101,7 +101,7 @@ describe('GDTF importer: moving head with wheels (hand-authored GDTF 1.2)', () =
     ]);
   });
 
-  it('builds wheels with CIE slot colours and media references', () => {
+  it('builds wheels with CIE slot colors and media references', () => {
     expect(profile.wheels).toEqual([
       {
         id: 'color-wheel-1',
