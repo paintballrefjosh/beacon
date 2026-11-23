@@ -1,0 +1,47 @@
+# Beacon to-do
+
+Action items, roughly in priority order within each section. Check items off as they are released and
+note the version.
+
+## In progress (0.0.2)
+
+- [ ] Fixture Controls (was Programmer): remove the programmer concept from the UI; edits go to the
+      selected cue or Live; intensity number field on the quick-levels row; no horizontal overflow
+- [ ] 2D plan: remove the intensity and color controls (they belong in Fixture Controls)
+- [ ] US spelling: "color", not "colour"
+- [ ] Presets: record dialog (selected or all fixtures, from live output, pick value types); masters
+      do not scale recorded values; right-click Update, Delete, Duplicate, Rename; admin-defined
+      categories
+- [ ] Cues: right-click "Edit…" opens every property of the cue
+
+## Show day
+
+- [ ] **Simple Operator view**: a locked page with one cuelist, a big GO, Back, a "next cue" preview,
+      and Blackout / Restore, so a volunteer can run a service without seeing setup controls
+- [ ] **Output status always visible**: a small live indicator per output (DMX, Art-Net, sACN) showing
+      it is sending
+- [ ] **Automatic restore points**: save the show automatically before each service or Planning Center
+      plan load, with "Restore to before this morning"
+
+## Faster programming
+
+- [ ] **Selection tools**: select by fixture type, odd/even, first/last half, invert; **fan** values
+      (intensity, color, pan) across a selection
+- [ ] **Show carried-over values in cues**: in a cue's contents, show values carried from earlier cues
+      dimmer than the values the cue sets itself, like Vista
+- [ ] **Previews on preset buttons**: color swatch, pan/tilt dot, intensity bar
+- [ ] **Mouse wheel and arrow keys on Fixture Controls**: scroll to nudge a value; Shift for fine
+      steps, Ctrl for coarse
+
+## Setup and confidence
+
+- [ ] **First-run wizard**: choose the output (USB, Art-Net or sACN), patch from the library, then a
+      "flash each fixture" test
+- [ ] **Per-computer window layouts**: remember which page goes on which monitor for each booth computer
+      (follows the browser multi-window testing)
+- [ ] **Tablet and phone remote page**: big touch targets for GO and a few presets
+
+## Open questions
+
+- [ ] AI Review panel: it refetches a cuelist once when it loads without a cue the AI just recorded.
+      This is a workaround; the underlying timing problem was not found. Keep, or track it down?
