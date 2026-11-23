@@ -45,3 +45,7 @@ note the version.
 
 - [ ] AI Review panel: it refetches a cuelist once when it loads without a cue the AI just recorded.
       This is a workaround; the underlying timing problem was not found. Keep, or track it down?
+- [ ] Cue Edit dialog: should double-click on a horizontal strip card open the Edit dialog instead of
+      the Cue Editor panel?
+- [ ] Cue Edit dialog: the Contents and Effects tabs change the cue as you edit (Cancel doesn't undo
+      them). Stage them with Apply/Cancel like General and Timing instead?
