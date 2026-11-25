@@ -1,0 +1,57 @@
+/*
+ * The Add fixtures popup: a side sheet on the right edge of the window, below the top bar and
+ * above the status bar. No overlay, so the grid it fills in stays visible and clickable.
+ */
+.popup {
+  position: fixed;
+  top: calc(var(--topbar-h) + var(--space-2));
+  right: var(--space-3);
+  bottom: calc(var(--statusbar-h) + var(--space-2));
+  z-index: 1200;
+  display: flex;
+  flex-direction: column;
+  width: min(420px, calc(100vw - 2 * var(--space-3)));
+  background: var(--bg-raised);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--border);
+}
+
+.title {
+  margin: 0;
+  font-size: var(--text-lg);
+}
+
+.close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--touch-min);
+  height: var(--touch-min);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-md);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.close:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--space-3) var(--space-4) var(--space-4);
+}

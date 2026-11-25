@@ -28,6 +28,7 @@ import {
 import { useHistory } from '../api/rig.js';
 import { usePlanLooks, usePreviewLabel } from '../api/plan-looks.js';
 import { useEditTarget } from '../api/edit-target.js';
+import { useLiveHeldIds } from '../api/live-holds.js';
 import { useCan, useClient } from '../api/session.js';
 import { errorMessage } from '../lib/errors.js';
 import { arrangeGrid, calibrateBackground } from '../lib/plan/edit.js';
@@ -46,6 +47,7 @@ import { Button } from '../ui/button.js';
 import { ContextMenu } from '../ui/context-menu.js';
 import type { ContextMenuItem } from '../ui/context-menu.js';
 import { PromptDialog } from '../ui/dialog.js';
+import { LiveHeldChip } from '../ui/live-held-chip.js';
 import { useToast } from '../ui/toast.js';
 import controls from '../ui/controls.module.css';
 import panel from '../ui/panel.module.css';
@@ -146,6 +148,8 @@ function Plan2dPanel() {
     setMode(next);
   };
   const lookState = usePlanLooks({ previewing, mergeLive, showProgrammer });
+  // Live has priority over cues: fixtures it holds get a small "L" in both Live and Preview.
+  const liveHeld = useLiveHeldIds();
   const { looks } = lookState;
 
   const profilesById = useMemo(() => profileMap(profiles.data), [profiles.data]);
@@ -447,6 +451,7 @@ function Plan2dPanel() {
   };
 
   const previewLabel = usePreviewLabel(lookState, previewing, showProgrammer);
+  const liveHeldHere = placed.filter((f) => liveHeld.has(f.id)).length;
 
   if (plan.isError || fixtures.isError) {
     const error = plan.error ?? fixtures.error;
@@ -515,6 +520,7 @@ function Plan2dPanel() {
             </label>
           </>
         ) : null}
+        <LiveHeldChip count={liveHeldHere} testId="plan-live-held" />
         <span className={styles.spacer} />
         <div className={styles.segmented} role="group" aria-label={t('plan.tool.label')}>
           <button
@@ -627,6 +633,7 @@ function Plan2dPanel() {
         <PlanCanvas
           ref={canvas}
           looks={looks}
+          liveHeld={liveHeld}
           mode={mode}
           label={t('plan.canvasLabel')}
           plan={planData}
@@ -709,7 +716,7 @@ function Plan2dPanel() {
         ) : null}
       </div>
 
-      <PlanLookReadout fixtures={placed} store={looks} />
+      <PlanLookReadout fixtures={placed} store={looks} liveHeld={liveHeld} />
 
       {all.length === 0 ? <p className={styles.empty}>{t('plan.noFixtures')}</p> : null}
 

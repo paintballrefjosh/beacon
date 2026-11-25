@@ -2,6 +2,8 @@ import { BeaconError, bindingSchema, surfaceEventSchema } from '@beacon/core';
 import type {
   Actor,
   Binding,
+  IgnoredConsole,
+  PendingConsoles,
   BindingArgs,
   BindingDraft,
   CommandOutcome,
@@ -44,6 +46,7 @@ import type { SystemDb } from '../system/system-db.js';
 import { matchPort } from './midi-driver.js';
 import type { MidiDriver, MidiInputHandle, MidiOutputHandle } from './midi-driver.js';
 import { OscEndpoint } from './osc-endpoint.js';
+import { pendingConsoles } from './pending-consoles.js';
 
 /** The WebSocket topic of surface status, learn results and the activity monitor. */
 export const SURFACES_TOPIC = 'surfaces';
@@ -152,6 +155,8 @@ export class SurfaceManager {
   readonly #pending = new Set<Promise<void>>();
   #unsubscribers: (() => void)[] = [];
   #stopWatch: (() => void) | undefined;
+  #stopPendingWatch: (() => void) | undefined;
+  #pendingSignature = '';
   #started = false;
   #permissions: Permission[] = [];
   #activityGate: () => boolean = () => true;
@@ -187,7 +192,10 @@ export class SurfaceManager {
     );
     this.#housekeeping = setInterval(() => this.#housekeep(), 1000);
     this.#housekeeping.unref();
+    // Plugged-in devices nobody has set up yet: told to the UI as they come and go.
+    this.#stopPendingWatch = this.#o.driver.watchPorts(() => this.refreshPending());
     this.reload();
+    this.#pendingSignature = JSON.stringify(this.pending());
   }
 
   /** Blank the surfaces, close every port and socket. */
@@ -203,6 +211,8 @@ export class SurfaceManager {
     this.#beatTimer = undefined;
     this.#stopWatch?.();
     this.#stopWatch = undefined;
+    this.#stopPendingWatch?.();
+    this.#stopPendingWatch = undefined;
     for (const runtime of [...this.#runtimes.values()]) this.#closeRuntime(runtime, true);
     this.#runtimes.clear();
     this.#engine.dispose();
@@ -272,6 +282,38 @@ export class SurfaceManager {
           })),
       },
     };
+  }
+
+  /** The MIDI devices that are plugged in but not set up, and the ones the user dismissed. */
+  pending(): PendingConsoles {
+    return pendingConsoles(
+      this.#o.driver.listPorts(),
+      this.#o.system.surfaces.list(),
+      this.#o.system.settings.get('surfaces.ignoredPorts'),
+    );
+  }
+
+  /** Recompute {@link pending} and tell the UI when it changed. */
+  refreshPending(): void {
+    if (!this.#started) return;
+    try {
+      const state = this.pending();
+      const signature = JSON.stringify(state);
+      if (signature === this.#pendingSignature) return;
+      this.#pendingSignature = signature;
+      this.#publish({ type: 'pending', ...state }, true);
+    } catch (error) {
+      this.#o.logger.error({ err: error }, 'failed to work out the pending consoles');
+    }
+  }
+
+  /** Dismiss a device (`ignored`) or take the dismissal back. */
+  setIgnored(entry: IgnoredConsole, ignored: boolean): PendingConsoles {
+    const current = this.#o.system.settings.get('surfaces.ignoredPorts');
+    const rest = current.filter((item) => item.id !== entry.id);
+    this.#o.system.settings.set('surfaces.ignoredPorts', ignored ? [...rest, entry] : rest);
+    this.refreshPending();
+    return this.pending();
   }
 
   // ---- learn -------------------------------------------------------------------------------
@@ -400,6 +442,7 @@ export class SurfaceManager {
       }
       this.#updateBeatTimer();
       this.#markFeedback();
+      this.refreshPending();
     } catch (error) {
       this.#o.logger.error({ err: error }, 'failed to reload control surfaces');
     }

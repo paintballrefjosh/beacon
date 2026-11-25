@@ -1,6 +1,6 @@
 import { fixtureAdd } from '@beacon/core';
 import type { FixtureProfile } from '@beacon/core';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -15,8 +15,13 @@ import type { LibraryEntry } from '../api/rig.js';
 import { useRigRun } from '../api/use-rig-run.js';
 import { sameChoice } from '../lib/add-fixtures-choice.js';
 import type { FixtureChoice } from '../lib/add-fixtures-choice.js';
-import { defaultNameTemplate, previewAddFixtures } from '../lib/add-fixtures.js';
-import type { PreviewItem } from '../lib/add-fixtures.js';
+import {
+  defaultNameTemplate,
+  overlapsOfItem,
+  placementProblem,
+  previewAddFixtures,
+} from '../lib/add-fixtures.js';
+import type { ExistingSpan, PlacementProblem } from '../lib/add-fixtures.js';
 import { describeError } from '../lib/command-errors.js';
 import type { DescribedError } from '../lib/command-errors.js';
 import { buildRows, formatAddress } from '../lib/patch-rows.js';
@@ -44,6 +49,10 @@ export interface AddFixturesFormProps {
   variant: 'dialog' | 'panel';
   /** Start with this fixture type already chosen. */
   initialChoice?: FixtureChoice | undefined;
+  /** ... in this mode (index into the profile's modes). */
+  initialModeIndex?: number | undefined;
+  /** ... patched here (the start address then stays as given until the user asks for next free). */
+  initialPlacement?: { universe: number; address: number } | undefined;
   /** The fixtures were added. */
   onDone?: () => void;
   /** The dialog's Cancel button. */
@@ -55,24 +64,6 @@ const toInt = (text: string, fallback: number) => {
   return Number.isFinite(n) ? n : fallback;
 };
 
-/** The fixtures already patched that a preview item would share addresses with. */
-function overlapsOf(
-  item: PreviewItem,
-  existing: readonly {
-    number: number;
-    name: string;
-    universe: number;
-    start: number;
-    end: number;
-  }[],
-) {
-  if (item.universe === null || item.address === null || item.endAddress === null) return [];
-  const { universe, address, endAddress } = item;
-  return existing.filter(
-    (e) => e.universe === universe && e.start <= endAddress && e.end >= address,
-  );
-}
-
 /**
  * The "Add fixtures" form, shared by the dialog (toolbar) and the Add fixtures panel: pick a
  * fixture type from the library or the venue, a mode, how many, and where to patch them (the next
@@ -82,6 +73,8 @@ function overlapsOf(
 export function AddFixturesForm({
   variant,
   initialChoice,
+  initialModeIndex,
+  initialPlacement,
   onDone,
   onCancel,
 }: AddFixturesFormProps) {
@@ -93,6 +86,8 @@ export function AddFixturesForm({
   const manufacturers = useLibraryManufacturers();
   const request = usePatchAddRequest();
   const isPanel = variant === 'panel';
+  /** Requests made before the popup opened are not for it: it opened with what it was given. */
+  const mountRev = useRef(request.rev);
 
   const [query, setQuery] = useState('');
   const [manufacturer, setManufacturer] = useState('');
@@ -100,18 +95,22 @@ export function AddFixturesForm({
   const search = useLibrarySearch(debounced, manufacturer);
 
   const [choice, setChoice] = useState<FixtureChoice | null>(initialChoice ?? null);
-  const [modeIndex, setModeIndex] = useState(0);
+  const [modeIndex, setModeIndex] = useState(initialModeIndex ?? 0);
   const [count, setCount] = useState('1');
   const [startNumber, setStartNumber] = useState('');
   const [numberTouched, setNumberTouched] = useState(false);
   const [template, setTemplate] = useState('');
   const [templateTouched, setTemplateTouched] = useState(false);
   const [patchNow, setPatchNow] = useState(true);
-  const [universe, setUniverse] = useState('1');
-  const [address, setAddress] = useState('1');
+  const [universe, setUniverse] = useState(String(initialPlacement?.universe ?? 1));
+  const [address, setAddress] = useState(String(initialPlacement?.address ?? 1));
   const [gap, setGap] = useState('0');
+  /** Let a batch that does not fit in one universe carry on in the next. */
+  const [wrap, setWrap] = useState(false);
   /** Follow the next free address as the other fields change. */
-  const [auto, setAuto] = useState(true);
+  const [auto, setAuto] = useState(initialPlacement === undefined);
+  const autoRef = useRef(auto);
+  autoRef.current = auto;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<DescribedError | null>(null);
 
@@ -129,12 +128,11 @@ export function AddFixturesForm({
 
   // The panel follows the Library ("Use in patch") and a click on a free cell of the grid.
   useEffect(() => {
-    if (!isPanel || request.rev === 0) return;
+    if (request.rev === 0 || (!isPanel && request.rev === mountRev.current)) return;
     if (request.choice) {
       setChoice(request.choice);
       setModeIndex(request.modeIndex ?? 0);
       setTemplateTouched(false);
-      setAuto(true);
       setError(null);
     }
     if (request.universe !== null && request.address !== null) {
@@ -142,13 +140,13 @@ export function AddFixturesForm({
       setUniverse(String(request.universe));
       setAddress(String(request.address));
       setAuto(false);
+      autoRef.current = false;
     }
     // Only a new request (rev) changes the form.
-  }, [isPanel, request.rev]);
+  }, [request.rev]);
 
   useEffect(() => {
-    if (!isPanel) return;
-    return patchAddStore.registerOpen();
+    return patchAddStore.registerOpen(isPanel ? 'panel' : 'popup');
   }, [isPanel]);
 
   useEffect(() => {
@@ -171,7 +169,8 @@ export function AddFixturesForm({
     patchNow && footprint > 0 && universeN >= 1 && universeN <= 63999 && countN >= 1,
   );
   useEffect(() => {
-    if (!patchNow || !auto || !nextFree.data) return;
+    // `autoRef` is what a request in this same commit just decided (a click on a free cell).
+    if (!patchNow || !auto || !autoRef.current || !nextFree.data) return;
     if (nextFree.data.address !== null) setAddress(String(nextFree.data.address));
     else if (nextFree.data.suggestion) {
       setUniverse(String(nextFree.data.suggestion.universe));
@@ -191,26 +190,21 @@ export function AddFixturesForm({
         universe: patchNow && patchValid ? universeN : null,
         address: patchNow && patchValid ? addressN : null,
         gap: gapN,
-        wrapUniverses: true,
+        wrapUniverses: wrap,
       }),
-    [countN, footprint, startNumberN, template, patchNow, patchValid, universeN, addressN, gapN],
+    [
+      countN,
+      footprint,
+      startNumberN,
+      template,
+      patchNow,
+      patchValid,
+      universeN,
+      addressN,
+      gapN,
+      wrap,
+    ],
   );
-
-  // The grid outlines the addresses the fixtures would take.
-  useEffect(() => {
-    if (!isPanel) return;
-    patchAddStore.setPreview(
-      preview.items.flatMap((item) =>
-        item.universe !== null && item.address !== null && item.endAddress !== null
-          ? [{ universe: item.universe, start: item.address, end: Math.min(512, item.endAddress) }]
-          : [],
-      ),
-    );
-  }, [isPanel, preview]);
-  useEffect(() => {
-    if (!isPanel) return;
-    return () => patchAddStore.setPreview([]);
-  }, [isPanel]);
 
   const takenNumbers = useMemo(
     () => new Set((fixtures.data ?? []).map((f) => f.number)),
@@ -219,7 +213,7 @@ export function AddFixturesForm({
   const clashes = preview.items.filter((item) => takenNumbers.has(item.number));
 
   // Existing fixtures the new ones would share addresses with.
-  const existing = useMemo(
+  const existing = useMemo<ExistingSpan[]>(
     () =>
       buildRows(fixtures.data ?? [], venueProfiles, []).patched.flatMap((row) =>
         row.universe !== null && row.address !== null
@@ -236,15 +230,83 @@ export function AddFixturesForm({
       ),
     [fixtures.data, venueProfiles],
   );
-  const overlaps = useMemo(
+  /** Anything wrong with the planned addresses: shared with a fixture, or past address 512. */
+  const problem = useMemo<PlacementProblem | null>(
     () =>
-      preview.items.flatMap((item) => {
-        const hits = overlapsOf(item, existing);
-        return hits.length > 0 ? [{ item, hits }] : [];
-      }),
+      patchNow && patchValid && footprint > 0 && countN >= 1
+        ? placementProblem({
+            preview,
+            existing,
+            count: countN,
+            footprint,
+            gap: gapN,
+            universe: universeN,
+            address: addressN,
+            wrap,
+          })
+        : null,
+    [patchNow, patchValid, footprint, countN, preview, existing, gapN, universeN, addressN, wrap],
+  );
+  const addressError = (() => {
+    if (!patchNow) return undefined;
+    if (!patchValid) return t('addFixtures.problem.range');
+    if (!problem) return undefined;
+    if (problem.kind === 'overflow') {
+      return t('addFixtures.problem.overflow', {
+        needed: problem.needed,
+        address: problem.address,
+        left: problem.left,
+        universe: problem.universe,
+      });
+    }
+    if (problem.kind === 'overlap') {
+      const names = problem.hits.slice(0, 3).map((h) => `${h.number} ${h.name}`);
+      const more = problem.hits.length - names.length;
+      return t('addFixtures.problem.overlap', {
+        range: rangeText(problem.universe, problem.from, problem.to),
+        names: names.join(', ') + (more > 0 ? t('addFixtures.problem.more', { count: more }) : ''),
+        used: rangeText(problem.universe, problem.usedFrom, problem.usedTo),
+      });
+    }
+    return problem.reason;
+  })();
+  /** The new fixtures that run into others, for the preview table. */
+  const overlapIndexes = useMemo(
+    () =>
+      new Set(
+        preview.items.flatMap((item) =>
+          overlapsOfItem(item, existing).length > 0 ? [item.index] : [],
+        ),
+      ),
     [preview.items, existing],
   );
-  const overlapIndexes = new Set(overlaps.map((o) => o.item.index));
+
+  // The grid outlines the addresses the fixtures would take, and what is wrong with them.
+  useEffect(() => {
+    if (problem?.kind === 'overflow') {
+      patchAddStore.setPreview([
+        { universe: problem.universe, start: problem.address, end: 512, bad: true },
+      ]);
+      return;
+    }
+    patchAddStore.setPreview(
+      preview.items.flatMap((item) =>
+        item.universe !== null && item.address !== null && item.endAddress !== null
+          ? [
+              {
+                universe: item.universe,
+                start: item.address,
+                end: Math.min(512, item.endAddress),
+                label: item.name,
+              },
+            ]
+          : [],
+      ),
+    );
+  }, [preview, problem]);
+  useEffect(() => {
+    return () => patchAddStore.setPreview([]);
+  }, []);
 
   const formValid =
     profile !== undefined &&
@@ -255,9 +317,10 @@ export function AddFixturesForm({
     template.trim().length > 0 &&
     (!patchNow || patchValid) &&
     preview.ok &&
+    problem === null &&
     clashes.length === 0;
 
-  const submit = async (force: boolean) => {
+  const submit = async () => {
     if (!profile || !mode) return;
     setBusy(true);
     setError(null);
@@ -269,9 +332,9 @@ export function AddFixturesForm({
         count: countN,
         startNumber: startNumberN,
         name: template.trim(),
-        ...(patchNow ? { universe: universeN, startAddress: addressN } : {}),
+        ...(patchNow ? { universe: universeN, startAddress: addressN, wrapUniverses: wrap } : {}),
         ...(patchNow && gapN > 0 ? { addressGap: gapN } : {}),
-        allowOverlap: force,
+        allowOverlap: false,
       });
       fixtureSelection.set(result.fixtures.map((f) => f.id));
       toast.push({
@@ -291,7 +354,7 @@ export function AddFixturesForm({
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
-    if (formValid) void submit(false);
+    if (formValid) void submit();
   };
 
   const q = query.trim().toLowerCase();
@@ -307,7 +370,6 @@ export function AddFixturesForm({
     setChoice(next);
     setModeIndex(0);
     setTemplateTouched(false);
-    setAuto(true);
     setError(null);
   };
 
@@ -317,6 +379,10 @@ export function AddFixturesForm({
       ? preview.items
       : [...preview.items.slice(0, 4), null, ...preview.items.slice(-4)];
 
+  // The popup opens with the type already chosen (from the Library); it then shows the settings
+  // only, with a way to change the type.
+  const compact = !isPanel && choice !== null;
+
   const nextFreeAvailable =
     nextFree.data !== undefined && (nextFree.data.address !== null || nextFree.data.suggestion);
 
@@ -324,104 +390,108 @@ export function AddFixturesForm({
     <div className={styles.wrap}>
       <form
         onSubmit={onSubmit}
-        className={`${styles.layout} ${isPanel ? styles.panelLayout : ''}`}
-        data-testid={isPanel ? 'patch-add-form' : undefined}
+        className={`${styles.layout} ${styles.panelLayout}`}
+        data-testid="patch-add-form"
       >
-        <section className={styles.chooser} aria-label={t('addFixtures.chooseHeading')}>
-          <h3 className={styles.heading}>{t('addFixtures.chooseHeading')}</h3>
-          <div className={styles.searchRow}>
-            <Field label={t('addFixtures.search')}>
-              <input
-                className={controls.input}
-                type="search"
-                value={query}
-                autoFocus={!isPanel}
-                placeholder={t('addFixtures.searchPlaceholder')}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-            </Field>
-            <Field label={t('addFixtures.manufacturer')}>
-              <select
-                className={controls.select}
-                value={manufacturer}
-                onChange={(e) => setManufacturer(e.target.value)}
-              >
-                <option value="">{t('addFixtures.allManufacturers')}</option>
-                {(manufacturers.data?.manufacturers ?? []).map((m) => (
-                  <option key={m.name} value={m.name}>
-                    {m.name} ({m.count})
-                  </option>
-                ))}
-              </select>
-            </Field>
-          </div>
-          <div className={styles.results} role="listbox" aria-label={t('addFixtures.results')}>
-            {venueFiltered.length > 0 ? (
-              <>
-                <div className={styles.group}>{t('addFixtures.inVenue')}</div>
-                {venueFiltered.map((p) => {
-                  const next: FixtureChoice = { kind: 'venue', profileId: p.id };
-                  return (
-                    <button
-                      type="button"
-                      role="option"
-                      key={p.id}
-                      aria-selected={sameChoice(choice, next)}
-                      className={styles.result}
-                      onClick={() => choose(next)}
-                    >
-                      <span>
-                        <strong>{p.model}</strong>
-                        <span className={styles.muted}> · {p.manufacturer}</span>
-                      </span>
-                      <span className={styles.muted}>
-                        {t('addFixtures.modeCount', { count: p.modes.length })}
-                      </span>
-                    </button>
-                  );
-                })}
-              </>
-            ) : null}
-            {search.data?.available === false && libraryResults.length === 0 ? (
-              <p className={styles.notice} role="status">
-                {t('addFixtures.libraryMissing')}
-              </p>
-            ) : null}
-            {libraryResults.length > 0 ? (
-              <>
-                <div className={styles.group}>{t('addFixtures.fromLibrary')}</div>
-                {libraryResults.map((entry) => {
-                  const next: FixtureChoice = { kind: 'library', key: entry.key };
-                  return (
-                    <button
-                      type="button"
-                      role="option"
-                      key={entry.key}
-                      aria-selected={sameChoice(choice, next)}
-                      className={styles.result}
-                      onClick={() => choose(next)}
-                    >
-                      <span>
-                        <strong>{entry.model}</strong>
-                        <span className={styles.muted}> · {entry.manufacturer}</span>
-                      </span>
-                      <span className={styles.muted}>
-                        {entry.source === 'user' ? t('addFixtures.mine') : entry.modes.length}
-                      </span>
-                    </button>
-                  );
-                })}
-              </>
-            ) : null}
-            {venueFiltered.length === 0 && libraryResults.length === 0 && !search.isFetching ? (
-              <p className={styles.notice}>{t('addFixtures.noResults')}</p>
-            ) : null}
-          </div>
-          {isPanel ? <p className={styles.hint}>{t('patchAdd.libraryHint')}</p> : null}
-        </section>
+        {compact ? null : (
+          <section className={styles.chooser} aria-label={t('addFixtures.chooseHeading')}>
+            <h3 className={styles.heading}>{t('addFixtures.chooseHeading')}</h3>
+            <div className={styles.searchRow}>
+              <Field label={t('addFixtures.search')}>
+                <input
+                  className={controls.input}
+                  type="search"
+                  value={query}
+                  autoFocus={!isPanel}
+                  placeholder={t('addFixtures.searchPlaceholder')}
+                  onChange={(e) => setQuery(e.target.value)}
+                />
+              </Field>
+              <Field label={t('addFixtures.manufacturer')}>
+                <select
+                  className={controls.select}
+                  value={manufacturer}
+                  onChange={(e) => setManufacturer(e.target.value)}
+                >
+                  <option value="">{t('addFixtures.allManufacturers')}</option>
+                  {(manufacturers.data?.manufacturers ?? []).map((m) => (
+                    <option key={m.name} value={m.name}>
+                      {m.name} ({m.count})
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </div>
+            <div className={styles.results} role="listbox" aria-label={t('addFixtures.results')}>
+              {venueFiltered.length > 0 ? (
+                <>
+                  <div className={styles.group}>{t('addFixtures.inVenue')}</div>
+                  {venueFiltered.map((p) => {
+                    const next: FixtureChoice = { kind: 'venue', profileId: p.id };
+                    return (
+                      <button
+                        type="button"
+                        role="option"
+                        key={p.id}
+                        aria-selected={sameChoice(choice, next)}
+                        className={styles.result}
+                        onClick={() => choose(next)}
+                      >
+                        <span>
+                          <strong>{p.model}</strong>
+                          <span className={styles.muted}> · {p.manufacturer}</span>
+                        </span>
+                        <span className={styles.muted}>
+                          {t('addFixtures.modeCount', { count: p.modes.length })}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </>
+              ) : null}
+              {search.data?.available === false && libraryResults.length === 0 ? (
+                <p className={styles.notice} role="status">
+                  {t('addFixtures.libraryMissing')}
+                </p>
+              ) : null}
+              {libraryResults.length > 0 ? (
+                <>
+                  <div className={styles.group}>{t('addFixtures.fromLibrary')}</div>
+                  {libraryResults.map((entry) => {
+                    const next: FixtureChoice = { kind: 'library', key: entry.key };
+                    return (
+                      <button
+                        type="button"
+                        role="option"
+                        key={entry.key}
+                        aria-selected={sameChoice(choice, next)}
+                        className={styles.result}
+                        onClick={() => choose(next)}
+                      >
+                        <span>
+                          <strong>{entry.model}</strong>
+                          <span className={styles.muted}> · {entry.manufacturer}</span>
+                        </span>
+                        <span className={styles.muted}>
+                          {entry.source === 'user' ? t('addFixtures.mine') : entry.modes.length}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </>
+              ) : null}
+              {venueFiltered.length === 0 && libraryResults.length === 0 && !search.isFetching ? (
+                <p className={styles.notice}>{t('addFixtures.noResults')}</p>
+              ) : null}
+            </div>
+            {isPanel ? <p className={styles.hint}>{t('patchAdd.libraryHint')}</p> : null}
+          </section>
+        )}
 
         <section className={styles.settings} aria-label={t('addFixtures.settingsHeading')}>
-          <h3 className={styles.heading}>{t('addFixtures.settingsHeading')}</h3>
+          <h3 className={styles.heading}>
+            {compact ? t('addFixtures.settingsHeadingShort') : t('addFixtures.settingsHeading')}
+          </h3>
           {!choice ? (
             <p className={styles.notice}>
               {isPanel ? t('patchAdd.pickFirst') : t('addFixtures.pickFirst')}
@@ -434,6 +504,11 @@ export function AddFixturesForm({
             <>
               <p className={styles.chosen}>
                 <strong>{selectedLabel}</strong>
+                {compact ? (
+                  <Button variant="ghost" onClick={() => setChoice(null)}>
+                    {t('addFixtures.changeType')}
+                  </Button>
+                ) : null}
               </p>
               <Field label={t('addFixtures.mode')}>
                 <select
@@ -441,7 +516,6 @@ export function AddFixturesForm({
                   value={modeIndex}
                   onChange={(e) => {
                     setModeIndex(Number(e.target.value));
-                    setAuto(true);
                   }}
                 >
                   {profile.modes.map((m, i) => (
@@ -507,12 +581,14 @@ export function AddFixturesForm({
                         onChange={(e) => setUniverse(e.target.value)}
                       />
                     </Field>
-                    <Field label={t('patch.startAddress')}>
+                    <Field label={t('patch.startAddress')} error={addressError}>
                       <input
                         className={controls.input}
                         type="number"
                         min={1}
                         max={512}
+                        title={addressError}
+                        data-testid="patch-add-address"
                         value={address}
                         onChange={(e) => {
                           setAddress(e.target.value);
@@ -558,6 +634,14 @@ export function AddFixturesForm({
                       </Button>
                     ) : null}
                   </div>
+                  <label className={controls.checkbox}>
+                    <input
+                      type="checkbox"
+                      checked={wrap}
+                      onChange={(e) => setWrap(e.target.checked)}
+                    />
+                    {t('addFixtures.wrapOption')}
+                  </label>
                 </>
               ) : (
                 <p className={styles.muted}>{t('addFixtures.unpatchedHint')}</p>
@@ -570,11 +654,6 @@ export function AddFixturesForm({
                         other: nextFree.data.suggestion.universe,
                       })
                     : (nextFree.data.reason ?? t('patch.nextFreeNone'))}
-                </p>
-              ) : null}
-              {!preview.ok ? (
-                <p className={styles.warn} role="alert">
-                  {preview.reason}
                 </p>
               ) : null}
               {preview.ok && preview.wraps.length > 0 ? (
@@ -591,20 +670,6 @@ export function AddFixturesForm({
                     numbers: clashes
                       .slice(0, 5)
                       .map((c) => c.number)
-                      .join(', '),
-                  })}
-                </p>
-              ) : null}
-              {overlaps.length > 0 ? (
-                <p className={styles.danger} role="status" data-testid="patch-add-overlap">
-                  {t('patchAdd.overlap', {
-                    count: overlaps.length,
-                    names: [
-                      ...new Set(
-                        overlaps.flatMap((o) => o.hits.map((h) => `${h.number} ${h.name}`)),
-                      ),
-                    ]
-                      .slice(0, 3)
                       .join(', '),
                   })}
                 </p>
@@ -673,7 +738,7 @@ export function AddFixturesForm({
               ) : null}
             </>
           ) : null}
-          {error ? <RigError error={error} busy={busy} onForce={() => void submit(true)} /> : null}
+          {error ? <RigError error={error} busy={busy} /> : null}
         </section>
 
         <div className={`${dialog.footer} ${styles.footer}`}>

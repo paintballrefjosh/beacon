@@ -15,6 +15,12 @@ export interface LayoutSnapshot {
    * there were pages have none and belong to Custom (`snapshotPage`).
    */
   page?: PageId;
+  /**
+   * Which revision of the built-in layouts the snapshot was saved under. A page saved before a
+   * default changed (the Patch page lost its Add Fixtures tab) is brought along when it is loaded,
+   * see `migrateOldDefaults`. Snapshots without one are revision 1.
+   */
+  defaultsRev?: number;
 }
 
 /** Version of the stored layout format: 2 holds one snapshot per page (1 held a single one). */

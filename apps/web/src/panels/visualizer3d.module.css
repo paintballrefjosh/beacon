@@ -134,6 +134,17 @@
   text-shadow: 0 1px 2px #000;
 }
 
+/* The legend of the small "L" on fixtures Live holds, over the (always dark) scene. */
+.liveHeld {
+  --live-chip-color: #c9d3dc;
+  position: absolute;
+  right: var(--space-3);
+  bottom: var(--space-2);
+  padding: 2px var(--space-2);
+  background: rgb(5 7 10 / 70%);
+  border-radius: var(--radius-sm);
+}
+
 .roomName {
   max-width: 18ch;
   overflow: hidden;

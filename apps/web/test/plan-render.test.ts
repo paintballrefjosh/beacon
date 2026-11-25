@@ -109,6 +109,23 @@ const visual = (id: string, intensity: number, color = { r: 1, g: 0, b: 0 }, ext
     ...extra,
   }) as VisualInput;
 
+describe('drawPlan: fixtures Live is holding', () => {
+  const arcs = (fixtures: RenderFixture[]) => {
+    const ctx = new RecordingContext();
+    drawPlan(ctx as never, scene(fixtures));
+    return { arcs: ctx.calls.get('arc') ?? 0, ctx };
+  };
+
+  it('adds a dashed ring and an L badge to a held fixture, and only to that one', () => {
+    const plain = arcs([fixtureAt('a', 0, 5), fixtureAt('b', 2, 5)]);
+    const held = arcs([{ ...fixtureAt('a', 0, 5), liveHeld: true }, fixtureAt('b', 2, 5)]);
+    // The ring and the badge circle.
+    expect(held.arcs - plain.arcs).toBe(2);
+    expect(held.ctx.strokeStyles).toContain(FALLBACK_THEME.warn);
+    expect(plain.ctx.strokeStyles).not.toContain(FALLBACK_THEME.warn);
+  });
+});
+
 describe('drawPlan with fixture looks', () => {
   it('draws a dark fixture as an outline with the neutral body and no tint or halo', () => {
     const store = new FixtureLookStore();

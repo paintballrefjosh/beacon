@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PanelProps } from '../src/panels/panel-definition.js';
 import { libraryPanel } from '../src/panels/library.js';
 import { PATCH_DND_TYPE } from '../src/lib/patch-dnd.js';
+import { addFixturesPopup } from '../src/state/add-fixtures-popup.js';
 import { patchAddStore } from '../src/state/patch-add.js';
 import { profileEditorRequest } from '../src/state/profile-editor.js';
 import { FakeRig, makeFixture, makeProfile, renderSignedIn } from './rig-helpers.js';
@@ -61,6 +62,7 @@ function renderPanel(r: FakeRig, role: 'admin' | 'operator' | 'programmer' = 'ad
 beforeEach(() => {
   profileEditorRequest.clear();
   patchAddStore.reset();
+  addFixturesPopup.reset();
 });
 
 describe('Fixture Library panel', () => {
@@ -76,9 +78,13 @@ describe('Fixture Library panel', () => {
       'href',
       'https://example.org/license',
     );
-    expect(screen.getByRole('tab', { name: /3-channel/ })).toHaveAttribute('aria-selected', 'true');
+    // The modes are a dropdown; the chosen one shows its channel count and its channels.
+    const modes = screen.getByRole('combobox', { name: 'Channel configuration' });
+    expect(modes).toHaveDisplayValue('3-channel · 3 ch');
+    expect(screen.getByTestId('mode-channel-count')).toHaveTextContent('Uses 3 channels');
     expect(screen.getByText('ColorAdd_G')).toBeInTheDocument();
-    await user.click(screen.getByRole('tab', { name: /7-channel/ }));
+    await user.selectOptions(modes, '7-channel · 7 ch');
+    expect(screen.getByTestId('mode-channel-count')).toHaveTextContent('Uses 7 channels');
     expect(screen.getByText('Shutter1Strobe')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: '2 ranges' }));
     expect(screen.getByText('Strobe slow to fast')).toBeInTheDocument();
@@ -106,8 +112,12 @@ describe('Fixture Library panel', () => {
     const item = await screen.findByRole('button', { name: /SlimPAR 56/ });
     expect(item).toHaveTextContent('Used by 1 fixture');
     await user.click(item);
-    // In use: cannot be removed.
-    expect(await screen.findByRole('button', { name: 'Remove from venue' })).toBeDisabled();
+    // In use: cannot be removed (the action lives in the row's menu).
+    fireEvent.contextMenu(item);
+    expect(await screen.findByRole('menuitem', { name: 'Remove from venue' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
   });
 
   it('removes an unused venue fixture type after confirmation', async () => {
@@ -116,8 +126,10 @@ describe('Fixture Library panel', () => {
     r.fixtures = [];
     renderPanel(r);
     await user.click(await screen.findByRole('tab', { name: 'This venue' }));
-    await user.click(await screen.findByRole('button', { name: /SlimPAR 56/ }));
-    await user.click(await screen.findByRole('button', { name: 'Remove from venue' }));
+    const row = await screen.findByRole('button', { name: /SlimPAR 56/ });
+    await user.click(row);
+    fireEvent.contextMenu(row);
+    await user.click(await screen.findByRole('menuitem', { name: 'Remove from venue' }));
     const dialog = await screen.findByRole('dialog');
     expect(r.callsOf('profile.delete')).toHaveLength(0);
     await user.click(within(dialog).getByRole('button', { name: 'Remove from venue' }));
@@ -128,8 +140,10 @@ describe('Fixture Library panel', () => {
   it('"Edit a copy" hands an editable copy to the Profile Editor and opens it', async () => {
     const user = userEvent.setup();
     const { api } = renderPanel(rig());
+    // The actions that used to be buttons on the card are in the row's menu (right-click or "...").
     await user.click(await screen.findByRole('button', { name: /Rogue R2 Wash/ }));
-    await user.click(await screen.findByRole('button', { name: 'Edit a copy' }));
+    await user.click(screen.getAllByRole('button', { name: 'More actions' })[0] as HTMLElement);
+    await user.click(await screen.findByRole('menuitem', { name: 'Edit a copy' }));
     expect(api.addPanel).toHaveBeenCalledWith(
       expect.objectContaining({ component: 'profileEditor' }),
     );
@@ -141,13 +155,27 @@ describe('Fixture Library panel', () => {
     expect(request.profile.source).toBe('user');
   });
 
-  it('opens Add fixtures with the selected library type', async () => {
+  it('has no buttons above the details; "Patch fixture" is at the lower right and opens the popup prefilled', async () => {
     const user = userEvent.setup();
     renderPanel(rig());
     await user.click(await screen.findByRole('button', { name: /Rogue R2 Wash/ }));
-    await user.click(await screen.findByRole('button', { name: 'Add fixtures…' }));
-    const dialog = await screen.findByRole('dialog');
-    expect(await within(dialog).findByText('Chauvet DJ Rogue R2 Wash')).toBeInTheDocument();
+    const card = await screen.findByRole('region', { name: 'Fixture details' });
+    await screen.findByRole('heading', { name: 'Chauvet DJ Rogue R2 Wash' });
+    // The only button in the card is the Patch fixture one (and the range buttons of the table).
+    expect(within(card).queryByRole('button', { name: 'Edit a copy' })).not.toBeInTheDocument();
+    expect(within(card).queryByRole('button', { name: 'Add fixtures…' })).not.toBeInTheDocument();
+    expect(within(card).queryByRole('button', { name: 'Use in patch' })).not.toBeInTheDocument();
+    await user.selectOptions(
+      screen.getByRole('combobox', { name: 'Channel configuration' }),
+      '7-channel · 7 ch',
+    );
+    await user.click(within(card).getByRole('button', { name: 'Patch fixture' }));
+    const popup = await screen.findByRole('dialog', { name: 'Add fixtures' });
+    expect(within(popup).getByText('Chauvet DJ Rogue R2 Wash')).toBeInTheDocument();
+    // The mode picked in the card is the mode the popup starts with.
+    expect(await within(popup).findByRole('combobox', { name: 'Mode' })).toHaveDisplayValue(
+      /7-channel/,
+    );
   });
 
   it('lists the bundled library and the custom profiles, and can show only the custom ones', async () => {
@@ -202,29 +230,27 @@ describe('Fixture Library panel', () => {
     expect(screen.getByRole('button', { name: /Mega Blinder/ })).toBeInTheDocument();
   });
 
-  it('"Use in patch" hands the type and the mode being looked at to the Add Fixtures panel', async () => {
-    const user = userEvent.setup();
-    const { api } = renderPanel(rig());
-    await user.click(await screen.findByRole('button', { name: /Rogue R2 Wash/ }));
-    await user.click(await screen.findByRole('tab', { name: /7-channel/ }));
-    await user.click(screen.getByRole('button', { name: 'Use in patch' }));
-    expect(patchAddStore.get()).toMatchObject({
-      choice: { kind: 'library', key: KEY },
-      modeIndex: 1,
-    });
-    expect(api.addPanel).toHaveBeenCalledWith(expect.objectContaining({ component: 'patchAdd' }));
-  });
-
-  it('"Use in patch" works for a type already in this venue too', async () => {
+  it('"Patch fixture" works for a type already in this venue too', async () => {
     const user = userEvent.setup();
     renderPanel(rig());
     await user.click(await screen.findByRole('tab', { name: 'This venue' }));
     await user.click(await screen.findByRole('button', { name: /SlimPAR 56/ }));
-    await user.click(await screen.findByRole('button', { name: 'Use in patch' }));
-    expect(patchAddStore.get()).toMatchObject({
-      choice: { kind: 'venue', profileId: venueProfile.id },
-      modeIndex: 0,
-    });
+    await user.click(await screen.findByRole('button', { name: 'Patch fixture' }));
+    const popup = await screen.findByRole('dialog', { name: 'Add fixtures' });
+    expect(within(popup).getAllByText(/SlimPAR 56/).length).toBeGreaterThan(0);
+  });
+
+  it('sends the type to the Add Fixtures panel instead when that panel is open', async () => {
+    const user = userEvent.setup();
+    const { api } = renderPanel(rig());
+    const release = patchAddStore.registerOpen('panel');
+    await user.click(await screen.findByRole('button', { name: /Rogue R2 Wash/ }));
+    await user.click(await screen.findByRole('button', { name: 'Patch fixture' }));
+    expect(patchAddStore.get()).toMatchObject({ choice: { kind: 'library', key: KEY } });
+    expect(screen.queryByRole('dialog', { name: 'Add fixtures' })).not.toBeInTheDocument();
+    // ... and the panel is brought forward.
+    expect(api.addPanel).toHaveBeenCalledWith(expect.objectContaining({ component: 'patchAdd' }));
+    release();
   });
 
   it('lets an admin drag a type onto the grid, and gives viewers no patch actions', async () => {
@@ -250,7 +276,7 @@ describe('Fixture Library panel', () => {
     expect(viewerItem).toHaveAttribute('draggable', 'false');
     await user.click(viewerItem);
     await screen.findByRole('heading', { name: 'Chauvet DJ Rogue R2 Wash' });
-    expect(screen.queryByRole('button', { name: 'Use in patch' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Patch fixture' })).not.toBeInTheDocument();
   });
 
   it('hides editing actions from viewers without library.edit', async () => {
@@ -258,7 +284,7 @@ describe('Fixture Library panel', () => {
     renderPanel(rig(), 'operator');
     await user.click(await screen.findByRole('button', { name: /Rogue R2 Wash/ }));
     await screen.findByRole('heading', { name: 'Chauvet DJ Rogue R2 Wash' });
-    expect(screen.queryByRole('button', { name: 'Edit a copy' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'More actions' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Import fixture file…' })).not.toBeInTheDocument();
   });
 });

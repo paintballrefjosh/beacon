@@ -5,6 +5,7 @@ import {
   addressAtPoint,
   buildCells,
   cellPosition,
+  checkFootprint,
   labelAnchors,
   neighbourFixture,
   tabUniverses,
@@ -12,6 +13,7 @@ import {
 import {
   PATCH_DND_TYPE,
   hasPatchDrag,
+  patchDragStore,
   readPatchDrag,
   writePatchDrag,
 } from '../src/lib/patch-dnd.js';
@@ -223,5 +225,61 @@ describe('the Add fixtures request store', () => {
     patchAddStore.setPreview([]);
     expect(listener).toHaveBeenCalledTimes(2);
     off();
+  });
+});
+
+describe('checkFootprint', () => {
+  // Fx 1 on 1-3, Fx 2 on 10-12.
+  const sample = () => blocks({ number: 1, address: 1 }, { number: 2, address: 10 });
+
+  it('fits in free addresses, including a snug gap between two fixtures', () => {
+    expect(checkFootprint(sample(), 4, 6)).toEqual({
+      start: 4,
+      end: 9,
+      footprint: 6,
+      ok: true,
+      reasons: [],
+    });
+    expect(checkFootprint(sample(), 4, 7).ok).toBe(false);
+  });
+
+  it('names every fixture it overlaps, in address order, once', () => {
+    const fit = checkFootprint(sample(), 3, 9);
+    expect(fit.ok).toBe(false);
+    expect(fit.reasons).toEqual([{ kind: 'overlap', names: ['Fx 1', 'Fx 2'] }]);
+  });
+
+  it('does not collide with the fixture being re-addressed', () => {
+    const list = sample();
+    const own = list[0]?.row.id;
+    expect(checkFootprint(list, 2, 3).ok).toBe(false);
+    expect(checkFootprint(list, 2, 3, own).ok).toBe(true);
+  });
+
+  it('runs past 512: says how many channels it needs and how many are left, cut at 512', () => {
+    const fit = checkFootprint([], 504, 16);
+    expect(fit).toMatchObject({ start: 504, end: 512, ok: false });
+    expect(fit.reasons).toEqual([{ kind: 'overflow', needed: 16, left: 9 }]);
+    expect(checkFootprint([], 497, 16).ok).toBe(true);
+    expect(checkFootprint([], 512, 1).ok).toBe(true);
+    // Both problems at once are both reported.
+    expect(checkFootprint(blocks({ number: 1, address: 510 }), 509, 8).reasons).toHaveLength(2);
+  });
+});
+
+describe('the patch drag store', () => {
+  it('keeps what the drag source says, for the grid to read while dragging', () => {
+    const transfer = { setData: vi.fn(), effectAllowed: 'none' } as unknown as DataTransfer;
+    writePatchDrag(
+      transfer,
+      { kind: 'fixture', id: 'a' },
+      { footprint: 7, label: 'Spare', modeName: null },
+    );
+    expect(patchDragStore.get()).toEqual({ footprint: 7, label: 'Spare', modeName: null });
+    document.dispatchEvent(new Event('dragend'));
+    expect(patchDragStore.get()).toBeNull();
+    // A drag with nothing to say leaves nothing behind.
+    writePatchDrag(transfer, { kind: 'fixture', id: 'a' });
+    expect(patchDragStore.get()).toBeNull();
   });
 });

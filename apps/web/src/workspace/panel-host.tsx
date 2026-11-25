@@ -9,6 +9,7 @@ import type {
 import { useTranslation } from 'react-i18next';
 import { useCan } from '../api/session.js';
 import { getPanel } from '../panels/registry.js';
+import { unsavedGuards } from '../state/unsaved-guard.js';
 import type { PanelDefinition } from '../panels/panel-definition.js';
 import { Button } from '../ui/button.js';
 import { PortalContainerContext } from '../ui/dialog.js';
@@ -175,7 +176,14 @@ export function PanelTab({ api }: IDockviewPanelHeaderProps) {
           onPointerDown={(event) => event.stopPropagation()}
           onClick={(event) => {
             event.stopPropagation();
-            api.close();
+            // A panel with unsaved edits asks what to do with them before it goes.
+            if (!unsavedGuards.anyDirty(api.id)) {
+              api.close();
+              return;
+            }
+            void unsavedGuards.confirmLeave(api.id).then((carryOn) => {
+              if (carryOn) api.close();
+            });
           }}
         >
           <CloseIcon size={14} />

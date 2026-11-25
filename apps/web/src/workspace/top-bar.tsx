@@ -23,6 +23,7 @@ import { MenuBar } from './menu-bar.js';
 import { rememberMenuTrigger } from './menu-focus.js';
 import { buildMenus } from './menu-model.js';
 import { PANEL_GROUPS, groupPanels } from './panel-groups.js';
+import { PendingConsolesButton } from './pending-consoles-button.js';
 import { PhoneRemoteDialog } from './phone-remote-dialog.js';
 import { hashForPage } from './pages.js';
 import type { PageDefinition, PageId } from './pages.js';
@@ -131,6 +132,7 @@ function PageNav({
             href={hashForPage(page.id)}
             className={styles.pageTab}
             aria-current={page.id === active ? 'page' : undefined}
+            aria-label={t(page.titleKey)}
             title={[t(page.descriptionKey), keys].filter(Boolean).join(' · ')}
             data-testid={`page-tab-${page.id}`}
             onClick={(event) => {
@@ -232,30 +234,34 @@ export function TopBar(props: TopBarProps) {
   const withKeys = (text: string, keys: string) => (keys ? `${text} (${keys})` : text);
 
   return (
-    <header className={styles.topBar}>
-      <span className={styles.brand}>
-        <BeaconLogo size={28} />
-        <span data-testid="brand-name">{t('app.name')}</span>
-      </span>
-      <MenuBar
-        menus={menus}
-        theme={props.theme}
-        onThemeChange={props.onThemeChange}
-        onSection={(section) => {
-          openSettings(section.id);
-        }}
-        onPage={(page, panel) => props.onSelectPage?.(page, panel)}
-        onAction={(action) => {
-          if (action === 'phoneRemote') setRemoteOpen(true);
-          else if (action === 'shortcuts') props.onOpenShortcuts();
-          else if (action === 'about') setAboutOpen(true);
-          else {
-            // No dialog follows, so nothing needs focus back.
-            rememberMenuTrigger(null);
-            window.open('/api/docs', '_blank', 'noopener');
-          }
-        }}
-      />
+    <header className={styles.topBar} data-testid="top-bar">
+      <div className={styles.barStart} data-testid="top-bar-start">
+        <span className={styles.brand}>
+          <BeaconLogo size={28} />
+          <span className={styles.brandName} data-testid="brand-name">
+            {t('app.name')}
+          </span>
+        </span>
+        <MenuBar
+          menus={menus}
+          theme={props.theme}
+          onThemeChange={props.onThemeChange}
+          onSection={(section) => {
+            openSettings(section.id);
+          }}
+          onPage={(page, panel) => props.onSelectPage?.(page, panel)}
+          onAction={(action) => {
+            if (action === 'phoneRemote') setRemoteOpen(true);
+            else if (action === 'shortcuts') props.onOpenShortcuts();
+            else if (action === 'about') setAboutOpen(true);
+            else {
+              // No dialog follows, so nothing needs focus back.
+              rememberMenuTrigger(null);
+              window.open('/api/docs', '_blank', 'noopener');
+            }
+          }}
+        />
+      </div>
       {props.pages && props.onSelectPage && !props.layoutLocked ? (
         <PageNav
           pages={props.pages}
@@ -263,114 +269,133 @@ export function TopBar(props: TopBarProps) {
           onSelect={props.onSelectPage}
           {...(props.pageKeys ? { keysOf: props.pageKeys } : {})}
         />
-      ) : null}
-      <span className={styles.showName} title={t('topBar.showName')}>
-        {currentShow ? currentShow.name : t('topBar.noShow')}
-      </span>
-      <span className={styles.spacer} />
-
-      <AiReviewButton />
-      <ShowLockToggle />
-
-      {history ? (
-        <div className={styles.historyButtons} role="group" aria-label={t('layoutHistory.group')}>
-          <Button
-            size="touch"
-            variant="ghost"
-            className={styles.iconButton}
-            disabled={!history.canUndo}
-            aria-label={t('layoutHistory.undo')}
-            title={
-              history.canUndo
-                ? withKeys(t('layoutHistory.undoTitle'), keysOf('layoutUndo'))
-                : t('layoutHistory.nothingToUndo')
-            }
-            data-testid="layout-undo"
-            onClick={history.onUndo}
-          >
-            <UndoIcon size={18} />
-          </Button>
-          <Button
-            size="touch"
-            variant="ghost"
-            className={styles.iconButton}
-            disabled={!history.canRedo}
-            aria-label={t('layoutHistory.redo')}
-            title={
-              history.canRedo
-                ? withKeys(t('layoutHistory.redoTitle'), keysOf('layoutRedo'))
-                : t('layoutHistory.nothingToRedo')
-            }
-            data-testid="layout-redo"
-            onClick={history.onRedo}
-          >
-            <RedoIcon size={18} />
-          </Button>
-        </div>
-      ) : null}
-
-      {locked ? null : (
-        <MenuButton label={t('topBar.addPanel')} icon={<PlusIcon />} testId="add-panel-menu">
-          {groupPanels(panels).map((group) => (
-            <Menu.Group key={group.id} aria-label={t(PANEL_GROUPS[group.id].labelKey)}>
-              <Menu.Label className={menu.label}>{t(PANEL_GROUPS[group.id].labelKey)}</Menu.Label>
-              {group.panels.map((definition) => {
-                const Icon = definition.icon;
-                return (
-                  <Menu.Item
-                    key={definition.id}
-                    className={menu.item}
-                    onSelect={() => props.onAddPanel(definition)}
-                  >
-                    <Icon />
-                    <span className={menu.itemText}>
-                      {t(definition.titleKey)}
-                      {definition.descriptionKey ? (
-                        <span className={menu.itemHint}>{t(definition.descriptionKey)}</span>
-                      ) : null}
-                    </span>
-                  </Menu.Item>
-                );
-              })}
-            </Menu.Group>
-          ))}
-        </MenuButton>
+      ) : (
+        <span aria-hidden="true" />
       )}
+      <div className={styles.barEnd} data-testid="top-bar-end">
+        <ShowLockToggle />
+        <PendingConsolesButton onSetUp={() => props.onSelectPage?.('consoles')} />
+        <span className={styles.showName} title={t('topBar.showName')}>
+          {currentShow ? currentShow.name : t('topBar.noShow')}
+        </span>
+        <AiReviewButton />
 
-      {locked ? null : (
-        <MenuButton label={t('topBar.layout')} icon={<LayoutIcon />}>
-          {can('layout.edit') ? (
-            <Menu.Item className={menu.item} onSelect={props.onSaveLayoutAs}>
-              {t('layout.saveAs')}
+        {history ? (
+          <div className={styles.historyButtons} role="group" aria-label={t('layoutHistory.group')}>
+            <Button
+              size="touch"
+              variant="ghost"
+              className={styles.iconButton}
+              disabled={!history.canUndo}
+              aria-label={t('layoutHistory.undo')}
+              title={
+                history.canUndo
+                  ? withKeys(t('layoutHistory.undoTitle'), keysOf('layoutUndo'))
+                  : t('layoutHistory.nothingToUndo')
+              }
+              data-testid="layout-undo"
+              onClick={history.onUndo}
+            >
+              <UndoIcon size={18} />
+            </Button>
+            <Button
+              size="touch"
+              variant="ghost"
+              className={styles.iconButton}
+              disabled={!history.canRedo}
+              aria-label={t('layoutHistory.redo')}
+              title={
+                history.canRedo
+                  ? withKeys(t('layoutHistory.redoTitle'), keysOf('layoutRedo'))
+                  : t('layoutHistory.nothingToRedo')
+              }
+              data-testid="layout-redo"
+              onClick={history.onRedo}
+            >
+              <RedoIcon size={18} />
+            </Button>
+          </div>
+        ) : null}
+
+        {locked ? null : (
+          <MenuButton label={t('topBar.addPanel')} icon={<PlusIcon />} testId="add-panel-menu">
+            {groupPanels(panels).map((group) => (
+              <Menu.Group key={group.id} aria-label={t(PANEL_GROUPS[group.id].labelKey)}>
+                <Menu.Label className={menu.label}>{t(PANEL_GROUPS[group.id].labelKey)}</Menu.Label>
+                {group.panels.map((definition) => {
+                  const Icon = definition.icon;
+                  return (
+                    <Menu.Item
+                      key={definition.id}
+                      className={menu.item}
+                      onSelect={() => props.onAddPanel(definition)}
+                    >
+                      <Icon />
+                      <span className={menu.itemText}>
+                        {t(definition.titleKey)}
+                        {definition.descriptionKey ? (
+                          <span className={menu.itemHint}>{t(definition.descriptionKey)}</span>
+                        ) : null}
+                      </span>
+                    </Menu.Item>
+                  );
+                })}
+              </Menu.Group>
+            ))}
+          </MenuButton>
+        )}
+
+        {locked ? null : (
+          <MenuButton label={t('topBar.layout')} icon={<LayoutIcon />}>
+            {can('layout.edit') ? (
+              <Menu.Item className={menu.item} onSelect={props.onSaveLayoutAs}>
+                {t('layout.saveAs')}
+              </Menu.Item>
+            ) : null}
+            <Menu.Item className={menu.item} onSelect={props.onResetLayout}>
+              {t('layout.resetToRole')}
             </Menu.Item>
-          ) : null}
-          <Menu.Item className={menu.item} onSelect={props.onResetLayout}>
-            {t('layout.resetToRole')}
-          </Menu.Item>
-          {props.layoutNames.length > 0 ? (
-            <>
-              <Menu.Separator className={menu.separator} />
-              <Menu.Label className={menu.label}>{t('layout.saved')}</Menu.Label>
-              {props.layoutNames.map((name) => (
-                <Menu.Item
-                  key={name}
-                  className={menu.item}
-                  onSelect={() => props.onSwitchLayout(name)}
-                >
-                  {name}
-                </Menu.Item>
-              ))}
-              <Menu.Separator className={menu.separator} />
-              {props.onRenameLayout ? (
+            {props.layoutNames.length > 0 ? (
+              <>
+                <Menu.Separator className={menu.separator} />
+                <Menu.Label className={menu.label}>{t('layout.saved')}</Menu.Label>
+                {props.layoutNames.map((name) => (
+                  <Menu.Item
+                    key={name}
+                    className={menu.item}
+                    onSelect={() => props.onSwitchLayout(name)}
+                  >
+                    {name}
+                  </Menu.Item>
+                ))}
+                <Menu.Separator className={menu.separator} />
+                {props.onRenameLayout ? (
+                  <Menu.Sub>
+                    <Menu.SubTrigger className={menu.item}>{t('layout.rename')} ›</Menu.SubTrigger>
+                    <Menu.Portal>
+                      <Menu.SubContent className={menu.content} sideOffset={4}>
+                        {props.layoutNames.map((name) => (
+                          <Menu.Item
+                            key={name}
+                            className={menu.item}
+                            onSelect={() => props.onRenameLayout?.(name)}
+                          >
+                            {name}
+                          </Menu.Item>
+                        ))}
+                      </Menu.SubContent>
+                    </Menu.Portal>
+                  </Menu.Sub>
+                ) : null}
                 <Menu.Sub>
-                  <Menu.SubTrigger className={menu.item}>{t('layout.rename')} ›</Menu.SubTrigger>
+                  <Menu.SubTrigger className={menu.item}>{t('layout.delete')} ›</Menu.SubTrigger>
                   <Menu.Portal>
                     <Menu.SubContent className={menu.content} sideOffset={4}>
                       {props.layoutNames.map((name) => (
                         <Menu.Item
                           key={name}
                           className={menu.item}
-                          onSelect={() => props.onRenameLayout?.(name)}
+                          onSelect={() => props.onDeleteLayout(name)}
                         >
                           {name}
                         </Menu.Item>
@@ -378,88 +403,75 @@ export function TopBar(props: TopBarProps) {
                     </Menu.SubContent>
                   </Menu.Portal>
                 </Menu.Sub>
-              ) : null}
-              <Menu.Sub>
-                <Menu.SubTrigger className={menu.item}>{t('layout.delete')} ›</Menu.SubTrigger>
-                <Menu.Portal>
-                  <Menu.SubContent className={menu.content} sideOffset={4}>
-                    {props.layoutNames.map((name) => (
-                      <Menu.Item
-                        key={name}
-                        className={menu.item}
-                        onSelect={() => props.onDeleteLayout(name)}
-                      >
-                        {name}
-                      </Menu.Item>
-                    ))}
-                  </Menu.SubContent>
-                </Menu.Portal>
-              </Menu.Sub>
-            </>
-          ) : null}
-          {props.onPublishLayout ? (
-            <>
-              <Menu.Separator className={menu.separator} />
-              <Menu.Item className={menu.item} onSelect={() => props.onPublishLayout?.('publish')}>
-                {t('layout.publish')}
-              </Menu.Item>
-              <Menu.Item
-                className={menu.item}
-                onSelect={() => props.onPublishLayout?.('unpublish')}
-              >
-                {t('layout.unpublish')}
-              </Menu.Item>
-            </>
-          ) : null}
-          {props.onEnablePlacement ? (
-            <>
-              <Menu.Separator className={menu.separator} />
-              <Menu.Item className={menu.item} onSelect={props.onEnablePlacement}>
-                <span className={menu.itemText}>
-                  {t('layout.enablePlacement')}
-                  <span className={menu.itemHint}>{t('layout.enablePlacementHint')}</span>
-                </span>
-              </Menu.Item>
-            </>
-          ) : null}
-        </MenuButton>
-      )}
-
-      <MenuButton label={me.actor.displayName} icon={<UserIcon />}>
-        <Menu.Label className={menu.label}>
-          {me.actor.displayName} · {roleLabel}
-        </Menu.Label>
-        {can('integrations.manage') ? (
-          <Menu.Item className={menu.item} onSelect={() => setConnectOpen(true)}>
-            <SparkleIcon />
-            {t('connectAi.open')}
-          </Menu.Item>
-        ) : null}
-        {languages.length > 1 ? (
-          <>
-            <Menu.Separator className={menu.separator} />
-            <Menu.Label className={menu.label}>{t('language.menu')}</Menu.Label>
-            <Menu.RadioGroup value={language} onValueChange={(code) => void changeLanguage(code)}>
-              {languages.map((code) => (
-                <Menu.RadioItem key={code} value={code} className={menu.item}>
-                  <span className={menu.check}>
-                    <Menu.ItemIndicator>✓</Menu.ItemIndicator>
+              </>
+            ) : null}
+            {props.onPublishLayout ? (
+              <>
+                <Menu.Separator className={menu.separator} />
+                <Menu.Item
+                  className={menu.item}
+                  onSelect={() => props.onPublishLayout?.('publish')}
+                >
+                  {t('layout.publish')}
+                </Menu.Item>
+                <Menu.Item
+                  className={menu.item}
+                  onSelect={() => props.onPublishLayout?.('unpublish')}
+                >
+                  {t('layout.unpublish')}
+                </Menu.Item>
+              </>
+            ) : null}
+            {props.onEnablePlacement ? (
+              <>
+                <Menu.Separator className={menu.separator} />
+                <Menu.Item className={menu.item} onSelect={props.onEnablePlacement}>
+                  <span className={menu.itemText}>
+                    {t('layout.enablePlacement')}
+                    <span className={menu.itemHint}>{t('layout.enablePlacementHint')}</span>
                   </span>
-                  {languageName(code)}
-                </Menu.RadioItem>
-              ))}
-            </Menu.RadioGroup>
-          </>
-        ) : null}
-        <Menu.Separator className={menu.separator} />
-        <Menu.Item
-          className={menu.item}
-          onSelect={() => (props.onLogout ? props.onLogout() : void auth.logout())}
-        >
-          <LogoutIcon />
-          {t('topBar.logout')}
-        </Menu.Item>
-      </MenuButton>
+                </Menu.Item>
+              </>
+            ) : null}
+          </MenuButton>
+        )}
+
+        <MenuButton label={me.actor.displayName} icon={<UserIcon />}>
+          <Menu.Label className={menu.label}>
+            {me.actor.displayName} · {roleLabel}
+          </Menu.Label>
+          {can('integrations.manage') ? (
+            <Menu.Item className={menu.item} onSelect={() => setConnectOpen(true)}>
+              <SparkleIcon />
+              {t('connectAi.open')}
+            </Menu.Item>
+          ) : null}
+          {languages.length > 1 ? (
+            <>
+              <Menu.Separator className={menu.separator} />
+              <Menu.Label className={menu.label}>{t('language.menu')}</Menu.Label>
+              <Menu.RadioGroup value={language} onValueChange={(code) => void changeLanguage(code)}>
+                {languages.map((code) => (
+                  <Menu.RadioItem key={code} value={code} className={menu.item}>
+                    <span className={menu.check}>
+                      <Menu.ItemIndicator>✓</Menu.ItemIndicator>
+                    </span>
+                    {languageName(code)}
+                  </Menu.RadioItem>
+                ))}
+              </Menu.RadioGroup>
+            </>
+          ) : null}
+          <Menu.Separator className={menu.separator} />
+          <Menu.Item
+            className={menu.item}
+            onSelect={() => (props.onLogout ? props.onLogout() : void auth.logout())}
+          >
+            <LogoutIcon />
+            {t('topBar.logout')}
+          </Menu.Item>
+        </MenuButton>
+      </div>
       <ConnectAiDialog open={connectOpen} onOpenChange={setConnectOpen} />
       <PhoneRemoteDialog open={remoteOpen} onOpenChange={setRemoteOpen} />
       <AboutDialog open={aboutOpen} onOpenChange={setAboutOpen} />

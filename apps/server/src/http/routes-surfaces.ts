@@ -1,6 +1,8 @@
 import {
   BeaconError,
   bindingSchema,
+  ignoredConsoleSchema,
+  pendingConsolesSchema,
   surfaceIdSchema,
   surfacePortsSchema,
   surfaceViewSchema,
@@ -56,6 +58,38 @@ export function surfaceRoutes(deps: RouteDeps): RouteDef[] {
       auth: { permission: 'show.view' },
       response: surfacePortsSchema,
       handler: () => surfaces.ports(),
+    }),
+
+    defineRoute({
+      method: 'GET',
+      path: '/surfaces/pending',
+      summary: 'MIDI devices waiting to be set up',
+      description:
+        'The MIDI devices that are plugged in but belong to no control surface: input and ' +
+        'output ports paired by name, with the built-in template that fits (`templateId`) when ' +
+        'there is one. `ignored` devices were dismissed. Changes are pushed on the `surfaces` ' +
+        'WebSocket topic as `pending` events.',
+      tags: ['Surfaces'],
+      auth: { permission: 'surfaces.configure' },
+      response: pendingConsolesSchema,
+      handler: () => surfaces.pending(),
+    }),
+
+    defineRoute({
+      method: 'PUT',
+      path: '/surfaces/pending/ignore',
+      summary: 'Dismiss a waiting device, or take the dismissal back',
+      description:
+        'Remembers (by port name, across restarts) that this device should not be offered for ' +
+        'set-up, or forgets it again with `ignored: false`.',
+      tags: ['Surfaces'],
+      auth: { permission: 'surfaces.configure' },
+      body: ignoredConsoleSchema.extend({ ignored: z.boolean() }),
+      response: pendingConsolesSchema,
+      handler: ({ body }) => {
+        const { ignored, ...entry } = body;
+        return surfaces.setIgnored(entry, ignored);
+      },
     }),
 
     defineRoute({

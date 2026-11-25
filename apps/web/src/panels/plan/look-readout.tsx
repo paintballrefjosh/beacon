@@ -24,6 +24,8 @@ function write(node: HTMLElement, look: FixtureLook | undefined): void {
 export interface PlanLookReadoutProps {
   fixtures: readonly Pick<Fixture, 'id' | 'number' | 'name'>[];
   store: FixtureLookStore;
+  /** Fixtures Live holds values on (`data-live-held`). */
+  liveHeld?: ReadonlySet<string>;
 }
 
 /**
@@ -33,7 +35,7 @@ export interface PlanLookReadoutProps {
  * at most every 150 ms and only touches the fixtures that changed, so it costs next to nothing
  * even for a few hundred fixtures at the full 30 Hz stream.
  */
-export function PlanLookReadout({ fixtures, store }: PlanLookReadoutProps) {
+export function PlanLookReadout({ fixtures, store, liveHeld }: PlanLookReadoutProps) {
   const nodes = useRef(new Map<string, HTMLLIElement>());
   /** The look last written per fixture, to skip untouched ones. */
   const written = useRef(new Map<string, FixtureLook | undefined>());
@@ -94,6 +96,7 @@ export function PlanLookReadout({ fixtures, store }: PlanLookReadoutProps) {
           data-fixture-id={fixture.id}
           data-fixture-number={fixture.number}
           data-fixture-name={fixture.name}
+          data-live-held={liveHeld?.has(fixture.id) ? 'true' : undefined}
         />
       ))}
     </ul>

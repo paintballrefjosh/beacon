@@ -71,12 +71,12 @@ export function layoutForRole(role: Role | null): LayoutSpec {
  * should run the full height is added before the panel that splits the main area above it.
  */
 export const PAGE_LAYOUTS = {
-  // The patch table first; the library and the add form share the right column (30%) and the
-  // fixture details sit under the table.
+  // The patch table first; the library takes the right column (30%) and the fixture details sit
+  // under the table. Adding fixtures is a popup (the Library's Patch fixture button, a double-click
+  // on a free address, the Add fixtures buttons); the Add Fixtures panel is still in the Add panel menu.
   patch: [
     { panel: 'patch' },
     { panel: 'library', reference: 'patch', direction: 'right', ratio: 0.3 },
-    { panel: 'patchAdd', reference: 'library', direction: 'within', inactive: true },
     { panel: 'artnetDevices', reference: 'library', direction: 'within', inactive: true },
     { panel: 'fixtureDetails', reference: 'patch', direction: 'below', ratio: 0.35 },
   ],

@@ -306,14 +306,16 @@ test('keyboard on the grid and inline edits in Fixture Details', async ({ page }
   await page.getByTestId('patch-view-toggle').getByRole('button', { name: 'Grid' }).click();
 });
 
-test('Library: Use in patch loads the type into Add Fixtures', async ({ page }) => {
+test('Library: Patch fixture loads the type and mode into the open Add Fixtures panel', async ({
+  page,
+}) => {
   await signIn(page, 'Admin', '1234');
   await openPatchPage(page);
   await addPanel(page, /^Fixture Library/);
   await page.getByRole('tab', { name: 'This venue' }).click();
   await page.getByRole('button', { name: /^LED Par/ }).click();
-  await page.getByRole('tab', { name: /Extended/ }).click();
-  await page.getByRole('button', { name: 'Use in patch' }).click();
+  await page.getByRole('combobox', { name: 'Channel configuration' }).selectOption({ index: 1 });
+  await page.getByRole('button', { name: 'Patch fixture' }).click();
   // The Add Fixtures panel is on screen with the type and the mode chosen in the Library.
   await dockTab(page, 'Add Fixtures').first().click();
   const form = page.getByTestId('patch-add-form');

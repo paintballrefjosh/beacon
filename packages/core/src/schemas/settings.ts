@@ -4,6 +4,7 @@ import { showIdSchema } from '../ids.js';
 import { timestampSchema } from './common.js';
 import { backFromFirstSchema } from './cuelist.js';
 import { inputSourceSchema } from './hardware.js';
+import { ignoredConsoleSchema } from './surface.js';
 import { defaultOutputConfig, outputConfigSchema } from './output.js';
 
 /** Default bind address: loopback only (SPEC §9.1, §14). LAN access is an explicit Admin setting. */
@@ -129,6 +130,8 @@ const managedSettingsSchema = z.object({
    * Beacon as merge sources, with their channel triggers. Changed by `input.*` commands.
    */
   inputs: z.array(inputSourceSchema).default([]),
+  /** MIDI devices the user dismissed from the "console waiting to be set up" alert (by port name). */
+  'surfaces.ignoredPorts': z.array(ignoredConsoleSchema).default([]),
 });
 
 export const settingsSchema = writableSettingsSchema.extend(managedSettingsSchema.shape);

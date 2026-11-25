@@ -79,8 +79,8 @@ test('an Operator lands on Service and runs the service with GO', async ({ page 
   await expect(page.getByText(/BLACKOUT: all output/)).toHaveCount(0);
 
   // Show Lock is one tap, with a clear state and who turned it on.
-  await page.getByRole('button', { name: 'Show Lock off' }).first().click();
-  const locked = page.getByRole('button', { name: 'Show Locked' }).first();
+  await page.getByRole('button', { name: 'Show unlocked' }).first().click();
+  const locked = page.getByRole('button', { name: 'Show locked' }).first();
   await expect(locked).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('[data-role="lock-info"]')).toContainText('Locked by Sarah');
   await expect(locked).toHaveAttribute('title', /Locked by Sarah/);
@@ -116,7 +116,7 @@ test('an Operator lands on Service and runs the service with GO', async ({ page 
   await shot(page, 'service-house-restored');
 
   await locked.click();
-  await expect(page.getByRole('button', { name: 'Show Lock off' }).first()).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Show unlocked' }).first()).toBeVisible();
 
   // Release All asks first.
   await page.getByRole('button', { name: 'Release all' }).click();

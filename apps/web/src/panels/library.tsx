@@ -23,19 +23,20 @@ import { copyForEditing } from '../lib/profile-edit.js';
 import { useDebounced } from '../lib/use-debounced.js';
 import { profileEditorRequest } from '../state/profile-editor.js';
 import { Button } from '../ui/button.js';
+import { ContextMenu } from '../ui/context-menu.js';
+import type { ContextMenuItem } from '../ui/context-menu.js';
 import { ConfirmDialog } from '../ui/dialog.js';
 import controls from '../ui/controls.module.css';
 import { Field } from '../ui/field.js';
 import panel from '../ui/panel.module.css';
 import { BookIcon, UploadIcon } from '../ui/rig-icons.js';
 import { useToast } from '../ui/toast.js';
-import { AddFixturesDialog } from './add-fixtures-dialog.js';
-import type { FixtureChoice } from './add-fixtures-dialog.js';
+import { AddFixturesHost } from './add-fixtures-dialog.js';
 import { LibraryImportDialog } from './library-import-dialog.js';
 import styles from './library.module.css';
 import { focusOrOpenPanel } from './open-panel.js';
 import { writePatchDrag } from '../lib/patch-dnd.js';
-import { patchAddStore } from '../state/patch-add.js';
+import { openAddFixtures } from '../state/add-fixtures-popup.js';
 import { definePanel } from './panel-definition.js';
 import type { PanelProps } from './panel-definition.js';
 import { ProfileDetails } from './profile-details.js';
@@ -46,6 +47,10 @@ type Confirm =
   | { kind: 'deleteMine'; entry: LibraryEntry }
   | { kind: 'deleteVenue'; profile: FixtureProfile }
   | null;
+
+/** The mode a drag carries: the one chosen in the details, kept inside the type's mode list. */
+const dragModeIndex = (wanted: number, count: number): number =>
+  Math.max(0, Math.min(wanted, count - 1));
 
 /** Fixture Library: browse the shared libraries, look at any fixture's channels, import files. */
 function LibraryPanel(props: PanelProps) {
@@ -67,7 +72,8 @@ function LibraryPanel(props: PanelProps) {
   const [modeIndex, setModeIndex] = useState(0);
   const [dropped, setDropped] = useState<File | null>(null);
   const [dragging, setDragging] = useState(false);
-  const [addChoice, setAddChoice] = useState<FixtureChoice | null>(null);
+  /** The actions menu of a result row: at the pointer (right-click) or under its "..." button. */
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
   const [confirm, setConfirm] = useState<Confirm>(null);
   const [busy, setBusy] = useState(false);
   const [confirmError, setConfirmError] = useState<string | null>(null);
@@ -108,17 +114,53 @@ function LibraryPanel(props: PanelProps) {
   const openEditor = () =>
     focusOrOpenPanel(props.containerApi, 'profileEditor', t('profileEditor.panelTitle'));
 
-  /** "Use in patch": hand the chosen type and mode to the Add fixtures panel and show it. */
-  const sendToPatch = () => {
+  /**
+   * "Patch fixture": open Add fixtures with the chosen type and the mode being looked at. When the
+   * Add Fixtures panel is the one open it gets them instead, and is brought to the front.
+   */
+  const patchFixture = () => {
     if (!selected) return;
-    patchAddStore.useProfile(
-      selected.scope === 'venue'
-        ? { kind: 'venue', profileId: selected.profileId }
-        : { kind: 'library', key: selected.key },
+    const where = openAddFixtures({
+      choice:
+        selected.scope === 'venue'
+          ? { kind: 'venue', profileId: selected.profileId }
+          : { kind: 'library', key: selected.key },
       modeIndex,
-    );
-    focusOrOpenPanel(props.containerApi, 'patchAdd', t('patchAdd.panelTitle'));
+    });
+    if (where === 'panel') {
+      focusOrOpenPanel(props.containerApi, 'patchAdd', t('patchAdd.panelTitle'));
+    }
   };
+
+  /** Pick a row and open its actions menu (right-click, or the "..." button). */
+  const openRowMenu = (row: NonNullable<Selected>, x: number, y: number) => {
+    const same =
+      selected?.scope === row.scope &&
+      (row.scope === 'library'
+        ? selected.scope === 'library' && selected.key === row.key
+        : selected.scope === 'venue' && selected.profileId === row.profileId);
+    if (!same) {
+      setSelected(row);
+      setModeIndex(0);
+    }
+    setMenu({ x, y });
+  };
+  const rowMenuButton = (row: NonNullable<Selected>) =>
+    canEditLibrary ? (
+      <button
+        type="button"
+        className={styles.rowMenu}
+        aria-label={t('libraryPanel.rowMenu')}
+        aria-haspopup="menu"
+        data-testid="library-row-menu"
+        onClick={(event) => {
+          const box = event.currentTarget.getBoundingClientRect();
+          openRowMenu(row, box.left, box.bottom + 4);
+        }}
+      >
+        …
+      </button>
+    ) : null;
 
   const editCopy = () => {
     if (!shownProfile) return;
@@ -208,19 +250,36 @@ function LibraryPanel(props: PanelProps) {
       ) : (
         <ul className={styles.list} aria-label={t('libraryPanel.listLabel')}>
           {results.map((entry) => (
-            <li key={entry.key}>
+            <li key={entry.key} className={styles.row}>
               <button
                 type="button"
                 className={styles.item}
+                onContextMenu={(event) => {
+                  if (!canEditLibrary) return;
+                  event.preventDefault();
+                  openRowMenu({ scope: 'library', key: entry.key }, event.clientX, event.clientY);
+                }}
                 draggable={canPatch}
-                onDragStart={(event) =>
-                  writePatchDrag(event.dataTransfer, {
-                    kind: 'profile',
-                    choice: { kind: 'library', key: entry.key },
-                    modeIndex:
-                      selected?.scope === 'library' && selected.key === entry.key ? modeIndex : 0,
-                  })
-                }
+                onDragStart={(event) => {
+                  const index = dragModeIndex(
+                    selected?.scope === 'library' && selected.key === entry.key ? modeIndex : 0,
+                    entry.modes.length,
+                  );
+                  const mode = entry.modes[index];
+                  writePatchDrag(
+                    event.dataTransfer,
+                    {
+                      kind: 'profile',
+                      choice: { kind: 'library', key: entry.key },
+                      modeIndex: index,
+                    },
+                    {
+                      footprint: mode?.footprint ?? 1,
+                      label: `${entry.manufacturer} ${entry.model}`,
+                      modeName: mode?.name ?? null,
+                    },
+                  );
+                }}
                 aria-current={selected?.scope === 'library' && selected.key === entry.key}
                 onClick={() => {
                   setSelected({ scope: 'library', key: entry.key });
@@ -240,6 +299,7 @@ function LibraryPanel(props: PanelProps) {
                   {t('libraryPanel.modeSummary', { count: entry.modes.length })}
                 </span>
               </button>
+              {rowMenuButton({ scope: 'library', key: entry.key })}
             </li>
           ))}
         </ul>
@@ -255,19 +315,36 @@ function LibraryPanel(props: PanelProps) {
     ) : (
       <ul className={styles.list} aria-label={t('libraryPanel.venueListLabel')}>
         {venueList.map((p) => (
-          <li key={p.id}>
+          <li key={p.id} className={styles.row}>
             <button
               type="button"
               className={styles.item}
+              onContextMenu={(event) => {
+                if (!canEditLibrary) return;
+                event.preventDefault();
+                openRowMenu({ scope: 'venue', profileId: p.id }, event.clientX, event.clientY);
+              }}
               draggable={canPatch}
-              onDragStart={(event) =>
-                writePatchDrag(event.dataTransfer, {
-                  kind: 'profile',
-                  choice: { kind: 'venue', profileId: p.id },
-                  modeIndex:
-                    selected?.scope === 'venue' && selected.profileId === p.id ? modeIndex : 0,
-                })
-              }
+              onDragStart={(event) => {
+                const index = dragModeIndex(
+                  selected?.scope === 'venue' && selected.profileId === p.id ? modeIndex : 0,
+                  p.modes.length,
+                );
+                const mode = p.modes[index];
+                writePatchDrag(
+                  event.dataTransfer,
+                  {
+                    kind: 'profile',
+                    choice: { kind: 'venue', profileId: p.id },
+                    modeIndex: index,
+                  },
+                  {
+                    footprint: mode?.footprint ?? 1,
+                    label: `${p.manufacturer} ${p.model}`,
+                    modeName: mode?.name ?? null,
+                  },
+                );
+              }}
               aria-current={selected?.scope === 'venue' && selected.profileId === p.id}
               onClick={() => {
                 setSelected({ scope: 'venue', profileId: p.id });
@@ -286,12 +363,53 @@ function LibraryPanel(props: PanelProps) {
                 {t('libraryPanel.modeSummary', { count: p.modes.length })}
               </span>
             </button>
+            {rowMenuButton({ scope: 'venue', profileId: p.id })}
           </li>
         ))}
       </ul>
     );
 
   const inUse = venueProfile ? (usage.get(venueProfile.id) ?? 0) : 0;
+
+  /** What can be done with the type in the selected row: the ways into the Profile Editor and the
+   *  library's housekeeping, which used to be buttons on the details card. */
+  const menuItems: ContextMenuItem[] = [];
+  if (canEditLibrary && selected) {
+    menuItems.push({
+      id: 'edit',
+      label: selected.scope === 'venue' ? t('libraryPanel.edit') : t('libraryPanel.editCopy'),
+      disabled: !shownProfile,
+      onSelect: editCopy,
+    });
+    if (selected.scope === 'venue') {
+      menuItems.push({
+        id: 'saveToMine',
+        label: t('libraryPanel.saveToMine'),
+        disabled: busy || !venueProfile,
+        onSelect: () => void saveVenueToMine(),
+      });
+      menuItems.push({
+        id: 'removeFromVenue',
+        label: t('libraryPanel.removeFromVenue'),
+        disabled: inUse > 0 || !venueProfile,
+        separatorBefore: true,
+        onSelect: () => {
+          setConfirmError(null);
+          if (venueProfile) setConfirm({ kind: 'deleteVenue', profile: venueProfile });
+        },
+      });
+    } else if (entryIsMine && mineEntry) {
+      menuItems.push({
+        id: 'deleteMine',
+        label: t('libraryPanel.deleteMine'),
+        separatorBefore: true,
+        onSelect: () => {
+          setConfirmError(null);
+          setConfirm({ kind: 'deleteMine', entry: mineEntry });
+        },
+      });
+    }
+  }
 
   return (
     // The whole panel accepts a dropped fixture file.
@@ -398,70 +516,25 @@ function LibraryPanel(props: PanelProps) {
             </p>
           ) : (
             <>
-              <div className={styles.actions}>
-                {canPatch ? (
-                  <Button variant="primary" onClick={sendToPatch}>
-                    {t('libraryPatch.useInPatch')}
-                  </Button>
-                ) : null}
-                {canPatch ? (
-                  <Button
-                    onClick={() =>
-                      setAddChoice(
-                        selected.scope === 'venue'
-                          ? { kind: 'venue', profileId: selected.profileId }
-                          : { kind: 'library', key: selected.key },
-                      )
-                    }
-                  >
-                    {t('libraryPanel.addFixtures')}
-                  </Button>
-                ) : null}
-                {canEditLibrary ? (
-                  <Button onClick={editCopy}>
-                    {selected.scope === 'venue'
-                      ? t('libraryPanel.edit')
-                      : t('libraryPanel.editCopy')}
-                  </Button>
-                ) : null}
-                {canEditLibrary && selected.scope === 'venue' ? (
-                  <Button disabled={busy} onClick={() => void saveVenueToMine()}>
-                    {t('libraryPanel.saveToMine')}
-                  </Button>
-                ) : null}
-                {canEditLibrary && selected.scope === 'venue' ? (
-                  <Button
-                    variant="danger"
-                    disabled={inUse > 0}
-                    title={
-                      inUse > 0 ? t('libraryPanel.cannotDeleteInUse', { count: inUse }) : undefined
-                    }
-                    onClick={() => {
-                      setConfirmError(null);
-                      if (venueProfile) setConfirm({ kind: 'deleteVenue', profile: venueProfile });
-                    }}
-                  >
-                    {t('libraryPanel.removeFromVenue')}
-                  </Button>
-                ) : null}
-                {canEditLibrary && selected.scope === 'library' && entryIsMine && mineEntry ? (
-                  <Button
-                    variant="danger"
-                    onClick={() => {
-                      setConfirmError(null);
-                      setConfirm({ kind: 'deleteMine', entry: mineEntry });
-                    }}
-                  >
-                    {t('libraryPanel.deleteMine')}
-                  </Button>
-                ) : null}
+              <div className={styles.detailScroll}>
+                <ProfileDetails
+                  profile={shownProfile}
+                  modeIndex={modeIndex}
+                  onModeIndexChange={setModeIndex}
+                  license={selected.scope === 'library' ? libraryFixture.data?.license : undefined}
+                />
               </div>
-              <ProfileDetails
-                profile={shownProfile}
-                modeIndex={modeIndex}
-                onModeIndexChange={setModeIndex}
-                license={selected.scope === 'library' ? libraryFixture.data?.license : undefined}
-              />
+              {canPatch ? (
+                <div className={styles.detailFooter}>
+                  <Button
+                    variant="primary"
+                    title={t('libraryPatch.patchFixtureHint')}
+                    onClick={patchFixture}
+                  >
+                    {t('libraryPatch.patchFixture')}
+                  </Button>
+                </div>
+              ) : null}
             </>
           )}
         </section>
@@ -473,13 +546,16 @@ function LibraryPanel(props: PanelProps) {
         initialFile={dropped}
         onEditRequested={openEditor}
       />
-      <AddFixturesDialog
-        open={addChoice !== null}
-        onOpenChange={(open) => {
-          if (!open) setAddChoice(null);
-        }}
-        initialChoice={addChoice ?? undefined}
-      />
+      <AddFixturesHost />
+      {menu && menuItems.length > 0 ? (
+        <ContextMenu
+          x={menu.x}
+          y={menu.y}
+          label={t('libraryPanel.rowMenuLabel')}
+          items={menuItems}
+          onClose={() => setMenu(null)}
+        />
+      ) : null}
       <ConfirmDialog
         open={confirm !== null}
         onOpenChange={(open) => {

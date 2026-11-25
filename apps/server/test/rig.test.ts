@@ -205,6 +205,38 @@ describe('fixture.add', () => {
     expect(await h.fixtures()).toEqual([]);
   });
 
+  it('refuses an overlap anywhere in a batch, and never moves anything to make room', async () => {
+    const h = await harness();
+    const par = rgbwPar();
+    const [blocker] = await addFixtures(h, par, { universe: 1, startAddress: 10, name: 'Blocker' });
+    // Three 4-channel fixtures from 1 take 1-4, 5-8, 9-12: the third is the one that hits 10.
+    const batch = await h.run<ErrorBody>('fixture.add', {
+      profileId: par.id,
+      modeId: par.modes[0]?.id,
+      count: 3,
+      universe: 1,
+      startAddress: 1,
+    });
+    expect(batch.status).toBe(409);
+    expect(batch.body.error.message).toContain('Blocker');
+    // Nothing was created and the fixture that was there did not move.
+    const after = await h.fixtures();
+    expect(after).toHaveLength(1);
+    expect(after[0]?.patch).toEqual({ universe: 1, address: 10 });
+    expect(after[0]?.id).toBe(blocker?.id);
+    // Past 512 without wrapping is refused too, even for a batch that starts in range.
+    const past = await h.run<ErrorBody>('fixture.add', {
+      profileId: par.id,
+      modeId: par.modes[0]?.id,
+      count: 3,
+      universe: 1,
+      startAddress: 505,
+      wrapUniverses: false,
+    });
+    expect(past.status).toBe(409);
+    expect(await h.fixtures()).toHaveLength(1);
+  });
+
   it('rejects overlaps (listing them) unless allowOverlap, and unknown profile or mode', async () => {
     const h = await harness();
     const par = rgbwPar();
@@ -358,6 +390,58 @@ describe('fixture.update, patch, unpatch', () => {
     expect(
       (await h.run('fixture.update', { updates: [{ id: a?.id, modeId: newId() }] })).status,
     ).toBe(404);
+  });
+
+  it('changes name, number, mode and address in one call: validated together, one undo step', async () => {
+    const h = await harness();
+    const par = rgbwPar();
+    const [a, b] = await addFixtures(h, par, { count: 2, universe: 1, startAddress: 1 });
+    // a at 1-4, b at 5-8. One call: a grows to 8 channels AND moves to 9 (fits only together).
+    await h.ok('fixture.update', {
+      updates: [
+        {
+          id: a?.id,
+          name: 'Front',
+          number: 77,
+          modeId: par.modes[1]?.id,
+          patch: { universe: 1, address: 9 },
+        },
+      ],
+    });
+    const after = (await h.get<Fixture[]>('/fixtures')).body.find((f) => f.id === a?.id);
+    expect(after).toMatchObject({
+      name: 'Front',
+      number: 77,
+      modeId: par.modes[1]?.id,
+      patch: { universe: 1, address: 9 },
+    });
+    // Undo restores every field at once.
+    expect((await h.ok<{ applied: number }>('undo')).applied).toBe(1);
+    const undone = (await h.get<Fixture[]>('/fixtures')).body.find((f) => f.id === a?.id);
+    expect(undone).toMatchObject({ modeId: par.modes[0]?.id, patch: { universe: 1, address: 1 } });
+    expect(undone?.name).toBe(a?.name);
+
+    // An address on top of b is refused with the overlap, and nothing changes (not even the name).
+    const clash = await h.run<ErrorBody>('fixture.update', {
+      updates: [{ id: a?.id, name: 'Nope', patch: { universe: 1, address: 5 } }],
+    });
+    expect(clash.status).toBe(409);
+    expect(clash.body.error.details).toHaveProperty('overlaps');
+    expect((await h.get<Fixture[]>('/fixtures')).body.find((f) => f.id === a?.id)?.name).toBe(
+      a?.name,
+    );
+    // Past 512 is refused too; null unpatches.
+    expect(
+      (
+        await h.run('fixture.update', {
+          updates: [{ id: b?.id, patch: { universe: 1, address: 510 } }],
+        })
+      ).status,
+    ).toBe(409);
+    await h.ok('fixture.update', { updates: [{ id: b?.id, patch: null }] });
+    expect(
+      (await h.get<Fixture[]>('/fixtures')).body.find((f) => f.id === b?.id)?.patch,
+    ).toBeNull();
   });
 
   it('patches explicitly and sequentially, and unpatches', async () => {

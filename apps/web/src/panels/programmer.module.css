@@ -50,6 +50,53 @@
   color: var(--warn);
 }
 
+/* ---- Live is holding the selection -------------------------------------------------------- */
+
+/* A cue is being edited but Live holds values on the selected fixtures and has priority: the
+   warning card. It pulses for a few seconds when it appears, then stays as it is. */
+.liveCard {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  background: var(--warn-bg);
+  border: 2px solid var(--warn);
+  border-radius: var(--radius-md);
+  color: var(--text);
+  font-size: var(--text-sm);
+  animation: liveCardPulse 1.2s ease-in-out 3;
+}
+
+.liveCard > svg {
+  flex: none;
+  color: var(--warn);
+}
+
+.liveCardText {
+  flex: 1 1 240px;
+  min-width: 0;
+  margin: 0;
+}
+
+@keyframes liveCardPulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+  50% {
+    background: color-mix(in srgb, var(--warn) 30%, var(--warn-bg));
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--warn) 45%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .liveCard {
+    animation: none;
+  }
+}
+
 /* ---- header -------------------------------------------------------------------------------- */
 
 .header {

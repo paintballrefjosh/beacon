@@ -85,6 +85,11 @@ export const surfaceEventSchema = z.discriminatedUnion('type', [
   }),
   z.object({ type: z.literal('learned'), surfaceId: z.string(), binding: bindingSchema }),
   z.object({
+    type: z.literal('pending'),
+    consoles: z.array(z.unknown()),
+    ignored: z.array(z.unknown()),
+  }),
+  z.object({
     type: z.literal('input'),
     surfaceId: z.string(),
     event: z.object({

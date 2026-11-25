@@ -5,7 +5,8 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { fixtureDetailsPanel } from '../src/panels/fixture-details.js';
 import type { PanelProps } from '../src/panels/panel-definition.js';
 import { fixtureSelection } from '../src/state/selection.js';
-import { FakeRig, makeFixture, makeProfile, renderSignedIn } from './rig-helpers.js';
+import { unsavedGuards } from '../src/state/unsaved-guard.js';
+import { FakeRig, makeFixture, makeProfile, overlapError, renderSignedIn } from './rig-helpers.js';
 
 const FixtureDetails = fixtureDetailsPanel.component;
 const panelProps = {} as PanelProps;
@@ -128,87 +129,239 @@ describe('Fixture Details', () => {
   });
 
   describe('as an admin', () => {
-    it('renames the fixture inline', async () => {
+    it('stages edits and applies them with Save as ONE fixture.update', async () => {
       const user = userEvent.setup();
       const r = rig(front1);
       renderSignedIn(<FixtureDetails {...panelProps} />, { rig: r });
       select(front1);
-      const name = await screen.findByLabelText('Name');
+      const save = await screen.findByTestId('fixture-details-save');
+      // Nothing to save yet, and no "Edit" button: the fields are the editor.
+      expect(save).toBeDisabled();
+      expect(screen.queryByTestId('fixture-details-edit')).toBeNull();
+      expect(screen.queryByText('Unsaved changes')).toBeNull();
+
+      const name = screen.getByLabelText('Name');
       await user.clear(name);
-      await user.type(name, 'Stage Left{Enter}');
+      await user.type(name, 'Stage Left');
+      await user.clear(screen.getByLabelText('Number'));
+      await user.type(screen.getByLabelText('Number'), '150');
+      await user.selectOptions(screen.getByLabelText('Mode'), profile.modes[1]!.id);
+      await user.type(screen.getByLabelText('Tags'), 'front, wash');
+      await user.clear(screen.getByLabelText('Address'));
+      await user.type(screen.getByLabelText('Address'), '3.045');
+      // Still nothing sent; the panel says so.
+      expect(r.calls).toHaveLength(0);
+      expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+      expect(screen.getByTestId('fixture-range')).toHaveTextContent('3.045–3.051');
+      expect(save).toBeEnabled();
+
+      await user.click(save);
       await waitFor(() => expect(r.callsOf('fixture.update')).toHaveLength(1));
+      // One command carries every change: this is the single undo step.
+      expect(r.calls).toHaveLength(1);
       expect(r.callsOf('fixture.update')[0]?.input).toEqual({
-        updates: [{ id: front1.id, name: 'Stage Left' }],
+        updates: [
+          {
+            id: front1.id,
+            name: 'Stage Left',
+            number: 150,
+            modeId: profile.modes[1]!.id,
+            tags: ['front', 'wash'],
+            patch: { universe: 3, address: 45 },
+          },
+        ],
       });
+      await waitFor(() => expect(screen.queryByText('Unsaved changes')).toBeNull());
     });
 
-    it('renumbers, with an inline error for a bad number', async () => {
-      const user = userEvent.setup();
-      const r = rig(front1);
-      renderSignedIn(<FixtureDetails {...panelProps} />, { rig: r });
-      select(front1);
-      const number = await screen.findByLabelText('Number');
-      await user.clear(number);
-      await user.type(number, 'abc{Enter}');
-      expect(await screen.findByRole('alert')).toHaveTextContent(/whole number/i);
-      expect(r.callsOf('fixture.update')).toHaveLength(0);
-      await user.clear(number);
-      await user.type(number, '150{Enter}');
-      await waitFor(() => expect(r.callsOf('fixture.update')).toHaveLength(1));
-      expect(r.callsOf('fixture.update')[0]?.input).toEqual({
-        updates: [{ id: front1.id, number: 150 }],
-      });
-    });
-
-    it('re-addresses with a universe.address value, and unpatches when it is cleared', async () => {
+    it('unpatches when the address is cleared, and Revert puts the saved values back', async () => {
       const user = userEvent.setup();
       const r = rig(front1);
       renderSignedIn(<FixtureDetails {...panelProps} />, { rig: r });
       select(front1);
       const address = await screen.findByLabelText('Address');
       await user.clear(address);
-      await user.type(address, '3.045{Enter}');
-      await waitFor(() => expect(r.callsOf('fixture.patch')).toHaveLength(1));
-      expect(r.callsOf('fixture.patch')[0]?.input).toEqual({
-        assignments: [{ id: front1.id, universe: 3, address: 45 }],
-        allowOverlap: false,
-      });
-      await user.clear(address);
-      await user.keyboard('{Enter}');
-      await waitFor(() => expect(r.callsOf('fixture.unpatch')).toHaveLength(1));
-    });
-
-    it('changes the mode and the tags', async () => {
-      const user = userEvent.setup();
-      const r = rig(front1);
-      renderSignedIn(<FixtureDetails {...panelProps} />, { rig: r });
-      select(front1);
-      await user.selectOptions(await screen.findByLabelText('Mode'), profile.modes[1]!.id);
+      expect(screen.getByTestId('fixture-range')).toHaveTextContent('Unpatched');
+      await user.click(screen.getByRole('button', { name: 'Revert' }));
+      expect(screen.getByLabelText('Address')).toHaveValue('1.001');
+      expect(screen.queryByText('Unsaved changes')).toBeNull();
+      await user.clear(screen.getByLabelText('Address'));
+      await user.click(screen.getByTestId('fixture-details-save'));
       await waitFor(() => expect(r.callsOf('fixture.update')).toHaveLength(1));
       expect(r.callsOf('fixture.update')[0]?.input).toEqual({
-        updates: [{ id: front1.id, modeId: profile.modes[1]!.id }],
-      });
-      const tags = screen.getByLabelText('Tags');
-      await user.type(tags, 'front, wash{Enter}');
-      await waitFor(() => expect(r.callsOf('fixture.update')).toHaveLength(2));
-      expect(r.callsOf('fixture.update')[1]?.input).toEqual({
-        updates: [{ id: front1.id, tags: ['front', 'wash'] }],
+        updates: [{ id: front1.id, patch: null }],
       });
     });
 
-    it('opens the full edit dialog', async () => {
+    it('shows a taken number and an address in use inline, and will not save them', async () => {
       const user = userEvent.setup();
-      renderSignedIn(<FixtureDetails {...panelProps} />, { rig: rig(front1) });
+      const r = rig(front1, front2);
+      renderSignedIn(<FixtureDetails {...panelProps} />, { rig: r });
       select(front1);
-      await user.click(await screen.findByTestId('fixture-details-edit'));
-      expect(
-        await screen.findByRole('dialog', { name: 'Edit fixture 101 Front 1' }),
-      ).toBeInTheDocument();
+      const number = await screen.findByLabelText('Number');
+      await user.clear(number);
+      await user.type(number, '102');
+      expect(number).toHaveAttribute('aria-invalid', 'true');
+      expect(await screen.findByRole('alert')).toHaveTextContent(/already used/i);
+      expect(screen.getByTestId('fixture-details-save')).toBeDisabled();
+      await user.clear(number);
+      await user.type(number, '101');
+      await waitFor(() => expect(number).not.toHaveAttribute('aria-invalid'));
+
+      // front2 is at 2.010-2.012; 2.011 would sit on top of it.
+      const address = screen.getByLabelText('Address');
+      await user.clear(address);
+      await user.type(address, '2.011');
+      expect(address).toHaveAttribute('aria-invalid', 'true');
+      expect(screen.getByRole('alert')).toHaveTextContent('Overlaps with 102 Front 2');
+      expect(screen.getByTestId('fixture-details-save')).toBeDisabled();
+      await user.clear(address);
+      await user.type(address, '2.510');
+      await waitFor(() => expect(screen.getByTestId('fixture-details-save')).toBeEnabled());
+      expect(r.calls).toHaveLength(0);
+    });
+
+    it('shows the server refusal on the field and stays unsaved', async () => {
+      const user = userEvent.setup();
+      const r = rig(front1, front2);
+      r.on('fixture.update', () => {
+        throw overlapError(front1, front2);
+      });
+      renderSignedIn(<FixtureDetails {...panelProps} />, { rig: r });
+      select(front1);
+      const address = await screen.findByLabelText('Address');
+      await user.clear(address);
+      await user.type(address, '5.001');
+      await user.click(screen.getByTestId('fixture-details-save'));
+      await waitFor(() => expect(r.callsOf('fixture.update')).toHaveLength(1));
+      expect(await screen.findByRole('alert')).toHaveTextContent(/overlap/i);
+      expect(address).toHaveAttribute('aria-invalid', 'true');
+      // Still staged: the user can fix it and try again.
+      expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+      expect(address).toHaveValue('5.001');
+    });
+
+    it('deletes from the top right, after a confirmation', async () => {
+      const user = userEvent.setup();
+      const r = rig(front1, front2);
+      renderSignedIn(<FixtureDetails {...panelProps} />, { rig: r });
+      select(front1);
+      const del = await screen.findByTestId('fixture-details-delete');
+      // In the header with the title, not in the footer with Save.
+      expect(del.closest('header')).toBe(
+        screen.getByRole('heading', { level: 2 }).closest('header'),
+      );
+      await user.click(del);
+      const dialog = await screen.findByRole('dialog');
+      expect(r.callsOf('fixture.delete')).toHaveLength(0);
+      await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+      await waitFor(() => expect(r.callsOf('fixture.delete')).toHaveLength(1));
+      expect(r.callsOf('fixture.delete')[0]?.input).toEqual({ ids: [front1.id] });
+      expect(fixtureSelection.get()).toEqual([]);
+    });
+
+    describe('leaving with unsaved changes', () => {
+      async function dirtyFront1() {
+        const user = userEvent.setup();
+        const r = rig(front1, front2);
+        renderSignedIn(<FixtureDetails {...panelProps} />, { rig: r });
+        select(front1);
+        const name = await screen.findByLabelText('Name');
+        await user.clear(name);
+        await user.type(name, 'Renamed');
+        return { user, r };
+      }
+
+      it('asks when another fixture is selected; Cancel keeps the fixture and the selection', async () => {
+        const { user, r } = await dirtyFront1();
+        select(front2);
+        const dialog = await screen.findByRole('dialog', { name: 'Unsaved changes' });
+        await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+        // The shared selection goes back, so every panel agrees on what is being edited.
+        await waitFor(() => expect(fixtureSelection.get()).toEqual([front1.id]));
+        expect(screen.queryByRole('dialog')).toBeNull();
+        expect(screen.getByLabelText('Name')).toHaveValue('Renamed');
+        expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('101 Front 1');
+        expect(r.calls).toHaveLength(0);
+      });
+
+      it('Discard drops the edits and shows the new selection', async () => {
+        const { user, r } = await dirtyFront1();
+        select(front2);
+        const dialog = await screen.findByRole('dialog', { name: 'Unsaved changes' });
+        await user.click(within(dialog).getByRole('button', { name: 'Discard' }));
+        await waitFor(() =>
+          expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('102 Front 2'),
+        );
+        expect(screen.getByLabelText('Name')).toHaveValue('Front 2');
+        expect(fixtureSelection.get()).toEqual([front2.id]);
+        expect(r.calls).toHaveLength(0);
+      });
+
+      it('Apply saves one update, then shows the new selection', async () => {
+        const { user, r } = await dirtyFront1();
+        select(front2);
+        const dialog = await screen.findByRole('dialog', { name: 'Unsaved changes' });
+        await user.click(within(dialog).getByRole('button', { name: 'Apply' }));
+        await waitFor(() => expect(r.callsOf('fixture.update')).toHaveLength(1));
+        expect(r.callsOf('fixture.update')[0]?.input).toEqual({
+          updates: [{ id: front1.id, name: 'Renamed' }],
+        });
+        await waitFor(() =>
+          expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('102 Front 2'),
+        );
+        expect(fixtureSelection.get()).toEqual([front2.id]);
+      });
+
+      it('Apply that is refused stays on the fixture, with the error showing', async () => {
+        const { user, r } = await dirtyFront1();
+        r.on('fixture.update', () => {
+          throw overlapError(front1, front2);
+        });
+        select(front2);
+        const dialog = await screen.findByRole('dialog', { name: 'Unsaved changes' });
+        await user.click(within(dialog).getByRole('button', { name: 'Apply' }));
+        await waitFor(() => expect(fixtureSelection.get()).toEqual([front1.id]));
+        expect(screen.getByLabelText('Name')).toHaveValue('Renamed');
+        expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+      });
+
+      it('also asks for a multi-selection, and when the page or the panel is left', async () => {
+        const { user } = await dirtyFront1();
+        select(front1, front2);
+        const dialog = await screen.findByRole('dialog', { name: 'Unsaved changes' });
+        await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+        await waitFor(() => expect(fixtureSelection.get()).toEqual([front1.id]));
+
+        // Switching page or closing the panel goes through the same guard.
+        expect(unsavedGuards.anyDirty()).toBe(true);
+        const leaving = unsavedGuards.confirmLeave();
+        const prompt = await screen.findByRole('dialog', { name: 'Unsaved changes' });
+        await user.click(within(prompt).getByRole('button', { name: 'Cancel' }));
+        expect(await leaving).toBe(false);
+        const again = unsavedGuards.confirmLeave();
+        const second = await screen.findByRole('dialog', { name: 'Unsaved changes' });
+        await user.click(within(second).getByRole('button', { name: 'Discard' }));
+        expect(await again).toBe(true);
+        expect(unsavedGuards.anyDirty()).toBe(false);
+      });
+
+      it('does not ask when nothing was changed', async () => {
+        const user = userEvent.setup();
+        renderSignedIn(<FixtureDetails {...panelProps} />, { rig: rig(front1, front2) });
+        select(front1);
+        await user.type(await screen.findByLabelText('Name'), 'x{Backspace}');
+        select(front2);
+        await waitFor(() =>
+          expect(screen.getByRole('heading', { level: 2 })).toHaveTextContent('102 Front 2'),
+        );
+        expect(screen.queryByRole('dialog')).toBeNull();
+      });
     });
   });
 
   describe('with several fixtures selected', () => {
-    it('summarises them and applies bulk fields to all', async () => {
+    it('summarises them and stages bulk fields, saved together as one update', async () => {
       const user = userEvent.setup();
       const r = rig(front1, front2, spot);
       renderSignedIn(<FixtureDetails {...panelProps} />, { rig: r });
@@ -221,13 +374,17 @@ describe('Fixture Details', () => {
       expect(multi).toHaveTextContent('1, 2');
       expect(multi).toHaveTextContent('6 channels');
       // Same type: the mode can be changed for all.
-      expect(screen.getByLabelText('Mode')).toBeInTheDocument();
-      await user.type(screen.getByLabelText('Tags'), 'house{Enter}');
+      await user.selectOptions(screen.getByLabelText('Mode'), profile.modes[1]!.id);
+      await user.type(screen.getByLabelText('Tags'), 'house');
+      expect(r.calls).toHaveLength(0);
+      expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+      await user.click(screen.getByTestId('fixture-details-save'));
       await waitFor(() => expect(r.callsOf('fixture.update')).toHaveLength(1));
+      expect(r.calls).toHaveLength(1);
       expect(r.callsOf('fixture.update')[0]?.input).toEqual({
         updates: [
-          { id: front1.id, tags: ['house'] },
-          { id: front2.id, tags: ['house'] },
+          { id: front1.id, modeId: profile.modes[1]!.id, tags: ['house'] },
+          { id: front2.id, modeId: profile.modes[1]!.id, tags: ['house'] },
         ],
       });
     });
@@ -243,6 +400,18 @@ describe('Fixture Details', () => {
       expect(await screen.findByTestId('fixture-details-empty')).toBeInTheDocument();
       expect(fixtureSelection.get()).toEqual([]);
     });
+
+    it('deletes all of them after a confirmation', async () => {
+      const user = userEvent.setup();
+      const r = rig(front1, front2);
+      renderSignedIn(<FixtureDetails {...panelProps} />, { rig: r });
+      select(front1, front2);
+      await user.click(await screen.findByTestId('fixture-details-delete'));
+      const dialog = await screen.findByRole('dialog');
+      await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
+      await waitFor(() => expect(r.callsOf('fixture.delete')).toHaveLength(1));
+      expect(r.callsOf('fixture.delete')[0]?.input).toEqual({ ids: [front1.id, front2.id] });
+    });
   });
 
   describe('as a viewer', () => {
@@ -254,7 +423,10 @@ describe('Fixture Details', () => {
       expect(screen.getByLabelText('Address')).toBeDisabled();
       expect(screen.getByLabelText('Mode')).toBeDisabled();
       expect(screen.getByLabelText('Tags')).toBeDisabled();
-      expect(screen.queryByTestId('fixture-details-edit')).toBeNull();
+      // The same layout, without Delete, Save, Revert or an Unsaved marker.
+      expect(screen.queryByTestId('fixture-details-delete')).toBeNull();
+      expect(screen.queryByTestId('fixture-details-save')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Revert' })).toBeNull();
       expect(screen.getByText('Read only')).toBeInTheDocument();
       expect(screen.getByTestId('fixture-channels')).toBeInTheDocument();
     });

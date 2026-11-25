@@ -2,11 +2,12 @@ import { act, createEvent, fireEvent, render, screen, within } from '@testing-li
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { PATCH_DND_TYPE } from '../src/lib/patch-dnd.js';
+import { PATCH_DND_TYPE, patchDragStore } from '../src/lib/patch-dnd.js';
 import type { PatchDragPayload } from '../src/lib/patch-dnd.js';
 import { buildRows } from '../src/lib/patch-rows.js';
 import type { PatchRow } from '../src/lib/patch-rows.js';
 import { PatchGrid } from '../src/panels/patch-grid.js';
+import { addFixturesPopup } from '../src/state/add-fixtures-popup.js';
 import { patchAddStore } from '../src/state/patch-add.js';
 import { makeFixture, makeProfile } from './rig-helpers.js';
 
@@ -79,8 +80,14 @@ const cell = (container: HTMLElement, address: number) =>
   container.querySelector<HTMLElement>(`[data-address="${address}"]`)!;
 const fixtureButton = (name: RegExp) => screen.getByRole('button', { name });
 
-beforeEach(() => patchAddStore.reset());
-afterEach(() => patchAddStore.reset());
+beforeEach(() => {
+  patchAddStore.reset();
+  patchDragStore.set(null);
+});
+afterEach(() => {
+  patchAddStore.reset();
+  patchDragStore.set(null);
+});
 
 describe('PatchGrid: tabs and cells', () => {
   it('has a tab per universe in use with its fixture count and a conflict badge', () => {
@@ -362,6 +369,31 @@ describe('PatchGrid: editing, keyboard and prefill', () => {
     close();
   });
 
+  it('opens the Add fixtures popup at a free cell on double-click, and leaves a fixture cell to the editor', async () => {
+    const user = userEvent.setup();
+    addFixturesPopup.reset();
+    const onEditRow = vi.fn();
+    const { container } = render(<Harness onEditRow={onEditRow} />);
+    await user.dblClick(cell(container, 77));
+    expect(addFixturesPopup.get()).toMatchObject({
+      open: true,
+      initial: { universe: 1, address: 77 },
+    });
+    expect(onEditRow).not.toHaveBeenCalled();
+    addFixturesPopup.reset();
+    await user.dblClick(cell(container, 11));
+    expect(addFixturesPopup.get().open).toBe(false);
+    expect(onEditRow).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not open the popup on double-click for people who cannot edit', async () => {
+    const user = userEvent.setup();
+    addFixturesPopup.reset();
+    const { container } = render(<Harness canEdit={false} />);
+    await user.dblClick(cell(container, 77));
+    expect(addFixturesPopup.get().open).toBe(false);
+  });
+
   it('does not prefill for people who cannot edit', async () => {
     const user = userEvent.setup();
     const close = patchAddStore.registerOpen();
@@ -507,5 +539,126 @@ describe('PatchGrid: drag and drop', () => {
     const { container } = render(<Harness canEdit={false} onDropPayload={onDropPayload} />);
     dropOn(cell(container, 100), { kind: 'fixture', id: 'abc' });
     expect(onDropPayload).not.toHaveBeenCalled();
+  });
+});
+
+describe('PatchGrid: footprint while dragging a library type or an unpatched fixture', () => {
+  const dragOver = (target: HTMLElement) => {
+    const event = createEvent.dragOver(target);
+    Object.defineProperty(event, 'dataTransfer', {
+      value: { types: [PATCH_DND_TYPE], dropEffect: 'none' },
+    });
+    fireEvent(target, event);
+  };
+  const ghosts = (container: HTMLElement) =>
+    [...container.querySelectorAll('[data-ghost]')].map((c) =>
+      Number(c.getAttribute('data-address')),
+    );
+  const type = (footprint: number) =>
+    patchDragStore.set({ footprint, label: 'Acme Wash', modeName: 'Extended' });
+
+  it('outlines every address the type takes and says it fits', () => {
+    const { container } = render(<Harness onDropPayload={() => Promise.resolve(null)} />);
+    type(16);
+    dragOver(cell(container, 20));
+    expect(ghosts(container)).toEqual(Array.from({ length: 16 }, (_, i) => 20 + i));
+    expect(cell(container, 20)).toHaveAttribute('data-fit', 'ok');
+    const status = screen.getByTestId('patch-drop-status');
+    expect(status).toHaveAttribute('data-fit', 'ok');
+    expect(status).toHaveTextContent(
+      'Acme Wash, Extended mode: 1.020–1.035 (16 channels). Fits here.',
+    );
+  });
+
+  it('says which fixtures it overlaps', () => {
+    const { container } = render(<Harness onDropPayload={() => Promise.resolve(null)} />);
+    type(8);
+    dragOver(cell(container, 5)); // 5-12: Front 2 and Back are in the way
+    expect(cell(container, 12)).toHaveAttribute('data-fit', 'bad');
+    expect(screen.getByTestId('patch-drop-status')).toHaveAttribute('data-fit', 'bad');
+    expect(screen.getByTestId('patch-drop-status')).toHaveTextContent(
+      'Does not fit: overlaps Front 2, Back',
+    );
+  });
+
+  it('says how many channels are left when it runs past 512, and does not drop it', async () => {
+    const onDropPayload = vi.fn(() => Promise.resolve(null as string | null));
+    const { container } = render(<Harness onDropPayload={onDropPayload} />);
+    type(16);
+    dragOver(cell(container, 504));
+    expect(ghosts(container)).toEqual(Array.from({ length: 9 }, (_, i) => 504 + i));
+    expect(screen.getByTestId('patch-drop-status')).toHaveTextContent(
+      'needs 16 channels, only 9 left',
+    );
+    const event = createEvent.drop(cell(container, 504));
+    Object.defineProperty(event, 'dataTransfer', {
+      value: {
+        types: [PATCH_DND_TYPE],
+        getData: () =>
+          JSON.stringify({ kind: 'profile', choice: { kind: 'library', key: 'x' }, modeIndex: 0 }),
+      },
+    });
+    fireEvent(cell(container, 504), event);
+    expect(onDropPayload).not.toHaveBeenCalled();
+    expect(await screen.findByRole('alert')).toHaveTextContent('needs 16 channels, only 9 left');
+  });
+
+  it('ignores the fixture itself when it is an unpatched one being dropped', () => {
+    const { container } = render(<Harness onDropPayload={() => Promise.resolve(null)} />);
+    patchDragStore.set({ footprint: 3, label: '5 Spare', modeName: null, fixtureId: 'nope' });
+    dragOver(cell(container, 100));
+    expect(ghosts(container)).toEqual([100, 101, 102]);
+    expect(screen.getByTestId('patch-drop-status')).toHaveTextContent('5 Spare: 1.100–1.102');
+  });
+
+  it('keeps the single-cell outline when the drag does not say how big it is', () => {
+    const { container } = render(<Harness onDropPayload={() => Promise.resolve(null)} />);
+    dragOver(cell(container, 100));
+    expect(ghosts(container)).toEqual([100]);
+    expect(screen.queryByTestId('patch-drop-status')).toBeNull();
+  });
+
+  it('shows the same fit message while re-addressing a patched fixture by dragging', () => {
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        return this.getAttribute('role') === 'tabpanel'
+          ? ({ left: 0, top: 0, width: 702, height: 350, right: 702, bottom: 350 } as DOMRect)
+          : ({ left: 0, top: 0, width: 0, height: 0 } as DOMRect);
+      });
+    const { container } = render(<Harness onMove={() => Promise.resolve(null)} />);
+    const back = cell(container, 10);
+    fireEvent.pointerDown(back, { button: 0, pointerId: 1, clientX: 9 * 22 + 10, clientY: 10 });
+    // Over Front 1 and 2 (addresses 1-5): it overlaps them.
+    fireEvent.pointerMove(back, { pointerId: 1, clientX: 10, clientY: 10 });
+    expect(screen.getByTestId('patch-drop-status')).toHaveTextContent('overlaps Front 1, Front 2');
+    // Over free addresses (row 2): it fits (and does not collide with itself).
+    fireEvent.pointerMove(back, { pointerId: 1, clientX: 5 * 22 + 10, clientY: 22 + 10 });
+    expect(screen.getByTestId('patch-drop-status')).toHaveAttribute('data-fit', 'ok');
+    rect.mockRestore();
+  });
+});
+
+describe('PatchGrid: names of fixtures about to be added', () => {
+  it('draws each pending name in its first pending cell', () => {
+    const { container } = render(<Harness />);
+    act(() =>
+      patchAddStore.setPreview([
+        { universe: 1, start: 20, end: 23, label: 'Wash 7' },
+        { universe: 1, start: 24, end: 27, label: 'Wash 8' },
+        { universe: 2, start: 1, end: 4, label: 'Elsewhere' },
+      ]),
+    );
+    expect(cell(container, 20).querySelector('[data-pending-label]')).toHaveTextContent('Wash 7');
+    expect(cell(container, 24).querySelector('[data-pending-label]')).toHaveTextContent('Wash 8');
+    expect(cell(container, 21).querySelector('[data-pending-label]')).toBeNull();
+    expect(container.querySelectorAll('[data-pending-label]')).toHaveLength(2);
+  });
+
+  it('puts the name of a fixture that crosses a row in the first row only once per range', () => {
+    const { container } = render(<Harness />);
+    act(() => patchAddStore.setPreview([{ universe: 1, start: 31, end: 34, label: 'Long' }]));
+    expect(container.querySelectorAll('[data-pending-label]')).toHaveLength(1);
+    expect(cell(container, 31).querySelector('[data-pending-label]')).toHaveTextContent('Long');
   });
 });

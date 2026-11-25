@@ -95,13 +95,13 @@ test('an Operator screen follows masters, Show Lock, settings and the layout loc
 
   // Show Lock by somebody else: who and when are on the button and in the Service panel.
   await admin.rawCommand('show.lock', {});
-  const locked = page.getByRole('button', { name: 'Show Locked' }).first();
+  const locked = page.getByRole('button', { name: 'Show locked' }).first();
   await expect(locked).toBeVisible();
   await expect(locked).toHaveAttribute('title', /Locked by Admin at /);
   await expect(page.locator('[data-role="lock-info"]')).toContainText('Locked by Admin');
   await shot(page, 'service-lock-info');
   await admin.rawCommand('show.unlock', {});
-  await expect(page.getByRole('button', { name: 'Show Lock off' }).first()).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Show unlocked' }).first()).toBeVisible();
 
   // Settings every role reads: the Admin turns confirmation on, the Operator's button follows.
   await admin.rawCommand('settings.update', { 'playback.confirmRestoreHouse': true });

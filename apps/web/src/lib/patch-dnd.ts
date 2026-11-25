@@ -6,12 +6,61 @@ export const PATCH_DND_TYPE = 'application/x-beacon-patch';
 export type PatchDragPayload =
   { kind: 'fixture'; id: string } | { kind: 'profile'; choice: FixtureChoice; modeIndex: number };
 
+/**
+ * What the grid needs to show while something is dragged over it. Browsers only expose the
+ * types of the dragged data during `dragover` (the data itself is readable on drop), so the
+ * drag source says what it is carrying here, in a module-level store (pop-out windows share it,
+ * like the other stores) that the grid reads while the drag is over it.
+ */
+export interface PatchDragInfo {
+  /** Channels the dragged fixture takes. */
+  footprint: number;
+  /** What to call it: a fixture type (`Acme LED Par`) or a fixture (`3 Stage Left`). */
+  label: string;
+  /** The mode the drop would use; `null` for an unpatched fixture (its mode is already set). */
+  modeName: string | null;
+  /** The fixture being (re-)addressed, ignored when looking for overlaps. */
+  fixtureId?: string;
+}
+
+let activeDrag: PatchDragInfo | null = null;
+let listening = false;
+const dragListeners = new Set<() => void>();
+
+const clearOnEnd = () => {
+  patchDragStore.set(null);
+};
+
+export const patchDragStore = {
+  get: (): PatchDragInfo | null => activeDrag,
+  set: (info: PatchDragInfo | null): void => {
+    activeDrag = info;
+    // The drag ends wherever it is released (dragend fires on the source, bubbling to document).
+    if (typeof document !== 'undefined') {
+      if (info && !listening) {
+        document.addEventListener('dragend', clearOnEnd, true);
+        listening = true;
+      } else if (!info && listening) {
+        document.removeEventListener('dragend', clearOnEnd, true);
+        listening = false;
+      }
+    }
+    for (const l of dragListeners) l();
+  },
+  subscribe: (listener: () => void): (() => void) => {
+    dragListeners.add(listener);
+    return () => dragListeners.delete(listener);
+  },
+};
+
 export function writePatchDrag(
   transfer: Pick<DataTransfer, 'setData' | 'effectAllowed'>,
   payload: PatchDragPayload,
+  info?: PatchDragInfo,
 ): void {
   transfer.setData(PATCH_DND_TYPE, JSON.stringify(payload));
   transfer.effectAllowed = 'copyMove';
+  patchDragStore.set(info ?? null);
 }
 
 /** Is a patch drag being dragged over (only the type is readable before the drop)? */

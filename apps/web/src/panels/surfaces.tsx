@@ -20,9 +20,11 @@ import {
   surfaceUpdate,
 } from '../api/surfaces-contract.js';
 import type { SurfaceView } from '../api/surfaces-contract.js';
+import { useIgnoreConsole, usePendingConsoles } from '../api/pending-consoles.js';
 import { useCommand } from '../api/use-command.js';
 import { SurfaceActivity } from '../lib/surface-activity.js';
 import { controlFor, describeAction, describeFeedback, describeInput } from '../lib/surfaces.js';
+import { useSurfaceSetupRequest } from '../state/surface-setup.js';
 import { Button } from '../ui/button.js';
 import { ConfirmDialog } from '../ui/dialog.js';
 import controls from '../ui/controls.module.css';
@@ -31,6 +33,7 @@ import panel from '../ui/panel.module.css';
 import { useToast } from '../ui/toast.js';
 import { definePanel } from './panel-definition.js';
 import { BindingDialog, PresetDialog, SurfaceDialog } from './surfaces-dialogs.js';
+import type { SurfacePrefill } from './surfaces-dialogs.js';
 import { ControlMap } from './surfaces-layout.js';
 import { TargetPicker } from './surfaces-learn.js';
 import styles from './surfaces.module.css';
@@ -302,6 +305,56 @@ function SurfaceDetail(props: {
   );
 }
 
+/** The devices dismissed from the "not set up" alert, with a way to take that back. */
+function IgnoredDevices() {
+  const { t } = useTranslation();
+  const { ignored } = usePendingConsoles();
+  const ports = useSurfacePorts();
+  const unignore = useIgnoreConsole();
+  if (ignored.length === 0) return null;
+  const present = new Set(
+    [...(ports.data?.midi.inputs ?? []), ...(ports.data?.midi.outputs ?? [])].map((name) =>
+      name
+        .replace(/\s+\d+:\d+$/, '')
+        .replace(/^\d+-\s*/, '')
+        .trim()
+        .toLowerCase(),
+    ),
+  );
+  return (
+    <section
+      className={panel.section}
+      aria-labelledby="ignored-devices"
+      data-testid="ignored-devices"
+    >
+      <h3 id="ignored-devices" className={panel.sectionTitle}>
+        {t('pendingConsoles.ignoredTitle')}
+      </h3>
+      <p className={styles.note}>{t('pendingConsoles.ignoredHint')}</p>
+      <ul className={styles.list}>
+        {ignored.map((device) => (
+          <li key={device.id} className={styles.row}>
+            <strong>{device.name}</strong>
+            <span className={styles.note}>
+              {present.has(device.id)
+                ? t('pendingConsoles.ignoredPlugged')
+                : t('pendingConsoles.ignoredAbsent')}
+            </span>
+            <span className={styles.grow} />
+            <Button
+              aria-label={t('pendingConsoles.stopIgnoringLabel', { name: device.name })}
+              disabled={unignore.isPending}
+              onClick={() => unignore.mutate({ id: device.id, name: device.name, ignored: false })}
+            >
+              {t('pendingConsoles.stopIgnoring')}
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function MidiNotice({
   error,
   refreshing,
@@ -338,6 +391,8 @@ function SurfacesPanel() {
   const [learning, setLearning] = useState<string | null>(null);
   const [highlighted, setHighlighted] = useState<ReadonlySet<string>>(new Set());
   const [adding, setAdding] = useState(false);
+  /** The device the add dialog was opened for (from the top bar's alert). */
+  const [prefill, setPrefill] = useState<SurfacePrefill | undefined>(undefined);
   const [editing, setEditing] = useState<SurfaceView | null>(null);
   const [presetFor, setPresetFor] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<SurfaceView | null>(null);
@@ -363,6 +418,13 @@ function SurfacesPanel() {
     if (learningRef.current === event.surfaceId) setLearning(null);
     toast.push({ kind: 'success', message: t('surfaces.learn.learned') });
   });
+
+  useSurfaceSetupRequest(
+    useCallback((request) => {
+      setPrefill(request);
+      setAdding(true);
+    }, []),
+  );
 
   const select = (id: string) => {
     if (id !== selected?.id) {
@@ -417,6 +479,8 @@ function SurfacesPanel() {
           <div className={panel.empty}>{t('surfaces.empty')}</div>
         ) : null}
 
+        <IgnoredDevices />
+
         {list.length > 0 ? (
           <div className={styles.layout}>
             <ul className={styles.list} aria-label={t('surfaces.listLabel')}>
@@ -449,9 +513,13 @@ function SurfacesPanel() {
       <SurfaceDialog
         key={adding ? 'add-open' : 'add-closed'}
         open={adding}
-        onClose={() => setAdding(false)}
+        onClose={() => {
+          setAdding(false);
+          setPrefill(undefined);
+        }}
         ports={ports.data}
         templates={templates}
+        prefill={prefill}
         onSaved={(saved, created) => {
           setSelectedId(saved.id);
           if (created && saved.templateId) setPresetFor(saved.id);

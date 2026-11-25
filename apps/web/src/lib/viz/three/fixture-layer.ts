@@ -73,6 +73,8 @@ export interface AppliedFixture {
   prism: boolean;
   visible: boolean;
   selected: boolean;
+  /** Live holds values on the fixture (it carries the small "L"). */
+  liveHeld: boolean;
 }
 
 /** Time constants (seconds) of the easing between two 30 Hz states. */
@@ -108,6 +110,8 @@ class FixtureNode {
   readonly glow: Sprite;
   readonly glowMaterial: SpriteMaterial;
   readonly label: Sprite | null;
+  /** The small "L" beside the number while Live holds values on the fixture. */
+  readonly liveBadge: Sprite | null;
   readonly selection: Sprite;
   readonly lens: number;
   readonly own: Set<{ dispose(): void }> = new Set();
@@ -254,6 +258,32 @@ class FixtureNode {
       this.label = null;
     }
 
+    // "Live is holding this fixture": a small amber L to the right of the number.
+    const badge = createTextTexture('L', { color: '#ffcf5c', outline: '#05070a', height: 64 });
+    if (badge) {
+      const material = new SpriteMaterial({
+        map: badge.texture,
+        transparent: true,
+        depthTest: false,
+        sizeAttenuation: false,
+      });
+      this.liveBadge = new Sprite(material);
+      const h = 0.022;
+      const labelWidth = 0.028 * (text?.aspect ?? 1);
+      const badgeWidth = h * badge.aspect;
+      this.liveBadge.scale.set(badgeWidth, h, 1);
+      // Pivot so the badge sits just right of the label, in screen space at any distance.
+      this.liveBadge.center.set(0.5 - (labelWidth / 2 + badgeWidth / 2) / badgeWidth, 0.5);
+      this.liveBadge.position.y = 0.45 * Math.max(size, 0.3) + 0.2;
+      this.liveBadge.renderOrder = 10;
+      this.liveBadge.visible = false;
+      this.group.add(this.liveBadge);
+      this.own.add(material);
+      this.own.add(badge.texture);
+    } else {
+      this.liveBadge = null;
+    }
+
     // Selection ring.
     const ring = new SpriteMaterial({
       map: parts.ringTexture ?? null,
@@ -364,6 +394,7 @@ export class FixtureLayer implements SceneLayer {
   #beams = true;
   #labels = true;
   #selection: ReadonlySet<string> = new Set();
+  #liveHeld: ReadonlySet<string> = new Set();
   #beamGeometry: BufferGeometry;
   #timeSec = 0;
   readonly #shared = createSharedUniforms();
@@ -454,6 +485,7 @@ export class FixtureLayer implements SceneLayer {
       this.#spots.add(node.spot);
       node.beam.geometry = this.#beamGeometry;
       if (node.label) node.label.visible = this.#labels;
+      if (node.liveBadge) node.liveBadge.visible = this.#liveHeld.has(fixture.id);
       node.selected = this.#selection.has(fixture.id);
       node.selection.visible = node.selected;
       // A rebuilt fixture keeps what it was showing (and its gobo texture, which the old node
@@ -484,6 +516,20 @@ export class FixtureLayer implements SceneLayer {
       node.selection.visible = selected;
     }
     this.#context?.requestRender();
+  }
+
+  /** Mark the fixtures Live holds values on with a small "L" (shown whether labels are on or not). */
+  setLiveHeld(ids: Iterable<string>): void {
+    this.#liveHeld = new Set(ids);
+    for (const node of this.#nodes.values()) {
+      if (node.liveBadge) node.liveBadge.visible = this.#liveHeld.has(node.fixture.id);
+    }
+    this.#context?.requestRender();
+  }
+
+  /** The ids of the fixtures marked as held by Live (for tests). */
+  get liveHeld(): ReadonlySet<string> {
+    return this.#liveHeld;
   }
 
   setLabels(on: boolean): void {
@@ -812,6 +858,7 @@ export class FixtureLayer implements SceneLayer {
         prism: node.prism && node.visible,
         visible: node.visible,
         selected: node.selected,
+        liveHeld: this.#liveHeld.has(node.fixture.id),
       }))
       .sort((a, b) => a.number - b.number);
   }

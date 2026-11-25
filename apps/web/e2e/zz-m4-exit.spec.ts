@@ -248,15 +248,16 @@ test('an Operator runs a service on two monitors with a locked layout', async ({
   await expect(current).toContainText('Message');
   await expect.poll(async () => (await dmx(admin))[0]).toBe(0);
   // The main window's Playback panel follows too.
-  await expect(page.getByText('Sunday Morning').first()).toBeVisible();
+  // (The show name in the top bar gives way below 1500 px, so look for one that is shown.)
+  await expect(page.locator('text=Sunday Morning >> visible=true').first()).toBeVisible();
 
   // Show Lock on (the top bar of the main window), then Restore House Look still works.
-  await page.getByRole('button', { name: 'Show Lock off' }).click();
-  await expect(page.getByRole('button', { name: 'Show Locked' })).toHaveAttribute(
+  await page.getByRole('button', { name: 'Show unlocked' }).click();
+  await expect(page.getByRole('button', { name: 'Show locked' })).toHaveAttribute(
     'title',
     /Locked by Pat/,
   );
-  await expect(service.getByRole('button', { name: 'Show Locked' }).first()).toBeVisible();
+  await expect(service.getByRole('button', { name: 'Show locked' }).first()).toBeVisible();
   await go.click(); // GO is a playback command: allowed while locked
   await expect(current).toContainText('Message');
   const house = service.getByRole('button', { name: /Restore House Look/ });

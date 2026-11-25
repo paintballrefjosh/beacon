@@ -43,19 +43,19 @@
   font-size: var(--text-xs);
 }
 
+/*
+ * The result list takes the height its results need, up to a limit, and scrolls past it; the
+ * details card follows straight after (it was stretched to share the panel's height, which left
+ * a gap under a one-result list).
+ */
 .split {
   display: grid;
   grid-template-columns: minmax(240px, 340px) 1fr;
+  grid-template-rows: minmax(0, 1fr);
+  align-items: start;
   gap: var(--space-4);
   flex: 1;
   min-height: 0;
-}
-
-@container (max-width: 640px) {
-  .split {
-    grid-template-columns: 1fr;
-    grid-auto-rows: minmax(160px, auto);
-  }
 }
 
 .listPane,
@@ -64,10 +64,44 @@
   overflow: auto;
 }
 
+.listPane {
+  max-height: 100%;
+}
+
+/*
+ * One column (a narrow panel): the list over the card. The list takes the height its results need
+ * and stops at about four rows (it scrolls past that); the card follows straight after and takes
+ * the rest, at least a usable height. When the panel is too short the whole column scrolls.
+ */
+@container (max-width: 640px) {
+  .split {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-3);
+    overflow: auto;
+  }
+
+  .listPane {
+    flex: 0 0 auto;
+    max-height: 216px;
+  }
+
+  .detailPane {
+    flex: 1 0 260px;
+    align-self: stretch;
+  }
+}
+
+.detailPane {
+  align-self: stretch;
+}
+
 .detailPane {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+  overflow: hidden;
   padding: var(--space-3);
   background: var(--bg-sunken);
   border: 1px solid var(--border);
@@ -135,4 +169,44 @@
 .customOnly {
   align-self: flex-end;
   min-height: var(--control-h);
+}
+
+/* The details scroll; the Patch fixture button stays at the lower right of the card. */
+.detailScroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+.detailFooter {
+  display: flex;
+  flex: 0 0 auto;
+  justify-content: flex-end;
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border);
+}
+
+/* One result and its "..." button. */
+.row {
+  position: relative;
+}
+
+.rowMenu {
+  position: absolute;
+  top: var(--space-1);
+  right: var(--space-1);
+  min-width: 28px;
+  min-height: 28px;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-md);
+  color: var(--text-muted);
+  font-size: var(--text-lg);
+  line-height: 1;
+}
+
+.rowMenu:hover,
+.rowMenu:focus-visible {
+  background: var(--bg-hover);
+  color: var(--text);
 }

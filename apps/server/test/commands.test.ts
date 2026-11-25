@@ -684,6 +684,7 @@ describe('REST convenience routes and resource reads', () => {
       'mcp.requireReview': true,
       'mcp.rateLimitPerMinute': 120,
       'mcp.allowedOrigins': [],
+      'surfaces.ignoredPorts': [],
       showLock: false,
       showLockedBy: null,
       currentShowId: null,

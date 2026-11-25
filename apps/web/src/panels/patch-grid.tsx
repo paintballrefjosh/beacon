@@ -2,16 +2,18 @@ import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, DragEvent, KeyboardEvent, MouseEvent, PointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  GRID_COLUMNS,
   MIN_CELL,
   addressAtPoint,
   buildCells,
+  checkFootprint,
   labelAnchors,
   neighbourFixture,
   tabUniverses,
 } from '../lib/patch-grid.js';
-import type { CellModel } from '../lib/patch-grid.js';
-import { hasPatchDrag, readPatchDrag, writePatchDrag } from '../lib/patch-dnd.js';
-import type { PatchDragPayload } from '../lib/patch-dnd.js';
+import type { CellModel, FootprintFit } from '../lib/patch-grid.js';
+import { hasPatchDrag, patchDragStore, readPatchDrag, writePatchDrag } from '../lib/patch-dnd.js';
+import type { PatchDragInfo, PatchDragPayload } from '../lib/patch-dnd.js';
 import { selectionAfterClick } from '../lib/patch-rows.js';
 import type { PatchRow } from '../lib/patch-rows.js';
 import {
@@ -22,9 +24,11 @@ import {
   hueOf,
   overlapRuns,
   rangeText,
+  segmentsOf,
   usedUniverses,
 } from '../lib/patch-universe.js';
 import type { UniverseBlock } from '../lib/patch-universe.js';
+import { openAddFixtures } from '../state/add-fixtures-popup.js';
 import { patchAddStore, usePatchAddPreview } from '../state/patch-add.js';
 import { Button } from '../ui/button.js';
 import { WarningIcon } from '../ui/rig-icons.js';
@@ -90,7 +94,14 @@ interface CellProps {
   selected: boolean;
   dragging: boolean;
   ghost: boolean;
+  /** The ghost is a footprint that does not fit (overlap, or past address 512). */
+  ghostBad: boolean;
   preview: boolean;
+  /** A pending address that is not free (taken by a fixture, or past 512). */
+  previewBad: boolean;
+  /** The name of a fixture that is about to be added, drawn in its first pending cell. */
+  pendingLabel: string | undefined;
+  pendingSpan: number;
   /** Where a fixture's first cell is: its keyboard stop. */
   anchor: boolean;
   tabStop: boolean;
@@ -114,8 +125,8 @@ const Cell = memo(function Cell(props: CellProps) {
     props.hover ? styles.hover : '',
     props.selected ? styles.selected : '',
     props.dragging ? styles.dragging : '',
-    props.ghost ? styles.ghost : '',
-    props.preview ? styles.preview : '',
+    props.ghost ? (props.ghostBad ? styles.ghostBad : styles.ghost) : '',
+    props.preview ? (props.previewBad ? styles.previewBad : styles.preview) : '',
     props.draggable ? styles.draggable : '',
   ]
     .filter(Boolean)
@@ -130,7 +141,9 @@ const Cell = memo(function Cell(props: CellProps) {
     'data-hover': props.hover ? 'true' : undefined,
     'data-selected': props.selected ? 'true' : undefined,
     'data-ghost': props.ghost ? 'true' : undefined,
+    'data-fit': props.ghost ? (props.ghostBad ? 'bad' : 'ok') : undefined,
     'data-preview': props.preview ? 'true' : undefined,
+    'data-preview-bad': props.preview && props.previewBad ? 'true' : undefined,
     title: props.title,
   };
   const content = (
@@ -141,6 +154,15 @@ const Cell = memo(function Cell(props: CellProps) {
       {label !== undefined ? (
         <span className={styles.label} style={{ '--span': props.span } as CSSProperties}>
           {label}
+        </span>
+      ) : null}
+      {props.pendingLabel !== undefined ? (
+        <span
+          className={`${styles.label} ${styles.pendingLabel}`}
+          style={{ '--span': props.pendingSpan } as CSSProperties}
+          data-pending-label=""
+        >
+          {props.pendingLabel}
         </span>
       ) : null}
     </>
@@ -210,7 +232,10 @@ export function PatchGrid(props: PatchGridProps) {
   const [jump, setJump] = useState('');
   const [hover, setHover] = useState<string | null>(null);
   const [drag, setDrag] = useState<DragState | null>(null);
-  const [dropTarget, setDropTarget] = useState<number | null>(null);
+  /** Something from the Library or the unpatched list is over this address of the grid. */
+  const [dropOver, setDropOver] = useState<{ address: number; info: PatchDragInfo | null } | null>(
+    null,
+  );
   const [notice, setNotice] = useState<string | null>(null);
   const [unpatchedOpen, setUnpatchedOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -260,16 +285,66 @@ export function PatchGrid(props: PatchGridProps) {
     }
     return set;
   }, [previewRanges, universe]);
+  /** Addresses of a pending run that cannot be used at all (it runs past 512). */
+  const previewBadSet = useMemo(() => {
+    const set = new Set<number>();
+    for (const range of previewRanges) {
+      if (range.universe !== universe || !range.bad) continue;
+      for (let a = range.start; a <= range.end && a <= UNIVERSE_SIZE; a++) set.add(a);
+    }
+    return set;
+  }, [previewRanges, universe]);
+
+  /** The names of the fixtures the Add Fixtures panel is about to add, by first address. */
+  const pendingAt = useMemo(() => {
+    const map = new Map<number, { text: string; span: number }>();
+    for (const range of previewRanges) {
+      if (range.universe !== universe || range.label === undefined) continue;
+      const first = segmentsOf(range.start, Math.min(range.end, UNIVERSE_SIZE), GRID_COLUMNS)[0];
+      if (!first) continue;
+      map.set(first.row * GRID_COLUMNS + first.col + 1, { text: range.label, span: first.span });
+    }
+    return map;
+  }, [previewRanges, universe]);
 
   const canDrag = canEdit && onMove !== undefined;
   const dragging = drag?.moved === true ? drag : null;
+  /**
+   * The footprint outlined while something is being dragged: a patched fixture being moved, or a
+   * Library type or unpatched fixture held over an address. `null`: nothing is being dragged
+   * (or the drag does not say how big it is, which keeps the single-cell outline).
+   */
+  const placement = useMemo<{
+    fit: FootprintFit;
+    label: string;
+    modeName: string | null;
+  } | null>(() => {
+    if (dragging) {
+      const row = rows.find((r) => r.id === dragging.id);
+      return {
+        fit: checkFootprint(blocks, dragging.target, dragging.footprint, dragging.id),
+        label: row ? `${row.number} ${row.name}` : '',
+        modeName: null,
+      };
+    }
+    if (dropOver?.info) {
+      const { info } = dropOver;
+      return {
+        fit: checkFootprint(blocks, dropOver.address, info.footprint, info.fixtureId),
+        label: info.label,
+        modeName: info.modeName,
+      };
+    }
+    return null;
+  }, [blocks, dragging, dropOver, rows]);
   const ghost = useMemo(() => {
     const set = new Set<number>();
-    if (dragging) {
-      for (let a = dragging.target; a < dragging.target + dragging.footprint; a++) set.add(a);
-    } else if (dropTarget !== null) set.add(dropTarget);
+    if (placement) {
+      for (let a = placement.fit.start; a <= placement.fit.end; a++) set.add(a);
+    } else if (dropOver !== null) set.add(dropOver.address);
     return set;
-  }, [dragging, dropTarget]);
+  }, [placement, dropOver]);
+  const ghostBad = placement !== null && !placement.fit.ok;
 
   const tabStopId =
     focusId !== null && blockById.has(focusId) ? focusId : (blocks[0]?.row.id ?? null);
@@ -330,7 +405,11 @@ export function PatchGrid(props: PatchGridProps) {
           selected={isSelected}
           dragging={dragging !== null && model !== undefined && model.owners.includes(dragging.id)}
           ghost={ghost.has(address)}
-          preview={previewSet.has(address)}
+          ghostBad={ghostBad}
+          preview={previewSet.has(address) || previewBadSet.has(address)}
+          previewBad={previewBadSet.has(address) || (previewSet.has(address) && id !== undefined)}
+          pendingLabel={pendingAt.get(address)?.text}
+          pendingSpan={pendingAt.get(address)?.span ?? 1}
           anchor={isAnchor}
           tabStop={isAnchor && id === tabStopId}
           extraAnchors={
@@ -359,7 +438,10 @@ export function PatchGrid(props: PatchGridProps) {
     selected,
     dragging,
     ghost,
+    ghostBad,
     previewSet,
+    previewBadSet,
+    pendingAt,
     tabStopId,
     canDrag,
     universe,
@@ -474,10 +556,17 @@ export function PatchGrid(props: PatchGridProps) {
   };
 
   const onDoubleClick = (event: MouseEvent<HTMLElement>) => {
-    if (!canEdit || !onEditRow) return;
-    const id = cellOf(event.target)?.getAttribute('data-fixture');
-    const row = id ? rowOf(id) : undefined;
-    if (row) onEditRow(row);
+    if (!canEdit) return;
+    const cell = cellOf(event.target);
+    const id = cell?.getAttribute('data-fixture');
+    if (!id) {
+      // A free address: add fixtures starting here (the popup opens with it filled in).
+      const address = Number(cell?.getAttribute('data-address'));
+      if (Number.isInteger(address) && address >= 1) openAddFixtures({ universe, address });
+      return;
+    }
+    const row = rowOf(id);
+    if (row && onEditRow) onEditRow(row);
   };
 
   const onPointerOver = (event: PointerEvent<HTMLElement>) => {
@@ -557,22 +646,78 @@ export function PatchGrid(props: PatchGridProps) {
     event.preventDefault();
     event.dataTransfer.dropEffect = 'copy';
     const address = Number(cellOf(event.target)?.getAttribute('data-address'));
-    setDropTarget(Number.isFinite(address) && address > 0 ? address : null);
+    if (!Number.isFinite(address) || address < 1) {
+      setDropOver(null);
+      return;
+    }
+    // The dragged data cannot be read until the drop; what it is comes from the drag store.
+    const info = patchDragStore.get();
+    setDropOver((current) =>
+      current && current.address === address && current.info === info ? current : { address, info },
+    );
+  };
+
+  const onDragLeave = (event: DragEvent<HTMLElement>) => {
+    // Moving from one cell to the next also leaves the first: only leaving the grid counts.
+    const to = event.relatedTarget;
+    if (to instanceof Node && event.currentTarget.contains(to)) return;
+    setDropOver(null);
   };
 
   const onDrop = (event: DragEvent<HTMLElement>) => {
-    setDropTarget(null);
+    setDropOver(null);
     if (!canEdit || !onDropPayload) return;
     const payload = readPatchDrag(event.dataTransfer);
     const address = Number(cellOf(event.target)?.getAttribute('data-address'));
     if (!payload || !Number.isFinite(address) || address < 1) return;
     event.preventDefault();
-    setBusy(true);
     setNotice(null);
+    // It would not fit: say why here instead of asking the server to refuse it.
+    const info = patchDragStore.get();
+    if (info) {
+      const fit = checkFootprint(blocks, address, info.footprint, info.fixtureId);
+      if (!fit.ok) {
+        setNotice(`${dropWhat(info.label, info.modeName)}: ${reasonText(fit)}`);
+        return;
+      }
+    }
+    setBusy(true);
     void onDropPayload(payload, universe, address)
       .then((message) => setNotice(message))
       .finally(() => setBusy(false));
   };
+
+  /** "Acme LED Par, Extended mode" (or just the name when the mode is already fixed). */
+  const dropWhat = (label: string, modeName: string | null): string =>
+    modeName ? t('patchGrid.drop.what', { label, mode: modeName }) : label;
+
+  /** "overlaps Mover 2" / "needs 16 channels, only 9 left", all reasons joined. */
+  const reasonText = (fit: FootprintFit): string =>
+    fit.reasons
+      .map((reason) => {
+        if (reason.kind === 'overflow') {
+          return t('patchGrid.drop.overflow', { count: reason.needed, left: reason.left });
+        }
+        const shown = reason.names.slice(0, 3).join(', ');
+        const rest = reason.names.length - 3;
+        return t('patchGrid.drop.overlaps', {
+          names: rest > 0 ? t('patchGrid.drop.more', { names: shown, count: rest }) : shown,
+        });
+      })
+      .join('; ');
+
+  /** The status line while a footprint is outlined: what, where, and whether it fits. */
+  const dropStatus = placement
+    ? {
+        ok: placement.fit.ok,
+        text: t(placement.fit.ok ? 'patchGrid.drop.fits' : 'patchGrid.drop.noFit', {
+          what: dropWhat(placement.label, placement.modeName),
+          range: rangeText(universe, placement.fit.start, placement.fit.end),
+          count: placement.fit.footprint,
+          reasons: reasonText(placement.fit),
+        }),
+      }
+    : null;
 
   // ---- tabs -------------------------------------------------------------------------------
 
@@ -702,7 +847,16 @@ export function PatchGrid(props: PatchGridProps) {
                   draggable={canDrag && onDropPayload !== undefined}
                   title={`${row.number} ${row.name}${row.profileLabel ? ` · ${row.profileLabel}` : ''}`}
                   onDragStart={(event) =>
-                    writePatchDrag(event.dataTransfer, { kind: 'fixture', id: row.id })
+                    writePatchDrag(
+                      event.dataTransfer,
+                      { kind: 'fixture', id: row.id },
+                      {
+                        footprint: Math.max(1, row.footprint),
+                        label: `${row.number} ${row.name}`,
+                        modeName: null,
+                        fixtureId: row.id,
+                      },
+                    )
                   }
                   onClick={(event) =>
                     onSelectionChange(
@@ -731,7 +885,17 @@ export function PatchGrid(props: PatchGridProps) {
         aria-label={selection.length > 0 ? t('patchGrid.selectionBar') : undefined}
         data-testid="patch-selection-bar"
       >
-        {selection.length > 0 ? (
+        {dropStatus ? (
+          <span
+            className={`${styles.dropStatus} ${dropStatus.ok ? styles.dropFits : styles.dropNoFit}`}
+            role="status"
+            data-testid="patch-drop-status"
+            data-fit={dropStatus.ok ? 'ok' : 'bad'}
+          >
+            {dropStatus.ok ? null : <WarningIcon size={14} />}
+            {dropStatus.text}
+          </span>
+        ) : selection.length > 0 ? (
           <>
             <span className={styles.selectionCount} aria-live="polite">
               {t('patchGrid.selected', { count: selection.length })}
@@ -807,8 +971,9 @@ export function PatchGrid(props: PatchGridProps) {
           onPointerMove={onPointerMove}
           onPointerUp={() => endDrag(true)}
           onPointerCancel={() => endDrag(false)}
+          onDragEnter={onDragOver}
           onDragOver={onDragOver}
-          onDragLeave={() => setDropTarget(null)}
+          onDragLeave={onDragLeave}
           onDrop={onDrop}
         >
           {cellNodes}
