@@ -322,6 +322,12 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(
         }
         (render.selected ? top : base).push(render);
       }
+      // The view, for tests and diagnostics: screen x, screen y of the origin, pixels per meter.
+      const shown = canvasRef.current;
+      if (shown) {
+        const { x, y, scale } = controller.view;
+        shown.dataset['view'] = `${x.toFixed(2)},${y.toFixed(2)},${scale.toFixed(4)}`;
+      }
       drawPlan(ctx, {
         width,
         height,

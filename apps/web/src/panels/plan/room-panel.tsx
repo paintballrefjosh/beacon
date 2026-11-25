@@ -44,13 +44,6 @@ export function RoomPanel({ selected, total, editor, update, focusName }: RoomPa
         <h3 className={styles.title}>{t('plan.room.panel.title')}</h3>
         <span className={styles.badge}>{t('plan.room.panel.count', { count: total })}</span>
       </div>
-      {selected.length === 0 ? (
-        <p className={styles.hint}>{t('plan.room.panel.empty')}</p>
-      ) : only ? (
-        <SingleProperties object={only} update={update} focusName={focusName} />
-      ) : (
-        <p className={styles.hint}>{t('plan.room.panel.many', { count: selected.length })}</p>
-      )}
       {selected.length > 0 ? (
         <div className={styles.actions}>
           <Button onClick={() => void editor.duplicate(ids)}>
@@ -69,14 +62,15 @@ export function RoomPanel({ selected, total, editor, update, focusName }: RoomPa
           <Button onClick={() => void editor.order(ids, 'backward')}>
             {t('plan.room.menu.backward')}
           </Button>
-          <Button onClick={() => void editor.rotateSelection(-15)}>
-            {t('plan.room.panel.rotateCw')}
-          </Button>
-          <Button onClick={() => void editor.rotateSelection(15)}>
-            {t('plan.room.panel.rotateCcw')}
-          </Button>
         </div>
       ) : null}
+      {selected.length === 0 ? (
+        <p className={styles.hint}>{t('plan.room.panel.empty')}</p>
+      ) : only ? (
+        <SingleProperties object={only} update={update} focusName={focusName} />
+      ) : (
+        <p className={styles.hint}>{t('plan.room.panel.many', { count: selected.length })}</p>
+      )}
       {selected.length > 1 ? (
         <label className={controls.checkbox}>
           <input

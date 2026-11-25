@@ -1,3 +1,4 @@
+import { roomObjectCorners } from '@beacon/core';
 import type { RoomObject } from '@beacon/core';
 import {
   DoubleSide,
@@ -17,7 +18,7 @@ import type { ShapeSlot } from './room-shapes.js';
 
 /** Height of a name above the top of its object, and the text height, meters. */
 const LABEL_LIFT = 0.28;
-const LABEL_HEIGHT = 0.26;
+const LABEL_HEIGHT = 0.3;
 
 interface Entry {
   /** What the geometry depends on; the name and drawing order do not. */
@@ -66,6 +67,7 @@ export class RoomObjectsLayer implements SceneLayer {
   readonly #root = new Group();
   readonly #entries = new Map<string, Entry>();
   readonly #materials = new Map<string, MeshStandardMaterial>();
+  #objects: readonly RoomObject[] = [];
   #context: SceneContext | null = null;
   #labels = true;
   #disposed = false;
@@ -89,6 +91,7 @@ export class RoomObjectsLayer implements SceneLayer {
   /** Make the scene show exactly these objects. */
   setObjects(objects: readonly RoomObject[]): void {
     if (this.#disposed) return;
+    this.#objects = objects;
     const seen = new Set<string>();
     for (const object of objects) {
       seen.add(object.id);
@@ -101,6 +104,20 @@ export class RoomObjectsLayer implements SceneLayer {
     }
     for (const [id, entry] of [...this.#entries]) if (!seen.has(id)) this.#remove(id, entry);
     this.#context?.requestRender();
+  }
+
+  /** Venue points the camera should keep in view: the corners of every object. */
+  positions(): { x: number; y: number; z: number }[] {
+    const points: { x: number; y: number; z: number }[] = [];
+    for (const o of this.#objects) {
+      const z = (o.elevationM ?? 0) + o.heightM;
+      if (o.points) {
+        for (const p of o.points) points.push({ x: p.x, y: p.y, z });
+      } else {
+        for (const c of roomObjectCorners(o)) points.push({ x: c.x, y: c.y, z });
+      }
+    }
+    return points;
   }
 
   stats(): RoomLayerStats {

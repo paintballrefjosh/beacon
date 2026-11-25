@@ -106,6 +106,8 @@ function setup(programEffects: unknown[]) {
           tempo: { bpm: 120, beatPhase: 0 },
         });
       }
+      if (path === '/history') return Promise.resolve({ undo: [], redo: [] });
+      if (path === '/room-objects') return Promise.resolve([]);
       return Promise.resolve(venuePlanSchema.parse({}));
     },
   });

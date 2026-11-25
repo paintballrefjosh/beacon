@@ -209,6 +209,7 @@ export class VisualizerScene {
   /** The venue's room objects (set pieces): risers, trusses, people, furniture. */
   setRoomObjects(objects: readonly RoomObject[]): void {
     this.roomObjects.setObjects(objects);
+    this.#reframe();
   }
 
   setStageLabels(labels: StageLabels): void {
@@ -245,7 +246,11 @@ export class VisualizerScene {
   }
 
   #rigPoints(): { x: number; y: number; z: number }[] {
-    return [...stagePoints(this.stage.size), ...this.fixtures.positions()];
+    return [
+      ...stagePoints(this.stage.size),
+      ...this.fixtures.positions(),
+      ...this.roomObjects.positions(),
+    ];
   }
 
   bindStore(store: FixtureLookStore | null): void {

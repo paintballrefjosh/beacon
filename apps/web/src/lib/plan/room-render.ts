@@ -555,9 +555,12 @@ function drawObject(
   ctx.save();
   ctx.translate(c.x, c.y);
   ctx.rotate((-o.rotationDeg * Math.PI) / 180);
-  ctx.scale(view.scale, -view.scale);
+  // A person is a marker: it stays readable when the plan is zoomed out.
+  const k = o.type === 'person' ? Math.max(1, 17 / (Math.max(o.widthM, o.depthM) * view.scale)) : 1;
+  const scale = view.scale * k;
+  ctx.scale(scale, -scale);
   ctx.globalAlpha = alpha;
-  drawObjectBody(ctx, o, paintFor(o, theme, view.scale), view.scale);
+  drawObjectBody(ctx, o, paintFor(o, theme, scale), scale);
   ctx.restore();
 }
 

@@ -68,7 +68,15 @@ describe('room geometry', () => {
   });
 
   it('bounds follow rotation and box select takes centres', () => {
-    const bar = make({ id: 'b', type: 'truss', x: 1, y: 1, widthM: 4, depthM: 0.4, rotationDeg: 90 });
+    const bar = make({
+      id: 'b',
+      type: 'truss',
+      x: 1,
+      y: 1,
+      widthM: 4,
+      depthM: 0.4,
+      rotationDeg: 90,
+    });
     const bounds = objectBounds(bar);
     expect(bounds.maxY - bounds.minY).toBeCloseTo(4);
     expect(bounds.maxX - bounds.minX).toBeCloseTo(0.4);

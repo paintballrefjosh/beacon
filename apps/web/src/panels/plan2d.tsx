@@ -4,7 +4,9 @@ import {
   roomCreate,
   roomDelete,
   roomMove,
+  redo as redoCommand,
   roomUpdate,
+  undo as undoCommand,
   venuePlanSchema,
   venueSetPlan,
 } from '@beacon/core';
@@ -12,6 +14,7 @@ import type { Fixture, RoomObject } from '@beacon/core';
 import type { PlanChanges } from '@beacon/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   planImageUrl,
@@ -22,6 +25,7 @@ import {
   useProfiles,
   useRoomObjects,
 } from '../api/rig-queries.js';
+import { useHistory } from '../api/rig.js';
 import { usePlanLooks, usePreviewLabel } from '../api/plan-looks.js';
 import { useEditTarget } from '../api/edit-target.js';
 import { useCan, useClient } from '../api/session.js';
@@ -34,6 +38,7 @@ import type { Vec2 } from '../lib/plan/geometry.js';
 import { isUnplaced } from '../lib/plan/glyph.js';
 import type { MoveEntry } from '../lib/plan/move-sender.js';
 import { applyMovesToFixtures, rigKeys } from '../lib/rig-cache.js';
+import { queryKeys } from '../lib/changes.js';
 import { labelWidth } from '../lib/plan/room-geometry.js';
 import { usePlanPreviewRequest } from '../state/plan-preview-request.js';
 import { fixtureSelection, useFixtureSelection } from '../state/selection.js';
@@ -247,6 +252,46 @@ function Plan2dPanel() {
     [roomObjects, roomSelection],
   );
 
+  const history = useHistory();
+  const undoSummary = history.data?.undo[0]?.summary ?? null;
+  const redoSummary = history.data?.redo[0]?.summary ?? null;
+  const doHistory = (kind: 'undo' | 'redo') => {
+    const run = async () => {
+      const out = await client.command(kind === 'undo' ? undoCommand : redoCommand, { steps: 1 });
+      const summary = out.entries[0]?.summary;
+      toast.push({
+        kind: 'info',
+        message: summary
+          ? t(kind === 'undo' ? 'plan.room.undone' : 'plan.room.redone', { summary })
+          : t('plan.room.nothingToDo'),
+      });
+      await Promise.all(
+        [rigKeys.room, queryKeys.history].map((key) =>
+          queryClient.invalidateQueries({ queryKey: key }),
+        ),
+      );
+    };
+    run().catch(onRoomError);
+  };
+  const onRoomKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const target = event.target;
+    if (
+      !roomActive ||
+      target instanceof HTMLInputElement ||
+      target instanceof HTMLTextAreaElement ||
+      target instanceof HTMLSelectElement
+    ) {
+      return;
+    }
+    if ((event.ctrlKey || event.metaKey) && !event.altKey) {
+      const key = event.key.toLowerCase();
+      if (key === 'z' || key === 'y') {
+        event.preventDefault();
+        doHistory(key === 'y' || event.shiftKey ? 'redo' : 'undo');
+      }
+    }
+  };
+
   const menuItems = (id: string): ContextMenuItem[] => {
     const target = roomObjects.find((o) => o.id === id);
     const editor = canvas.current?.room;
@@ -423,7 +468,7 @@ function Plan2dPanel() {
   }
 
   return (
-    <div className={styles.root} data-mode={mode}>
+    <div className={styles.root} data-mode={mode} onKeyDown={onRoomKeyDown}>
       <div className={styles.header}>
         <div className={styles.segmented} role="group" aria-label={t('plan.mode.label')}>
           <button
@@ -562,6 +607,10 @@ function Plan2dPanel() {
             canvas.current?.room.cancelPolyline();
             setRoomTool(next);
           }}
+          undoSummary={undoSummary}
+          redoSummary={redoSummary}
+          onUndo={() => doHistory('undo')}
+          onRedo={() => doHistory('redo')}
         />
       ) : null}
 

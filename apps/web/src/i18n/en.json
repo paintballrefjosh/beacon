@@ -724,7 +724,8 @@
         "select": "Select",
         "shapes": "Shapes",
         "rigging": "Rigging",
-        "people": "People and furniture"
+        "people": "People and furniture",
+        "history": "Undo and redo"
       },
       "tools": {
         "select": "Select",
@@ -795,9 +796,7 @@
         "color": "Color",
         "defaultColor": "Default",
         "locked": "Locked",
-        "invalid": "Enter a number from {{min}} to {{max}}.",
-        "rotateCw": "Turn -15°",
-        "rotateCcw": "Turn +15°"
+        "invalid": "Enter a number from {{min}} to {{max}}."
       },
       "menu": {
         "label": "Room object",
@@ -810,7 +809,16 @@
         "back": "Send to back",
         "lock": "Lock",
         "unlock": "Unlock"
-      }
+      },
+      "undo": "Undo",
+      "redo": "Redo",
+      "undoTitle": "Undo: {{summary}}",
+      "redoTitle": "Redo: {{summary}}",
+      "nothingToUndo": "Nothing to undo",
+      "nothingToRedo": "Nothing to redo",
+      "undone": "Undone: {{summary}}",
+      "redone": "Redone: {{summary}}",
+      "nothingToDo": "Nothing to undo or redo."
     },
     "toolbar": {
       "label": "Arrange selection"

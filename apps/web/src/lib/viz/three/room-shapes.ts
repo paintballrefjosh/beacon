@@ -1,14 +1,6 @@
 import type { RoomObject, RoomObjectType } from '@beacon/core';
-import type {
-  BufferGeometry} from 'three';
-import {
-  BoxGeometry,
-  CylinderGeometry,
-  Matrix4,
-  Quaternion,
-  SphereGeometry,
-  Vector3,
-} from 'three';
+import type { BufferGeometry } from 'three';
+import { BoxGeometry, CylinderGeometry, Matrix4, Quaternion, SphereGeometry, Vector3 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /**
