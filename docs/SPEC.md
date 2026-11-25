@@ -282,13 +282,23 @@ Fixture {
                locked, order, points?, count?, spacingM? }
   ```
 
-  `type` is one of: `rectangle`, `ellipse`, `line`, `polyline` (drawing); `truss`, `batten`, `pipe`
+  `type` is one of: `stage` (a rectangular deck or riser; `heightM` is the deck height, 0 = flush with
+  the floor); `rectangle`, `ellipse`, `line`, `polyline` (drawing); `truss`, `batten`, `pipe`
   (rigging bars that hang fixtures); `person` (top-down marker, `name` is the label such as "Vocal 1");
   `chair`, `chair-row` (`count` chairs `spacingM` apart; the width follows), `drum-kit`, `piano`,
   `keyboard`, `podium`, `screen`, `label` (`name` is the text). Meters in plan coordinates, the same
   as fixtures. `x, y` is the centre, `rotationDeg` is counter-clockwise seen from above, `elevationM`
   is the height of the underside above the floor (a truss at 5 m, a screen at 0.4 m), `order` is
   drawing order (higher is in front) and `locked` stops moves, resizes and deletes until unlocked.
+  **The stage is not special.** The box and the UPSTAGE / AUDIENCE captions the plan used to draw
+  from the plan's `widthM` x `depthM` are one `stage` object and two `label` objects, seeded once per
+  venue file (venue migration 7, also for a new venue; the captions are English). They are edited,
+  recolored, locked, reordered and deleted like any other object, and a deleted one is never
+  re-seeded. More `stage` objects make risers or a thrust (rectangles, rotatable and resizable; there
+  is no polygon stage). The plan's `widthM` / `depthM` stay in the plan for compatibility and are
+  only the **default view area**: what the 2D plan and the 3D view frame when the venue has no room
+  object and no fixture, and the size of a stage seeded for a venue without one. Framing, "Place
+  all", "Fit model to stage" and the AI's stage words (`describe_rig`) follow the `stage` objects.
   A `line` has exactly 2 `points` and a `polyline` 2 or more (plan coordinates, rotation 0); their
   size is derived from the points. Commands (all undoable, need `patch.edit` like fixture positions,
   so Operators and Programmers can see but not change): `room.create`, `room.update`, `room.move`
@@ -496,9 +506,14 @@ Cue {
 ### 5.4 Preview / Blind
 - `GET /api/v1/cuelists/{id}/cues/{cueId}/state` returns the **resolved** fixture state for
   any cue: fully resolved values, effects and the source of each value.
-- The 2D plan (and later 3D) has a **Live / Preview** toggle. In Preview, selecting a cue in any
-  cuelist or cue sheet renders that cue's look. Optionally, Preview can show "this cue as it would
-  look merged with what's live now".
+- The 2D plan and the 3D view have no Live / Preview switch: **what they show follows what is being
+  edited**, and a label in the toolbar says what that is. The Live tab (or a cuelist with no cue
+  selected) shows the output, labelled **"On stage"** (green). One selected cue shows that cue's
+  look as the cue itself (never merged with what is live), labelled **"Cue 3 · Worship Set — not on
+  stage"** (**"— on stage"** when it is the running cue). **Blind** mode shows the output with the
+  blind values on top, labelled **"Blind edits — not on stage"** (warning color). "Preview this
+  change" in AI Review or the Cue Editor shows that cue until the selection changes, with a **Show
+  stage** button in the label. The plan's "L" badges (fixtures Live holds, §5.4 below) stay.
 - **Blind editing:** an actor's edits are staged and previewed without affecting output
   (`GET /preview/programmer`). This is the default mode for MCP edits: the AI assistant builds its
   look in its own blind workspace and stores it as a cue pending review with `cue.record`, which
@@ -557,9 +572,9 @@ selection in the Cuelists panel, the way a lighting console edits the cue you ha
   engine keeps the running cue by id and snaps it to the new values, so editing the active cue of
   a running cuelist shows on the output within a frame or two. The 2D plan then shows
   the cue as running. A cue that is not running is never output by an edit.
-- **The plan shows the target.** Selecting a cue switches the 2D plan to **Preview** (§5.4, shown
-  in blue) so the change is visible; going back to Live returns it to Live, unless the user chose
-  Preview themselves. Fixture Controls shows one quiet line in its header saying where edits go
+- **The plan shows the target.** Selecting a cue makes the 2D plan and the 3D view show that cue
+  ("Cue 5 · Worship Set — not on stage", shown in blue) so the change is visible; going back to the
+  Live tab returns them to the output ("On stage"). Fixture Controls shows one quiet line in its header saying where edits go
   (**"→ Live"** or **"→ Cue 5"**, or why the controls are off: several cues selected, no permission,
   Show Lock). The Inspector keeps a banner reading **"Live"**, **"Editing Cue 5 · Worship Set (not
   live)"**, **"Editing Cue 5 · LIVE"** (red) or **"Select one cue to edit it"**, with one click back to
@@ -955,8 +970,8 @@ when; the change is pushed as `settings` events (`showLock`, `showLockedBy`).
 | **Add Fixtures (panel)** | The same form docked as a panel (Add panel). It stays registered, but it is not in the default Patch layout. When it is open, the Library, the grid and the Add fixtures buttons send their request to it instead of opening the popup |
 | **Fixture Library** | Search, import (OFL/GDTF/QLC+), profile details; filter to custom (user-added) profiles. The result list takes only the height its results need (up to about four rows, then it scrolls) and the details card follows directly under it, whether there is one result or fifty. The card shows the type's identity and licence, then **Channel configuration**: a dropdown of the modes (name and channel count) with "Uses N channels" and the channel list of the chosen mode under it. One primary **Patch fixture** button at the lower right opens the Add fixtures popup with the type and the mode chosen here (with `patch.edit`). The old buttons on the card are gone: *Edit / Edit a copy*, *Save to my library*, *Remove from venue* and *Delete* (custom types) moved to a **"…" menu on each result row** (also the right-click menu; with `library.edit`), because they are the way into the Profile Editor and the library's housekeeping. Types can be dragged onto the Patch grid to patch one fixture (Admin), with the footprint outlined as above |
 | **Profile Editor** | Create/edit profiles; live channel test |
-| **2D Plan** | The main panel of the 2D page. Top-down plan of fixture positions; drag to position; background image and scale; lasso selection; Live/Preview toggle (Preview follows the selected cue); shows intensity, color, beam direction and FX animation. It has no value controls: intensity and color are set in Fixture Controls. Room objects (§4.3) are drawn under the fixtures. The **Room** toggle (needs `patch.edit`) opens room edit mode: a palette to draw shapes by dragging and place icons by clicking, select, move, resize (handles), rotate (handle, Shift for 15 degree steps), duplicate, delete, a properties panel, and a right-click menu (rename, duplicate, delete, bring forward / send back, lock). It snaps to the plan grid when the plan has one. In room mode box select picks objects; objects never take fixture selection clicks |
-| **3D Visualizer** | The 3D view of the rig and its output; the main panel of the 3D page. Room objects appear as simple low-poly solids at their height (boxes for risers, cylinders for people, a lattice for trusses, drum kit and piano shapes); their names float above them as billboards (the view's Labels toggle). Editing them is 2D only |
+| **2D Plan** | The main panel of the 2D page. Top-down plan of fixture positions; drag to position; background image and scale; lasso selection; a label says what it shows (the stage, the selected cue or blind edits, §5.4; there is no Live / Preview switch); a **Lock** toggle (padlock, "Unlocked" / "Locked", also in the 3D toolbar, one state per browser window, remembered in this browser, needs `patch.edit`) that stops dragging, nudging, resizing, rotating, deleting, pasting and creating (selecting, panning and zooming still work; the Room button is disabled); shows intensity, color, beam direction and FX animation. It has no value controls: intensity and color are set in Fixture Controls. Room objects (§4.3), the stage and its UPSTAGE / AUDIENCE captions among them, are drawn under the fixtures. The **Room** toggle (needs `patch.edit`) opens room edit mode (the button stays filled with the accent color and gently pulses, the plan gets an accent rim; no pulse with reduced motion): a palette to draw shapes by dragging and place icons by clicking, select, move, resize (handles), rotate (handle, Shift for 15 degree steps), duplicate, delete, a properties panel, and a right-click menu (rename, copy, paste, duplicate, delete, bring forward / send back, lock). **Ctrl+C / Ctrl+V / Ctrl+D** copy, paste (one grid step down-right of the originals, or centered on the pointer; each paste in one undo step) and duplicate room objects in Room mode only, never while typing in a field. It snaps to the plan grid when the plan has one. In room mode box select picks objects; objects never take fixture selection clicks |
+| **3D Visualizer** | The 3D view of the rig and its output; the main panel of the 3D page. Room objects appear as simple low-poly solids at their height (the stage deck, flat at height 0 with an amber downstage edge; boxes for risers, cylinders for people, a lattice for trusses, drum kit and piano shapes); their names float above them as billboards (the view's Labels toggle). Editing them is 2D only |
 | **Fixture Controls** | Attribute controls for the selected fixtures (with the "Live holds these fixtures" warning, §5.4): intensity (fader, quick levels and a number box that applies on Enter or when it loses focus), color picker (wheel, RGB, swatches), position pad, beam controls; shows the selection and a small "→ Live" / "→ Cue 5" label. The controls edit the **edit target** (§5.4): Live, or the one selected cue. It has no Prev/Next, Highlight, Deselect, Live/Blind, Fade, Clear or Record buttons: Clear and Copy are on the Cuelists panel's Live tab. Ctrl+C / Ctrl+V copy and paste the selected fixtures' settings between cues and Live (§5.4). A blind buffer (made by an AI assistant or the API) shows a BLIND banner with **Clear** and **Go live** buttons. Saved layouts still use the panel id `programmer` |
 | **Groups** | Group pool: tap to select |
 | **Presets** | Preset pools, one tab per category (the show's own: defaults plus any an admin adds; an **Other** tab for presets whose category is gone): tap to apply, Record opens the Record preset dialog (source, value types, name, category, slot). Right-click a preset (or press the context-menu key / Shift+F10) for **Update from live output**, **Rename** (F2), **Duplicate** and **Delete** (asks first, shows how many cues use it); each is one undo step, and none is offered without `program.edit`. With `show.manage`, the **+** after the tabs adds a category, and right-clicking a tab offers Edit (name and families), Move left / right and Delete (asks where its presets go) |

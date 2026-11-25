@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { usePlanLooks, usePreviewLabel } from '../../api/plan-looks.js';
+import { usePlanLooks } from '../../api/plan-looks.js';
 import {
   planImageUrl,
   profileMap,
@@ -14,6 +14,7 @@ import { useLiveHeldIds } from '../../api/live-holds.js';
 import { useCan, useClient } from '../../api/session.js';
 import { errorMessage } from '../../lib/errors.js';
 import { browserFrameClock } from '../../lib/frame-clock.js';
+import { stageArea } from '../../lib/plan/framing.js';
 import { isUnplaced } from '../../lib/plan/glyph.js';
 import { installVizDebug } from '../../lib/viz/debug.js';
 import { toVizFixture } from '../../lib/viz/fixture-model.js';
@@ -74,14 +75,9 @@ export function VisualizerView({ panelId = 'default', rendererFactory }: Visuali
     [panelId],
   );
 
-  // Live / Preview, as in the 2D plan.
-  const [mode, setMode] = useState<'live' | 'preview'>('live');
-  const [mergeLive, setMergeLive] = useState(false);
-  const [showProgrammer, setShowProgrammer] = useState(false);
-  const previewing = mode === 'preview';
-  const lookState = usePlanLooks({ previewing, mergeLive, showProgrammer });
-  const { looks } = lookState;
-  const previewLabel = usePreviewLabel(lookState, previewing, showProgrammer);
+  // What the view shows follows what is being edited, as in the 2D plan.
+  const { looks, view: planView } = usePlanLooks();
+  const previewing = planView.previewing;
 
   const vizFixtures = useMemo(
     () =>
@@ -170,9 +166,6 @@ export function VisualizerView({ panelId = 'default', rendererFactory }: Visuali
   const background = planData?.background;
   const backgroundUrl = background ? planImageUrl(client, background.imageId) : null;
   useEffect(() => {
-    scene?.setStageLabels({ upstage: t('plan.upstage'), audience: t('plan.audience') });
-  }, [scene, t]);
-  useEffect(() => {
     if (!scene || !planData) return;
     scene.setPlan(
       {
@@ -255,6 +248,7 @@ export function VisualizerView({ panelId = 'default', rendererFactory }: Visuali
   const summary = t('visualizer3d.summary', { count: vizFixtures.length, lit });
 
   // ---- debug / e2e view -----------------------------------------------------------------
+  const mode: 'live' | 'preview' = previewing ? 'preview' : 'live';
   const stateRef = useRef({ mode, prefs, count: vizFixtures.length, lit });
   stateRef.current = { mode, prefs, count: vizFixtures.length, lit };
   const roomNameRef = useRef<string | null>(null);
@@ -342,7 +336,7 @@ export function VisualizerView({ panelId = 'default', rendererFactory }: Visuali
     <div
       className={styles.root}
       data-testid="visualizer3d"
-      data-mode={mode}
+      data-mode={previewing ? 'preview' : 'live'}
       data-quality={quality}
       data-beams={String(prefs.beams)}
       data-labels={String(prefs.labels)}
@@ -350,13 +344,8 @@ export function VisualizerView({ panelId = 'default', rendererFactory }: Visuali
       data-ready={String(scene !== null && planData !== undefined)}
     >
       <VizToolbar
-        previewing={previewing}
-        onMode={setMode}
-        previewLabel={previewLabel}
-        mergeLive={mergeLive}
-        onMergeLive={setMergeLive}
-        showProgrammer={showProgrammer}
-        onShowProgrammer={setShowProgrammer}
+        view={planView}
+        canLock={canEdit}
         labels={prefs.labels}
         onLabels={(labels) => updatePrefs({ labels })}
         beams={prefs.beams}
@@ -414,7 +403,7 @@ export function VisualizerView({ panelId = 'default', rendererFactory }: Visuali
           <SceneSettingsDialog
             open={sceneOpen}
             onOpenChange={setSceneOpen}
-            stage={planData ? { widthM: planData.widthM, depthM: planData.depthM } : undefined}
+            stage={planData ? stageArea(roomObjects ?? [], planData) : undefined}
             bounds={roomBounds}
           />
           <MvrImportDialog open={mvrOpen} onOpenChange={setMvrOpen} />

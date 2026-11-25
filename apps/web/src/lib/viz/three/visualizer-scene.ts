@@ -23,7 +23,7 @@ import type { AppliedFixture } from './fixture-layer.js';
 import type { GoboLoader } from './gobo-textures.js';
 import type { FrameInfo, SceneContext, SceneLayer } from './layer.js';
 import { STAGE_COLORS, StageLayer } from './stage-layer.js';
-import type { StageFloor, StageLabels, StagePlan, TextureSource } from './stage-layer.js';
+import type { StageFloor, StagePlan, TextureSource } from './stage-layer.js';
 import { RoomLayer } from './room-layer.js';
 import { RoomObjectsLayer } from './room-objects-layer.js';
 import type { ModelSource, RoomPlacement } from './room-layer.js';
@@ -82,6 +82,9 @@ const easeInOut = (t: number): number => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 
  * loop keeps running only while a layer animates (fades, strobes, pan/tilt, FX), the camera
  * moves, or the pointer drags. Hidden panels render nothing.
  */
+/** The smallest area (m) the automatic camera frames. */
+const MIN_FRAME_M = 8;
+
 export class VisualizerScene {
   readonly scene = new Scene();
   readonly camera = new PerspectiveCamera(CAMERA_FOV_DEG, 1, 0.1, 600);
@@ -189,6 +192,7 @@ export class VisualizerScene {
 
   setPlan(plan: StagePlan, backgroundUrl: string | null): void {
     this.stage.setPlan(plan, backgroundUrl);
+    this.#syncExtent();
     this.#reframe();
   }
 
@@ -198,6 +202,7 @@ export class VisualizerScene {
     modelUrl: (modelId: string) => string,
   ): void {
     this.stage.setFloor(scene.floor);
+    this.roomObjects.setFloor(scene.floor);
     this.room.setModel(scene.model ?? null, scene.model ? modelUrl(scene.model.modelId) : null);
   }
 
@@ -209,15 +214,13 @@ export class VisualizerScene {
   /** The venue's room objects (set pieces): risers, trusses, people, furniture. */
   setRoomObjects(objects: readonly RoomObject[]): void {
     this.roomObjects.setObjects(objects);
+    this.#syncExtent();
     this.#reframe();
-  }
-
-  setStageLabels(labels: StageLabels): void {
-    this.stage.setLabels(labels);
   }
 
   setFixtures(list: readonly VizFixture[]): void {
     this.fixtures.setFixtures(list);
+    this.#syncExtent();
     this.#reframe();
   }
 
@@ -245,12 +248,41 @@ export class VisualizerScene {
       .join(';');
   }
 
+  /**
+   * What the camera frames: the room objects and the fixtures, or the plan's default view area
+   * when the venue has neither.
+   */
   #rigPoints(): { x: number; y: number; z: number }[] {
-    return [
-      ...stagePoints(this.stage.size),
-      ...this.fixtures.positions(),
-      ...this.roomObjects.positions(),
-    ];
+    const points = [...this.fixtures.positions(), ...this.roomObjects.positions()];
+    if (points.length === 0) return stagePoints(this.stage.size);
+    // A lone fixture or a tiny set piece is not a view: keep at least a small room in frame.
+    const box = boundsOf(points);
+    if (box && Math.max(box.max[0] - box.min[0], box.max[1] - box.min[1]) < MIN_FRAME_M) {
+      const reach = MIN_FRAME_M / 2;
+      points.push(
+        { x: box.center[0] - reach, y: box.center[1] - reach, z: 0 },
+        { x: box.center[0] + reach, y: box.center[1] + reach, z: 0 },
+      );
+    }
+    return points;
+  }
+
+  /** The grid covers the area the room objects and fixtures occupy, plus the origin. */
+  #syncExtent(): void {
+    const points = [...this.fixtures.positions(), ...this.roomObjects.positions()];
+    if (points.length === 0) {
+      this.stage.setExtent(null);
+      return;
+    }
+    const xs = [0, ...points.map((p) => p.x)];
+    const ys = [0, ...points.map((p) => p.y)];
+    // Whole meters, so a fixture dragged about does not rebuild the grid on every frame.
+    this.stage.setExtent({
+      minX: Math.floor(Math.min(...xs)) - 1,
+      maxX: Math.ceil(Math.max(...xs)) + 1,
+      minY: Math.floor(Math.min(...ys)) - 1,
+      maxY: Math.ceil(Math.max(...ys)) + 1,
+    });
   }
 
   bindStore(store: FixtureLookStore | null): void {

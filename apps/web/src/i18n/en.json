@@ -643,7 +643,7 @@
   "panels": {
     "visualizer3d": {
       "title": "3D Visualizer",
-      "description": "The rig in 3D: beams, color and movement, in Live and Preview"
+      "description": "The rig in 3D: beams, color and movement, as the stage or a cue"
     },
     "shows": {
       "title": "Shows",
@@ -702,8 +702,6 @@
   },
   "plan": {
     "canvasLabel": "2D plan of the stage",
-    "upstage": "UPSTAGE",
-    "audience": "AUDIENCE",
     "meters": "{{value}} m",
     "noShow": "Open a show to see its plan.",
     "noFixtures": "No fixtures yet. Add some in the Patch panel.",
@@ -711,27 +709,29 @@
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
     "fit": "Fit all",
-    "mode": {
-      "label": "Plan view",
-      "live": "Live",
-      "preview": "Preview",
-      "previewHint": "Show a cue or your blind edits without changing the output"
-    },
-    "preview": {
-      "badge": "PREVIEW",
-      "cue": "Preview: {{cuelist}} — Cue {{number}}",
-      "cueNamed": "Preview: {{cuelist}} — Cue {{number}} {{name}}",
-      "noCue": "Preview: {{cuelist}} — select a cue in the Cue Sheet",
-      "none": "Preview: select a cue in the Cue Sheet",
-      "programmer": "Preview: blind edits",
+    "view": {
+      "stage": "On stage",
+      "cue": "Cue {{number}} · {{cuelist}} — not on stage",
+      "cueNamed": "Cue {{number}} {{name}} · {{cuelist}} — not on stage",
+      "cueOn": "Cue {{number}} · {{cuelist}} — on stage",
+      "cueNamedOn": "Cue {{number}} {{name}} · {{cuelist}} — on stage",
+      "blind": "Blind edits — not on stage",
+      "loading": "Loading the look…",
       "error": "Preview unavailable",
-      "mergeLive": "Merge with live",
-      "showProgrammer": "Show Live values"
+      "showStage": "Show stage"
     },
     "tool": {
       "label": "Pointer tool",
       "pan": "Pan and select (drag empty space to pan, Shift-drag to box select)",
       "box": "Box select (drag empty space to select). To pan: hold Space and drag, drag with the middle mouse button, or drag with two fingers. Scroll to zoom."
+    },
+    "lock": {
+      "locked": "Locked",
+      "unlocked": "Unlocked",
+      "hint": "Lock the plan: nothing can be dragged, nudged or edited until you unlock it.",
+      "hintLocked": "The plan is locked. Click to unlock it.",
+      "roomBlocked": "Unlock the plan to edit the room",
+      "blocked": "The plan is locked. Unlock it to move things."
     },
     "room": {
       "toggle": "Room",
@@ -745,6 +745,8 @@
       },
       "tools": {
         "select": "Select",
+        "stage": "Default view area and grid",
+        "stageHint": "The area the plan shows when the room has no objects and no fixtures are placed. The stage itself is a room object: edit it in Room mode.",
         "rectangle": "Rectangle",
         "ellipse": "Ellipse",
         "line": "Line",
@@ -764,6 +766,7 @@
       },
       "hints": {
         "select": "Select, move, resize and rotate room objects",
+        "stage": "Stage: a deck or riser, such as a thrust or a drum riser. Drag to size it.",
         "rectangle": "Rectangle: a stage riser, platform or wall section. Drag to size it.",
         "ellipse": "Circle or ellipse: a round platform or a column. Drag to size it.",
         "line": "Line: a wall or a stage edge. Drag from one end to the other.",
@@ -803,6 +806,7 @@
         "width": "Width",
         "depth": "Depth",
         "height": "Height",
+        "deckHeight": "Deck height",
         "rotation": "Rotation",
         "elevation": "Raised by",
         "elevationBar": "Hung at",
@@ -817,6 +821,8 @@
       "menu": {
         "label": "Room object",
         "rename": "Rename",
+        "copy": "Copy",
+        "paste": "Paste",
         "duplicate": "Duplicate",
         "delete": "Delete",
         "front": "Bring to front",
@@ -826,6 +832,10 @@
         "lock": "Lock",
         "unlock": "Unlock"
       },
+      "copied_one": "Copied {{count}} room object",
+      "copied_other": "Copied {{count}} room objects",
+      "pasted_one": "Pasted {{count}} room object",
+      "pasted_other": "Pasted {{count}} room objects",
       "undo": "Undo",
       "redo": "Redo",
       "undoTitle": "Undo: {{summary}}",
@@ -887,9 +897,10 @@
     "settings": {
       "open": "Plan settings",
       "title": "Plan settings",
-      "description": "Stage size, grid, labels and the floor-plan image. Coordinates are in meters from the downstage centre.",
+      "description": "Default view area, grid, labels and the floor-plan image. Coordinates are in meters from the downstage centre.",
       "save": "Save",
-      "stage": "Stage",
+      "stage": "Default view area and grid",
+      "stageHint": "The area the plan shows when the room has no objects and no fixtures are placed. The stage itself is a room object: edit it in Room mode.",
       "width": "Width (m)",
       "depth": "Depth (m)",
       "grid": "Grid (m)",

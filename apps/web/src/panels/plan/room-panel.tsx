@@ -174,7 +174,9 @@ function SingleProperties({
           )}
         />
         <CommitField
-          label={t('plan.room.panel.height')}
+          label={
+            object.type === 'stage' ? t('plan.room.panel.deckHeight') : t('plan.room.panel.height')
+          }
           unit="m"
           type="number"
           value={round2(object.heightM)}

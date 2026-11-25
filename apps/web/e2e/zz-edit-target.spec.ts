@@ -243,7 +243,7 @@ test('Edit target: a selected cue takes the edits, Live takes the Live values', 
   await expect(bannerText).toHaveText('→ Cue 3');
   await expect(banner).toHaveAttribute('data-kind', 'cue');
   await expect(plan.first()).toHaveAttribute('data-mode', 'preview');
-  await expect(page.getByTestId('plan-preview-badge')).toBeVisible();
+  await expect(page.getByTestId('plan-view-label')).toHaveAttribute('data-state', 'cue');
   await expect(look(fixtures[0]?.id ?? '')).toHaveAttribute('data-lit', 'true');
   await expect(look(fixtures[0]?.id ?? '')).toHaveAttribute('data-color', '#ffffff');
 

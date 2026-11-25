@@ -3,7 +3,7 @@ import { facing, niceScaleLength, visibleWorld, worldToScreen } from './geometry
 import type { Rect, Vec2, View } from './geometry.js';
 import type { Glyph } from './glyph.js';
 import { LabelCuller } from './hit-test.js';
-import { drawRoomHandles, drawRoomObjects } from './room-render.js';
+import { drawRoomHandles, drawRoomObjects, drawStageDecks } from './room-render.js';
 import type { RoomScene } from './room-render.js';
 import type { Beam, FixtureLook } from './visual.js';
 
@@ -155,7 +155,7 @@ export interface Scene {
   /** Room objects (set pieces) drawn under the fixtures; absent draws none. */
   room?: RoomScene;
   /** Translated texts drawn on the canvas. */
-  captions: { upstage: string; audience: string; meters: (value: string) => string };
+  captions: { meters: (value: string) => string };
 }
 
 const MIN_GLYPH_RADIUS_PX = 5;
@@ -222,38 +222,6 @@ function drawGrid(ctx: CanvasRenderingContext2D, scene: Scene): void {
       ctx.lineTo(width, sy);
     }
     ctx.stroke();
-  }
-}
-
-function drawStage(ctx: CanvasRenderingContext2D, scene: Scene): void {
-  const { view, plan, theme } = scene;
-  const a = worldToScreen(view, { x: -plan.widthM / 2, y: plan.depthM });
-  const w = plan.widthM * view.scale;
-  const h = plan.depthM * view.scale;
-  ctx.fillStyle = theme.stage;
-  ctx.globalAlpha = 0.55;
-  ctx.fillRect(a.x, a.y, w, h);
-  ctx.globalAlpha = 1;
-}
-
-function drawStageOutline(ctx: CanvasRenderingContext2D, scene: Scene): void {
-  const { view, plan, theme } = scene;
-  const a = worldToScreen(view, { x: -plan.widthM / 2, y: plan.depthM });
-  ctx.strokeStyle = theme.stageStroke;
-  ctx.lineWidth = 2;
-  ctx.strokeRect(a.x, a.y, plan.widthM * view.scale, plan.depthM * view.scale);
-  if (view.scale >= 8) {
-    ctx.fillStyle = theme.textMuted;
-    ctx.font = `600 11px ${theme.font}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'bottom';
-    ctx.fillText(scene.captions.upstage, a.x + (plan.widthM * view.scale) / 2, a.y - 6);
-    ctx.textBaseline = 'top';
-    ctx.fillText(
-      scene.captions.audience,
-      a.x + (plan.widthM * view.scale) / 2,
-      a.y + plan.depthM * view.scale + 6,
-    );
   }
 }
 
@@ -531,10 +499,12 @@ export function drawPlan(ctx: CanvasRenderingContext2D, scene: Scene): void {
   ctx.fillStyle = theme.bg;
   ctx.fillRect(0, 0, width, height);
 
-  drawStage(ctx, scene);
+  // The stage is a room object: its deck goes under the background and the grid, its edge over.
+  const deckScene = { width, height, view, theme };
+  if (scene.room) drawStageDecks(ctx, deckScene, scene.room, 'fill');
   if (plan.background) drawBackground(ctx, scene, plan.background);
   drawGrid(ctx, scene);
-  drawStageOutline(ctx, scene);
+  if (scene.room) drawStageDecks(ctx, deckScene, scene.room, 'outline');
   drawOrigin(ctx, scene);
 
   // One label culler for the whole plan: room names claim their spots first.

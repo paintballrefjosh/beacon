@@ -159,10 +159,8 @@ test('Fixture Controls: no console buttons or banner, typed intensity, no horizo
     await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0);
   }
   await expect(page.getByTestId('edits-to')).toHaveText('→ Live');
-  // The plan keeps its Live/Preview toggle.
-  await expect(
-    page.getByRole('group', { name: 'Plan view' }).getByRole('button', { name: 'Preview' }),
-  ).toBeVisible();
+  // The plan says what it shows: the stage, as nothing else is being edited.
+  await expect(page.getByTestId('plan-view-label')).toHaveText('On stage');
 
   // ---- typed intensity ---------------------------------------------------------------------
   const region = page.getByRole('region', { name: 'Intensity' });

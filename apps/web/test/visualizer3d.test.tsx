@@ -10,6 +10,7 @@ import { VisualizerView } from '../src/panels/viz/visualizer-view.js';
 import { visualizer3dPanel } from '../src/panels/visualizer3d.js';
 import type { PanelProps } from '../src/panels/panel-definition.js';
 import { cueFocus } from '../src/state/cue-focus.js';
+import { editTarget } from '../src/state/edit-target.js';
 import { fixtureSelection } from '../src/state/selection.js';
 import { FakeSocket, fakeClient, makeMe, renderWithProviders } from './helpers.js';
 import { makeCue, makeCuelist } from './program-helpers.js';
@@ -61,6 +62,7 @@ beforeAll(() => {
 afterEach(() => {
   fixtureSelection.clear();
   cueFocus.clear();
+  editTarget.reset();
   window.localStorage.clear();
 });
 
@@ -295,7 +297,7 @@ describe('3D Visualizer panel', () => {
     expect(screen.queryByTestId('visualizer3d-canvas')).not.toBeInTheDocument();
   });
 
-  it('renders the canvas, an accessible summary and the Live / Preview toggle', async () => {
+  it('renders the canvas, an accessible summary and the view label', async () => {
     const { renderer } = setup();
     const canvas = await screen.findByLabelText('3D view of the stage');
     expect(canvas.tagName).toBe('CANVAS');
@@ -305,11 +307,8 @@ describe('3D Visualizer panel', () => {
       expect(screen.getByTestId('visualizer3d-summary')).toHaveTextContent('2 fixtures, 0 on'),
     );
     expect(canvas).toHaveAttribute('aria-describedby', 'visualizer3d-summary');
-    expect(screen.getByRole('button', { name: 'Live' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: 'Preview' })).toHaveAttribute(
-      'aria-pressed',
-      'false',
-    );
+    expect(screen.getByTestId('viz-view-label')).toHaveTextContent('On stage');
+    expect(screen.queryByRole('button', { name: 'Preview' })).toBeNull();
     expect(renderer.renderers).toHaveLength(1);
     await waitFor(() => expect(renderer.renderers[0]?.render).toHaveBeenCalled());
   });
@@ -353,7 +352,7 @@ describe('3D Visualizer panel', () => {
     expect(applied(2)?.visible).toBe(true);
   });
 
-  it('Preview: renders the focused cue, never sends a command, and Live goes back to the stream', async () => {
+  it('a selected cue: renders it, never sends a command, and the Live tab goes back to the stream', async () => {
     const { socket, command, stateCalls } = setup();
     await screen.findByLabelText('3D view of the stage');
     await waitFor(() => expect(socket.handlers.get('state:fixtures')?.size).toBe(1));
@@ -366,16 +365,16 @@ describe('3D Visualizer panel', () => {
     );
     await waitFor(() => expect(applied(1)?.color).toEqual([1, 0, 0]));
 
-    act(() => cueFocus.focusCue(list.id, cue5?.id ?? ''));
-    fireEvent.click(screen.getByTestId('viz-mode-preview'));
-    expect(screen.getByTestId('visualizer3d')).toHaveAttribute('data-mode', 'preview');
+    act(() => editTarget.setCues(list.id, [cue5?.id ?? '']));
     await waitFor(() =>
-      expect(screen.getByTestId('viz-preview-label')).toHaveTextContent(
-        'Preview: Worship Set — Cue 5 Bridge',
+      expect(screen.getByTestId('visualizer3d')).toHaveAttribute('data-mode', 'preview'),
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId('viz-view-label')).toHaveTextContent(
+        'Cue 5 Bridge · Worship Set — not on stage',
       ),
     );
-    expect(screen.getByTestId('viz-preview-badge')).toHaveTextContent('PREVIEW');
-    // The state:fixtures subscription is dropped: Preview does not listen to the output.
+    // The state:fixtures subscription is dropped: a cue's look does not listen to the output.
     await waitFor(() => expect(socket.handlers.get('state:fixtures')?.size ?? 0).toBe(0));
     await waitFor(() => expect(stateCalls()).toHaveLength(1));
     expect(stateCalls()[0]?.path).toBe(`/cuelists/${list.id}/cues/${cue5?.id}/state`);
@@ -388,15 +387,8 @@ describe('3D Visualizer panel', () => {
     expect(debug().state().mode).toBe('preview');
     expect(command).not.toHaveBeenCalled();
 
-    // Merge with live and the programmer are the same toggles as in the plan.
-    fireEvent.click(screen.getByLabelText('Merge with live'));
-    await waitFor(() => expect(stateCalls().at(-1)?.query).toEqual({ merged: 'live' }));
-    fireEvent.click(screen.getByLabelText('Show Live values'));
-    await waitFor(() => expect(stateCalls().at(-1)?.path).toBe('/preview/programmer'));
-    expect(command).not.toHaveBeenCalled();
-
-    // Back to Live: the stream drives the scene again.
-    fireEvent.click(screen.getByTestId('viz-mode-live'));
+    // Back to the Live tab: the stream drives the scene again.
+    act(() => editTarget.setLive());
     await waitFor(() => expect(socket.handlers.get('state:fixtures')?.size).toBe(1));
     act(() =>
       socket.emit('state:fixtures', {
@@ -406,7 +398,7 @@ describe('3D Visualizer panel', () => {
       }),
     );
     await waitFor(() => expect(applied(1)?.color).toEqual([1, 0, 0]));
-    expect(screen.queryByTestId('viz-preview-badge')).not.toBeInTheDocument();
+    expect(screen.getByTestId('viz-view-label')).toHaveTextContent('On stage');
   });
 
   it('toggles labels, beams and quality, and remembers them per panel', async () => {

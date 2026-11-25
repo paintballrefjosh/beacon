@@ -6,7 +6,7 @@ import {
   sceneModelMatrix,
 } from '@beacon/core';
 import { BoxGeometry, Group, Matrix4, Mesh, MeshBasicMaterial, Vector3 } from 'three';
-import type { Object3D } from 'three';
+import type { MeshStandardMaterial, Object3D } from 'three';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { ManualFrameClock } from '../src/lib/frame-clock.js';
 import { beamDirection } from '../src/lib/viz/aim.js';
@@ -200,22 +200,53 @@ describe('room model layer', () => {
     expect(second.disposed).toEqual({ geometry: 1, material: 1 });
   });
 
-  it('honours floor visibility and color', () => {
+  it('honours floor visibility and color (the house floor and the stage decks)', () => {
     const scene = new VisualizerScene({
       renderer: fakeRenderer(),
       clock: new ManualFrameClock(),
       controls: false,
     });
     scene.setPlan({ widthM: 10, depthM: 8, gridM: 0.5 }, null);
-    const deck = () => scene.scene.getObjectByName('stage-deck') as Mesh | undefined;
-    expect(deck()).toBeDefined();
+    scene.setRoomObjects([
+      {
+        id: '00000000-0000-4000-8000-0000000000a1' as never,
+        type: 'stage',
+        name: '',
+        x: 0,
+        y: 4,
+        widthM: 10,
+        depthM: 8,
+        heightM: 0,
+        rotationDeg: 0,
+        locked: false,
+        order: 0,
+      },
+    ]);
+    const deck = () => scene.scene.getObjectByName('room-stage') as Group;
+    const deckColor = () =>
+      ((deck().children[0] as Mesh).material as MeshStandardMaterial).color.getHexString();
+    expect(deck().visible).toBe(true);
+    expect(scene.scene.getObjectByName('house-floor')).toBeDefined();
     scene.setVenueScene({ floor: { visible: true, color: '#336699' } }, (id) => id);
-    expect((deck()?.material as MeshBasicMaterial).color.getHexString()).toBe('336699');
+    expect(deckColor()).toBe('336699');
     scene.setVenueScene({ floor: { visible: false } }, (id) => id);
-    expect(deck()).toBeUndefined();
+    expect(deck().visible).toBe(false);
     expect(scene.scene.getObjectByName('house-floor')).toBeUndefined();
     scene.setVenueScene({ floor: { visible: true } }, (id) => id);
-    expect(deck()).toBeDefined();
+    expect(deck().visible).toBe(true);
+    scene.dispose();
+  });
+
+  it('draws no stage of its own: the deck and the captions are room objects', () => {
+    const scene = new VisualizerScene({
+      renderer: fakeRenderer(),
+      clock: new ManualFrameClock(),
+      controls: false,
+    });
+    scene.setPlan({ widthM: 10, depthM: 8, gridM: 0.5 }, null);
+    expect(scene.scene.getObjectByName('stage-deck')).toBeUndefined();
+    expect(scene.scene.getObjectByName('floor-label')).toBeUndefined();
+    expect(scene.roomObjects.stats().objects).toBe(0);
     scene.dispose();
   });
 });

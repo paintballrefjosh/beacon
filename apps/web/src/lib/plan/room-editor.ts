@@ -3,6 +3,8 @@ import type { RoomObject, RoomObjectInput, RoomObjectType } from '@beacon/core';
 import { distance, screenToWorld, worldToScreen } from './geometry.js';
 import type { Rect, Vec2, View } from './geometry.js';
 import { rectFromCorners } from './hit-test.js';
+import { roomClipboard } from '../../state/room-clipboard.js';
+import { roomObjectsBounds } from './framing.js';
 import {
   hitTopmost,
   isLine,
@@ -73,6 +75,8 @@ export interface RoomHost {
   error(error: unknown): void;
   /** The translated base of a default name ("Person"). */
   baseName(type: RoomObjectType): string;
+  /** Something the user should hear about: objects were copied or pasted. */
+  notify?(event: { kind: 'copied' | 'pasted'; count: number }): void;
 }
 
 export interface RoomPointerInput {
@@ -99,7 +103,14 @@ type Gesture =
   | { kind: 'resize'; origin: RoomObject; handle: ResizeHandle; moved: boolean }
   | { kind: 'vertex'; origin: RoomObject; index: number; moved: boolean }
   | { kind: 'rotate'; origin: RoomObject; moved: boolean }
-  | { kind: 'lasso'; start: Vec2; additive: boolean; base: readonly string[] };
+  | {
+      kind: 'lasso';
+      start: Vec2;
+      additive: boolean;
+      base: readonly string[];
+      /** A click (no drag) selects this object instead of clearing the selection. */
+      pick?: string;
+    };
 
 const DRAG_THRESHOLD_PX = 4;
 const HIT_PX = 8;
@@ -250,6 +261,12 @@ export class RoomEditor {
     }
     const selection = this.#host.selection();
     const selected = selection.includes(hit.id);
+    // A stage deck is the floor under everything: pressing on an unselected one and dragging
+    // box-selects what is on it; a click selects the deck, and then a drag moves it.
+    if (hit.type === 'stage' && !selected && !e.shift && !e.ctrl) {
+      this.#gesture = { kind: 'lasso', start: p, additive: false, base: selection, pick: hit.id };
+      return true;
+    }
     let collapseTo: string | null = null;
     if (e.shift || e.ctrl) {
       const next = selected ? selection.filter((id) => id !== hit.id) : [...selection, hit.id];
@@ -422,7 +439,8 @@ export class RoomEditor {
         });
         const next = g.additive ? [...new Set([...g.base, ...inside])] : inside;
         this.#host.select(next);
-      } else if (!g.additive) this.#host.select([]);
+      } else if (g.pick) this.#host.select([g.pick]);
+      else if (!g.additive) this.#host.select([]);
       this.#host.changed();
       return;
     }
@@ -666,8 +684,18 @@ export class RoomEditor {
       this.#host.select(this.effectiveObjects().map((o) => o.id));
       return true;
     }
+    // Copy and paste of room objects (Room mode only: outside it the keys are not ours).
+    if (e.ctrl && key.toLowerCase() === 'v') {
+      if (!roomClipboard.get()) return false;
+      void this.paste();
+      return true;
+    }
     const selected = this.#selected();
     if (selected.length === 0) return false;
+    if (e.ctrl && key.toLowerCase() === 'c') {
+      this.copy(selected.map((o) => o.id));
+      return true;
+    }
     if (key === 'Delete' || key === 'Backspace') {
       void this.remove(selected.map((o) => o.id));
       return true;
@@ -766,25 +794,77 @@ export class RoomEditor {
     this.#host.changed();
   }
 
-  /** Copy objects, offset by one grid step, and select the copies. */
-  async duplicate(ids: readonly string[]): Promise<void> {
-    const source = this.effectiveObjects().filter((o) => ids.includes(o.id));
-    if (source.length === 0) return;
+  /** One grid step (at least 0.25 m): how far a copy lands from its original. */
+  #copyStep(): number {
     const { gridM } = this.#host.settings();
-    const offset = gridM > 0 ? Math.max(gridM, 0.25) : 0.5;
+    return gridM > 0 ? Math.max(gridM, 0.25) : 0.5;
+  }
+
+  /** The new objects for copies of `source` moved by (`dx`, `dy`); people get the next number. */
+  #copies(source: readonly RoomObjectInput[], dx: number, dy: number): RoomObjectInput[] {
     const names = this.#host.objects().map((o) => o.name);
-    const inputs: RoomObjectInput[] = source.map((o) => {
-      const { id: _id, order: _order, locked: _locked, ...rest } = o;
-      let name = rest.name;
+    return source.map((o) => {
+      let name = o.name ?? '';
       if (o.type === 'person' && /\d+$/.test(name)) {
         name = nextName(name.replace(/\s*\d+$/, ''), names);
         names.push(name);
       }
-      return { ...rest, name, x: round(o.x + offset), y: round(o.y - offset) };
+      return { ...o, name, x: round(o.x + dx), y: round(o.y + dy) };
     });
+  }
+
+  /** Copy objects, offset by one grid step, and select the copies. */
+  async duplicate(ids: readonly string[]): Promise<void> {
+    const source = this.effectiveObjects().filter((o) => ids.includes(o.id));
+    if (source.length === 0) return;
+    const step = this.#copyStep();
+    const inputs = this.#copies(source.map(withoutId), step, -step);
     try {
       const created = await this.#host.commands.create(inputs);
       this.#host.select(created.map((o) => o.id));
+    } catch (error) {
+      this.#host.error(error);
+    }
+    this.#host.changed();
+  }
+
+  /** Put the objects on the room clipboard (Ctrl+C). */
+  copy(ids: readonly string[]): boolean {
+    const source = this.effectiveObjects().filter((o) => ids.includes(o.id));
+    if (source.length === 0) return false;
+    const box = roomObjectsBounds(source);
+    if (!box) return false;
+    roomClipboard.set({
+      objects: source.map(withoutId),
+      origin: { x: (box.minX + box.maxX) / 2, y: (box.minY + box.maxY) / 2 },
+      lastPaste: null,
+    });
+    this.#host.notify?.({ kind: 'copied', count: source.length });
+    return true;
+  }
+
+  /**
+   * Paste the clipboard (Ctrl+V) as new, unlocked objects in one undo step, and select them.
+   * With the pointer over the plan the copies are centred on it; otherwise they land one grid
+   * step down-right of the originals. Pasting again steps further away.
+   */
+  async paste(): Promise<void> {
+    const clip = roomClipboard.get();
+    if (!clip) return;
+    const step = this.#copyStep();
+    // Where the last copy (or the originals) are: a copy never lands on top of them.
+    const anchor = clip.lastPaste ?? clip.origin;
+    const near = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.y - b.y) < step / 2;
+    const target: Vec2 =
+      this.pointer && !near(anchor, this.pointer)
+        ? this.pointer
+        : { x: anchor.x + step, y: anchor.y - step };
+    const inputs = this.#copies(clip.objects, target.x - clip.origin.x, target.y - clip.origin.y);
+    try {
+      const created = await this.#host.commands.create(inputs);
+      roomClipboard.pasted(target);
+      this.#host.select(created.map((o) => o.id));
+      this.#host.notify?.({ kind: 'pasted', count: created.length });
     } catch (error) {
       this.#host.error(error);
     }
@@ -816,6 +896,12 @@ export class RoomEditor {
 }
 
 const round = (value: number): number => Math.round(value * 1000) / 1000;
+
+/** A room object as a creation input: no id, and neither its lock nor its drawing order. */
+function withoutId(object: RoomObject): RoomObjectInput {
+  const { id: _id, order: _order, locked: _locked, ...rest } = object;
+  return rest;
+}
 
 /** Do two versions of an object agree on everything an edit changes? */
 export function sameShape(a: RoomObject, b: RoomObject): boolean {

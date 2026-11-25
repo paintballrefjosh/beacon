@@ -118,8 +118,9 @@ test('an AI builds a look blind and records it; the user previews and approves i
   // ---- preview in the 2D plan: the plan shows it, the DMX output does not move -----------------
   const before = await dmx(admin);
   await page.getByRole('button', { name: 'Preview this change' }).click();
-  await expect(page.getByTestId('plan-preview-badge')).toBeVisible();
-  await expect(page.getByTestId('plan-preview-label')).toContainText('Cue 10');
+  await expect(page.getByTestId('plan-view-label')).toHaveAttribute('data-state', 'requested');
+  await expect(page.getByTestId('plan-view-label')).toContainText('Cue 10');
+  await expect(page.getByTestId('plan-view-label-show-stage')).toBeVisible();
   // The plan's per-fixture list (an accessibility mirror of the canvas) carries the preview.
   await expect
     .poll(async () =>

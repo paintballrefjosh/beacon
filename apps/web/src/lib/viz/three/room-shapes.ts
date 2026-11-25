@@ -21,6 +21,7 @@ export const SLOT_COLORS: Readonly<Record<Exclude<ShapeSlot, 'main'>, string>> =
 
 /** The color of an object that has none of its own. */
 export const DEFAULT_COLORS: Readonly<Record<RoomObjectType, string>> = {
+  stage: '#1c232c',
   rectangle: '#6f7c8a',
   ellipse: '#6f7c8a',
   line: '#9aa7b4',
@@ -127,6 +128,14 @@ export function buildRoomShape(o: RoomObject): ShapeGeometries {
   const d = o.depthM;
   const h = o.heightM;
   switch (o.type) {
+    case 'stage': {
+      // A deck: flush with the floor at height 0 (a sliver under the 3D grid, which lies at
+      // 4 mm), a riser above it. The downstage edge (front, -y) is picked out in amber.
+      const high = h > 0.005 ? h : 0.002;
+      b.box('main', 0, 0, 0, w, d, high);
+      b.box('gold', 0, -d / 2 + 0.04, 0, w, 0.08, high + 0.004);
+      break;
+    }
     case 'rectangle':
       b.box('main', 0, 0, 0, w, d, Math.max(h, 0.02));
       break;

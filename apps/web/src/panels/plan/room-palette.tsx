@@ -20,7 +20,7 @@ const GROUPS: { key: TranslationKey; tools: readonly RoomTool[] }[] = [
   { key: 'plan.room.groups.select', tools: ['select'] },
   {
     key: 'plan.room.groups.shapes',
-    tools: ['rectangle', 'ellipse', 'line', 'polyline'],
+    tools: ['stage', 'rectangle', 'ellipse', 'line', 'polyline'],
   },
   { key: 'plan.room.groups.rigging', tools: ['truss', 'batten', 'pipe'] },
   {
@@ -118,6 +118,7 @@ function tipKey(tool: RoomTool): TranslationKey {
 }
 
 const DRAGGED: ReadonlySet<RoomObjectType> = new Set([
+  'stage',
   'rectangle',
   'ellipse',
   'line',

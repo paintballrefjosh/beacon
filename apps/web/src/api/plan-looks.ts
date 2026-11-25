@@ -3,45 +3,89 @@ import { useTranslation } from 'react-i18next';
 import { browserFrameClock } from '../lib/frame-clock.js';
 import { animatedEffects, FxPreviewAnimator } from '../lib/plan/fx-preview.js';
 import { FixtureLookStore } from '../lib/plan/look-store.js';
+import { isBlind } from '../lib/programmer-model.js';
 import { useCueFocus } from '../state/cue-focus.js';
+import { planPreviewRequest, usePlanPreviewOverride } from '../state/plan-preview-request.js';
+import { useEditTarget } from './edit-target.js';
 import { useFixtureStateStream } from './fixture-state.js';
+import { usePlaybackLive } from './playback.js';
 import { usePlanPreview } from './plan-preview.js';
 import type { PreviewSource } from './plan-preview.js';
 import { useCuelist } from './program.js';
+import { useProgrammer } from './programmer.js';
 import { useTempoClock } from './tempo.js';
 
-export interface PlanLooksOptions {
-  /** Preview (a cue or the blind programmer) instead of Live (`state:fixtures`). */
+/**
+ * What the visualizers show (SPEC §5.4). There is no Live/Preview switch: the view follows
+ * what the user is editing.
+ *
+ * - `stage`: the Live tab is the edit target: the real output (`state:fixtures`).
+ * - `cue`: a cue is the edit target: that cue's look as it would play, tracking included,
+ *   not merged with what is live.
+ * - `blind`: Live is the edit target and the programmer is blind: the output with the blind
+ *   staged values on top.
+ * - `requested`: "Preview this change" (AI Review, Cue Editor) shows a cue until the edit
+ *   target changes or the user asks for the stage.
+ */
+export type PlanViewKind = 'stage' | 'cue' | 'blind' | 'requested';
+
+export interface PlanView {
+  kind: PlanViewKind;
+  /** The tone of the label pill: green for the output, blue for a cue, amber for blind edits. */
+  tone: 'ok' | 'info' | 'warn';
+  /** "On stage", "Cue 3 · Worship Set — not on stage", "Blind edits — not on stage". */
+  label: string;
+  /** What is drawn is not (only) the output. */
   previewing: boolean;
-  /** Preview only: lay the look over what is live now. */
-  mergeLive: boolean;
-  /** Preview only: show the caller's blind programmer instead of the focused cue. */
-  showProgrammer: boolean;
+  /** The preview could not be loaded. */
+  error: boolean;
+  /** A cue was asked for explicitly: the label offers "Show stage". */
+  canShowStage: boolean;
+  showStage: () => void;
 }
 
 /**
  * The one data path behind every visualizer (2D Plan, 3D Visualizer; SPEC §5.4, §10.2).
- *
- * - **Live**: the `state:fixtures` topic feeds the returned {@link FixtureLookStore}.
- * - **Preview**: the cue focused in any Cuelists / Cue Sheet panel (or the blind programmer)
- *   is fetched as resolved state, written into the store, and its effects are animated on
- *   the tempo clock by a {@link FxPreviewAnimator}. A preview never sends a command.
- *
- * The store is outside React, so a 30 Hz stream re-renders nothing; the visualizer
- * subscribes to it directly.
+ * A preview is a plain read of resolved state, written into the {@link FixtureLookStore} and
+ * animated on the tempo clock; it never sends a command. The store is outside React, so a
+ * 30 Hz stream re-renders nothing; the visualizer subscribes to it directly.
  */
-export function usePlanLooks(options: PlanLooksOptions) {
-  const { previewing, mergeLive, showProgrammer } = options;
-  const looks = useMemo(() => new FixtureLookStore(), []);
+export function usePlanLooks() {
+  const { t } = useTranslation();
+  const target = useEditTarget();
+  const programmer = useProgrammer();
   const focus = useCueFocus();
-  const focusedList = useCuelist(previewing ? focus.cuelistId : null);
+  const override = usePlanPreviewOverride();
+  const playback = usePlaybackLive();
+
+  // Which cue (if any) the view shows, and how.
+  let kind: PlanViewKind = 'stage';
+  let cue: { cuelistId: string; cueId: string } | null = null;
+  if (override) {
+    kind = 'requested';
+    cue = override;
+  } else if (target.kind === 'cue' && target.cuelistId && target.cueId) {
+    kind = 'cue';
+    cue = { cuelistId: target.cuelistId, cueId: target.cueId };
+  } else if (target.kind === 'many') {
+    // Several cues selected: show the one in focus, when there is one.
+    if (focus.cuelistId && focus.cueId) {
+      kind = 'cue';
+      cue = { cuelistId: focus.cuelistId, cueId: focus.cueId };
+    }
+  } else if (isBlind(programmer?.mode)) {
+    kind = 'blind';
+  }
+  const previewing = kind !== 'stage';
+  const cuelistId = cue?.cuelistId ?? null;
+  const cueId = cue?.cueId ?? null;
   const source = useMemo<PreviewSource | null>(() => {
-    if (!previewing) return null;
-    if (showProgrammer) return { kind: 'programmer' };
-    return focus.cuelistId && focus.cueId
-      ? { kind: 'cue', cuelistId: focus.cuelistId, cueId: focus.cueId }
-      : null;
-  }, [previewing, showProgrammer, focus.cuelistId, focus.cueId]);
+    if (kind === 'blind') return { kind: 'programmer' };
+    return cuelistId && cueId ? { kind: 'cue', cuelistId, cueId } : null;
+  }, [kind, cuelistId, cueId]);
+  const mergeLive = kind === 'blind';
+
+  const looks = useMemo(() => new FixtureLookStore(), []);
   useFixtureStateStream(looks, !previewing);
   const preview = usePlanPreview({ enabled: previewing, source, mergeLive });
   const previewData = preview.data;
@@ -76,25 +120,45 @@ export function usePlanLooks(options: PlanLooksOptions) {
     }
   }, [looks, animator, previewing, source, previewData]);
 
-  return { looks, source, preview, focus, focusedList };
-}
+  // The label.
+  const cuelist = useCuelist(cuelistId);
+  const shownCue = cuelist.data?.cues.find((c) => c.id === cue?.cueId);
+  const live = cue ? playback.cuelists.get(cue.cuelistId) : undefined;
+  const onStage = cue !== null && live?.activeCueId === cue.cueId && !live.releasing;
+  const error = previewing && preview.isError;
+  let label: string;
+  let tone: PlanView['tone'] = 'info';
+  if (kind === 'stage') {
+    label = t('plan.view.stage');
+    tone = 'ok';
+  } else if (error) {
+    label = t('plan.view.error');
+    tone = 'warn';
+  } else if (kind === 'blind') {
+    label = t('plan.view.blind');
+    tone = 'warn';
+  } else if (!cue || !shownCue) {
+    label = t('plan.view.loading');
+  } else {
+    const args = {
+      cuelist: cuelist.data?.name ?? '…',
+      number: shownCue.number,
+      name: shownCue.name,
+    };
+    label = onStage
+      ? t(shownCue.name ? 'plan.view.cueNamedOn' : 'plan.view.cueOn', args)
+      : t(shownCue.name ? 'plan.view.cueNamed' : 'plan.view.cue', args);
+    if (onStage) tone = 'ok';
+  }
 
-/** The one-line description of what Preview shows ("Worship Set 5 Bridge", errors, hints). */
-export function usePreviewLabel(
-  state: Pick<ReturnType<typeof usePlanLooks>, 'preview' | 'focus' | 'focusedList'>,
-  previewing: boolean,
-  showProgrammer: boolean,
-): string {
-  const { t } = useTranslation();
-  const { preview, focus, focusedList } = state;
-  if (!previewing) return '';
-  if (preview.isError) return t('plan.preview.error');
-  if (showProgrammer) return t('plan.preview.programmer');
-  if (!focus.cuelistId) return t('plan.preview.none');
-  const cuelist = focusedList.data?.name ?? '…';
-  const cue = focusedList.data?.cues.find((c) => c.id === focus.cueId);
-  if (!focus.cueId || !cue) return t('plan.preview.noCue', { cuelist });
-  return cue.name
-    ? t('plan.preview.cueNamed', { cuelist, number: cue.number, name: cue.name })
-    : t('plan.preview.cue', { cuelist, number: cue.number });
+  const view: PlanView = {
+    kind,
+    tone,
+    label,
+    previewing,
+    error,
+    canShowStage: kind === 'requested',
+    showStage: () => planPreviewRequest.clear(),
+  };
+  return { looks, view };
 }

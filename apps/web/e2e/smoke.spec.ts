@@ -44,7 +44,7 @@ test('admin signs in, opens the 3D visualizer and creates a show', async ({ page
   const visualizer = page.getByTestId('visualizer3d');
   await expect(visualizer).toBeVisible();
   await expect(visualizer.getByLabel('3D view of the stage')).toBeVisible();
-  await expect(visualizer.getByRole('button', { name: 'Live' })).toBeVisible();
+  await expect(visualizer.getByTestId('viz-view-label')).toHaveText('On stage');
   await shot(page, 'workspace-admin');
 
   // The output monitor shows a live 512-channel grid for the selected universe.

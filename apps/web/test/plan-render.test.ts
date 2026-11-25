@@ -80,7 +80,7 @@ function scene(fixtures: RenderFixture[]): Scene {
     calibration: [],
     theme: FALLBACK_THEME,
     labels: true,
-    captions: { upstage: 'UPSTAGE', audience: 'AUDIENCE', meters: (value) => `${value} m` },
+    captions: { meters: (value) => `${value} m` },
   };
 }
 

@@ -20,6 +20,13 @@ import type { ShapeSlot } from './room-shapes.js';
 const LABEL_LIFT = 0.28;
 const LABEL_HEIGHT = 0.3;
 
+/** The venue's floor setting as the stage objects see it (`venueSceneSchema.floor`). */
+export interface DeckFloor {
+  visible: boolean;
+  /** `#rrggbb` deck color for stages without a color of their own. */
+  color?: string | undefined;
+}
+
 interface Entry {
   /** What the geometry depends on; the name and drawing order do not. */
   shape: string;
@@ -70,6 +77,7 @@ export class RoomObjectsLayer implements SceneLayer {
   #objects: readonly RoomObject[] = [];
   #context: SceneContext | null = null;
   #labels = true;
+  #floor: DeckFloor = { visible: true };
   #disposed = false;
 
   constructor() {
@@ -88,6 +96,16 @@ export class RoomObjectsLayer implements SceneLayer {
     this.#context?.requestRender();
   }
 
+  /**
+   * The venue's floor setting: with the floor hidden (a 3D room model brings its own) the stage
+   * decks are hidden too; a floor color is the color of a deck that has none of its own.
+   */
+  setFloor(floor: DeckFloor): void {
+    if (floor.visible === this.#floor.visible && floor.color === this.#floor.color) return;
+    this.#floor = { visible: floor.visible, color: floor.color };
+    this.setObjects(this.#objects);
+  }
+
   /** Make the scene show exactly these objects. */
   setObjects(objects: readonly RoomObject[]): void {
     if (this.#disposed) return;
@@ -95,7 +113,10 @@ export class RoomObjectsLayer implements SceneLayer {
     const seen = new Set<string>();
     for (const object of objects) {
       seen.add(object.id);
-      const shape = shapeKey(object);
+      const shape =
+        object.type === 'stage'
+          ? `${shapeKey(object)}|${this.#floor.color ?? ''}|${this.#floor.visible}`
+          : shapeKey(object);
       const textKey = `${object.type}|${object.name}|${object.type === 'label' ? object.depthM : ''}`;
       const existing = this.#entries.get(object.id);
       if (existing && existing.shape === shape && existing.textKey === textKey) continue;
@@ -148,7 +169,11 @@ export class RoomObjectsLayer implements SceneLayer {
 
   #material(slot: ShapeSlot, object: RoomObject): MeshStandardMaterial {
     const color =
-      slot === 'main' ? (object.color ?? DEFAULT_COLORS[object.type]) : SLOT_COLORS[slot];
+      slot === 'main'
+        ? (object.color ??
+          (object.type === 'stage' ? this.#floor.color : undefined) ??
+          DEFAULT_COLORS[object.type])
+        : SLOT_COLORS[slot];
     const key = `${slot}|${color}`;
     let material = this.#materials.get(key);
     if (!material) {
@@ -166,6 +191,7 @@ export class RoomObjectsLayer implements SceneLayer {
   #build(object: RoomObject, shape: string, textKey: string): Entry {
     const group = new Group();
     group.name = `room-${object.type}`;
+    group.visible = object.type !== 'stage' || this.#floor.visible;
     const [px, py, pz] = venueToThree(object.x, object.y, object.elevationM ?? 0);
     group.position.set(px, py, pz);
     // Counter-clockwise seen from above is a turn about three.js' +y.

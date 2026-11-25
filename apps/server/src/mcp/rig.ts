@@ -1,4 +1,4 @@
-import { BeaconError, venuePlanSchema } from '@beacon/core';
+import { BeaconError, stageArea, venuePlanSchema } from '@beacon/core';
 import type {
   Fixture,
   FixtureMode,
@@ -11,7 +11,9 @@ import type {
   Venue,
   VenuePlan,
 } from '@beacon/core';
+import { readRoomObjects } from '../catalog/room.js';
 import { openProgramReader } from '../commands/program-support.js';
+import { openRigReader } from '../commands/rig-support.js';
 import type { Services } from '../services.js';
 
 // The rig as an AI wants to read it: fixtures with a type, capabilities in words, groups and a
@@ -32,16 +34,22 @@ export interface Zone {
   height: Height;
 }
 
+/** The stage as a box: size, and centre when the stage is not centred on the origin. */
+export type StageBox = Pick<VenuePlan, 'widthM' | 'depthM'> & { x?: number; y?: number };
+
 /** Where a position is, in stage words. */
-export function zoneOf(position: Vec3, plan: Pick<VenuePlan, 'widthM' | 'depthM'>): Zone {
+export function zoneOf(position: Vec3, plan: StageBox): Zone {
   const placed = !(position.x === 0 && position.y === 0 && position.z === 0);
   const half = plan.widthM / 2;
-  const frac = half > 0 ? position.x / half : 0;
+  const frac = half > 0 ? (position.x - (plan.x ?? 0)) / half : 0;
   const side: Side = Math.abs(frac) < 0.2 ? 'center' : frac > 0 ? 'left' : 'right';
+  // Depth is measured from the stage's downstage edge (y = 0 for the default stage).
+  const front = plan.y === undefined ? 0 : plan.y - plan.depthM / 2;
+  const up = position.y - front;
   let depth: Depth;
-  if (position.y < -0.01) depth = 'front of house';
-  else if (position.y < plan.depthM / 3) depth = 'downstage';
-  else if (position.y < (plan.depthM * 2) / 3) depth = 'mid-stage';
+  if (position.y < front - 0.01) depth = 'front of house';
+  else if (up < plan.depthM / 3) depth = 'downstage';
+  else if (up < (plan.depthM * 2) / 3) depth = 'mid-stage';
   else depth = 'upstage';
   const height: Height = position.z >= 3 ? 'high' : position.z < 0.3 ? 'floor' : 'mid';
   return { placed, side, far: Math.abs(frac) > 0.66, depth, height };
@@ -106,7 +114,8 @@ export interface FixtureEntry {
 export interface RigModel {
   show: Show;
   venue: Venue;
-  plan: Pick<VenuePlan, 'widthM' | 'depthM'>;
+  /** The stage (the box around the `stage` room objects, else the plan's default area). */
+  plan: StageBox;
   fixtures: FixtureEntry[];
   groups: Group[];
   presets: Preset[];
@@ -174,7 +183,10 @@ export function loadRig(services: Services): RigModel {
   const { program, rig, showId } = openProgramReader(services);
   const show = services.catalog.shows.require(showId);
   const venue = services.catalog.venues.require(show.venueId);
-  const plan = venue.plan ?? venuePlanSchema.parse({});
+  const plan = stageArea(
+    readRoomObjects(openRigReader(services).rig.db),
+    venue.plan ?? venuePlanSchema.parse({}),
+  );
   const profiles = new Map(rig.profiles().map((p) => [p.id as string, p]));
   const groups = program.groups();
   const fixtures: FixtureEntry[] = rig.fixtures().map((fixture) => {

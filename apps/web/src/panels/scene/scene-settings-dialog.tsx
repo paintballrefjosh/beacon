@@ -33,8 +33,8 @@ import styles from './scene-settings-dialog.module.css';
 export interface SceneSettingsDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** The stage size of the 2D plan (for "Fit model to stage"). */
-  stage?: { widthM: number; depthM: number } | undefined;
+  /** The stage area (its centre and size), for "Fit model to stage". */
+  stage?: { widthM: number; depthM: number; x?: number; y?: number } | undefined;
   /** The loaded model's box in file coordinates (the 3D view knows it); enables the size line and Fit. */
   bounds?: ModelBounds | null | undefined;
 }

@@ -158,6 +158,14 @@ function drawRectangle(ctx: CanvasRenderingContext2D, o: RoomObject, p: Paint, s
   }
 }
 
+/** A stage deck seen as a draft (placed decks are drawn by `drawStageDecks`). */
+function drawStageBody(ctx: CanvasRenderingContext2D, o: RoomObject, p: Paint) {
+  ctx.beginPath();
+  ctx.rect(-o.widthM / 2, -o.depthM / 2, o.widthM, o.depthM);
+  ctx.fillStyle = p.fill;
+  fillStroke(ctx, p, 2);
+}
+
 function drawEllipse(ctx: CanvasRenderingContext2D, o: RoomObject, p: Paint) {
   ctx.beginPath();
   ellipsePath(ctx, 0, 0, o.widthM / 2, o.depthM / 2);
@@ -509,6 +517,8 @@ function drawObjectBody(
   scale: number,
 ): void {
   switch (o.type) {
+    case 'stage':
+      return drawStageBody(ctx, o, paint);
     case 'rectangle':
       return drawRectangle(ctx, o, paint, scale);
     case 'ellipse':
@@ -575,6 +585,39 @@ function nameAnchor(o: RoomObject, view: View): { x: number; y: number; half: nu
   return { x: c.x, y: c.y, half };
 }
 
+/**
+ * The stage decks (`stage` objects): the floor of the plan. `'fill'` is drawn first, under the
+ * background image and the grid; `'outline'` after the grid so the edge stays crisp. Both are
+ * drawn in drawing order; a deck with a color of its own is tinted with it.
+ */
+export function drawStageDecks(
+  ctx: CanvasRenderingContext2D,
+  scene: RoomRenderScene,
+  room: RoomScene,
+  pass: 'fill' | 'outline',
+): void {
+  const { view, theme, width, height } = scene;
+  for (const o of room.objects) {
+    if (o.type !== 'stage' || !onScreen(o, view, { width, height })) continue;
+    const c = worldToScreen(view, o);
+    ctx.save();
+    ctx.translate(c.x, c.y);
+    ctx.rotate((-o.rotationDeg * Math.PI) / 180);
+    const w = o.widthM * view.scale;
+    const d = o.depthM * view.scale;
+    if (pass === 'fill') {
+      ctx.fillStyle = o.color ? withAlpha(o.color, 0.3) : theme.stage;
+      ctx.globalAlpha = o.color ? 1 : 0.55;
+      ctx.fillRect(-w / 2, -d / 2, w, d);
+    } else {
+      ctx.strokeStyle = o.color ?? theme.stageStroke;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(-w / 2, -d / 2, w, d);
+    }
+    ctx.restore();
+  }
+}
+
 /** The room objects, drawn under the fixtures. */
 export function drawRoomObjects(
   ctx: CanvasRenderingContext2D,
@@ -586,7 +629,8 @@ export function drawRoomObjects(
   const visible = room.objects.filter((o) => onScreen(o, view, { width, height }));
 
   for (const o of visible) {
-    if (o.type === 'label') continue;
+    // Labels are text, stage decks are the floor (drawn by `drawStageDecks`).
+    if (o.type === 'label' || o.type === 'stage') continue;
     const tiny = Math.max(o.widthM, o.depthM) * view.scale < 2;
     if (tiny && !isLine(o.type)) {
       const c = worldToScreen(view, o);

@@ -18,7 +18,9 @@ export const roomCreate = defineCommand({
   name: 'room.create',
   title: 'Add room objects',
   description:
-    "Add room objects (set pieces) to the open show's venue: shapes (rectangle, ellipse, line, polyline), " +
+    "Add room objects (set pieces) to the open show's venue: a stage deck or riser (`stage`, `heightM` is " +
+    'the deck height; the venue starts with one stage and the UPSTAGE and AUDIENCE text labels, all ' +
+    'editable and deletable), shapes (rectangle, ellipse, line, polyline), ' +
     'a truss, batten or pipe that can hang fixtures (set `elevationM`), people with a name such as ' +
     '"Vocal 1", chairs and rows of chairs (`count`, `spacingM`), drum kit, piano, keyboard, podium, ' +
     'projection screen and text labels. Coordinates are plan meters (origin downstage centre, x ' +
