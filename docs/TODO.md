@@ -41,6 +41,25 @@ note the version.
       (follows the browser multi-window testing)
 - [ ] **Tablet and phone remote page**: big touch targets for GO and a few presets
 
+## Guardrails and compliance (to design together)
+
+- [ ] **Limits (guardrails)**: an admin sets allowed ranges per fixture, group or tag and per
+      attribute, e.g. house lights intensity 40–80%, or allowed colors. Manual changes (Fixture
+      Controls, Live, cue edits, consoles and remotes, the AI assistant, the API) are kept inside the
+      range.
+  - Option: **presets only**. Fixtures or attributes can only be set by applying a preset, not by
+    hand.
+  - Option: **presets may exceed the limits**. An admin-approved preset can go outside the range
+    that applies to manual changes.
+- [ ] **Compliance page**: an admin-only page, usable remotely, with a quick list of everything that
+      doesn't meet the guidelines: which cue, preset or live value, which fixture and attribute
+      (intensity, color, any other), and what the rule is. Criteria to be worked out.
+- Questions for when we start:
+  - What happens to existing cues and presets that break a new rule: flag them, or clamp them?
+  - Is there a temporary admin override, e.g. for a special event?
+  - Do the masters count? For example, house lights at 100% with the grand master at 50%.
+  - Should changes that hit a limit be logged in the audit log?
+
 ## Open questions
 
 - [ ] AI Review panel: it refetches a cuelist once when it loads without a cue the AI just recorded.
