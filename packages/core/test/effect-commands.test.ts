@@ -11,7 +11,6 @@ import {
   getCommandDefinition,
   newId,
   playbackTopicEventSchema,
-  presetRecordFromProgrammer,
   programmerBufferSchema,
   programmerClearEffects,
   programmerRemoveEffect,
@@ -88,16 +87,13 @@ describe('effect commands', () => {
     ).toBe(true);
   });
 
-  it('cues take stopEffects, and presets can record effects from the programmer', () => {
+  it('cues take stopEffects', () => {
     const cuelistId = newId<never>();
     const stop = [newId<EffectId>()];
     expect(cueCreate.input.safeParse({ cuelistId, stopEffects: stop }).success).toBe(true);
     expect(cueUpdate.input.safeParse({ cueId: newId<never>(), stopEffects: null }).success).toBe(
       true,
     );
-    expect(
-      presetRecordFromProgrammer.input.parse({ category: 'Beam', includeEffects: true }),
-    ).toMatchObject({ includeEffects: true });
   });
 });
 
@@ -127,7 +123,6 @@ describe('tempo commands and state', () => {
       stepping: null,
       values: {},
       mode: 'live',
-      target: null,
       highlight: false,
     });
     expect(buffer.effects).toEqual([]);

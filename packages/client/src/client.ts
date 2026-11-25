@@ -118,7 +118,6 @@ export const settingsSchema = z.looseObject({
   'network.port': z.number().int(),
   'startup.mode': z.enum(['onOpen', 'onBoot']),
   'venue.createHouseLook': z.boolean(),
-  'programmer.clearAfterRecord': z.boolean(),
   'playback.backTimeSec': z.number().nullable(),
   'playback.backFromFirst': z.enum(['stay', 'release', 'last']),
   'playback.snapAt': z.union([z.literal(0), z.literal(0.5)]),
@@ -146,7 +145,6 @@ export type SettingsPatch = Partial<
     | 'network.port'
     | 'startup.mode'
     | 'venue.createHouseLook'
-    | 'programmer.clearAfterRecord'
     | 'playback.backTimeSec'
     | 'playback.backFromFirst'
     | 'playback.snapAt'

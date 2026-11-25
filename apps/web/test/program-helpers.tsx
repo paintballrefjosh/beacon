@@ -122,7 +122,6 @@ export class FakeProgram {
     values: {},
     effects: [],
     mode: 'live',
-    target: null,
     highlight: false,
   };
   /** The global tempo `GET /playback` reports (`null`: the server sent none). */

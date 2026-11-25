@@ -9,6 +9,7 @@ import {
 } from '@beacon/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
+import { useFixtureCopyPaste } from '../api/fixture-clipboard.js';
 import { useLiveCommand } from '../api/live-command.js';
 import { readBlackout } from '../api/playback.js';
 import { liveKeys } from '../api/live-feed.js';
@@ -83,6 +84,20 @@ export function shortcutFor(
   return shortcutsAllowed(event, keys) ? action : null;
 }
 
+/**
+ * Fixture copy and paste leaves the key alone when text is selected on the page (the browser's
+ * own copy), and inside the plan's Room mode, which uses the same keys for room objects.
+ */
+function fixtureShortcutLeftAlone(event: KeyboardEvent): boolean {
+  const target = event.target instanceof Element ? event.target : null;
+  if (target?.closest('[data-room-active="true"]')) return true;
+  if (event.key.toLowerCase() === 'c') {
+    const selected = (target?.ownerDocument ?? document).getSelection?.()?.toString() ?? '';
+    if (selected.length > 0) return true;
+  }
+  return false;
+}
+
 /** Mount once in the workspace; renders nothing. */
 export function GlobalShortcuts() {
   const me = useMe();
@@ -96,11 +111,26 @@ export function GlobalShortcuts() {
   const runRef = useRef(run);
   runRef.current = run;
   const queryClient = useQueryClient();
+  const fixtureClip = useFixtureCopyPaste();
+  const fixtureClipRef = useRef(fixtureClip);
+  fixtureClipRef.current = fixtureClip;
+  const canEditProgram = can('program.edit');
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       const action = shortcutFor(event, bindingsRef.current, 'global');
       if (!action) return;
+      if (action === 'copyFixtures' || action === 'pasteFixtures') {
+        if (!canEditProgram || fixtureShortcutLeftAlone(event)) return;
+        if (action === 'copyFixtures') {
+          // Copying needs fixtures: with none selected the key is left to the browser.
+          if (fixtureClipRef.current.copy()) event.preventDefault();
+        } else {
+          event.preventDefault();
+          void fixtureClipRef.current.paste();
+        }
+        return;
+      }
       if (action === 'clearSelection') {
         if (fixtureSelection.get().length > 0) {
           event.preventDefault();
@@ -142,7 +172,7 @@ export function GlobalShortcuts() {
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [canRun, canProgram, queryClient]);
+  }, [canRun, canProgram, canEditProgram, queryClient]);
 
   return null;
 }

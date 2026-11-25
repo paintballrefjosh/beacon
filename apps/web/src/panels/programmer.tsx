@@ -1,4 +1,4 @@
-import { programmerSetMode } from '@beacon/core';
+import { programmerClear, programmerSetMode } from '@beacon/core';
 import type { ProgrammerMode } from '@beacon/core';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -15,7 +15,6 @@ import { Button } from '../ui/button.js';
 import { SlidersIcon } from '../ui/icons.js';
 import panel from '../ui/panel.module.css';
 import { AttributeRows } from './programmer/attributes.js';
-import { BlindBar } from './programmer/blind.js';
 import { EffectsSection } from './programmer/effects.js';
 import { ColorSection } from './programmer/color.js';
 import { IntensitySection } from './programmer/intensity.js';
@@ -32,9 +31,10 @@ const NAMES_SHOWN = 4;
  * Fixture Controls (SPEC §10.2): attribute controls for the selected fixtures, shaped by what
  * their profiles actually have. Edits go to the edit target: Live (the caller's server-side
  * programmer buffer, shown in the Cuelists panel's Live tab) or the one selected cue. Values the
- * target holds are marked. Recording and clearing happen in the Cuelists panel. A buffer that is
- * blind (an AI assistant or the API made it so) stages everything and commits it into a chosen
- * cue or preset; the banner has the way back to live.
+ * target holds are marked. Clearing happens in the Cuelists panel (Live tab). A buffer that is
+ * blind (an AI assistant or the API made it so) is staged and previewed, never output; the
+ * banner has the way back to live and a Clear. Live never writes into a cue: copy its values
+ * (Ctrl+C) and paste them into a cue instead.
  */
 function ProgrammerPanel() {
   const { t } = useTranslation();
@@ -69,7 +69,7 @@ function ProgrammerPanel() {
     [programmerValues],
   );
   const effects = useMemo(() => buffer?.effects ?? [], [buffer?.effects]);
-  /** Anything the programmer holds that a record or clear would act on. */
+  /** Anything the programmer holds that a clear would act on. */
   const hasProgrammed = valueCount > 0 || effects.length > 0;
   const blind = mode === 'blind';
   const stepping = buffer?.stepping ?? null;
@@ -83,6 +83,8 @@ function ProgrammerPanel() {
     setModeShown('live');
     void run(programmerSetMode, { mode: 'live' });
   };
+
+  const clearAll = () => void run(programmerClear, {});
 
   // ---- view --------------------------------------------------------------------------------
 
@@ -122,11 +124,20 @@ function ProgrammerPanel() {
         <div className={styles.blindBanner} role="status" data-blind="true">
           <strong>{t('programmer.blindBanner')}</strong>
           <span>{t('programmer.blindBannerText')}</span>
+          <span className={styles.spacer} />
+          <Button
+            size="touch"
+            variant="danger"
+            disabled={!canEdit || !hasProgrammed}
+            title={t('live.clearHint')}
+            onClick={clearAll}
+          >
+            {t('live.clear')}
+          </Button>
           {can('programmer.live') ? (
             <Button
               size="touch"
               variant="primary"
-              className={styles.spacer}
               disabled={!canEdit}
               title={t('programmer.goLiveHint')}
               onClick={goLive}
@@ -166,15 +177,6 @@ function ProgrammerPanel() {
           {editsTo}
         </span>
       </div>
-
-      {blind ? (
-        <BlindBar
-          target={buffer?.target ?? null}
-          hasValues={hasProgrammed}
-          canEdit={canEdit}
-          run={run}
-        />
-      ) : null}
 
       <div className={styles.body}>
         {selection.length === 0 ? (

@@ -1,26 +1,24 @@
-import { cueUpdateFromProgrammer, programmerClear } from '@beacon/core';
+import { programmerClear } from '@beacon/core';
 import { useMemo, useState } from 'react';
+import type { KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useFixtureCopyPaste } from '../api/fixture-clipboard.js';
 import { useLiveCommand } from '../api/live-command.js';
 import { useProgrammer } from '../api/programmer.js';
-import { useCuelist, usePresets, useProgramRun } from '../api/program.js';
+import { usePresets } from '../api/program.js';
 import { useFixtures, useProfiles } from '../api/rig.js';
 import { useCan, useMe } from '../api/session.js';
 import { buildProgrammerLook } from '../lib/cue-look.js';
-import { errorMessage } from '../lib/errors.js';
-import { useCueFocus } from '../state/cue-focus.js';
+import { fixtureSelection } from '../state/selection.js';
 import { Button } from '../ui/button.js';
 import controls from '../ui/controls.module.css';
-import { ConfirmDialog } from '../ui/dialog.js';
 import panel from '../ui/panel.module.css';
-import { useToast } from '../ui/toast.js';
 import { CueContents } from './cue-contents.js';
-import { RecordCueDialog } from './programmer/record.js';
 import styles from './live-view.module.css';
 
 const FADE_CHOICES = [0, 1, 2, 5] as const;
 
-/** How many values (and effects) the programmer holds: what a clear or a record would act on. */
+/** How many values (and effects) the programmer holds: what a clear or a copy would act on. */
 export function useProgrammerHeld(): { values: number; effects: number } {
   const buffer = useProgrammer();
   return useMemo(
@@ -37,9 +35,12 @@ export function useProgrammerHeld(): { values: number; effects: number } {
 
 /**
  * The Live tab: the manual overrides (your programmer) shown like a cue, fixtures by parameters
- * with their values and the effects, plus the way back. Clear releases everything set by hand
- * (over a chosen fade) so the lights return to what is next in the priority list; Record writes
- * it into a new cue, or into the selected cue.
+ * with their values and the effects, plus the way back. Live is for overriding and for testing
+ * without changing cues; it never records. Clear releases everything set by hand (over a chosen
+ * fade) so the lights return to what is next in the priority list; Copy puts all of it on the
+ * cue clipboard, to paste into a cue (Paste merges the values into the selected cues, or makes
+ * a new cue when none is selected). Ctrl+C copies the selected fixtures' values (all of Live
+ * when no fixtures are selected).
  *
  * The server only exposes the programmer of the signed-in user, so this is always "your"
  * programmer; other users' programmers are not visible here.
@@ -50,18 +51,12 @@ export function LiveView() {
   const canEdit = can('program.edit');
   const me = useMe();
   const live = useLiveCommand();
-  const program = useProgramRun();
-  const toast = useToast();
+  const clipboard = useFixtureCopyPaste();
   const buffer = useProgrammer();
   const fixtures = useFixtures();
   const profiles = useProfiles();
   const presets = usePresets();
-  const focus = useCueFocus();
-  const focusedCuelist = useCuelist(focus.cuelistId);
   const [fade, setFade] = useState<number>(0);
-  const [recording, setRecording] = useState(false);
-  const [updating, setUpdating] = useState(false);
-  const [busy, setBusy] = useState(false);
 
   const held = useProgrammerHeld();
   const hasProgrammed = held.values > 0 || held.effects > 0;
@@ -73,40 +68,28 @@ export function LiveView() {
     () => new Map((presets.data ?? []).map((preset) => [preset.id as string, preset])),
     [presets.data],
   );
-  const selectedCue = focusedCuelist.data?.cues.find((cue) => cue.id === focus.cueId) ?? null;
   const blind = buffer?.mode === 'blind';
 
   const clear = () => {
     void live(programmerClear, fade > 0 ? { fadeSec: fade } : {});
   };
 
-  const updateCue = async () => {
-    if (!selectedCue || !focus.cuelistId) return;
-    setBusy(true);
-    try {
-      await program(cueUpdateFromProgrammer, {
-        cuelistId: focus.cuelistId,
-        cueId: selectedCue.id,
-        recordAs: 'reference',
-      });
-      setUpdating(false);
-      toast.push({
-        kind: 'success',
-        message: t('programmer.updatedCue', {
-          number: selectedCue.number,
-          cuelist: focusedCuelist.data?.name ?? '',
-        }),
-      });
-    } catch (error) {
-      setUpdating(false);
-      toast.push({ kind: 'error', message: errorMessage(t, error) });
-    } finally {
-      setBusy(false);
-    }
+  /** Ctrl+C with no fixtures selected copies all of Live (with some selected, the global handler copies those). */
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
+    if (event.key.toLowerCase() !== 'c' || fixtureSelection.get().length > 0) return;
+    if (!hasProgrammed) return;
+    event.preventDefault();
+    clipboard.copyAllLive();
   };
 
   return (
-    <div className={`${panel.root} ${styles.root}`} data-testid="live-view">
+    <div
+      className={`${panel.root} ${styles.root}`}
+      data-testid="live-view"
+      tabIndex={-1}
+      onKeyDown={onKeyDown}
+    >
       <div className={panel.toolbar} role="toolbar" aria-label={t('live.title')}>
         <div className={styles.who}>
           <strong data-testid="live-owner">
@@ -146,22 +129,11 @@ export function LiveView() {
         </Button>
         <Button
           size="touch"
-          variant="primary"
-          disabled={!canEdit || !hasProgrammed}
-          title={t('live.recordHint')}
-          onClick={() => setRecording(true)}
+          disabled={!hasProgrammed}
+          title={t('live.copyHint')}
+          onClick={() => clipboard.copyAllLive()}
         >
-          {t('live.record')}
-        </Button>
-        <Button
-          size="touch"
-          disabled={!canEdit || !selectedCue || !hasProgrammed}
-          title={selectedCue ? t('programmer.updateCueHint') : t('programmer.updateCueNeedsFocus')}
-          onClick={() => setUpdating(true)}
-        >
-          {selectedCue
-            ? t('programmer.updateCueNumber', { number: selectedCue.number })
-            : t('programmer.updateCue')}
+          {t('live.copy')}
         </Button>
       </div>
       {blind ? (
@@ -175,17 +147,6 @@ export function LiveView() {
         presets={presetById}
         label={t('live.table')}
         emptyText={t('live.empty')}
-      />
-      <RecordCueDialog open={recording} onClose={() => setRecording(false)} />
-      <ConfirmDialog
-        open={updating}
-        onOpenChange={setUpdating}
-        title={t('programmer.updateCueTitle', { number: selectedCue?.number ?? '' })}
-        message={t('programmer.updateCueMessage', { cuelist: focusedCuelist.data?.name ?? '' })}
-        confirmLabel={t('programmer.updateCue')}
-        danger
-        busy={busy}
-        onConfirm={() => void updateCue()}
       />
     </div>
   );

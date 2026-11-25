@@ -121,9 +121,8 @@ export function computeCueState(
 }
 
 /**
- * `GET /preview/programmer` (SPEC §5.4): the caller's programmer buffer applied over the look
- * of its blind target cue (or over the defaults / what is live with `merged: 'live'` when there
- * is no cue target), without touching the output.
+ * `GET /preview/programmer` (SPEC §5.4): the caller's programmer buffer applied over the
+ * defaults (or over what is live with `merged: 'live'`), without touching the output.
  */
 export function computeProgrammerPreview(
   services: Services,
@@ -134,23 +133,10 @@ export function computeProgrammerPreview(
   const { program: reader } = openProgramReader(services);
   const buffer = services.programmer.view(actor);
 
-  let base: StatePreview | null = null;
-  if (buffer.target?.kind === 'cue') {
-    try {
-      base = computeCueState(services, buffer.target.cuelistId, buffer.target.cueId, merged);
-    } catch (error) {
-      if (!BeaconError.is(error) || error.code !== 'NOT_FOUND') throw error;
-    }
-  }
-
   const values = baseValues(services, compiled, merged);
-  if (base) {
-    applyNamed(values, compiled, base.slotValues);
-    applyNamed(values, compiled, base.heldSlotValues);
-  }
 
-  // Resolve the programmer over the base look, fixture by fixture, so preset references and
-  // color intents win over the cue's explicit values exactly as recording would store them.
+  // Resolve the programmer fixture by fixture, so preset references and color intents resolve
+  // exactly as recording would store them.
   const presets = new Map<string, Preset | undefined>();
   const lookup = (id: string): Preset | undefined => {
     if (!presets.has(id)) presets.set(id, reader.preset(id));
@@ -158,32 +144,22 @@ export function computeProgrammerPreview(
   };
   const profileOf = (fixtureId: string): string | undefined =>
     compiled.ctx.fixtures.get(fixtureId)?.profileId;
-  const baseValuesByFixture: Record<string, AttributeValues> = {};
-  for (const fixtureId of Object.keys(buffer.values)) {
-    const look = (base?.look as CueLook | undefined)?.[fixtureId];
-    if (look) baseValuesByFixture[fixtureId] = lookToValues(look);
-  }
-  const combined: FixtureValues = mergeFixtureValues(
-    baseValuesByFixture,
-    buffer.values,
-    profileOf,
-    lookup,
-  );
+  const combined: FixtureValues = mergeFixtureValues({}, buffer.values, profileOf, lookup);
   const touched: Record<string, AttributeValues> = {};
   for (const fixtureId of Object.keys(buffer.values)) {
     touched[fixtureId] = (combined as Record<string, AttributeValues>)[
       fixtureId
     ] as AttributeValues;
   }
-  const diagnostics = [...(base?.diagnostics ?? [])];
+  const diagnostics: StatePreview['diagnostics'] = [];
   const { slots, values: slotVals } = compileSlotValues(touched, compiled.ctx, diagnostics);
   for (let k = 0; k < slots.length; k++) values[slots[k] as number] = slotVals[k] as number;
 
-  // Look: the base look with the programmer's entries marked as such.
+  // Look: the programmer's entries, marked as such.
   const look: Record<
     string,
     Record<string, { value: AttributeValue; source: { kind: string } }>
-  > = JSON.parse(JSON.stringify(base?.look ?? {})) as never;
+  > = {};
   for (const fixtureId of Object.keys(buffer.values)) {
     const own = (buffer.values as Record<string, AttributeValues>)[fixtureId] as AttributeValues;
     const entries = (look[fixtureId] ??= {});
@@ -194,15 +170,14 @@ export function computeProgrammerPreview(
     }
   }
 
-  // Effects: the target cue's, then FX presets the programmer's values reference, then the
-  // programmer's own (an effect with the same id replaces the cue's).
+  // Effects: FX presets the programmer's values reference, then the programmer's own.
   const programmerEffects: LookEffect[] = buffer.effects.map((effect) => ({
     effect,
     source: { kind: 'programmer' as const },
   }));
   const taken = new Set(programmerEffects.map((e) => e.effect.id as string));
-  const effects: LookEffect[] = (base?.effects ?? []).filter((e) => !taken.has(e.effect.id));
-  const known = new Set([...taken, ...effects.map((e) => e.effect.id as string)]);
+  const effects: LookEffect[] = [];
+  const known = new Set(taken);
   const refs = new Map(
     [...presetRefsOf(buffer.values).keys()].map((id) => [id, { kind: 'programmer' as const }]),
   );
@@ -213,7 +188,7 @@ export function computeProgrammerPreview(
   }
   effects.push(...programmerEffects);
 
-  const slotValueMap: Record<string, number> = { ...(base?.slotValues ?? {}) };
+  const slotValueMap: Record<string, number> = {};
   for (let k = 0; k < slots.length; k++) {
     const slot = compiled.program.slots[slots[k] as number];
     if (slot) slotValueMap[slot.key] = slotVals[k] as number;
@@ -222,17 +197,17 @@ export function computeProgrammerPreview(
   return {
     programVersion: compiled.version,
     merged,
-    cuelistId: base?.cuelistId ?? null,
-    cueId: base?.cueId ?? null,
-    cueNumber: base?.cueNumber ?? null,
-    cueIndex: base?.cueIndex ?? null,
+    cuelistId: null,
+    cueId: null,
+    cueNumber: null,
+    cueIndex: null,
     look: look as StatePreview['look'],
     effects,
     programEffects: programEffectsOf(effects, compiled.ctx, diagnostics),
-    released: base?.released ?? [],
-    held: base?.held ?? {},
+    released: [],
+    held: {},
     slotValues: slotValueMap,
-    heldSlotValues: base?.heldSlotValues ?? {},
+    heldSlotValues: {},
     fixtures: fixtureVisualState(values, compiled.visual) as StatePreview['fixtures'],
     diagnostics,
   };

@@ -170,7 +170,7 @@ export interface SavePresetInput {
   effects?: EffectInstance[] | undefined;
 }
 
-/** Create or update the preset (`preset.record` and `preset.recordFromProgrammer`). */
+/** Create or update the preset (`preset.record` and `preset.recordFromOutput`). */
 export function savePreset(
   s: ProgramSession,
   ctx: ServerContext,

@@ -6,7 +6,6 @@ import {
   effectTemplateSchema,
   effectUpdate,
   playbackStateSchema,
-  presetRecordFromProgrammer,
   programmerBufferSchema,
   programmerClearEffects,
   programmerRemoveEffect,
@@ -110,4 +109,3 @@ export {
   effectDelete,
 };
 export const cueUpdateEffects = cueUpdate;
-export const presetRecordWithEffects = presetRecordFromProgrammer;

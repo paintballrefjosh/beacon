@@ -1,5 +1,5 @@
 import { cueSetValues } from '@beacon/core';
-import type { FixtureValues } from '@beacon/core';
+import type { EffectInstance, FixtureValues } from '@beacon/core';
 import { useCallback, useMemo, useRef } from 'react';
 import { cueEditFromProgrammerCall, cueEditValues, mergeCueEditCalls } from '../lib/edit-target.js';
 import type { CueEditCall } from '../lib/edit-target.js';
@@ -11,6 +11,8 @@ import { useProgrammer } from './programmer.js';
 import { useCuelist, usePresets } from './program.js';
 import { useCan } from './session.js';
 import { useShowLock } from './show-lock.js';
+
+const NO_EFFECTS: readonly EffectInstance[] = [];
 
 /** Why the value controls are disabled for the current target (`null`: they are enabled). */
 export type EditBlock = 'readOnly' | 'locked' | 'selectOne' | 'loading' | null;
@@ -31,6 +33,8 @@ export interface EditTarget {
   blocked: EditBlock;
   /** What the value controls show: the programmer's values, or what the target cue holds. */
   values: FixtureValues | undefined;
+  /** The effects the target holds itself: Live's, or the cue's own. */
+  effects: readonly EffectInstance[];
   /**
    * Run a programmer command from a value control. Live: the programmer as always. A cue: the
    * same command becomes one `cue.setValues` on that cue. Anything with no meaning inside a cue
@@ -136,6 +140,7 @@ export function useEditTarget(): EditTarget {
     editable: blocked === null,
     blocked,
     values,
+    effects: state.kind === 'live' ? (buffer?.effects ?? NO_EFFECTS) : (cue?.effects ?? NO_EFFECTS),
     run,
     release,
     backToLive: editTarget.backToLive,

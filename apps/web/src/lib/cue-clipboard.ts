@@ -1,5 +1,11 @@
-import { attributeCategory, newId, parseAttributeKey, suggestCueNumber } from '@beacon/core';
-import type { CueRecord, FixtureValues } from '@beacon/core';
+import {
+  attributeCategory,
+  cueRecordSchema,
+  newId,
+  parseAttributeKey,
+  suggestCueNumber,
+} from '@beacon/core';
+import type { CueRecord, EffectInstance, FixtureValues } from '@beacon/core';
 
 /**
  * Copy, cut and paste of cues, and the numbering of a cue that is dragged somewhere else. The
@@ -31,10 +37,30 @@ export interface ClipCue {
 
 export interface Clipboard {
   cues: readonly ClipCue[];
+  /**
+   * Copied from the Live tab: one synthesized cue that holds Live's values and effects and
+   * nothing else (no timing, trigger, link, mark or mode). Pasting it MERGES those values into
+   * the selected cues (or makes a new cue when none is selected) instead of replacing a cue.
+   */
+  live?: boolean;
 }
 
 export function clipFrom(cues: readonly CueRecord[]): Clipboard {
   return { cues: cues.map((cue) => ({ sourceCuelistId: cue.cuelistId, cue })) };
+}
+
+/** A clip of what Live holds: a synthesized cue of its values and effects (see `Clipboard.live`). */
+export function clipFromLive(values: FixtureValues, effects: readonly EffectInstance[]): Clipboard {
+  const cue = cueRecordSchema.parse({
+    id: newId(),
+    cuelistId: newId(),
+    number: '1',
+    name: 'Live',
+    mode: 'tracking',
+    values: structuredClone(values),
+    effects: structuredClone([...effects]),
+  });
+  return { cues: [{ sourceCuelistId: cue.cuelistId, cue }], live: true };
 }
 
 /** Which parts of the copied cues Paste Special applies. */
@@ -72,6 +98,15 @@ export const NO_PARTS: PasteParts = {
   effects: false,
   families: { intensity: false, color: false, position: false, beam: false },
 };
+
+/** What a Live clip can carry: the fixture value families and effects, no cue properties. */
+export const LIVE_PARTS: PasteParts = { ...NO_PARTS, effects: true, families: ALL_PARTS.families };
+
+/** `parts` cut down to what a Live clip carries (`null`, Paste: all of it). */
+export function liveParts(parts: PasteParts | null): PasteParts {
+  if (parts === null) return LIVE_PARTS;
+  return { ...NO_PARTS, effects: parts.effects, families: { ...parts.families } };
+}
 
 export function anyPart(parts: PasteParts): boolean {
   return (
@@ -199,6 +234,44 @@ export function buildPaste(request: PasteRequest) {
     ...(request.afterCueId ? { afterCueId: request.afterCueId } : {}),
     insert: clip.cues.map((entry) => insertionOf(entry, cuelistId, parts)),
   };
+}
+
+/** What pasting a Live clip does: merge into cues that exist, or make a new cue. */
+export type LivePaste =
+  | {
+      kind: 'merge';
+      input: {
+        cueIds: string[];
+        values: FixtureValues;
+        effects?: EffectInstance[];
+      };
+    }
+  | { kind: 'new'; input: NonNullable<ReturnType<typeof buildPaste>> };
+
+/**
+ * Paste (`parts` null) or Paste Special of a Live clip. With cues selected the values are merged
+ * into them (everything else in a cue stays); with none a new cue holding just those values is
+ * added after `afterCueId`. `null` when there is nothing to paste.
+ */
+export function buildLivePaste(request: PasteRequest & { selected: readonly CueRecord[] }) {
+  const parts = liveParts(request.parts);
+  if (!anyPart(parts) || request.clip.cues.length === 0) return null;
+  const { cue } = request.clip.cues[0] as ClipCue;
+  if (request.selected.length === 0) {
+    const input = buildPaste({ ...request, parts, targets: [] });
+    return input ? ({ kind: 'new', input } satisfies LivePaste) : null;
+  }
+  const values = valuesOfFamilies(cue.values, parts.families);
+  const effects = parts.effects ? freshEffects(cue.effects) : [];
+  if (Object.keys(values).length === 0 && effects.length === 0) return null;
+  return {
+    kind: 'merge',
+    input: {
+      cueIds: request.selected.map((c) => c.id),
+      values,
+      ...(effects.length > 0 ? { effects } : {}),
+    },
+  } satisfies LivePaste;
 }
 
 // ---- moving a cue ---------------------------------------------------------------------------

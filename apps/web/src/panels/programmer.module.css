@@ -32,24 +32,6 @@
   letter-spacing: 0.12em;
 }
 
-.blindBar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--space-2) var(--space-3);
-  padding: var(--space-2) var(--space-3);
-  background: var(--bg-raised);
-  border: 1px solid var(--warn);
-  border-radius: var(--radius-md);
-}
-
-.targetLabel {
-  align-self: center;
-  font-size: var(--text-sm);
-  font-weight: 600;
-  color: var(--warn);
-}
-
 /* ---- Live is holding the selection -------------------------------------------------------- */
 
 /* A cue is being edited but Live holds values on the selected fixtures and has priority: the
@@ -139,21 +121,13 @@
   font-weight: 700;
 }
 
-.inlineField {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  font-size: var(--text-xs);
-  color: var(--text-muted);
-}
-
 /* ---- body and sections ---------------------------------------------------------------------- */
 
 .body {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  /* Never shrink below the content: the panel scrolls instead (the record bar sticks). */
+  /* Never shrink below the content: the panel scrolls instead . */
   flex: none;
 }
 

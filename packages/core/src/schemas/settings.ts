@@ -27,8 +27,6 @@ const writableShape = {
   'startup.mode': z.enum(['onOpen', 'onBoot']),
   /** SPEC §4.1: create the default House Lights preset and cuelist for new venues. */
   'venue.createHouseLook': z.boolean(),
-  /** SPEC §5.2: clear the programmer after recording a cue or preset. */
-  'programmer.clearAfterRecord': z.boolean(),
   /** SPEC §5.3: Back fades with this time (seconds) instead of the target cue's own timing. */
   'playback.backTimeSec': z.number().min(0).max(3600).nullable(),
   /** SPEC §5.3: what Back does on a cuelist's first cue (a cuelist can override it). */
@@ -57,7 +55,6 @@ export const writableSettingsSchema = z.object({
   'network.port': writableShape['network.port'].default(DEFAULT_NETWORK_PORT),
   'startup.mode': writableShape['startup.mode'].default('onOpen'),
   'venue.createHouseLook': writableShape['venue.createHouseLook'].default(true),
-  'programmer.clearAfterRecord': writableShape['programmer.clearAfterRecord'].default(true),
   'playback.backTimeSec': writableShape['playback.backTimeSec'].default(null),
   'playback.backFromFirst': writableShape['playback.backFromFirst'].default('stay'),
   'playback.snapAt': writableShape['playback.snapAt'].default(0),
@@ -77,7 +74,6 @@ export const settingsPatchSchema = z
     'network.port': writableShape['network.port'].optional(),
     'startup.mode': writableShape['startup.mode'].optional(),
     'venue.createHouseLook': writableShape['venue.createHouseLook'].optional(),
-    'programmer.clearAfterRecord': writableShape['programmer.clearAfterRecord'].optional(),
     'playback.backTimeSec': writableShape['playback.backTimeSec'].optional(),
     'playback.backFromFirst': writableShape['playback.backFromFirst'].optional(),
     'playback.snapAt': writableShape['playback.snapAt'].optional(),
@@ -146,6 +142,5 @@ export const uiSettingsSchema = z.object({
   'playback.backTimeSec': z.number().nullable(),
   'playback.backFromFirst': backFromFirstSchema,
   'playback.snapAt': z.union([z.literal(0), z.literal(0.5)]),
-  'programmer.clearAfterRecord': z.boolean(),
 });
 export type UiSettings = z.infer<typeof uiSettingsSchema>;

@@ -226,35 +226,6 @@ describe('programmer (blind)', () => {
     expect(dmx(0)).toBe(0);
   });
 
-  it('commits blind edits into a target cue', async () => {
-    const { h, ids } = await rig();
-    const list = await newCuelist(h);
-    const cue = await h.ok<CueRecord>('cue.create', {
-      cuelistId: list.id,
-      values: { [ids[0] as string]: { Dimmer: raw(0.5) } },
-    });
-    await h.ok('programmer.setMode', { mode: 'blind' });
-    await h.ok('programmer.setTarget', {
-      target: { kind: 'cue', cuelistId: list.id, cueId: cue.id },
-    });
-    await select(h, [ids[1] as string]);
-    await h.ok('programmer.setIntensity', { level: 0.7 });
-    const preview = (await h.get<StatePreview>('/preview/programmer')).body;
-    expect(preview.cueId).toBe(cue.id);
-    expect(preview.look[ids[0] as never]?.['Dimmer']?.source).toEqual({ kind: 'recorded' });
-    expect(preview.look[ids[1] as never]?.['Dimmer']?.source).toEqual({ kind: 'programmer' });
-
-    const out = await h.ok<{ target: { kind: string; cue: CueRecord } }>(
-      'programmer.commitBlind',
-      {},
-    );
-    expect(out.target.kind).toBe('cue');
-    const stored = (await cuesOf(h, list.id))[0] as CueRecord;
-    expect(stored.values[ids[0] as never]).toEqual({ Dimmer: raw(0.5) });
-    expect(stored.values[ids[1] as never]).toEqual({ Dimmer: raw(0.7) });
-    expect((await buffer(h)).values).toEqual({});
-  });
-
   it('requires program.edit', async () => {
     const { h } = await rig();
     const res = await h.run('programmer.setMode', { mode: 'blind' }, { cookie: h.operator.cookie });
@@ -280,7 +251,7 @@ describe('recording cues', () => {
     expect(await cuesOf(h, list.id)).toEqual([]);
   });
 
-  it('keeps the programmer with clearProgrammer false and honours the setting', async () => {
+  it('keeps the recording actor buffer with clearProgrammer false, clears it by default', async () => {
     const { h, ids } = await rig();
     const list = await newCuelist(h);
     await select(h, [ids[0] as string]);
@@ -288,15 +259,11 @@ describe('recording cues', () => {
     await h.ok('cue.record', { cuelistId: list.id, clearProgrammer: false });
     expect(Object.keys((await buffer(h)).values)).toEqual([ids[0]]);
 
-    h.server.services.system.settings.set('programmer.clearAfterRecord', false);
-    await h.ok('cue.record', { cuelistId: list.id });
-    expect(Object.keys((await buffer(h)).values)).toEqual([ids[0]]);
-    h.server.services.system.settings.set('programmer.clearAfterRecord', true);
     await h.ok('cue.record', { cuelistId: list.id });
     expect((await buffer(h)).values).toEqual({});
   });
 
-  it('merge, replace and insert', async () => {
+  it('merge, replace and insert modes', async () => {
     const { h, ids } = await rig();
     const list = await newCuelist(h);
     const rec = (extra: Record<string, unknown> = {}) =>
@@ -318,13 +285,18 @@ describe('recording cues', () => {
     await h.ok('programmer.setIntensity', { level: 0.5 });
     await rec({ cueNumber: '2' });
     await h.ok('programmer.setIntensity', { level: 0.4 });
-    const inserted = await h.ok<{ cue: CueRecord }>('cue.insert', {
+    const inserted = await h.ok<{ cue: CueRecord }>('cue.record', {
       cuelistId: list.id,
       cueNumber: '1.5',
+      mode: 'insert',
     });
     expect(inserted.cue.number).toBe('1.5');
     await h.ok('programmer.setIntensity', { level: 0.1 });
-    const conflict = await h.run('cue.insert', { cuelistId: list.id, cueNumber: '2' });
+    const conflict = await h.run('cue.record', {
+      cuelistId: list.id,
+      cueNumber: '2',
+      mode: 'insert',
+    });
     expect(conflict.status).toBe(409);
     expect((await cuesOf(h, list.id)).map((c) => c.number)).toEqual(['1', '1.5', '2']);
   });
@@ -385,48 +357,6 @@ describe('recording cues', () => {
       recordAs: 'values',
     });
     expect(flat.cue.values[ids[0] as never]).toEqual({ ColorAdd_R: raw(1) });
-  });
-
-  it('updates an existing cue from the programmer', async () => {
-    const { h, ids } = await rig();
-    const list = await newCuelist(h);
-    const cue = await h.ok<CueRecord>('cue.create', {
-      cuelistId: list.id,
-      values: { [ids[0] as string]: { Dimmer: raw(0.2) } },
-    });
-    await select(h, [ids[0] as string, ids[2] as string]);
-    await h.ok('programmer.setIntensity', { level: 0.9 });
-    const out = await h.ok<{ cue: CueRecord }>('cue.updateFromProgrammer', { cueId: cue.id });
-    expect(out.cue.values[ids[0] as never]).toEqual({ Dimmer: raw(0.9) });
-    expect(out.cue.values[ids[2] as never]).toEqual({ Dimmer: raw(0.9) });
-  });
-});
-
-describe('recording presets', () => {
-  it('filters by category, per fixture or global', async () => {
-    const { h, ids, fixtures } = await rig();
-    await select(h, [ids[0] as string, ids[1] as string]);
-    await h.ok('programmer.setIntensity', { level: 0.5 });
-    await h.ok('programmer.setColor', { color: { r: 0, g: 1, b: 0 } });
-
-    const color = await h.ok<{ preset: Preset; created: boolean }>('preset.recordFromProgrammer', {
-      category: 'Color',
-      name: 'Green',
-      clearProgrammer: false,
-    });
-    expect(color.preset.category).toBe('Color');
-    expect(Object.keys(color.preset.values.byFixture).sort()).toEqual([ids[0], ids[1]].sort());
-    expect(Object.keys(color.preset.values.byFixture[ids[0] as never] ?? {})).not.toContain(
-      'Dimmer',
-    );
-
-    const global = await h.ok<{ preset: Preset }>('preset.recordFromProgrammer', {
-      category: 'Intensity',
-      global: true,
-    });
-    expect(global.preset.values.byFixture).toEqual({});
-    expect(Object.keys(global.preset.values.byProfile)).toEqual([fixtures[0]?.profileId]);
-    expect((await buffer(h)).values).toEqual({});
   });
 });
 
@@ -632,10 +562,14 @@ describe('M3 exit criterion', () => {
     expect([dmx(0, 3), dmx(1, 3), dmx(2, 3)]).toEqual([255, 255, 255]);
 
     const blue = (
-      await h.ok<{ preset: Preset }>('preset.recordFromProgrammer', {
+      await h.ok<{ preset: Preset }>('preset.record', {
         category: 'Color',
         name: 'Blue',
-        clearProgrammer: false,
+        values: {
+          byFixture: Object.fromEntries(
+            ids.map((id) => [id, { ColorAdd_R: raw(0), ColorAdd_G: raw(0), ColorAdd_B: raw(1) }]),
+          ),
+        },
       })
     ).preset;
     const list = await newCuelist(h);

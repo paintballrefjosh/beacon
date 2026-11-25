@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import type { Clipboard } from '../lib/cue-clipboard.js';
+import { nextCopyStamp } from './fixture-clipboard.js';
 
 /**
  * The cues a user copied or cut. It lives in the browser tab of the signed-in user (not on the
@@ -9,9 +10,10 @@ import type { Clipboard } from '../lib/cue-clipboard.js';
 interface State {
   userId: string | null;
   clip: Clipboard | null;
+  copiedAt: number;
 }
 
-let state: State = { userId: null, clip: null };
+let state: State = { userId: null, clip: null, copiedAt: 0 };
 const listeners = new Set<() => void>();
 
 function set(next: State): void {
@@ -28,11 +30,15 @@ export const cueClipboard = {
   get(userId: string): Clipboard | null {
     return state.userId === userId ? state.clip : null;
   },
+  /** When the user's clip was copied (see `nextCopyStamp`); 0 when there is none. */
+  copiedAt(userId: string): number {
+    return state.userId === userId && state.clip ? state.copiedAt : 0;
+  },
   set(userId: string, clip: Clipboard): void {
-    set({ userId, clip });
+    set({ userId, clip, copiedAt: nextCopyStamp() });
   },
   clear(): void {
-    set({ userId: null, clip: null });
+    set({ userId: null, clip: null, copiedAt: 0 });
   },
 };
 

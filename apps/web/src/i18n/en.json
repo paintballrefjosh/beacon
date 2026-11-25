@@ -1364,18 +1364,18 @@
   "live": {
     "title": "Live",
     "programmerOf": "{{name}}'s Live values",
-    "programmerHint": "Values set by hand on top of the cuelists. They win until you clear them.",
+    "programmerHint": "Values set by hand on top of the cuelists, for overrides and tests. They win until you clear them. Copy them to keep them in a cue.",
     "empty": "Nothing is set by hand. The lights follow the cuelists.",
     "table": "Values set by hand",
     "clear": "Clear",
     "clearHint": "Clear what is set by hand and go back to what the cuelists are playing",
-    "record": "Record…",
-    "recordHint": "Record what is set by hand into a cue",
     "valueCount_one": "{{count}} value",
     "valueCount_other": "{{count}} values",
     "effectCount_one": "{{count}} effect",
     "effectCount_other": "{{count}} effects",
-    "blind": "Blind: staged, not on the lights"
+    "blind": "Blind: staged, not on the lights",
+    "copy": "Copy",
+    "copyHint": "Copy what is set by hand (values and effects), then paste it into a cue (Ctrl+V in the Cuelists panel). Live keeps its values."
   },
   "cueMenu": {
     "label": "Cue actions",
@@ -1416,8 +1416,15 @@
         "color": "Color",
         "position": "Position",
         "beam": "Beam"
-      }
-    }
+      },
+      "liveOnto_one": "Merge the values you pick into the selected cue. Everything else on it stays as it is.",
+      "liveOnto_other": "Merge the values you pick into the {{count}} selected cues. Everything else on them stays as it is.",
+      "liveAsNew": "No cue is selected: the values you pick make a new cue."
+    },
+    "pastedValues": "Pasted {{values}} into {{cues}}",
+    "cueCount_one": "{{count}} cue",
+    "cueCount_other": "{{count}} cues",
+    "pastedLiveNew": "Added a cue with {{values}} from Live"
   },
   "cueSheet": {
     "panelTitle": "Cue Sheet",
@@ -1681,26 +1688,9 @@
     "nothingToControl": "The selected fixtures have no controls this panel knows about.",
     "stepping": "Fixture {{index}} of {{total}}",
     "blindBanner": "BLIND",
-    "blindBannerText": "Edits are staged and previewed. Nothing reaches the output until you commit to the target.",
+    "blindBannerText": "Edits are staged and previewed. Nothing reaches the output until you go live.",
     "goLive": "Go live",
     "goLiveHint": "Leave blind: the staged values go to the output now",
-    "blindTarget": "Blind target",
-    "targetKind": "Target",
-    "targetNone": "No target",
-    "targetKindCue": "Cue in a cuelist",
-    "targetKindPreset": "Preset",
-    "targetCueLabel": "Cue",
-    "targetPresetLabel": "Preset",
-    "pickCue": "Pick a cue",
-    "pickPreset": "Pick a preset",
-    "noTarget": "No blind target set",
-    "targetCue": "Cue {{number}} in {{cuelist}}",
-    "targetPreset": "Preset {{name}}",
-    "commit": "Commit to target",
-    "commitTitle": "Commit blind edits?",
-    "commitMessage": "The staged values are written into: {{target}}. This changes recorded data (you can undo it).",
-    "committedCue": "Committed to cue {{number}}",
-    "committedPreset": "Committed to preset {{name}}",
     "fade": "Fade",
     "clearFade": "Fade time for Clear",
     "fadeNone": "Instant",
@@ -1759,46 +1749,7 @@
     "range": "Position",
     "rangeUnit": "Position ({{unit}})",
     "preset": "preset",
-    "recordCue": "Record cue",
-    "recordCueTitle": "Record cue",
-    "recordCueDescription": "Record what is set in Live (and, for a blocked cue, the look the cuelist is running) into a cue.",
-    "recordCuelist": "Cuelist",
-    "recordCueNumber": "Cue number",
-    "recordCueNumberHint": "Leave empty for the next whole number.",
-    "cueNumberInvalid": "Use a number above 0 with at most two decimals, like 5 or 5.25.",
-    "recordCueName": "Name (optional)",
-    "recordMode": "When the cue exists",
-    "mode": {
-      "merge": "Merge into it",
-      "replace": "Replace it",
-      "insert": "Insert a new cue"
-    },
-    "recordModeHint": {
-      "merge": "The Live values are merged into the cue; its other values stay.",
-      "replace": "The cue's values are replaced by the Live values.",
-      "insert": "Always creates a new cue; fails if the number is taken."
-    },
-    "cueType": "Cue type",
-    "cueTypeBlocked": "Blocked (full look)",
-    "cueTypeTracking": "Tracking (changes only)",
-    "cueTypeHint": {
-      "blocked": "Stores the whole look: what the cuelist runs plus your values.",
-      "tracking": "Stores only your values; the rest tracks from earlier cues."
-    },
-    "recordAsValues": "Record preset values instead of preset references",
     "auto": "Auto",
-    "confirmMerge": "Cue {{number}} in {{cuelist}} already exists. Merge the Live values into it?",
-    "confirmReplace": "Cue {{number}} in {{cuelist}} already exists. Replace its values with the Live values?",
-    "mergeCue": "Merge into cue {{number}}",
-    "replaceCue": "Replace cue {{number}}",
-    "recordedCue": "Recorded cue {{number}} in {{cuelist}}",
-    "updatedCue": "Updated cue {{number}} in {{cuelist}}",
-    "updateCue": "Update cue",
-    "updateCueNumber": "Update cue {{number}}",
-    "updateCueHint": "Merge the Live values into the focused cue",
-    "updateCueNeedsFocus": "Pick a cue in the Cue Sheet first",
-    "updateCueTitle": "Update cue {{number}}?",
-    "updateCueMessage": "The Live values replace the same attributes in this cue of {{cuelist}}. Everything else stays.",
     "recordPreset": "Record preset",
     "recordPresetTitle": "Record preset",
     "recordPresetDescription": "Store what the lights are doing now as a preset.",
@@ -2108,7 +2059,7 @@
     }
   },
   "shortcuts": {
-    "help": "Keyboard: GO, Back and Clear selection have keys (see Keyboard shortcuts in the user menu). Shortcuts are off while typing, in dialogs, and when a button or slider has focus.",
+    "help": "Keyboard: GO, Back and Clear selection have keys, and Ctrl+C / Ctrl+V copy and paste the selected fixtures' settings between cues and Live (see Keyboard shortcuts in the user menu). Shortcuts are off while typing, in dialogs, and when a button or slider has focus.",
     "title": "Keyboard shortcuts",
     "description": "Choose Change, then press the keys you want. Shortcuts never fire while you type, in a dialog, or for a key a focused button or slider uses itself.",
     "open": "Keyboard shortcuts…",
@@ -2146,7 +2097,9 @@
       "page3d": "Go to the 3D page",
       "pageConsoles": "Go to the Consoles page",
       "pageCustom": "Go to the Custom page",
-      "pause": "Pause / resume"
+      "pause": "Pause / resume",
+      "copyFixtures": "Copy fixture settings",
+      "pasteFixtures": "Paste fixture settings"
     },
     "hints": {
       "go": "GO on the focused cuelist",
@@ -2165,7 +2118,9 @@
       "page3d": "Show the 3D page: the visualizer with the open cuelists above it",
       "pageConsoles": "Show the Consoles page: control surfaces and mappings",
       "pageCustom": "Show the Custom page: your own arrangement of panels",
-      "pause": "Pause or resume the focused cuelist. No key by default."
+      "pause": "Pause or resume the focused cuelist. No key by default.",
+      "copyFixtures": "Copy the selected fixtures' values from the cue being edited, or from Live. In the cue sheet with cues selected, the same keys copy cues. Default: Ctrl+C.",
+      "pasteFixtures": "Paste the copied fixture values into the cue being edited, or into Live, merged per attribute. Default: Ctrl+V."
     },
     "keys": {
       "Space": "Space",
@@ -2381,9 +2336,6 @@
       "backTimeEnabled": "Back uses its own fade time",
       "backTimeHint": "Off: Back fades with the cue's own timing.",
       "backTime": "Back time (seconds)",
-      "programmer": "Live",
-      "clearAfterRecord": "Clear Live after recording",
-      "clearAfterRecordHint": "After Record, start the next look from a clean Live.",
       "venue": "Venue",
       "createHouseLook": "Create a house look for new venues",
       "createHouseLookHint": "Adds a \"House Lights\" preset and cuelist, the target of Restore House Look.",
@@ -3986,5 +3938,22 @@
     "stay": "Stay on the first cue",
     "release": "Release the cuelist (back to nothing)",
     "last": "Go to the last cue"
+  },
+  "fixtureClip": {
+    "live": "Live",
+    "cue": "Cue {{number}}",
+    "fixtureCount_one": "{{count}} fixture",
+    "fixtureCount_other": "{{count}} fixtures",
+    "copied": "Copied {{fixtures}} ({{values}}) from {{from}}",
+    "copiedLive": "Copied {{values}} from Live",
+    "nothingToCopy": "Nothing to copy: the selected fixtures have no values in {{from}}",
+    "pasted": "Pasted {{values}} into {{to}}",
+    "empty": "Nothing to paste. Select fixtures and copy their settings first (Ctrl+C).",
+    "selectOne": "Select one cue (or open the Live tab) to copy or paste fixture settings.",
+    "loading": "The cue is still loading.",
+    "cannotPaste": "Cannot paste here: {{reason}}",
+    "copy": "Copy fixture settings",
+    "paste": "Paste fixture settings",
+    "copyAllLive": "Copy all Live values"
   }
 }

@@ -21,6 +21,8 @@ export const SHORTCUT_ACTIONS = [
   'highlight',
   'blackout',
   'tapTempo',
+  'copyFixtures',
+  'pasteFixtures',
   'layoutUndo',
   'layoutRedo',
   'pagePatch',
@@ -121,6 +123,22 @@ export const SHORTCUT_DEFINITIONS: readonly ShortcutDefinition[] = [
     labelKey: 'shortcuts.actions.tapTempo',
     hintKey: 'shortcuts.hints.tapTempo',
     defaults: ['T'],
+    scope: 'global',
+  },
+  // Copy and paste of fixture settings between cues and Live. In the cue sheet with cues
+  // selected the same keys copy and paste cues (the cue sheet handles them first).
+  {
+    action: 'copyFixtures',
+    labelKey: 'shortcuts.actions.copyFixtures',
+    hintKey: 'shortcuts.hints.copyFixtures',
+    defaults: ['Mod+C'],
+    scope: 'global',
+  },
+  {
+    action: 'pasteFixtures',
+    labelKey: 'shortcuts.actions.pasteFixtures',
+    hintKey: 'shortcuts.hints.pasteFixtures',
+    defaults: ['Mod+V'],
     scope: 'global',
   },
   // Undo/redo of the panel layout (add, close, move, resize...). Ctrl+Z / Ctrl+Y stay with the

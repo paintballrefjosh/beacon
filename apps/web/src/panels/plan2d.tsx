@@ -473,7 +473,12 @@ function Plan2dPanel() {
   }
 
   return (
-    <div className={styles.root} data-mode={mode} onKeyDown={onRoomKeyDown}>
+    <div
+      className={styles.root}
+      data-mode={mode}
+      data-room-active={roomActive ? 'true' : undefined}
+      onKeyDown={onRoomKeyDown}
+    >
       <div className={styles.header}>
         <div className={styles.segmented} role="group" aria-label={t('plan.mode.label')}>
           <button

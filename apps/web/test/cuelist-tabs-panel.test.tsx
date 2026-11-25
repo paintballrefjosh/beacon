@@ -298,16 +298,16 @@ describe('Cuelists panel: the Live tab', () => {
     expect(await screen.findByText('50%')).toBeInTheDocument();
   });
 
-  it('Record opens the record dialog for the programmer', async () => {
+  it('has no Record or Update cue, only Clear and Copy', async () => {
     const user = userEvent.setup();
     const rig = setup();
     holding(rig);
     renderProgram(<Panel {...props().props} />, { program: rig.program });
     await user.click(await screen.findByRole('tab', { name: /Live/ }));
-    const record = await screen.findByRole('button', { name: 'Record…' });
-    await waitFor(() => expect(record).toBeEnabled());
-    await user.click(record);
-    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Copy' })).toBeEnabled());
+    for (const name of [/^Record/, /^Update cue/]) {
+      expect(screen.queryByRole('button', { name })).toBeNull();
+    }
   });
 
   it('is hidden from a role without the programmer, and Clear from one that cannot edit', async () => {
