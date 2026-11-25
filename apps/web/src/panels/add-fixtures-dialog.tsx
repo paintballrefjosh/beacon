@@ -1,4 +1,5 @@
 import { useContext, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
+import type { RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { addFixturesPopup, useAddFixturesPopup } from '../state/add-fixtures-popup.js';
@@ -24,8 +25,8 @@ export interface AddFixturesDialogProps {
 
 /**
  * "Add fixtures" as a popup. The form is the one the Add fixtures panel has. The popup does not
- * hide what it is about: it hangs on the right edge of the window as a side sheet with no
- * overlay, so the universe grid stays visible and usable next to it (the new fixtures are
+ * hide what it is about: it hangs on the right edge of the window and dims everything except the
+ * patch grid and its universe tabs, which stay bright and usable next to it (the new fixtures are
  * outlined there with their names, red where an address is taken) and a click on a free address
  * of the grid sets the start address. Esc or the close button dismisses it. The form is mounted
  * fresh each time it opens, so it always starts from a clean form.
@@ -60,44 +61,108 @@ export function AddFixturesDialog({
   }, [open, onOpenChange]);
   if (!open) return null;
   const body = (
-    <aside
-      role="dialog"
-      aria-modal="false"
-      aria-labelledby={titleId}
-      className={styles.popup}
-      data-testid="add-fixtures-popup"
-      ref={popup}
-    >
-      <header className={styles.header}>
-        <h2 id={titleId} className={styles.title}>
-          {t('addFixtures.title')}
-        </h2>
-        <button
-          type="button"
-          className={styles.close}
-          aria-label={t('common.close')}
-          onClick={() => onOpenChange(false)}
-        >
-          <CloseIcon size={16} />
-        </button>
-      </header>
-      <div className={styles.body}>
-        <AddFixturesForm
-          variant="dialog"
-          initialChoice={initialChoice}
-          initialModeIndex={initialModeIndex}
-          initialPlacement={
-            initialUniverse !== undefined && initialAddress !== undefined
-              ? { universe: initialUniverse, address: initialAddress }
-              : undefined
-          }
-          onDone={() => onOpenChange(false)}
-          onCancel={() => onOpenChange(false)}
-        />
-      </div>
-    </aside>
+    <>
+      <Spotlight popup={popup} />
+      <aside
+        role="dialog"
+        aria-modal="false"
+        aria-labelledby={titleId}
+        className={styles.popup}
+        data-testid="add-fixtures-popup"
+        ref={popup}
+      >
+        <header className={styles.header}>
+          <h2 id={titleId} className={styles.title}>
+            {t('addFixtures.title')}
+          </h2>
+          <button
+            type="button"
+            className={styles.close}
+            aria-label={t('common.close')}
+            onClick={() => onOpenChange(false)}
+          >
+            <CloseIcon size={16} />
+          </button>
+        </header>
+        <div className={styles.body}>
+          <AddFixturesForm
+            variant="dialog"
+            initialChoice={initialChoice}
+            initialModeIndex={initialModeIndex}
+            initialPlacement={
+              initialUniverse !== undefined && initialAddress !== undefined
+                ? { universe: initialUniverse, address: initialAddress }
+                : undefined
+            }
+            onDone={() => onOpenChange(false)}
+            onCancel={() => onOpenChange(false)}
+          />
+        </div>
+      </aside>
+    </>
   );
   return createPortal(body, container ?? document.body);
+}
+
+interface Box {
+  top: number;
+  left: number;
+  width: number;
+  height: number;
+}
+
+const PAD = 4;
+
+/** The patch grid on screen in this window (a grid in a hidden tab has no size), padded a little. */
+function gridBox(doc: Document): Box | null {
+  for (const el of doc.querySelectorAll<HTMLElement>('[data-testid="patch-grid"]')) {
+    const r = el.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) {
+      return {
+        top: r.top - PAD,
+        left: r.left - PAD,
+        width: r.width + 2 * PAD,
+        height: r.height + 2 * PAD,
+      };
+    }
+  }
+  return null;
+}
+
+/**
+ * Dims the window around the patch grid while the popup is open. The grid moves when panels are
+ * resized, docked or scrolled, so its box is checked every frame (cheap: one rect read) and only
+ * a change re-renders.
+ */
+function Spotlight({ popup }: { popup: RefObject<HTMLElement | null> }) {
+  const [box, setBox] = useState<Box | null>(null);
+  useEffect(() => {
+    let frame = 0;
+    let last = '';
+    let win: Window = window;
+    const tick = () => {
+      const doc = popup.current?.ownerDocument ?? document;
+      win = doc.defaultView ?? window;
+      const next = gridBox(doc);
+      const key = next ? `${next.top},${next.left},${next.width},${next.height}` : '';
+      if (key !== last) {
+        last = key;
+        setBox(next);
+      }
+      frame = win.requestAnimationFrame(tick);
+    };
+    tick();
+    return () => win.cancelAnimationFrame(frame);
+  }, [popup]);
+  const style = box ?? { top: 0, left: 0, width: 0, height: 0 };
+  return (
+    <div
+      className={styles.spotlight}
+      style={style}
+      aria-hidden="true"
+      data-testid="add-fixtures-dim"
+    />
+  );
 }
 
 /** Every mounted host, oldest first: only the first draws the popup (one popup per window). */

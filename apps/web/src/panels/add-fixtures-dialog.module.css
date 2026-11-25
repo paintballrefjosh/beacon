@@ -1,16 +1,18 @@
 /*
- * The Add fixtures popup: a side sheet on the right edge of the window, below the top bar and
- * above the status bar. No overlay, so the grid it fills in stays visible and clickable.
+ * The Add fixtures popup: a sheet on the right edge of the window, below the top bar. The rest of
+ * the window is dimmed except the patch grid with its universe tabs, which stays bright and
+ * clickable so the new fixtures can be seen and placed on it.
  */
 .popup {
   position: fixed;
   top: calc(var(--topbar-h) + var(--space-2));
   right: var(--space-3);
-  bottom: calc(var(--statusbar-h) + var(--space-2));
   z-index: 1200;
   display: flex;
   flex-direction: column;
-  width: min(420px, calc(100vw - 2 * var(--space-3)));
+  /* As tall as the form needs, never past the status bar. */
+  max-height: calc(100vh - var(--topbar-h) - var(--statusbar-h) - 2 * var(--space-2));
+  width: min(520px, calc(100vw - 2 * var(--space-3)));
   background: var(--bg-raised);
   border: 1px solid var(--border-strong);
   border-radius: var(--radius-lg);
@@ -54,4 +56,28 @@
   min-height: 0;
   overflow: auto;
   padding: var(--space-3) var(--space-4) var(--space-4);
+}
+
+/*
+ * The dim: a box over the patch grid whose huge shadow darkens everything around it. It takes no
+ * clicks, so the whole window stays usable. With no grid on screen it covers nothing and the
+ * shadow dims the whole window.
+ */
+.spotlight {
+  position: fixed;
+  z-index: 1199;
+  border-radius: var(--radius-md);
+  box-shadow: 0 0 0 200vmax rgb(0 0 0 / 0.55);
+  pointer-events: none;
+  transition:
+    top 120ms,
+    left 120ms,
+    width 120ms,
+    height 120ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spotlight {
+    transition: none;
+  }
 }

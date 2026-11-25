@@ -3,6 +3,11 @@
 Action items, roughly in priority order within each section. Check items off as they are released and
 note the version.
 
+## Released in 0.0.4
+
+- [x] Add Fixtures popup: wider, fields line up, only as tall as it needs, dims the window except
+      the patch grid and universe tabs
+
 ## Released in 0.0.3
 
 - [x] Cues: played cues stay green; Pause/Resume; Back fades the cue being left; Back from cue 1

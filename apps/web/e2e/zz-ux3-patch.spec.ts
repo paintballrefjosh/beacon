@@ -265,8 +265,11 @@ test('A: Patch fixture opens the Add fixtures popup prefilled; it leaves the gri
   // The type and the mode from the Library.
   await expect(popup).toContainText('Acme LED Par');
   await expect(popup.getByLabel('Mode')).toHaveValue('1');
-  // It is not modal: no overlay, and the grid is still there to click.
+  // It is not modal: the grid is still there to click.
   await expect(popup).toHaveAttribute('aria-modal', 'false');
+  // The rest of the window is dimmed around the grid; the dim takes no clicks.
+  const dim = page.getByTestId('add-fixtures-dim');
+  await expect(dim).toHaveCSS('pointer-events', 'none');
   const grid = page.getByTestId('patch-grid');
   const gridBox = await box(grid);
   const popupBox = await box(popup);

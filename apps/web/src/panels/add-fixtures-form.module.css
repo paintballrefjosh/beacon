@@ -111,9 +111,29 @@
 
 .row3 {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
-  gap: var(--space-3);
-  align-items: start;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  column-gap: var(--space-3);
+  row-gap: 0;
+}
+
+/*
+ * Each field spans four shared rows (label, control, hint, error) so the boxes of a row line up
+ * even when one label wraps or one field has a hint or an error under it.
+ */
+.row3 > div {
+  display: grid;
+  grid-row: span 4;
+  grid-template-rows: subgrid;
+  gap: 0;
+}
+
+.row3 > div > label {
+  align-self: end;
+  margin-bottom: var(--space-1);
+}
+
+.row3 > div > span {
+  margin-top: var(--space-1);
 }
 
 .nextFree {
@@ -131,7 +151,7 @@
 }
 
 .preview {
-  max-height: 220px;
+  max-height: 160px;
   overflow: auto;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
