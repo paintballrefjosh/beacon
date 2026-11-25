@@ -171,6 +171,14 @@ test('Cuelists panel: tabs, Live, Clear and a migrated layout', async ({ page })
   const tabs = page.getByRole('tablist', { name: 'Cuelists' }).getByRole('tab');
   await expect(tabs).toHaveText(['Live', 'Worship Set', 'Offering', 'Walk-in', 'House']);
   await expect(page.getByLabel('Cuelist', { exact: true })).toHaveCount(0);
+  // The strip never scrolls up and down (no vertical scrollbar), with or without a selected tab.
+  const strip = page.getByRole('tablist', { name: 'Cuelists' });
+  const verticalScroll = () =>
+    strip.evaluate((el) => ({
+      scroll: el.scrollHeight - el.clientHeight,
+      y: getComputedStyle(el).overflowY,
+    }));
+  expect(await verticalScroll()).toEqual({ scroll: 0, y: 'hidden' });
   await shots(page, 'tab-strip');
 
   await cuelistTab(page, 'Offering').click();

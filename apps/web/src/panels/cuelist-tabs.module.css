@@ -13,8 +13,11 @@
   gap: var(--space-1);
   flex: none;
   padding: 0 0 0 0;
+  /* Scrolls sideways when the tabs don't fit, never up and down. The line under the tabs is an
+     inset shadow, so the selected tab can cover it without poking out of the strip. */
   overflow-x: auto;
-  border-bottom: 1px solid var(--border-strong);
+  overflow-y: hidden;
+  box-shadow: inset 0 -1px 0 var(--border-strong);
   scrollbar-width: thin;
 }
 
@@ -38,8 +41,6 @@
   background: var(--bg-surface);
   border-color: var(--border-strong);
   box-shadow: inset 0 3px 0 var(--accent);
-  margin-bottom: -1px;
-  padding-bottom: 1px;
 }
 
 .tab {
