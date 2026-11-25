@@ -31,6 +31,8 @@ interface FakeList {
   /** Activation order, for LTP between cuelists. */
   seq: number;
   master: number;
+  /** Pause was pressed on a running cuelist (nothing fades here, so it only holds the flag). */
+  paused: boolean;
   /** Link loops taken per cue index. */
   loops: Map<number, number>;
 }
@@ -308,6 +310,7 @@ export class FakeEngine implements EngineFacade {
         index,
         seq: before?.seq ?? 0,
         master: before?.master ?? def.masterLevel,
+        paused: false,
         loops: new Map(),
       });
     }
@@ -322,6 +325,11 @@ export class FakeEngine implements EngineFacade {
     this.playbackCalls.push(`go:${cuelistId}`);
     const list = this.#lists.get(cuelistId);
     if (!list) return;
+    if (list.paused) {
+      list.paused = false; // GO on a paused cuelist resumes it
+      this.#finish();
+      return;
+    }
     const next = list.index < 0 ? 0 : list.index + 1;
     if (next >= list.def.cues.length) {
       if (!list.def.wrap || list.def.cues.length === 0) return;
@@ -336,10 +344,26 @@ export class FakeEngine implements EngineFacade {
     if (!list || list.def.cues.length === 0) return;
     let target = list.index - 1;
     if (target < 0) {
-      if (!list.def.wrap) return;
+      if (list.def.backFromFirst === 'release') {
+        this.#releaseList(list);
+        this.#finish();
+        return;
+      }
+      if (list.def.backFromFirst !== 'last' && !list.def.wrap) return;
       target = list.def.cues.length - 1;
     }
     this.#enter(list, target);
+    this.#finish();
+  }
+
+  /** The fake engine has no fades; it only flips the flag of a cuelist that is running. */
+  pause(cuelistId: string, paused?: boolean): void {
+    this.playbackCalls.push(`pause:${cuelistId}${paused === undefined ? '' : `:${paused}`}`);
+    const list = this.#lists.get(cuelistId);
+    if (!list) return;
+    const want = paused ?? !list.paused;
+    if (want && list.index < 0) return;
+    list.paused = want;
     this.#finish();
   }
 
@@ -475,6 +499,7 @@ export class FakeEngine implements EngineFacade {
     if (list.index < 0) return;
     const cue = list.def.cues[list.index];
     list.index = -1;
+    list.paused = false;
     if (cue) this.#pendingCueEvents.push(this.#cueEvent('released', list, cue));
   }
 
@@ -491,6 +516,10 @@ export class FakeEngine implements EngineFacade {
       pendingTriggerSec: null,
       master: list.master,
       releasing: false,
+      paused: list.paused,
+      leavingCueIndex: -1,
+      leavingCueId: null,
+      leavingFrom: 1,
     };
   }
 
@@ -501,6 +530,7 @@ export class FakeEngine implements EngineFacade {
   /** Put a list on a cue, then run follow/wait chains and links instantly. */
   #enter(list: FakeList, start: number): void {
     let index = start;
+    list.paused = false;
     for (let step = 0; step < MAX_CASCADE; step++) {
       list.index = index;
       list.seq = ++this.#seq;

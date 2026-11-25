@@ -138,6 +138,7 @@ type Command =
   | { kind: 'load'; prepared: PreparedProgram }
   | { kind: 'go'; cuelistId: string }
   | { kind: 'back'; cuelistId: string }
+  | { kind: 'pause'; cuelistId: string; paused: boolean | undefined }
   | { kind: 'jump'; cuelistId: string; cueIndex: number }
   | { kind: 'release'; cuelistId: string; timeSec: number | undefined }
   | { kind: 'releaseAll'; timeSec: number | undefined }
@@ -237,6 +238,19 @@ class CuelistRt {
   releaseStartMs = 0;
   releaseAt = 0;
   releaseCueId: string | null = null;
+  /** How full (0..1) the released cue's fill was when the release started (for the GUI). */
+  releaseFrom = 1;
+  /**
+   * Pause: the cuelist's fades, release fade and follow/wait timer are frozen at `pausedAt`
+   * (the frame time of the pause); Resume shifts every one of its times by the paused span.
+   */
+  paused = false;
+  pausedAt = 0;
+  /** The running transition is a Back: the cue it landed on counts as reached (fill 1). */
+  backing = false;
+  /** Back: the cue that was left (-1 = none) and how full its fill was when it left. */
+  leavingIdx = -1;
+  leavingFrom = 1;
   /** Fixtures that received a mark (move-in-black) at the last cue completion. */
   lastMarked = 0;
 
@@ -691,6 +705,14 @@ export class PlaybackEngine {
   back(cuelistId: string): void {
     this.queue.push({ kind: 'back', cuelistId });
   }
+  /**
+   * Pause (`true`), resume (`false`) or toggle (omitted) a cuelist's transition: its fades, its
+   * release fade and its follow/wait timer freeze at the pause and carry on from there on resume.
+   * Pausing a cuelist that is not moving does nothing.
+   */
+  pause(cuelistId: string, paused?: boolean): void {
+    this.queue.push({ kind: 'pause', cuelistId, paused });
+  }
   jump(cuelistId: string, cueIndex: number): void {
     this.queue.push({ kind: 'jump', cuelistId, cueIndex });
   }
@@ -767,7 +789,7 @@ export class PlaybackEngine {
     if (!rt) return null;
     const l = rt.localOf[slot] ?? -1;
     if (l < 0 || rt.claim[l] === 0) return null;
-    this.refreshP(rt, this.frameT);
+    this.refreshP(rt, this.timeOf(rt));
     return this.valueOf(rt, l);
   }
 
@@ -1306,6 +1328,9 @@ export class PlaybackEngine {
       case 'back':
         this.cmdBack(command.cuelistId, t);
         break;
+      case 'pause':
+        this.cmdPause(command.cuelistId, command.paused, t);
+        break;
       case 'jump':
         this.cmdJump(command.cuelistId, command.cueIndex, t);
         break;
@@ -1368,6 +1393,11 @@ export class PlaybackEngine {
   private cmdGo(cuelistId: string, t: number): void {
     const rt = this.find(cuelistId);
     if (!rt || rt.def.cues.length === 0) return;
+    if (rt.paused) {
+      // GO on a paused cuelist carries on with the frozen transition; it does not advance.
+      this.resumeList(rt, t);
+      return;
+    }
     const idx = !rt.active || rt.releasing ? 0 : this.nextIndex(rt);
     if (idx < 0) return; // end of list without wrap: nothing to do
     this.fireCue(rt, idx, t, true, false);
@@ -1377,9 +1407,68 @@ export class PlaybackEngine {
     const rt = this.find(cuelistId);
     if (!rt || !rt.active || rt.releasing) return;
     let idx = rt.cueIndex - 1;
-    if (idx < 0) idx = rt.def.wrap ? rt.def.cues.length - 1 : -1;
-    if (idx < 0) return;
+    if (idx < 0) {
+      // Back on the first cue: the cuelist's own choice or the general default (SPEC §5.3).
+      const mode = rt.def.backFromFirst;
+      if (mode === 'release') {
+        this.releaseList(rt, t, undefined);
+        return;
+      }
+      if (mode !== 'last' && !rt.def.wrap) return;
+      idx = rt.def.cues.length - 1;
+    }
     this.fireCue(rt, idx, t, true, true);
+  }
+
+  private cmdPause(cuelistId: string, paused: boolean | undefined, t: number): void {
+    const rt = this.find(cuelistId);
+    if (!rt) return;
+    const want = paused ?? !rt.paused;
+    if (want === rt.paused) return;
+    if (!want) {
+      this.resumeList(rt, t);
+      return;
+    }
+    // Only something that moves can be paused: a fade, a release or a waiting follow/wait.
+    const fading = rt.releasing ? t < rt.releaseAt : !rt.completed && t < rt.completeAt;
+    if (!rt.active || !(fading || (!rt.releasing && rt.triggerAt !== Infinity))) return;
+    rt.paused = true;
+    rt.pausedAt = t;
+    this.stateDirty = true;
+  }
+
+  /** The time a cuelist's transitions are at: frozen at the pause while it is paused. */
+  private timeOf(rt: CuelistRt): number {
+    return rt.paused ? rt.pausedAt : this.frameT;
+  }
+
+  /**
+   * End a pause at frame time `t`: every time the cuelist keeps (its fade groups, cue start and
+   * completion, release, follow/wait trigger, effect fades) moves later by the paused span, so
+   * the transition carries on exactly where it stopped.
+   */
+  private resumeList(rt: CuelistRt, t: number): void {
+    if (!rt.paused) return;
+    const dt = Math.max(0, t - rt.pausedAt);
+    rt.paused = false;
+    if (dt > 0) {
+      for (let g = 1; g < rt.nextGroup; g++) {
+        rt.gT0[g] = rt.gT0[g]! + dt;
+        rt.gT1[g] = rt.gT1[g]! + dt;
+      }
+      rt.startMs += dt;
+      rt.completeAt += dt;
+      rt.triggerAt += dt; // Infinity stays Infinity
+      rt.releaseStartMs += dt;
+      rt.releaseAt += dt;
+      for (const state of rt.fx.states) {
+        if (!state.alive) continue;
+        state.t0 += dt;
+        state.t1 += dt;
+      }
+    }
+    this.stateDirty = true;
+    this.forceCompute = true;
   }
 
   private cmdJump(cuelistId: string, cueIndex: number, t: number): void {
@@ -1509,7 +1598,7 @@ export class PlaybackEngine {
 
   /** Per-frame: progress of every group, and settle the groups that finished. */
   private advanceGroups(rt: CuelistRt): void {
-    const t = this.frameT;
+    const t = rt.paused ? rt.pausedAt : this.frameT;
     this.refreshP(rt, t);
     for (let g = 1; g < rt.nextGroup; g++) {
       if (rt.gDone[g] === 0 && t >= rt.gT1[g]!) {
@@ -1543,11 +1632,18 @@ export class PlaybackEngine {
 
   private fireCue(rt: CuelistRt, idx: number, t: number, manual: boolean, isBack: boolean): void {
     const cue = rt.def.cues[idx]!;
+    this.resumeList(rt, t);
+    // A Back recedes the fill of the cue it leaves; the cue it lands on counts as reached.
+    const leaving = isBack && rt.active && !rt.releasing && rt.cueIndex !== idx ? rt.cueIndex : -1;
+    const leavingFrom = leaving >= 0 ? this.cueFill(rt, t) : 1;
     if (!rt.active) {
       rt.active = true;
       this.activeCount++;
       this.orderDirty = true;
     }
+    rt.backing = isBack;
+    rt.leavingIdx = leaving;
+    rt.leavingFrom = leavingFrom;
     if (manual) {
       rt.seq = ++this.seqCounter;
       this.orderDirty = true;
@@ -1581,6 +1677,13 @@ export class PlaybackEngine {
     this.scheduleTrigger(rt);
     this.stateDirty = true;
     this.emitCue('started', rt, cue, t);
+  }
+
+  /** How full (0..1) the running cue's fill is at `t`: its progress, or 1 once reached. */
+  private cueFill(rt: CuelistRt, t: number): number {
+    if (rt.backing || rt.completed) return 1;
+    const span = rt.completeAt - rt.startMs;
+    return span <= 0 ? 1 : clamp01((t - rt.startMs) / span);
   }
 
   /**
@@ -1775,7 +1878,7 @@ export class PlaybackEngine {
     let reporting = false;
     for (let ci = 0; ci < this.cuelists.length; ci++) {
       const rt = this.cuelists[ci]!;
-      if (!rt.active) continue;
+      if (!rt.active || rt.paused) continue;
       for (let chain = 0; chain < MAX_CHAIN; chain++) {
         if (rt.releasing) {
           if (t >= rt.releaseAt) this.finishRelease(rt);
@@ -1898,8 +2001,12 @@ export class PlaybackEngine {
 
   private releaseList(rt: CuelistRt, t: number, timeSec: number | undefined): void {
     if (!rt.active || rt.releasing) return;
+    this.resumeList(rt, t);
     const sec = Math.max(0, timeSec ?? rt.def.releaseTimeSec);
     rt.releaseCueId = rt.def.cues[rt.cueIndex]?.id ?? null;
+    rt.releaseFrom = this.cueFill(rt, t);
+    rt.backing = false;
+    rt.leavingIdx = -1;
     const end = t + sec * 1000;
     this.refreshP(rt, t);
     let group = 0;
@@ -1959,6 +2066,9 @@ export class PlaybackEngine {
       this.orderDirty = true;
     }
     rt.releasing = false;
+    rt.paused = false;
+    rt.backing = false;
+    rt.leavingIdx = -1;
     rt.cueIndex = -1;
     rt.completed = true;
     rt.triggerAt = Infinity;
@@ -2054,7 +2164,8 @@ export class PlaybackEngine {
     for (let i = 0; i < this.cuelists.length; i++) {
       const fx = this.cuelists[i]!.fx;
       if (fx.aliveCount === 0) continue;
-      died += fx.advance(t);
+      const rt = this.cuelists[i]!;
+      died += fx.advance(rt.paused ? rt.pausedAt : t);
       if (fx.aliveCount > 0) alive = true;
     }
     if (this.pfx.aliveCount > 0) {
@@ -2399,13 +2510,22 @@ export class PlaybackEngine {
   private stateOf(rt: CuelistRt, t: number): CuelistRuntimeState {
     const cues = rt.def.cues;
     const live = rt.active && !rt.releasing;
+    if (rt.paused) t = rt.pausedAt;
     let progress = 1;
+    let leavingCueIndex = -1;
+    let leavingFrom = 1;
     if (rt.releasing) {
       const span = rt.releaseAt - rt.releaseStartMs;
       progress = span <= 0 ? 1 : clamp01((t - rt.releaseStartMs) / span);
+      leavingCueIndex = rt.cueIndex;
+      leavingFrom = rt.releaseFrom;
     } else if (rt.active && !rt.completed) {
       const span = rt.completeAt - rt.startMs;
       progress = span <= 0 ? 1 : clamp01((t - rt.startMs) / span);
+      if (rt.backing && rt.leavingIdx >= 0) {
+        leavingCueIndex = rt.leavingIdx;
+        leavingFrom = rt.leavingFrom;
+      }
     }
     return {
       cuelistId: rt.def.id,
@@ -2417,6 +2537,10 @@ export class PlaybackEngine {
         live && rt.triggerAt !== Infinity ? Math.max(0, (rt.triggerAt - t) / 1000) : null,
       master: rt.master,
       releasing: rt.releasing,
+      paused: rt.paused,
+      leavingCueIndex,
+      leavingCueId: leavingCueIndex >= 0 ? (cues[leavingCueIndex]?.id ?? null) : null,
+      leavingFrom,
     };
   }
 

@@ -272,9 +272,14 @@ describe('cueSchema / cuelistSchema', () => {
       unrecordedFixtures: 'release',
       releaseTimeSec: 2,
       wrap: false,
+      backFromFirst: 'default',
       masterLevel: 1,
       cues: [],
     });
+    expect(cuelistSchema.parse({ ...base, backFromFirst: 'release' }).backFromFirst).toBe(
+      'release',
+    );
+    expect(cuelistSchema.safeParse({ ...base, backFromFirst: 'never' }).success).toBe(false);
     expect(
       cuelistSchema.safeParse({ ...base, cues: [cue('1'), cue('2'), cue('1.5')] }).success,
     ).toBe(true);

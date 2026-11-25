@@ -287,7 +287,9 @@ describe('transition progress in the table', () => {
     act(() => socket.emit('playback', event(worship, 2)));
     await waitFor(() => expect(row('3')).toHaveAttribute('data-live', 'true'));
     expect(amountOf(row('3'))).toBe('1.000');
-    expect(within(row('2')).queryByTestId('cue-fill')).not.toBeInTheDocument();
+    // The cue before it stays solid green (every cue before the running one is played).
+    expect(amountOf(row('2'))).toBe('1.000');
+    expect(row('2')).toHaveAttribute('data-done', 'true');
   });
 
   it('drains the bar of the cue that is released', async () => {

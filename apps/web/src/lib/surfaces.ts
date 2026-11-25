@@ -104,6 +104,8 @@ export function describeAction(t: T, command: string, args: BindingArgs): string
       return t('surfaces.action.go', { cuelist: n });
     case 'cuelist.back':
       return t('surfaces.action.back', { cuelist: n });
+    case 'cuelist.pause':
+      return t('surfaces.action.pause', { cuelist: n });
     case 'cuelist.release':
       return t('surfaces.action.release', { cuelist: n });
     case 'cuelist.jump':
@@ -163,6 +165,7 @@ export type FriendlyParam = (typeof FRIENDLY_PARAMS)[number];
 export type FriendlyTargetId =
   | 'go'
   | 'back'
+  | 'pause'
   | 'release'
   | 'jump'
   | 'cuelistMaster'
@@ -183,6 +186,7 @@ export interface FriendlyTarget {
 export const FRIENDLY_TARGETS: readonly FriendlyTarget[] = [
   { id: 'go', command: 'cuelist.go', behavior: 'trigger', params: ['cuelistNumber'] },
   { id: 'back', command: 'cuelist.back', behavior: 'trigger', params: ['cuelistNumber'] },
+  { id: 'pause', command: 'cuelist.pause', behavior: 'trigger', params: ['cuelistNumber'] },
   { id: 'release', command: 'cuelist.release', behavior: 'trigger', params: ['cuelistNumber'] },
   {
     id: 'jump',

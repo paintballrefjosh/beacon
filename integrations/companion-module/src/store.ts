@@ -20,6 +20,8 @@ export interface CuelistInfo {
   /** 0..1. */
   master: number;
   releasing: boolean;
+  /** Fades and timers are frozen (Pause). */
+  paused: boolean;
 }
 
 export type ConnectionPhase = 'idle' | 'connecting' | 'connected' | 'disconnected' | 'error';
@@ -149,6 +151,7 @@ export class BeaconStore {
         progress: list.progress,
         master: list.master,
         releasing: list.releasing,
+        paused: list.paused,
       };
       this.#byId.set(list.cuelistId, { ...previous, ...next });
     }
@@ -204,6 +207,7 @@ export class BeaconStore {
     }
     if (event.master !== undefined) info.master = event.master;
     if (event.releasing !== undefined) info.releasing = event.releasing;
+    if (event.paused !== undefined) info.paused = event.paused;
     this.#emit({ cuelists: true });
     if (
       event.programVersion !== undefined &&

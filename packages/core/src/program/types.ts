@@ -91,6 +91,9 @@ export interface ProgramCue {
   effects: ProgramEffect[];
 }
 
+/** What Back does on the first cue of a cuelist (SPEC §5.3). */
+export type BackFromFirst = 'stay' | 'release' | 'last';
+
 export interface ProgramCuelist {
   id: string;
   number: number;
@@ -101,6 +104,12 @@ export interface ProgramCuelist {
   unrecordedFixtures: 'release' | 'hold';
   releaseTimeSec: number;
   wrap: boolean;
+  /**
+   * What Back does on the first cue (already resolved against the general default): `stay` keeps
+   * the cue (a wrapping list goes to its last cue), `release` releases the cuelist, `last` goes
+   * to the last cue.
+   */
+  backFromFirst: BackFromFirst;
   /** Initial master level; runtime level is set by `setCuelistMaster`. */
   masterLevel: number;
   cues: ProgramCue[];
@@ -110,6 +119,8 @@ export interface ProgramCuelist {
 export interface ProgramSettings {
   /** Back uses this time when set; otherwise the target cue's own timing. */
   backTimeSec: number | null;
+  /** The general default of what Back does on a cuelist's first cue. */
+  backFromFirst: BackFromFirst;
   /** Where discrete values snap: at end of delay (0) or at this fraction of the fade (e.g. 0.5). */
   snapAt: 0 | 0.5;
 }
@@ -198,4 +209,14 @@ export interface CuelistRuntimeState {
   master: number;
   /** Fading out after release. */
   releasing: boolean;
+  /** Fades and follow/wait timers are frozen (Pause). */
+  paused: boolean;
+  /**
+   * The cue that is visually fading out, or -1: the cue a Back just left, or the cue being
+   * released. The GUI recedes its fill from `leavingFrom` to 0 over `progress`.
+   */
+  leavingCueIndex: number;
+  leavingCueId: string | null;
+  /** How full (0..1) the leaving cue's fill was when it started to leave. */
+  leavingFrom: number;
 }

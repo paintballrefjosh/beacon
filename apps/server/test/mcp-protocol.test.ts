@@ -21,6 +21,7 @@ const HIGH_LEVEL = [
   'select',
   'go',
   'back',
+  'pause',
   'jump',
   'release',
   'undo',
@@ -581,6 +582,25 @@ describe('MCP high-level tools', () => {
     expect(back.data.activeCue).toBe('1');
     const viaGo = await okTool<{ activeCue: string }>(c, 'go', { cuelist: 'Main', cue: '2' });
     expect(viaGo.data.activeCue).toBe('2');
+    // Pause freezes the cuelist; the live state says so; a second call (toggle) resumes it.
+    const paused = await okTool<{ paused: boolean; message: string }>(c, 'pause', {
+      cuelist: 'Main',
+    });
+    expect(paused.data.paused).toBe(true);
+    expect(paused.data.message).toMatch(/Paused cuelist 1/);
+    const state = await okTool<{ cuelists: { paused: boolean }[] }>(c, 'get_live_state');
+    expect(state.data.cuelists[0]?.paused).toBe(true);
+    expect(state.text).toMatch(/PAUSED/);
+    const resumed = await okTool<{ paused: boolean }>(c, 'pause', { cuelist: 'Main' });
+    expect(resumed.data.paused).toBe(false);
+    const explicit = await okTool<{ paused: boolean }>(c, 'pause', {
+      cuelist: 'Main',
+      paused: true,
+    });
+    expect(explicit.data.paused).toBe(true);
+    // GO on a paused cuelist resumes it and stays on the cue.
+    const resume = await okTool<{ activeCue: string }>(c, 'go', { cuelist: 'Main' });
+    expect(resume.data.activeCue).toBe('2');
 
     const live = await okTool<{ onStage: string[]; cuelists: { activeCue: string | null }[] }>(
       c,

@@ -86,7 +86,7 @@ const go = defineTool({
 const back = defineTool({
   name: 'back',
   title: 'Back: play the previous cue',
-  description: `Return a cuelist to its previous cue. ${CAUTION}`,
+  description: `Return a cuelist to its previous cue. On the first cue it follows the cuelist's "backFromFirst" setting (or the general default): stay, release the cuelist, or go to the last cue. ${CAUTION}`,
   requires: ['playback.run'],
   input: z.object({ cuelist: cuelistRef }),
   output: transportOut,
@@ -94,6 +94,36 @@ const back = defineTool({
     const list = findCuelist(env, input.cuelist);
     const out = await env.run<TransportOut>('cuelist.back', { cuelistId: list.id });
     return describeTransport(env, 'Back', list, out);
+  },
+});
+
+const pause = defineTool({
+  name: 'pause',
+  title: 'Pause or resume a cuelist',
+  description: `Pause a cuelist: its running fade and its follow/wait timer freeze where they are and the output holds. Call it again (or pass "paused": false) to resume from there. Does nothing while nothing is fading. GO on a paused cuelist also resumes it. ${CAUTION}`,
+  requires: ['playback.run'],
+  input: z.object({
+    cuelist: cuelistRef,
+    paused: z.boolean().optional().describe('true pauses, false resumes; leave out to toggle.'),
+  }),
+  output: z.object({
+    cuelist: z.object({ number: z.number().int(), name: z.string() }),
+    paused: z.boolean(),
+    message: z.string(),
+  }),
+  async run(input, env) {
+    const list = findCuelist(env, input.cuelist);
+    const out = await env.run<{ paused: boolean }>('cuelist.pause', {
+      cuelistId: list.id,
+      ...(input.paused !== undefined ? { paused: input.paused } : {}),
+    });
+    const message = out.paused
+      ? `Paused cuelist ${list.number} "${list.name}".`
+      : `Cuelist ${list.number} "${list.name}" is not paused.`;
+    return {
+      text: message,
+      data: { cuelist: { number: list.number, name: list.name }, paused: out.paused, message },
+    };
   },
 });
 
@@ -154,4 +184,4 @@ const release = defineTool({
   },
 });
 
-export const playbackTools: McpTool[] = [go, back, jump, release];
+export const playbackTools: McpTool[] = [go, back, pause, jump, release];

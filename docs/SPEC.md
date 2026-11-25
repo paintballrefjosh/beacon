@@ -48,7 +48,7 @@ role. The defaults are below.
 | Permission key | Description | Operator | Programmer | Admin |
 |---|---|:-:|:-:|:-:|
 | `show.view` | View show data, cues and preview | ✅ | ✅ | ✅ |
-| `playback.run` | GO/Back/Jump, release, masters, blackout, tempo tap | ✅ | ✅ | ✅ |
+| `playback.run` | GO/Back/Pause/Jump, release, masters, blackout, tempo tap | ✅ | ✅ | ✅ |
 | `programmer.live` | Edit values on the live output | ❌ | ✅ | ✅ |
 | `programmer.blind` | Edit values in blind | ❌ | ✅ | ✅ |
 | `program.edit` | Record/edit cues, cuelists, presets, groups, effects | ❌ | ✅ | ✅ |
@@ -366,6 +366,7 @@ Cuelist {
   unrecordedFixtures: 'release'|'hold',// default 'release' (see §5.2)
   releaseTimeSec: number,             // default 2
   wrap: boolean,                      // after last cue, GO returns to first
+  backFromFirst: 'default'|'stay'|'release'|'last', // what Back does on cue 1 (default: use the general setting)
   masterLevel: number,                // 0..1 scales intensity contribution
   cues: Cue[],                        // ordered by cue number
 }
@@ -436,8 +437,29 @@ Cue {
   changes in the next cue, those changes are preset during the current cue (after its fade completes).
   The cue sheet shows this as an "M" indicator. It can be disabled per cue.
 - **Follow/Wait** triggers chain automatically. **Link** jumps with an optional loop count.
-- **Back** fades to the previous cue using that cue's timing (or a configurable "back time").
-- **Release** fades the cuelist out over `releaseTimeSec` and restores lower layers.
+- **Back** fades to the previous cue over the fade time of the cue it lands on (or the configurable
+  `playback.backTimeSec`). The cue it leaves is reported as the **leaving** cue; the cue sheet draws
+  its green fill receding right to left over the back fade, and the cue landed on is solid green.
+  **Back on the first cue** is a choice (`backFromFirst`): `stay` (the default, today's behavior:
+  nothing happens, or the last cue if the cuelist wraps), `release` (release the cuelist, over its
+  release time) or `last` (go to the last cue). Each cuelist can choose its own or use the general
+  setting (`playback.backFromFirst`, Setup > General settings, default `stay`).
+- **Pause** (`cuelist.pause`, same permission and Show Lock rules as GO/Back) freezes everything
+  the cuelist is doing: fades, effects and the follow/wait timers. Pressing it again resumes, and
+  every running time is moved on by the paused span so a fade carries on from where it stopped.
+  **GO while paused only resumes** (it does not advance; the next GO does), and Back, Jump and
+  Release resume first and then act. Pause does nothing on a cuelist that is neither fading nor
+  running. A paused cuelist is marked on its tab, on the running row and in the cue strip, and its
+  Pause button reads Resume. Pause is on the Cuelists panel, the Playback panel, the phone remote,
+  the MCP (`pause`, `beacon_cuelist_pause`), control-surface bindings and the Companion module. The
+  paused state is runtime only: it is lost when the program is reloaded or the worker restarts.
+- **Release** fades the cuelist out over `releaseTimeSec` and restores lower layers. It starts from
+  the level the cuelist has at that moment: releasing in the middle of a fade-in (or after a GO or
+  Back during a fade) never jumps to full. The engine reports the fill the cue had when the release
+  began (`leavingFrom`) and the cue sheet drains from there.
+- **Cue backgrounds:** every cue before the running one is solid green (it has been played), the
+  running cue fills over its fade and then stays solid, the selected cue keeps its yellow border and
+  hovering lightens the green, in every theme.
 - **Jump/Load:** go directly to any cue (from the UI, API, MIDI or MCP).
 
 ### 5.4 Preview / Blind
@@ -794,7 +816,7 @@ when; the change is pushed as `settings` events (`showLock`, `showLockedBy`).
 | **Fixture Controls** | Attribute controls for the selected fixtures: intensity (fader, quick levels and a number box that applies on Enter or when it loses focus), color picker (wheel, RGB, swatches), position pad, beam controls; shows the selection and a small "→ Live" / "→ Cue 5" label. The controls edit the **edit target** (§5.4): Live, or the one selected cue. It has no Prev/Next, Highlight, Deselect, Live/Blind, Fade, Clear or Record buttons: Clear, Record and Update cue are on the Cuelists panel's Live tab. A blind buffer (made by an AI assistant or the API) shows a BLIND banner with the target picker and a **Go live** button. Saved layouts still use the panel id `programmer` |
 | **Groups** | Group pool: tap to select |
 | **Presets** | Preset pools, one tab per category (the show's own: defaults plus any an admin adds; an **Other** tab for presets whose category is gone): tap to apply, Record opens the Record preset dialog (source, value types, name, category, slot). Right-click a preset (or press the context-menu key / Shift+F10) for **Update from live output**, **Rename** (F2), **Duplicate** and **Delete** (asks first, shows how many cues use it); each is one undo step, and none is offered without `program.edit`. With `show.manage`, the **+** after the tabs adds a category, and right-clicking a tab offers Edit (name and families), Move left / right and Delete (asks where its presets go) |
-| **Cuelists** | One tab per cuelist plus a **Live** tab (Live shown like a cue, with Clear, Record and Update cue); each tab has its own settings menu and a running dot. The selected cuelist's cues in a table or a horizontal strip with timing (one Fade time), trigger and mode (blocked/tracking), GO/Back/Release; selecting a cue drives Preview. Right-click a cue for Edit… (the cue's Edit dialog, below), Copy, Cut, Paste, Paste Special (choose fade, trigger, link, mark, mode, notes, effects and the intensity/color/position/beam values), Delete, Insert cue before/after and Duplicate; Ctrl+C/X/V work on the selection, between cuelists too, and every change is one undo step (`cue.paste`). Drag a cue (or press Alt+Up/Down, Alt+Left/Right) to reorder it: it is renumbered between its new neighbours (3 and 4 give 3.5), and if no number fits the panel offers to renumber the cuelist first |
+| **Cuelists** | One tab per cuelist plus a **Live** tab (Live shown like a cue, with Clear, Record and Update cue); each tab has its own settings menu and a running dot (two bars while paused). The selected cuelist's cues in a table or a horizontal strip with timing (one Fade time), trigger and mode (blocked/tracking), GO/Back/Pause/Release (played cues solid green, a Back recedes the cue it leaves, Pause freezes the fills); selecting a cue drives Preview. Right-click a cue for Edit… (the cue's Edit dialog, below), Copy, Cut, Paste, Paste Special (choose fade, trigger, link, mark, mode, notes, effects and the intensity/color/position/beam values), Delete, Insert cue before/after and Duplicate; Ctrl+C/X/V work on the selection, between cuelists too, and every change is one undo step (`cue.paste`). Drag a cue (or press Alt+Up/Down, Alt+Left/Right) to reorder it: it is renumbered between its new neighbours (3 and 4 give 3.5), and if no number fits the panel offers to renumber the cuelist first |
 | **Cue Editor** | Per-fixture values in a cue, with tracked/recorded/released coloring |
 | **Cue Edit dialog** | Right-click a cue (Cue Sheet table or strip, the Cuelists tabs of every page) and choose **Edit…**: a modal with every property of the cue in tabs. **General**: number (renumbering; a taken number is refused), name, mode (blocked/tracking), Mark (move in black), notes; read only: the Planning Center item the cue was made from and a pending AI review. **Timing**: the single Fade time and the fade curve (linear/ease/snap; no split timing), trigger (Go, Follow, Wait, Timecode) with its wait seconds or timecode frame (validated for the cuelist's frame rate), link to another cue and its loop count. **Contents**: the fixture values, the same editable table as the Cue Editor panel. **Effects**: the effects the cue runs or stops (remove, stop, resume). General and Timing are staged: **Apply** or **OK** writes only what changed as one `cue.update` (one undo step; an error such as a taken number keeps the dialog open) and **Cancel** discards; Contents and Effects change the cue as you edit, each change undoable. It needs `program.edit` to change anything; without it, or with Show Lock on, the dialog opens read only with a Close button. Double-click on a table cell still edits that cell in place, and on a strip card still opens the Cue Editor |
 | **Effects** | Effect editor with a live waveform/phase preview |

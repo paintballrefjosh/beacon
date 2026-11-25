@@ -33,6 +33,7 @@ const NEVER_BLOCKED = new Set([
 const PLAYBACK = new Set([
   'cuelist.go',
   'cuelist.back',
+  'cuelist.pause',
   'cuelist.jump',
   'cuelist.release',
   'cuelist.releaseAll',

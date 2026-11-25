@@ -88,6 +88,7 @@ export function makeCuelist(
     unrecordedFixtures: 'release',
     releaseTimeSec: 2,
     wrap: false,
+    backFromFirst: 'default',
     masterLevel: 1,
     ...fields,
     cues: cues(id),
@@ -176,6 +177,9 @@ export class FakeProgram {
         pendingTriggerSec: null,
         master: list.masterLevel,
         releasing: false,
+        paused: false,
+        leavingCueId: null,
+        leavingFrom: 1,
       })),
     };
   }

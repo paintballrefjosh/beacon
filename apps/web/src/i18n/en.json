@@ -1153,7 +1153,8 @@
       "unrecorded": "Fixtures a cue does not record",
       "releaseTime": "Release time (s)",
       "master": "Master level (%)",
-      "wrap": "Wrap: after the last cue, GO returns to the first"
+      "wrap": "Wrap: after the last cue, GO returns to the first",
+      "backFromFirst": "Back on the first cue"
     },
     "nameRequired": "A name is required.",
     "numberHint": "Leave empty to use the next free number.",
@@ -1177,7 +1178,13 @@
     "deleteMessage_one": "This also deletes its {{count}} cue. You can undo this.",
     "deleteMessage_other": "This also deletes its {{count}} cues. You can undo this.",
     "delete": "Delete",
-    "next": "Next {{number}}"
+    "next": "Next {{number}}",
+    "pause": "Pause",
+    "resume": "Resume",
+    "pauseOf": "Pause {{name}}",
+    "resumeOf": "Resume {{name}}",
+    "pauseTitle": "Freeze the fade and the follow and wait timers. Press again to carry on from where it stopped. GO also resumes.",
+    "backFromFirstHint": "What the Back button does on the first cue."
   },
   "editTarget": {
     "label": "What your edits change",
@@ -1230,7 +1237,8 @@
     "optionsTimecode": "Timecode…",
     "optionsDelete": "Delete…",
     "empty": "No cuelists yet. Add one with the + tab, then add cues to it.",
-    "emptyView": "There are no cuelists in this show yet."
+    "emptyView": "There are no cuelists in this show yet.",
+    "paused": "Paused"
   },
   "live": {
     "title": "Live",
@@ -1381,7 +1389,8 @@
       "live": "Live",
       "next": "Next",
       "releasing": "Releasing",
-      "linked": "Link"
+      "linked": "Link",
+      "paused": "Paused"
     },
     "help": {
       "number": "The cue's number. Cues play in number order. A number with a decimal, like 5.5, puts a cue between 5 and 6.",
@@ -1691,7 +1700,8 @@
     "progress": "Fade progress of {{name}}",
     "followIn": "Follow in {{time}}",
     "releasing": "Releasing…",
-    "shortcutsShort": "{{go}} = GO · {{back}} = Back"
+    "shortcutsShort": "{{go}} = GO · {{back}} = Back",
+    "paused": "Paused"
   },
   "pco": {
     "connection": {
@@ -1992,7 +2002,8 @@
       "page2d": "Go to the 2D page",
       "page3d": "Go to the 3D page",
       "pageConsoles": "Go to the Consoles page",
-      "pageCustom": "Go to the Custom page"
+      "pageCustom": "Go to the Custom page",
+      "pause": "Pause / resume"
     },
     "hints": {
       "go": "GO on the focused cuelist",
@@ -2010,7 +2021,8 @@
       "page2d": "Show the 2D page: the plan with the open cuelists above it",
       "page3d": "Show the 3D page: the visualizer with the open cuelists above it",
       "pageConsoles": "Show the Consoles page: control surfaces and mappings",
-      "pageCustom": "Show the Custom page: your own arrangement of panels"
+      "pageCustom": "Show the Custom page: your own arrangement of panels",
+      "pause": "Pause or resume the focused cuelist. No key by default."
     },
     "keys": {
       "Space": "Space",
@@ -2262,7 +2274,9 @@
           "format": "Not a valid port."
         }
       },
-      "sectionTitle": "General settings"
+      "sectionTitle": "General settings",
+      "backFromFirst": "Back on the first cue",
+      "backFromFirstHint": "What Back does on cue 1. Stay: nothing happens, or the last cue if the cuelist wraps. Each cuelist can use its own choice instead."
     },
     "audit": {
       "panelTitle": "Audit log",
@@ -2708,7 +2722,8 @@
       "tapTempo": "Tap tempo",
       "releaseAll": "Release all cuelists",
       "restoreHouse": "Restore house look",
-      "onCuelist": "cuelist {{cuelist}}"
+      "onCuelist": "cuelist {{cuelist}}",
+      "pause": "Pause or resume cuelist {{cuelist}}"
     },
     "feedback": {
       "active": "Lit while cuelist {{cuelist}} is active",
@@ -2742,7 +2757,8 @@
       "tapTempo": "Tap tempo",
       "releaseAll": "Release all",
       "restoreHouse": "Restore house look",
-      "advanced": "Other command…"
+      "advanced": "Other command…",
+      "pause": "Pause / resume a cuelist"
     },
     "picker": {
       "action": "What should it do?",
@@ -3070,7 +3086,9 @@
       "endOfList": "End of list",
       "go": "GO",
       "back": "Back",
-      "releaseHold": "Hold to release"
+      "releaseHold": "Hold to release",
+      "pause": "Pause",
+      "resume": "Resume"
     },
     "share": {
       "menu": "Phone remote",
@@ -3654,5 +3672,11 @@
     "fixturesLabel": "Fixture library",
     "fixtures": "Fixture profiles are imported from the Open Fixture Library, a community project. Thank you to everyone who contributes to it.",
     "fixturesLink": "open-fixture-library.org"
+  },
+  "backFromFirst": {
+    "default": "Use default",
+    "stay": "Stay on the first cue",
+    "release": "Release the cuelist (back to nothing)",
+    "last": "Go to the last cue"
   }
 }

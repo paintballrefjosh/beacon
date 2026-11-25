@@ -1,5 +1,6 @@
 import {
   cuelistBack,
+  cuelistPause,
   cuelistGo,
   cuelistRelease,
   cuelistReleaseAll,
@@ -27,7 +28,7 @@ import { ConfirmDialog } from '../ui/dialog.js';
 import { Fader } from '../ui/fader.js';
 import { FaderIcon } from '../ui/icons.js';
 import panel from '../ui/panel.module.css';
-import { BackIcon, PlayIcon, StopIcon } from '../ui/program-icons.js';
+import { BackIcon, PauseIcon, PlayIcon, StopIcon } from '../ui/program-icons.js';
 import styles from './playback.module.css';
 import { definePanel } from './panel-definition.js';
 import { TempoControls } from './tempo-controls.js';
@@ -88,11 +89,12 @@ function CuelistStrip({ cuelist, live, withCues, focused, canRun, run }: StripPr
   const progress = active ? active.progress : 0;
   const fading = active !== null && progress < 1;
 
-  const transport = (kind: 'go' | 'back' | 'release') => {
+  const transport = (kind: 'go' | 'back' | 'pause' | 'release') => {
     cueFocus.focusCuelist(cuelist.id);
     const input = { cuelistId: cuelist.id };
     if (kind === 'go') void run(cuelistGo, input);
     else if (kind === 'back') void run(cuelistBack, input);
+    else if (kind === 'pause') void run(cuelistPause, input);
     else void run(cuelistRelease, input);
   };
 
@@ -153,6 +155,11 @@ function CuelistStrip({ cuelist, live, withCues, focused, canRun, run }: StripPr
         ) : live?.releasing ? (
           <span className={styles.pending}>{t('playback.releasing')}</span>
         ) : null}
+        {live?.paused ? (
+          <span className={styles.pending} data-role="paused">
+            {t('playback.paused')}
+          </span>
+        ) : null}
       </div>
 
       <MasterFader
@@ -189,6 +196,21 @@ function CuelistStrip({ cuelist, live, withCues, focused, canRun, run }: StripPr
           >
             <BackIcon size={16} />
             {t('cuelists.back')}
+          </Button>
+          <Button
+            size="touch"
+            disabled={!canRun || !(active || live?.releasing)}
+            aria-label={
+              live?.paused
+                ? t('cuelists.resumeOf', { name: cuelist.name })
+                : t('cuelists.pauseOf', { name: cuelist.name })
+            }
+            aria-pressed={live?.paused ?? false}
+            title={t('cuelists.pauseTitle')}
+            onClick={() => transport('pause')}
+          >
+            {live?.paused ? <PlayIcon size={16} /> : <PauseIcon size={16} />}
+            {live?.paused ? t('cuelists.resume') : t('cuelists.pause')}
           </Button>
           <Button
             size="touch"

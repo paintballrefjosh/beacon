@@ -390,6 +390,11 @@ const getCuelist = defineTool({
       unrecordedFixtures: z.enum(['release', 'hold']),
       releaseTimeSec: z.number(),
       wrap: z.boolean(),
+      backFromFirst: z
+        .enum(['default', 'stay', 'release', 'last'])
+        .describe(
+          'What Back does on the first cue: default = the general setting, stay = stay on cue 1 (a wrapping list goes to its last cue), release, or last.',
+        ),
       master: z.number(),
     }),
     activeCue: z.string().nullable(),
@@ -422,6 +427,7 @@ const getCuelist = defineTool({
           unrecordedFixtures: list.unrecordedFixtures,
           releaseTimeSec: list.releaseTimeSec,
           wrap: list.wrap,
+          backFromFirst: list.backFromFirst,
           master: list.masterLevel,
         },
         activeCue: active?.number ?? null,
@@ -507,6 +513,7 @@ const getLiveState = defineTool({
         nextCue: z.string().nullable(),
         progressPercent: z.number(),
         releasing: z.boolean(),
+        paused: z.boolean(),
       }),
     ),
     onStage: z.array(z.string()),
@@ -536,7 +543,7 @@ const getLiveState = defineTool({
       `Show Lock is ${services.system.settings.showLocked ? 'ON (AI changes are refused)' : 'off'}. Grand Master ${pct(playback.grandMaster)}%${playback.blackout ? ', BLACKOUT is on' : ''}.`,
       ...playback.cuelists.map(
         (c) =>
-          `- Cuelist ${c.number} "${c.name}": ${c.activeCueNumber ? `playing cue ${c.activeCueNumber}${c.activeCueName ? ` "${c.activeCueName}"` : ''}${c.progress < 1 ? ` (${pct(c.progress)}% through its fade)` : ''}` : 'not playing'}${c.nextCueNumber ? `, next ${c.nextCueNumber}` : ''}${c.releasing ? ', releasing' : ''}`,
+          `- Cuelist ${c.number} "${c.name}": ${c.activeCueNumber ? `playing cue ${c.activeCueNumber}${c.activeCueName ? ` "${c.activeCueName}"` : ''}${c.progress < 1 ? ` (${pct(c.progress)}% through its fade)` : ''}` : 'not playing'}${c.nextCueNumber ? `, next ${c.nextCueNumber}` : ''}${c.releasing ? ', releasing' : ''}${c.paused ? ', PAUSED (fade and timers frozen)' : ''}`,
       ),
       onStage.length > 0 ? 'Lit now:' : 'No fixtures are lit.',
       ...onStage.map((l) => `- ${l}`),
@@ -555,6 +562,7 @@ const getLiveState = defineTool({
           nextCue: c.nextCueNumber,
           progressPercent: pct(c.progress),
           releasing: c.releasing,
+          paused: c.paused,
         })),
         onStage,
         programmer: {

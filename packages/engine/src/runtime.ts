@@ -166,6 +166,9 @@ export class EngineRuntime {
       case 'back':
         s.playback.back(message.cuelistId);
         break;
+      case 'pause':
+        s.playback.pause(message.cuelistId, message.paused);
+        break;
       case 'jump':
         s.playback.jump(message.cuelistId, message.cueIndex);
         break;

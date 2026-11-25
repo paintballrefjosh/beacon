@@ -431,6 +431,13 @@ export class EngineHost extends TypedEmitter<EngineEvents> {
     this.send({ type: 'back', cuelistId });
   }
 
+  /** Pause, resume (`false`) or toggle (omitted) the transition of a cuelist. */
+  pause(cuelistId: string, paused?: boolean): void {
+    this.send(
+      paused === undefined ? { type: 'pause', cuelistId } : { type: 'pause', cuelistId, paused },
+    );
+  }
+
   /** Go directly to cue `cueIndex` (0-based index into the cuelist's cues). */
   jump(cuelistId: string, cueIndex: number): void {
     if (!Number.isInteger(cueIndex) || cueIndex < 0) {

@@ -2,6 +2,7 @@ import {
   cuelistBack,
   cuelistGo,
   cuelistJump,
+  cuelistPause,
   cuelistRelease,
   cuelistReleaseAll,
   cuelistSetMaster,
@@ -74,6 +75,33 @@ export function buildActionDefinitions(
       callback: async ({ options }) => {
         const list = resolveCuelist(store, options.cuelist);
         await call(cuelistBack, { cuelistId: list.cuelistId });
+      },
+    },
+    pause: {
+      name: `Cuelist: ${cuelistPause.title}`,
+      description: cuelistPause.description,
+      options: [
+        cuelist(),
+        {
+          id: 'state',
+          type: 'dropdown',
+          label: 'Pause',
+          choices: [
+            { id: 'toggle', label: 'Pause / resume (toggle)' },
+            { id: 'pause', label: 'Pause' },
+            { id: 'resume', label: 'Resume' },
+          ],
+          default: 'toggle',
+        },
+      ],
+      callback: async ({ options }) => {
+        const list = resolveCuelist(store, options.cuelist);
+        await call(
+          cuelistPause,
+          options.state === 'toggle'
+            ? { cuelistId: list.cuelistId }
+            : { cuelistId: list.cuelistId, paused: options.state === 'pause' },
+        );
       },
     },
     release: {

@@ -111,6 +111,7 @@ function CuelistTab(props: CuelistTabProps) {
     <div
       className={`${styles.tabWrap} ${selected ? styles.selected : ''}`}
       data-running={active ? 'true' : undefined}
+      data-paused={active?.paused ? 'true' : undefined}
       data-selected={selected ? 'true' : undefined}
     >
       <button
@@ -127,7 +128,14 @@ function CuelistTab(props: CuelistTabProps) {
         onClick={props.onSelect}
         onKeyDown={props.onKeyDown}
       >
-        {active ? (
+        {active?.paused ? (
+          <span
+            className={styles.pausedMark}
+            role="img"
+            aria-label={t('cuelistTabs.paused')}
+            data-testid="tab-paused"
+          />
+        ) : active ? (
           <span
             className={styles.dot}
             role="img"

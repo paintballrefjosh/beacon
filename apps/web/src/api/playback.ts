@@ -24,6 +24,15 @@ export interface CuelistLive {
   pendingTriggerSec: number | null;
   master: number;
   releasing: boolean;
+  /** Fades and follow/wait timers are frozen (Pause). */
+  paused: boolean;
+  /**
+   * The cue whose fill recedes: the cue a Back just left, or (while `releasing`) the cue being
+   * released. `null` when there is none.
+   */
+  leavingCueId: string | null;
+  /** How full (0..1) the leaving cue's fill was when it started to leave. */
+  leavingFrom: number;
 }
 
 export interface PlaybackLive {
@@ -52,6 +61,9 @@ function fromState(state: CuelistPlaybackState): CuelistLive {
     pendingTriggerSec: state.pendingTriggerSec,
     master: state.master,
     releasing: state.releasing,
+    paused: state.paused,
+    leavingCueId: state.leavingCueId,
+    leavingFrom: state.leavingFrom,
   };
 }
 
@@ -81,6 +93,9 @@ export function mergePlayback(
       pendingTriggerSec: event.pendingTriggerSec ?? null,
       master: event.master ?? before?.master ?? 1,
       releasing: event.releasing ?? false,
+      paused: event.paused ?? false,
+      leavingCueId: event.leavingCueId ?? null,
+      leavingFrom: event.leavingFrom ?? 1,
     });
   }
   // A `masters` event newer than the snapshot wins over the snapshot's values.
@@ -160,6 +175,9 @@ export interface ActiveCue {
   nextCueNumber: string | null;
   pendingTriggerSec: number | null;
   releasing: boolean;
+  paused: boolean;
+  /** The running transition is a Back: this cue was reached, the cue it left recedes. */
+  backing: boolean;
 }
 
 /**
@@ -179,24 +197,34 @@ export function useActiveCue(cuelistId: string | null): ActiveCue | null {
       nextCueNumber: live.nextCueNumber,
       pendingTriggerSec: live.pendingTriggerSec,
       releasing: live.releasing,
+      paused: live.paused,
+      backing: live.leavingCueId !== null && !live.releasing,
     };
   }, [live]);
 }
 
-/** The cue a cuelist is releasing and how far the release fade has got. */
-export interface ReleasingCue {
+/**
+ * A cue whose fill is receding: the cue being released (`release`) or the cue a Back just left
+ * (`back`).
+ */
+export interface LeavingCue {
   cueId: string | null;
-  cueNumber: string;
-  /** Progress of the release fade, 0..1 (1 = the cuelist is off). */
+  cueNumber: string | null;
+  kind: 'release' | 'back';
+  /** Progress of the fade it recedes over, 0..1 (1 = done). */
   progress: number;
+  /** How full (0..1) its fill was when it started to leave, so the recede never jumps. */
+  from: number;
+  paused: boolean;
 }
 
 /**
- * The cue that is fading out because its cuelist is being released, or `null`. The server reports
- * no active cue while a release runs (only `releasing` and the fade's `progress`), so this
- * remembers the cue the cuelist was last running.
+ * The cue that is fading out, or `null`: the released cue while a release runs, or the cue a Back
+ * left while the Back fades. The server names it (`leavingCueId`) and says how full its fill was.
+ * A server that does not (an older one) reports no active cue during a release, so the cue the
+ * cuelist was last running is remembered and its fill is taken as full.
  */
-export function useReleasingCue(cuelistId: string | null): ReleasingCue | null {
+export function useLeavingCue(cuelistId: string | null): LeavingCue | null {
   const live = useCuelistLive(cuelistId);
   const [last, setLast] = useState<{
     cuelistId: string;
@@ -212,9 +240,39 @@ export function useReleasingCue(cuelistId: string | null): ReleasingCue | null {
       setLast({ cuelistId, cueId: live.activeCueId, cueNumber: live.activeCueNumber });
     }
   }
-  if (!live || !live.releasing || live.activeCueNumber !== null) return null;
-  if (!last || last.cuelistId !== cuelistId) return null;
-  return { cueId: last.cueId, cueNumber: last.cueNumber, progress: live.progress };
+  if (!live) return null;
+  if (live.releasing && live.activeCueNumber === null) {
+    if (live.leavingCueId !== null) {
+      return {
+        cueId: live.leavingCueId,
+        cueNumber: null,
+        kind: 'release',
+        progress: live.progress,
+        from: live.leavingFrom,
+        paused: live.paused,
+      };
+    }
+    if (!last || last.cuelistId !== cuelistId) return null;
+    return {
+      cueId: last.cueId,
+      cueNumber: last.cueNumber,
+      kind: 'release',
+      progress: live.progress,
+      from: 1,
+      paused: live.paused,
+    };
+  }
+  if (!live.releasing && live.leavingCueId !== null && live.progress < 1) {
+    return {
+      cueId: live.leavingCueId,
+      cueNumber: null,
+      kind: 'back',
+      progress: live.progress,
+      from: live.leavingFrom,
+      paused: live.paused,
+    };
+  }
+  return null;
 }
 
 /**

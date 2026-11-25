@@ -13,6 +13,7 @@ import type { TranslationKey } from '../i18n/index.js';
 export const SHORTCUT_ACTIONS = [
   'go',
   'back',
+  'pause',
   'release',
   'clearSelection',
   'undo',
@@ -62,6 +63,13 @@ export const SHORTCUT_DEFINITIONS: readonly ShortcutDefinition[] = [
     labelKey: 'shortcuts.actions.back',
     hintKey: 'shortcuts.hints.back',
     defaults: ['Shift+Space'],
+    scope: 'global',
+  },
+  {
+    action: 'pause',
+    labelKey: 'shortcuts.actions.pause',
+    hintKey: 'shortcuts.hints.pause',
+    defaults: [],
     scope: 'global',
   },
   {

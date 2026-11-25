@@ -8,6 +8,7 @@ type NoOptions = Record<string, never>;
 export type BeaconActionSchemas = {
   go: { options: CuelistOption };
   back: { options: CuelistOption };
+  pause: { options: CuelistOption & { state: 'toggle' | 'pause' | 'resume' } };
   release: { options: CuelistOption };
   jump: { options: CuelistOption & { cue: string } };
   cuelist_master_set: { options: CuelistOption & { level: number } };
@@ -26,6 +27,7 @@ export type BeaconActionSchemas = {
 export type BeaconFeedbackSchemas = {
   cuelist_active: { type: 'boolean'; options: CuelistOption & { cue: string } };
   cuelist_running: { type: 'boolean'; options: CuelistOption };
+  cuelist_paused: { type: 'boolean'; options: CuelistOption };
   cuelist_has_next: { type: 'boolean'; options: CuelistOption };
   cuelist_master_above: { type: 'boolean'; options: CuelistOption & { percent: number } };
   grand_master_above: { type: 'boolean'; options: { percent: number } };

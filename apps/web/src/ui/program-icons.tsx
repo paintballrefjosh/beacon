@@ -27,6 +27,8 @@ export const PresetIcon = makeIcon(
 
 export const PlayIcon = makeIcon(<path d="M7 4l13 8-13 8V4z" />);
 
+export const PauseIcon = makeIcon(<path d="M7 4v16M17 4v16" strokeWidth="4" />);
+
 export const BackIcon = makeIcon(<path d="M17 4L4 12l13 8V4zM20 4v16" />);
 
 export const StopIcon = makeIcon(<rect x="5" y="5" width="14" height="14" rx="2" />);

@@ -106,6 +106,8 @@ export interface EngineFacade {
   loadProgram(program: PlaybackProgram): void;
   go(cuelistId: string): void;
   back(cuelistId: string): void;
+  /** Pause (`true`), resume (`false`) or toggle (omitted) a cuelist's transition. */
+  pause(cuelistId: string, paused?: boolean): void;
   /** Go to cue `cueIndex` (0-based index into the cuelist's cues). */
   jump(cuelistId: string, cueIndex: number): void;
   release(cuelistId: string, timeSec?: number): void;

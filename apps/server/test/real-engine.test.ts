@@ -232,7 +232,7 @@ describe('RealEngine', () => {
     const program: PlaybackProgram = {
       version: 7,
       slots: [slot(1), slot(2), slot(3)],
-      settings: { backTimeSec: null, snapAt: 0 },
+      settings: { backTimeSec: null, backFromFirst: 'stay', snapAt: 0 },
       cuelists: [
         {
           id: 'L1',
@@ -243,6 +243,7 @@ describe('RealEngine', () => {
           unrecordedFixtures: 'release',
           releaseTimeSec: 0,
           wrap: false,
+          backFromFirst: 'stay',
           masterLevel: 1,
           cues: [
             {

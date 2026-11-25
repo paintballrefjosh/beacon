@@ -276,6 +276,8 @@ export function compileProgram(input: CompileInput): CompileResult {
       unrecordedFixtures: cuelist.unrecordedFixtures,
       releaseTimeSec: cuelist.releaseTimeSec,
       wrap: cuelist.wrap,
+      backFromFirst:
+        cuelist.backFromFirst === 'default' ? input.settings.backFromFirst : cuelist.backFromFirst,
       masterLevel: cuelist.masterLevel,
       cues: programCues,
     };

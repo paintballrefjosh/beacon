@@ -23,6 +23,8 @@ export interface SettingsDraft {
   /** Back uses its own time (`backTime`) instead of the target cue's timing. */
   backTimeEnabled: boolean;
   backTime: string;
+  /** What Back does on the first cue of a cuelist that has no choice of its own. */
+  backFromFirst: Settings['playback.backFromFirst'];
   snapAt: '0' | '0.5';
   restoreHouseReleaseSec: string;
   clearAfterRecord: boolean;
@@ -43,6 +45,7 @@ export function draftFrom(settings: Settings): SettingsDraft {
     confirmRestoreHouse: settings['playback.confirmRestoreHouse'],
     backTimeEnabled: back !== null,
     backTime: back === null ? '' : String(back),
+    backFromFirst: settings['playback.backFromFirst'],
     snapAt: settings['playback.snapAt'] === 0.5 ? '0.5' : '0',
     restoreHouseReleaseSec: String(settings['playback.restoreHouseReleaseSec']),
     clearAfterRecord: settings['programmer.clearAfterRecord'],
@@ -87,6 +90,10 @@ export function buildSettingsPatch(
   }
   if (!errors.backTime && backTime !== settings['playback.backTimeSec']) {
     patch['playback.backTimeSec'] = backTime;
+  }
+
+  if (draft.backFromFirst !== settings['playback.backFromFirst']) {
+    patch['playback.backFromFirst'] = draft.backFromFirst;
   }
 
   const snapAt = draft.snapAt === '0.5' ? 0.5 : 0;
@@ -259,6 +266,24 @@ function SettingsForm({ settings }: { settings: Settings }) {
           checked={draft.backTimeEnabled}
           onChange={(value) => set('backTimeEnabled', value)}
         />
+        <div className={admin.formGrid}>
+          <Field
+            label={t('admin.settings.backFromFirst')}
+            hint={t('admin.settings.backFromFirstHint')}
+          >
+            <select
+              className={controls.select}
+              value={draft.backFromFirst}
+              onChange={(event) =>
+                set('backFromFirst', event.target.value as SettingsDraft['backFromFirst'])
+              }
+            >
+              <option value="stay">{t('backFromFirst.stay')}</option>
+              <option value="release">{t('backFromFirst.release')}</option>
+              <option value="last">{t('backFromFirst.last')}</option>
+            </select>
+          </Field>
+        </div>
         {draft.backTimeEnabled ? (
           <div className={admin.formGrid}>
             <Field label={t('admin.settings.backTime')} error={errorText('backTime')}>

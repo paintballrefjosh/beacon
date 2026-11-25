@@ -79,6 +79,15 @@ export const cuelistPlaybackStateSchema = z.object({
   pendingTriggerSec: z.number().min(0).nullable(),
   master: normalizedSchema,
   releasing: z.boolean(),
+  /** Fades and follow/wait timers are frozen (Pause). */
+  paused: z.boolean().default(false),
+  /**
+   * The cue visually fading out: the cue a Back just left, or the cue being released (the GUI
+   * recedes its fill from `leavingFrom` to 0 over `progress`). Null when there is none.
+   */
+  leavingCueId: cueIdSchema.nullable().default(null),
+  /** How full (0..1) the leaving cue's fill was when it started to leave. */
+  leavingFrom: normalizedSchema.default(1),
 });
 export type CuelistPlaybackState = z.infer<typeof cuelistPlaybackStateSchema>;
 

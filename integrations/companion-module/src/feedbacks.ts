@@ -11,6 +11,8 @@ export const COLORS = {
   green: '#0a8f3c',
   /** Cuelist running (fading). */
   amber: '#ffa000',
+  /** Cuelist paused. */
+  paused: '#1565c0',
   /** Blackout. */
   red: '#d32f2f',
   /** Beat flash. */
@@ -64,6 +66,14 @@ export function buildFeedbackDefinitions(
         const info = findCuelist(store, options.cuelist);
         return info !== undefined && isRunning(info);
       },
+    },
+    cuelist_paused: {
+      type: 'boolean',
+      name: 'Cuelist: paused',
+      description: 'True while the cuelist is paused (its fade and timers are frozen).',
+      defaultStyle: { bgcolor: COLORS.paused, color: COLORS.white },
+      options: [cuelist()],
+      callback: ({ options }) => findCuelist(store, options.cuelist)?.paused === true,
     },
     cuelist_has_next: {
       type: 'boolean',

@@ -53,12 +53,12 @@ describe('built output (plain node)', () => {
       // Playback in built mode (the worker imports the evaluator from the built @beacon/core).
       host.loadProgram({
         version: 1,
-        settings: { backTimeSec: null, snapAt: 0 },
+        settings: { backTimeSec: null, backFromFirst: 'stay', snapAt: 0 },
         slots: [{ key: 'f/Dimmer', fixtureId: 'f', attribute: 'Dimmer', category: 'Intensity',
           universe: 1, address: 7, resolution: 8, default: 0, intensity: true, snap: false,
           invert: false, offset: 0, curve: 0, scaledBy: -1 }],
         cuelists: [{ id: 'L', number: 1, name: 'L', priority: 0, intensityMerge: 'HTP',
-          unrecordedFixtures: 'release', releaseTimeSec: 1, wrap: false, masterLevel: 1,
+          unrecordedFixtures: 'release', releaseTimeSec: 1, wrap: false, backFromFirst: 'stay', masterLevel: 1,
           cues: [{ id: 'c1', number: '1', name: 'c1', slots: new Int32Array([0]),
             values: new Float32Array([1]),
             timing: { fadeSec: 0, curve: 'linear' },

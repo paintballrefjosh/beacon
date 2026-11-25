@@ -68,6 +68,18 @@
   text-overflow: ellipsis;
 }
 
+/* A paused cuelist: two bars in the warning color instead of the green dot. */
+.pausedMark {
+  flex: none;
+  width: 9px;
+  height: 10px;
+  background: linear-gradient(90deg, var(--warn) 0 3px, transparent 3px 6px, var(--warn) 6px 9px);
+}
+
+.tabWrap[data-paused='true'] .barFill {
+  background: var(--warn);
+}
+
 /* A running cuelist: a green dot before its name. */
 .dot {
   flex: none;

@@ -44,6 +44,7 @@ describe('MCP flags on command definitions', () => {
       'cue.record',
       'programmer.setColor',
       'cuelist.go',
+      'cuelist.pause',
       'undo',
       'preset.record',
     ]) {

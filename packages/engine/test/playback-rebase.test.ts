@@ -105,6 +105,7 @@ function randomProgram(r: () => number): PlaybackProgram {
       unrecordedFixtures: r() < 0.5 ? 'release' : 'hold',
       releaseTimeSec: Math.floor(r() * 3),
       wrap: r() < 0.5,
+      backFromFirst: 'stay',
       masterLevel: r() < 0.8 ? 1 : 0.5,
       cues,
     });
@@ -113,7 +114,11 @@ function randomProgram(r: () => number): PlaybackProgram {
     version: 1,
     slots,
     cuelists,
-    settings: { backTimeSec: r() < 0.3 ? 1 : null, snapAt: r() < 0.5 ? 0 : 0.5 },
+    settings: {
+      backTimeSec: r() < 0.3 ? 1 : null,
+      backFromFirst: 'stay',
+      snapAt: r() < 0.5 ? 0 : 0.5,
+    },
   };
 }
 
@@ -219,11 +224,12 @@ describe('cue rebase', () => {
           unrecordedFixtures: 'release',
           releaseTimeSec: 1,
           wrap: true,
+          backFromFirst: 'stay',
           masterLevel: 1,
           cues: [look('a'), look('b')],
         },
       ],
-      settings: { backTimeSec: null, snapAt: 0 },
+      settings: { backTimeSec: null, backFromFirst: 'stay', snapAt: 0 },
     });
     expect(slots.length).toBeGreaterThan(30_000);
 

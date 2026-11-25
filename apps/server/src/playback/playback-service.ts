@@ -160,6 +160,9 @@ export class PlaybackService {
       pendingTriggerSec: activeCue ? (st?.pendingTriggerSec ?? null) : null,
       master: st?.master ?? def.masterLevel,
       releasing: st?.releasing ?? false,
+      paused: st?.paused ?? false,
+      leavingCueId: (st?.leavingCueId ?? null) as Id<'Cue'> | null,
+      leavingFrom: st?.leavingCueId ? st.leavingFrom : 1,
     };
   }
 
@@ -188,6 +191,9 @@ export class PlaybackService {
       nextCue: state.nextCueNumber,
       master: state.master,
       releasing: state.releasing,
+      paused: state.paused,
+      leavingCueId: state.leavingCueId,
+      leavingFrom: state.leavingFrom,
       pendingTriggerSec: state.pendingTriggerSec,
       programVersion,
     };
@@ -348,6 +354,8 @@ export class PlaybackService {
   /** The cue GO / back would land on, for the prediction. */
   predictGo(def: ProgramCuelist): Prediction {
     const st = this.#states.get(def.id);
+    // GO on a paused cuelist only resumes it: the cue stays.
+    if (st?.paused) return { cueId: st.activeCueId };
     const active = st?.activeCueId ? def.cues.findIndex((c) => c.id === st.activeCueId) : -1;
     const next = nextIndexOf(def, active);
     return { cueId: next >= 0 ? (def.cues[next]?.id ?? null) : (def.cues[active]?.id ?? null) };
@@ -358,7 +366,10 @@ export class PlaybackService {
     const active = st?.activeCueId ? def.cues.findIndex((c) => c.id === st.activeCueId) : -1;
     if (active < 0) return { cueId: null };
     let target = active - 1;
-    if (target < 0) target = def.wrap ? def.cues.length - 1 : active;
+    if (target < 0) {
+      if (def.backFromFirst === 'release') return { cueId: null };
+      target = def.backFromFirst === 'last' || def.wrap ? def.cues.length - 1 : active;
+    }
     return { cueId: def.cues[target]?.id ?? null };
   }
 
@@ -389,11 +400,35 @@ export class PlaybackService {
     };
   }
 
+  /**
+   * Pause, resume or toggle a cuelist. Resolves to whether it is paused once the engine reports
+   * it, or to the unchanged state when it does not change (nothing is moving, so nothing pauses).
+   */
+  async pause(def: ProgramCuelist, run: () => void, paused: boolean | undefined): Promise<boolean> {
+    const was = this.#states.get(def.id)?.paused ?? false;
+    const want = paused ?? !was;
+    if (want === was) {
+      run();
+      return was;
+    }
+    const matched = this.#waitFor(def.id, null, () => this.#states.get(def.id)?.paused === want);
+    run();
+    await matched;
+    return this.#states.get(def.id)?.paused ?? false;
+  }
+
   /** Resolves true as soon as a `playback` event reports the predicted cue, false on timeout. */
-  #waitFor(cuelistId: string, predicted: Prediction): Promise<boolean> {
+  #waitFor(
+    cuelistId: string,
+    predicted: Prediction | null,
+    matches?: () => boolean,
+  ): Promise<boolean> {
     return new Promise((resolve) => {
       const check = (): void => {
-        if ((this.#states.get(cuelistId)?.activeCueId ?? null) === predicted.cueId) done(true);
+        const hit = matches
+          ? matches()
+          : (this.#states.get(cuelistId)?.activeCueId ?? null) === predicted?.cueId;
+        if (hit) done(true);
       };
       const done = (matched: boolean): void => {
         clearTimeout(timer);
