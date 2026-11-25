@@ -293,7 +293,7 @@ export class ProgrammerService {
         count += n;
       }
     }
-    return { accepted: accepted as FixtureValues, count, skipped };
+    return { accepted: accepted, count, skipped };
   }
 
   /** Merge already accepted values (see {@link acceptable}) and effects into the buffer. */

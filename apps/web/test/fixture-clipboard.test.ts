@@ -94,7 +94,7 @@ describe('copyFixtures', () => {
   it('copies the effects that touch only the selected fixtures, not group effects', () => {
     const mine = effect({ fixtureIds: [F1, F2] as never });
     const wider = effect({ fixtureIds: [F1, F3] as never });
-    const group = effect({ groupId: newId() as never });
+    const group = effect({ groupId: newId<never>() });
     const clip = copyFixtures({
       values: held(),
       effects: [mine, wider, group],
@@ -180,12 +180,12 @@ describe('pasteTargets', () => {
 
 describe('copyAllLive', () => {
   it('is an exact clip of every value and effect', () => {
-    const fx = effect({ groupId: newId() as never });
+    const fx = effect({ groupId: newId<never>() });
     const clip = copyAllLive(held(), [fx], profileOf);
     expect(clip?.exact).toBe(true);
     expect([...(clip?.fixtureIds ?? [])].sort()).toEqual([F1, F2, F4]);
     // An exact clip of one fixture does not follow the selection.
-    const one = copyAllLive({ [F1]: { Dimmer: raw(1) } } as never, [], profileOf);
+    const one = copyAllLive({ [F1]: { Dimmer: raw(1) } }, [], profileOf);
     expect(pasteTargets(one!, [F2, F3], profileOf).fixtureIds).toEqual([F1]);
   });
 
@@ -196,7 +196,7 @@ describe('copyAllLive', () => {
 });
 
 describe('a Live clip on the cue clipboard', () => {
-  const cuelistId = newId<never>() as never;
+  const cuelistId = newId<never>();
   const target = (values: FixtureValues): CueRecord =>
     makeCue(cuelistId, '5', {
       name: 'Keep me',
@@ -236,7 +236,7 @@ describe('a Live clip on the cue clipboard', () => {
 
   it('Paste onto selected cues MERGES the values; nothing else on the cue is touched', () => {
     const clip = clipFromLive(held(), [effect({ fixtureIds: [F1] as never })]);
-    const cue = target({ [F3]: { Dimmer: raw(0.1) } } as never);
+    const cue = target({ [F3]: { Dimmer: raw(0.1) } });
     const plan = buildLivePaste({
       cuelistId,
       clip,
@@ -292,7 +292,7 @@ describe('a Live clip on the cue clipboard', () => {
   });
 
   it('nothing ticked, or nothing in the chosen families, pastes nothing', () => {
-    const clip = clipFromLive({ [F2]: { Dimmer: raw(1) } } as never, []);
+    const clip = clipFromLive({ [F2]: { Dimmer: raw(1) } }, []);
     const base = { cuelistId, clip, targets: [], selected: [target({})], afterCueId: null };
     expect(buildLivePaste({ ...base, parts: NO_PARTS })).toBeNull();
     expect(
@@ -304,7 +304,7 @@ describe('a Live clip on the cue clipboard', () => {
   });
 
   it('a normal cue clip is not affected by the Live handling in buildPaste', () => {
-    const cue = target({ [F1]: { Dimmer: raw(1) } } as never);
+    const cue = target({ [F1]: { Dimmer: raw(1) } });
     const input = buildPaste({
       cuelistId,
       clip: { cues: [{ sourceCuelistId: cuelistId, cue }] },

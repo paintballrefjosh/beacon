@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineCommand } from '../define.js';
-import { cuelistIdSchema, cueIdSchema, fixtureIdSchema } from '../../ids.js';
+import { cuelistIdSchema, fixtureIdSchema } from '../../ids.js';
 import { cueModeSchema, cueNumberSchema, cueRecordSchema } from '../../schemas/cuelist.js';
 import { nameSchema } from '../../schemas/common.js';
 import {

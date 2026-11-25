@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { cuelistIdSchema, cueIdSchema, fixtureIdSchema, presetIdSchema } from '../ids.js';
+import { cuelistIdSchema, cueIdSchema, fixtureIdSchema } from '../ids.js';
 import { attributeKeySchema } from '../attributes.js';
 import { serializedProgramEffectSchema } from '../program/serialize.js';
 import { attributeValueSchema, fixtureValuesSchema } from '../schemas/attribute-value.js';

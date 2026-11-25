@@ -12,7 +12,6 @@ import {
   suggestCueNumber,
 } from '@beacon/core';
 import type {
-  AttributeValue,
   AttributeValues,
   CommandRegistry,
   CueId,
@@ -24,7 +23,6 @@ import type {
 } from '@beacon/core';
 import {
   expandPresetRefs,
-  inFamilies,
   isEmptyValues,
   mergeEffectsById,
   mergeFixtureValues,
@@ -32,12 +30,7 @@ import {
 import { readOutputValues } from '../playback/output-values.js';
 import type { ServerContext } from '../services.js';
 import { savePreset } from './handlers-program.js';
-import {
-  assertFixturesExist,
-  assertValuesValid,
-  openProgramSession,
-  writerFor,
-} from './program-support.js';
+import { assertValuesValid, openProgramSession } from './program-support.js';
 import type { ProgramSession } from './program-support.js';
 
 type RecordAs = 'reference' | 'values';

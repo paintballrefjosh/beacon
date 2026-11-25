@@ -81,7 +81,7 @@ export function copyFixtures(input: CopyInput): FixtureClip | null {
     }
   }
   return {
-    values: values as FixtureValues,
+    values: values,
     effects,
     fixtureIds,
     profiles: Object.fromEntries(fixtureIds.map((id) => [id, input.profileOf(id)])),
@@ -105,7 +105,7 @@ export function copyAllLive(
     }
   }
   return {
-    values: structuredClone(values ?? {}) as FixtureValues,
+    values: structuredClone(values ?? {}),
     effects: structuredClone([...effects]),
     fixtureIds,
     profiles: Object.fromEntries(fixtureIds.map((id) => [id, profileOf(id)])),
@@ -159,5 +159,5 @@ export function pasteTargets(
     id: newId(),
     ...(retarget ? { targets: { fixtureIds: [...ids] } } : {}),
   })) as EffectInstance[];
-  return { values: values as FixtureValues, effects, fixtureIds: ids };
+  return { values: values, effects, fixtureIds: ids };
 }
