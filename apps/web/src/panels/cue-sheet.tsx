@@ -731,6 +731,12 @@ export function CueSheetView(props: CueSheetViewProps) {
       case 'v':
       case 'V':
         // Fixture settings copied after the cues are pasted by the fixture paste, not here.
+        if (mod && !event.altKey && canEdit && lock.locked && clip && !fixtureCopiedLater()) {
+          // Show Lock blocks the paste: say so instead of doing nothing.
+          event.preventDefault();
+          toast.push({ kind: 'info', durationMs: BRIEF_TOAST_MS, message: t('editTarget.locked') });
+          break;
+        }
         if (mod && !event.altKey && editable && clip && !fixtureCopiedLater()) {
           event.preventDefault();
           if (event.shiftKey) {

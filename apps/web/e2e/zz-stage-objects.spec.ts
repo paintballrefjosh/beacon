@@ -389,15 +389,16 @@ test('Ctrl+C, Ctrl+V and Ctrl+D copy room objects in Room mode only', async ({ p
   expect(first[0]!.locked).toBe(false);
   await shots(page, '2d-pasted');
 
-  // Pasting again steps further away; one Ctrl+Z takes back exactly one paste.
+  // Pasting again steps further away, and Ctrl+D duplicates the selection (the new copy).
   await page.keyboard.press('Control+v');
+  await expect.poll(count).toBe(start + 2);
+  await page.keyboard.press('Control+d');
+  await expect.poll(count).toBe(start + 3);
+  // Each Ctrl+Z takes back exactly one of them.
+  await page.keyboard.press('Control+z');
   await expect.poll(count).toBe(start + 2);
   await page.keyboard.press('Control+z');
   await expect.poll(count).toBe(start + 1);
-
-  // Ctrl+D duplicates the selection.
-  await page.keyboard.press('Control+d');
-  await expect.poll(count).toBe(start + 2);
 
   // The right-click menu has Copy, Paste and Duplicate.
   at = await screenOf(canvas);

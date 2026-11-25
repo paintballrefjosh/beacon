@@ -58,6 +58,9 @@ test('admin signs in, opens the 3D visualizer and creates a show', async ({ page
     'aria-pressed',
     'true',
   );
+  // Unlock again: later specs share this server and need an unlocked show.
+  await page.getByRole('button', { name: /Show locked/ }).click();
+  await expect(page.getByRole('button', { name: /Show unlocked/ })).toBeVisible();
 
   // Sign out returns to the login screen.
   await page.getByRole('button', { name: 'Admin', exact: true }).click();

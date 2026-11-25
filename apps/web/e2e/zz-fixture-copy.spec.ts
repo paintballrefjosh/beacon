@@ -184,9 +184,14 @@ test('Ctrl+C and Ctrl+V move fixture settings between cues and Live, with a toas
   await row('1').getByRole('gridcell').first().click();
   await expect(edits).toHaveText('→ Cue 1');
   await swatch('Red').click();
-  await expect
-    .poll(async () => colorOf((await cueOf('1')).values, first))
-    .toMatchObject({ r: 1, g: 0, b: 0 });
+  // Both fixtures are red in cue 1 (and the page has heard so) before copying.
+  for (const id of [first, second]) {
+    await expect
+      .poll(async () => colorOf((await cueOf('1')).values, id))
+      .toMatchObject({ r: 1, g: 0, b: 0 });
+  }
+  // The copy reads the page's copy of the cue, which follows the server over the socket.
+  await page.waitForTimeout(300);
   await page.keyboard.press('Control+c');
   await expect(page.getByText(/Copied 2 fixtures \(\d+ values\) from Cue 1/)).toBeVisible();
 
