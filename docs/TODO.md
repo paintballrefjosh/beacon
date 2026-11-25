@@ -3,6 +3,19 @@
 Action items, roughly in priority order within each section. Check items off as they are released and
 note the version.
 
+## Released in 0.0.3
+
+- [x] Cues: played cues stay green; Pause/Resume; Back fades the cue being left; Back from cue 1
+      (stay, release or last; per cuelist with an admin default); Release mid-fade no longer jumps
+- [x] Patch: drag shows the whole footprint and why it doesn't fit; pending names while adding;
+      Add Fixtures refuses used or out-of-range addresses; Add Fixtures is a side popup
+- [x] Library: no gap under short results; modes dropdown; one "Patch fixture" button
+- [x] Fixture Details: Delete top right, staged Save/Revert, ask before leaving unsaved changes
+- [x] Live holds warning in Fixture Controls, "L" badges in 2D/3D
+- [x] Top bar: "Show unlocked/locked", page buttons centered, alert for consoles not set up
+- [x] Room objects in 2D (Room mode) and 3D
+- [x] Art-Net Devices panel: live discovery, ports, assign, mismatch flags
+
 ## Released in 0.0.2
 
 - [x] Fixture Controls (was Programmer): remove the programmer concept from the UI; edits go to the
