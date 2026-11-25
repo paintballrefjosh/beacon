@@ -154,6 +154,7 @@ function buildProgram(universes: number, version: number): PlaybackProgram {
       unrecordedFixtures: 'release',
       releaseTimeSec: 0.2,
       wrap: true,
+      backFromFirst: 'stay',
       masterLevel: 1,
       cues: [
         look(`${id}1`, random, fadeSec, include),
@@ -178,7 +179,12 @@ function buildProgram(universes: number, version: number): PlaybackProgram {
       cue.effects = cuelist.id === 'B' && i === 1 ? fast : warmupEffects(slots, 1);
     });
   }
-  return { version, slots, cuelists, settings: { backTimeSec: null, snapAt: 0 } };
+  return {
+    version,
+    slots,
+    cuelists,
+    settings: { backTimeSec: null, backFromFirst: 'stay', snapAt: 0 },
+  };
 }
 
 /** One effect over `entries` slots with phases spread over the cycle. */
@@ -287,6 +293,10 @@ export function warmUpPlayback(): void {
     pb.back('B');
     pb.go('A');
     frames(30);
+    pb.pause('A');
+    frames(10);
+    pb.pause('A', false);
+    frames(10);
     // Reload with active lists (twice: the second applies on top of a reloaded state).
     for (let version = 2; version < 4; version++) {
       pb.loadProgram(buildProgram(universes, version));

@@ -333,6 +333,35 @@ describe('migration runner', () => {
     upgraded.db.close();
   });
 
+  it('show migration 7 gives every cuelist `backFromFirst: "default"` and keeps an existing one', () => {
+    const dir = makeTempDir();
+    const path = join(dir, 'show.sqlite');
+    const old = openDatabase(path, {
+      kind: 'show',
+      migrations: SHOW_MIGRATIONS.slice(0, 6),
+      backupDir: join(dir, 'backups'),
+    });
+    const insert = old.db.prepare('INSERT INTO cuelists (id, data) VALUES (?, ?)');
+    insert.run('l1', JSON.stringify({ id: 'l1', number: 1, name: 'Service', wrap: true }));
+    insert.run(
+      'l2',
+      JSON.stringify({ id: 'l2', number: 2, name: 'Offering', backFromFirst: 'last' }),
+    );
+    old.db.close();
+    const upgraded = openDatabase(path, {
+      kind: 'show',
+      migrations: SHOW_MIGRATIONS,
+      backupDir: join(dir, 'backups'),
+    });
+    expect(upgraded.migration).toMatchObject({ from: 6, to: SHOW_MIGRATIONS.length });
+    const stored = (
+      upgraded.db.prepare('SELECT data FROM cuelists ORDER BY number').all() as { data: string }[]
+    ).map((row) => JSON.parse(row.data) as { wrap?: boolean; backFromFirst?: string });
+    expect(stored.map((l) => l.backFromFirst)).toEqual(['default', 'last']);
+    expect(stored[0]?.wrap).toBe(true); // nothing else changed
+    upgraded.db.close();
+  });
+
   it('rolls a failing migration back and keeps the previous version', () => {
     const dir = makeTempDir();
     const path = join(dir, 'show.sqlite');

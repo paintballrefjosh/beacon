@@ -40,6 +40,7 @@ const STATUS: Record<StatusKind, InstanceStatus> = {
 const CUELIST_FEEDBACKS: [BeaconFeedbackId, ...BeaconFeedbackId[]] = [
   'cuelist_active',
   'cuelist_running',
+  'cuelist_paused',
   'cuelist_has_next',
   'cuelist_master_above',
   'cuelist_status',

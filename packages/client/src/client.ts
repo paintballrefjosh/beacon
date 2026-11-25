@@ -116,6 +116,7 @@ export const settingsSchema = z.looseObject({
   'venue.createHouseLook': z.boolean(),
   'programmer.clearAfterRecord': z.boolean(),
   'playback.backTimeSec': z.number().nullable(),
+  'playback.backFromFirst': z.enum(['stay', 'release', 'last']),
   'playback.snapAt': z.union([z.literal(0), z.literal(0.5)]),
   'playback.restoreHouseReleaseSec': z.number(),
   'playback.confirmReleaseAll': z.boolean(),
@@ -141,6 +142,7 @@ export type SettingsPatch = Partial<
     | 'venue.createHouseLook'
     | 'programmer.clearAfterRecord'
     | 'playback.backTimeSec'
+    | 'playback.backFromFirst'
     | 'playback.snapAt'
     | 'playback.restoreHouseReleaseSec'
     | 'playback.confirmReleaseAll'

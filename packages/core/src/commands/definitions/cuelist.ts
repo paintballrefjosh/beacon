@@ -4,6 +4,7 @@ import { cuelistIdSchema } from '../../ids.js';
 import { nameSchema, normalizedSchema } from '../../schemas/common.js';
 import {
   cuelistRecordSchema,
+  backFromFirstChoiceSchema,
   cuelistWithCuesSchema,
   secondsSchema,
 } from '../../schemas/cuelist.js';
@@ -27,6 +28,7 @@ const settingsShape = {
   unrecordedFixtures: z.enum(['release', 'hold']),
   releaseTimeSec: secondsSchema,
   wrap: z.boolean(),
+  backFromFirst: backFromFirstChoiceSchema,
   masterLevel: normalizedSchema,
 } as const;
 
@@ -37,7 +39,8 @@ export const cuelistCreate = defineCommand({
   description:
     'Create an empty cuelist in the open show. `number` defaults to the lowest unused cuelist ' +
     'number (numbers are unique per show: CONFLICT). Defaults: priority 0, HTP intensity, ' +
-    'unrecorded fixtures released, 2 s release, no wrap, master 1.',
+    'unrecorded fixtures released, 2 s release, no wrap, Back on cue 1 follows the general ' +
+    'setting, master 1.',
   input: z.object({
     name: nameSchema,
     number: cuelistNumber.optional(),
@@ -46,6 +49,7 @@ export const cuelistCreate = defineCommand({
     unrecordedFixtures: settingsShape.unrecordedFixtures.default('release'),
     releaseTimeSec: settingsShape.releaseTimeSec.default(2),
     wrap: settingsShape.wrap.default(false),
+    backFromFirst: settingsShape.backFromFirst.default('default'),
     masterLevel: settingsShape.masterLevel.default(1),
   }),
   output: cuelistRecordSchema,
@@ -58,8 +62,10 @@ export const cuelistUpdate = defineCommand({
   title: 'Update cuelist',
   description:
     'Change a cuelist: name, number, priority, intensity merge (HTP/LTP), what happens to ' +
-    'fixtures a cue does not record (release/hold), release time, wrap, master level and ' +
-    'timecode settings. Only the given fields change (`timecode: null` turns timecode off). ' +
+    'fixtures a cue does not record (release/hold), release time, wrap, what Back does on the ' +
+    'first cue (`backFromFirst`: default = the general setting, stay = stay on cue 1 (a wrapping ' +
+    'list goes to its last cue), release = release the cuelist, last = go to the last cue), ' +
+    'master level and timecode settings. Only the given fields change (`timecode: null` turns timecode off). ' +
     '`timecode` is { enabled, source (a MIDI surface id with mtcIn, or "internal"), rate? (24, ' +
     '25, 29.97 drop-frame or 30; default: the source rate), offsetFrames? (added to incoming ' +
     'timecode), followMode (chase | trigger) }; cues with a timecode trigger then fire from ' +
@@ -73,6 +79,7 @@ export const cuelistUpdate = defineCommand({
     unrecordedFixtures: settingsShape.unrecordedFixtures.optional(),
     releaseTimeSec: settingsShape.releaseTimeSec.optional(),
     wrap: settingsShape.wrap.optional(),
+    backFromFirst: settingsShape.backFromFirst.optional(),
     masterLevel: settingsShape.masterLevel.optional(),
     timecode: cuelistTimecodeSchema.nullable().optional(),
   }),

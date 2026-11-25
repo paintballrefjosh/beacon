@@ -97,6 +97,9 @@ describe('useActiveCue', () => {
           pendingTriggerSec: 2,
           master: 1,
           releasing: false,
+          paused: false,
+          leavingCueId: null,
+          leavingFrom: 1,
         },
       ],
     };

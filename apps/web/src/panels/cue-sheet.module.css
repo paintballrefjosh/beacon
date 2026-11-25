@@ -147,8 +147,10 @@
 
 /*
  * Row states. The selected row gets a yellow border and no background; the running row is green
- * (a fill that grows over the fade, see cue-fill) and turns a lighter green on hover; a selected
- * running row has both. The next cue has a blue marker on its left edge.
+ * (a fill that grows over the fade, see cue-fill) and turns a lighter green on hover; every cue
+ * before the running one is solid green too (it has been played), without the running row's
+ * marker; a selected running or played row has both the border and the green. The next cue has
+ * a blue marker on its left edge.
  */
 .cueRow {
   position: relative;
@@ -174,7 +176,9 @@
   pointer-events: none;
 }
 
-.live {
+.live,
+.done,
+.receding {
   --cue-fill: var(--ok-fill);
 }
 
@@ -201,6 +205,33 @@
 
 .cueRow.live[data-live='true'][data-fading='true']:hover {
   background: transparent;
+}
+
+/* A played row keeps its green and just gets lighter on hover, like the running one. */
+.cueRow.done[data-done='true']:hover {
+  --cue-fill: var(--ok-fill-hover);
+  background: var(--ok-fill-hover);
+}
+
+/* The "Paused" mark in the name cell of the running row. */
+.pausedTag {
+  flex: none;
+  margin-right: var(--space-2);
+  padding: 0 var(--space-2);
+  border: 1px solid var(--warn);
+  border-radius: 999px;
+  color: var(--text);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* The Pause button while the cuelist is paused (it reads Resume): lit, so it cannot be missed. */
+.pausedButton,
+.pausedButton:hover:not(:disabled) {
+  background: var(--warn-bg);
+  border-color: var(--warn);
 }
 
 /* A cue fading out after Release: the stripes drain away to the left. */

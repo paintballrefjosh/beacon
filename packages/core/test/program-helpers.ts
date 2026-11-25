@@ -162,6 +162,7 @@ export function cuelist(cues: Cue[], extra: Partial<Cuelist> = {}): Cuelist {
     unrecordedFixtures: 'release',
     releaseTimeSec: 2,
     wrap: false,
+    backFromFirst: 'default',
     masterLevel: 1,
     cues,
     ...extra,
@@ -193,7 +194,7 @@ export function compileInput(overrides: Partial<CompileInput> = {}): CompileInpu
     groups: [],
     presets: [],
     cuelists: [],
-    settings: { backTimeSec: null, snapAt: 0 },
+    settings: { backTimeSec: null, backFromFirst: 'stay', snapAt: 0 },
     ...overrides,
   };
 }

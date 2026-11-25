@@ -1,4 +1,4 @@
-import { cuelistBack, cuelistGo, cuelistRelease } from '@beacon/core';
+import { cuelistBack, cuelistGo, cuelistPause, cuelistRelease } from '@beacon/core';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLiveCommand } from '../api/live-command.js';
@@ -15,7 +15,7 @@ import {
 import { Button } from '../ui/button.js';
 import { HoldButton } from '../ui/hold-button.js';
 import { LockIcon } from '../ui/icons.js';
-import { BackIcon, PlayIcon } from '../ui/program-icons.js';
+import { BackIcon, PauseIcon, PlayIcon } from '../ui/program-icons.js';
 import styles from './remote.module.css';
 
 export interface PlaybackTabProps {
@@ -149,6 +149,17 @@ export function PlaybackTab({ connected }: PlaybackTabProps) {
         <Button className={styles.big} disabled={off} onClick={() => transport('back')}>
           <BackIcon size={22} />
           {t('remote.playback.back')}
+        </Button>
+        <Button
+          className={styles.big}
+          disabled={off || !(running || state?.releasing)}
+          aria-pressed={state?.paused ?? false}
+          onClick={() => {
+            if (selectedId) void run(cuelistPause, { cuelistId: selectedId });
+          }}
+        >
+          {state?.paused ? <PlayIcon size={22} /> : <PauseIcon size={22} />}
+          {state?.paused ? t('remote.playback.resume') : t('remote.playback.pause')}
         </Button>
         <HoldButton
           className={styles.big}

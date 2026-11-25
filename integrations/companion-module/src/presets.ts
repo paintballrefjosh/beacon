@@ -34,6 +34,7 @@ export function buildPresets(label: string): PresetSet {
   for (let n = 1; n <= PRESET_CUELISTS; n++) {
     const goId = `cuelist_${String(n)}_go`;
     const backId = `cuelist_${String(n)}_back`;
+    const pauseId = `cuelist_${String(n)}_pause`;
     const releaseId = `cuelist_${String(n)}_release`;
     const masterId = `cuelist_${String(n)}_master`;
     const list = { cuelist: n };
@@ -65,6 +66,20 @@ export function buildPresets(label: string): PresetSet {
       steps: [{ down: [{ actionId: 'back', options: list }], up: [] }],
       feedbacks: [],
     };
+    presets[pauseId] = {
+      type: 'simple',
+      name: `Pause cuelist ${String(n)}`,
+      keywords: ['pause', 'resume', 'hold', 'cuelist', String(n)],
+      style: base(`PAUSE ${String(n)}`),
+      steps: [{ down: [{ actionId: 'pause', options: { ...list, state: 'toggle' } }], up: [] }],
+      feedbacks: [
+        {
+          feedbackId: 'cuelist_paused',
+          options: list,
+          style: { bgcolor: COLORS.paused, color: COLORS.white },
+        },
+      ],
+    };
     presets[releaseId] = {
       type: 'simple',
       name: `Release cuelist ${String(n)}`,
@@ -92,7 +107,7 @@ export function buildPresets(label: string): PresetSet {
       id: `cuelist_${String(n)}`,
       type: 'simple',
       name: `Cuelist ${String(n)}`,
-      presets: [goId, backId, releaseId, masterId],
+      presets: [goId, backId, pauseId, releaseId, masterId],
     });
   }
 

@@ -1,5 +1,6 @@
 import {
   cuelistBack,
+  cuelistPause,
   cuelistGo,
   cuelistRelease,
   masterBlackoutToggle,
@@ -131,6 +132,10 @@ export function GlobalShortcuts() {
       const cuelistId = cueFocus.get().cuelistId;
       if (!cuelistId) return;
       event.preventDefault();
+      if (action === 'pause') {
+        void runRef.current(cuelistPause, { cuelistId });
+        return;
+      }
       const command =
         action === 'go' ? cuelistGo : action === 'back' ? cuelistBack : cuelistRelease;
       void runRef.current(command, { cuelistId });

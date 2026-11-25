@@ -437,4 +437,24 @@ export const SHOW_MIGRATIONS: readonly Migration[] = [
       for (const category of seed) insert.run(category.id, JSON.stringify(category));
     },
   },
+  {
+    version: 7,
+    name: 'cuelist: what Back does on the first cue',
+    up(db) {
+      // Every cuelist gets `backFromFirst: "default"` (follow the general `playback.backFromFirst`
+      // setting, which itself defaults to "stay": what Back always did), so a stored document
+      // names the field. A cuelist that already has one keeps it.
+      const rows = db.prepare('SELECT id, data FROM cuelists').all() as {
+        id: string;
+        data: string;
+      }[];
+      const update = db.prepare('UPDATE cuelists SET data = ? WHERE id = ?');
+      for (const row of rows) {
+        const list = JSON.parse(row.data) as Record<string, unknown>;
+        if (list['backFromFirst'] !== undefined) continue;
+        list['backFromFirst'] = 'default';
+        update.run(JSON.stringify(list), row.id);
+      }
+    },
+  },
 ];

@@ -48,7 +48,7 @@ const slot = (n: number): ProgramSlot => ({
 const program: PlaybackProgram = {
   version: 1,
   slots: [slot(1), slot(2), slot(3)],
-  settings: { backTimeSec: null, snapAt: 0 },
+  settings: { backTimeSec: null, backFromFirst: 'stay', snapAt: 0 },
   cuelists: [],
 };
 

@@ -61,13 +61,23 @@
   box-shadow: 0 0 0 2px var(--cue-select);
 }
 
-/* The running cue is green; on hover a lighter green, never the generic grey. */
+/*
+ * The running cue is green; on hover a lighter green, never the generic grey. Every cue before it
+ * is solid green too (played), without the running cue's marker; a cue a Back just left keeps its
+ * green while it recedes.
+ */
 .live,
-.live:hover {
+.live:hover,
+.done,
+.done:hover,
+.card[data-receding='true'],
+.card[data-receding='true']:hover {
   background: var(--bg-surface);
 }
 
-.live {
+.live,
+.done,
+.card[data-receding='true'] {
   --cue-fill: var(--ok-fill);
 }
 
@@ -80,7 +90,8 @@
   background: var(--ok);
 }
 
-.live:hover {
+.live:hover,
+.done:hover {
   --cue-fill: var(--ok-fill-hover);
 }
 
@@ -142,6 +153,10 @@
 
 .tagNext {
   color: var(--info);
+}
+
+.tagPaused {
+  color: var(--warn);
 }
 
 .tagOut {

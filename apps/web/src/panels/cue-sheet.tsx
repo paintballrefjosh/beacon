@@ -8,6 +8,7 @@ import {
   cueSetTiming,
   cueUpdate,
   cuelistBack,
+  cuelistPause,
   cuelistGo,
   cuelistRelease,
 } from '@beacon/core';
@@ -16,7 +17,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent, KeyboardEvent, MouseEvent, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HistoryButtons, useProgramHistory } from '../api/history.js';
-import { useActiveCue, useReleasingCue } from '../api/playback.js';
+import { useActiveCue, useLeavingCue } from '../api/playback.js';
 import { useCuelist, useProgramRun } from '../api/program.js';
 import { useCommand } from '../api/use-command.js';
 import { stopEffectsOf } from '../api/effects-contract.js';
@@ -43,7 +44,7 @@ import { HelpTip } from '../ui/help-tip.js';
 import { PlusIcon, RefreshIcon } from '../ui/icons.js';
 import { ClockIcon, ImportIcon, LinkIcon } from '../ui/m8-icons.js';
 import panel from '../ui/panel.module.css';
-import { BackIcon, ListIcon, PlayIcon, StopIcon } from '../ui/program-icons.js';
+import { BackIcon, ListIcon, PauseIcon, PlayIcon, StopIcon } from '../ui/program-icons.js';
 import { TrashIcon } from '../ui/rig-icons.js';
 import { useCellEditor } from './cell-editor.js';
 import { CueFill } from './cue-fill.js';
@@ -125,11 +126,12 @@ export function CueSheetView(props: CueSheetViewProps) {
   const cuelistId = props.cuelistId;
   const cuelist = useCuelist(cuelistId);
   const active = useActiveCue(cuelistId);
-  const releasing = useReleasingCue(cuelistId);
+  const leaving = useLeavingCue(cuelistId);
   const openPanel = useOpenPanel();
   const { layout, onLayout: chooseLayout } = props;
   const go = useCommand(cuelistGo);
   const back = useCommand(cuelistBack);
+  const pause = useCommand(cuelistPause);
   const release = useCommand(cuelistRelease);
   const [selection, setSelection] = useState<readonly string[]>([]);
   const [dialog, setDialog] = useState<'delete' | 'renumber' | 'import' | 'sync' | null>(null);
@@ -729,17 +731,46 @@ export function CueSheetView(props: CueSheetViewProps) {
     active !== null &&
     !isLiveCue(cue) &&
     (active.nextCueId !== null ? active.nextCueId === cue.id : active.nextCueNumber === cue.number);
-  /** A GO fills the running cue; a release drains the cue that is fading out. */
-  const fillOf = (cue: CueRecord): CueFillState | null => {
-    if (active && isLiveCue(cue)) return { kind: 'in', progress: active.progress };
-    if (
-      releasing &&
-      (releasing.cueId !== null ? releasing.cueId === cue.id : releasing.cueNumber === cue.number)
-    ) {
-      return { kind: 'out', progress: releasing.progress };
+  /**
+   * What each cue's background shows: a GO fills the running cue while it fades; every cue before
+   * it (and the running one once its fade is over, or when a Back landed on it) is solid green; a
+   * release drains the released cue (and the green before it); a Back recedes the cue it left.
+   */
+  const fills = new Map<string, CueFillState>();
+  const paused = active?.paused ?? leaving?.paused ?? false;
+  const activeIndex = active
+    ? cues.findIndex((c) =>
+        active.cueId !== null ? c.id === active.cueId : c.number === active.cueNumber,
+      )
+    : -1;
+  for (let i = 0; i < activeIndex; i++) fills.set(cues[i]!.id, { kind: 'done', progress: 1 });
+  if (active && activeIndex >= 0) {
+    const live = cues[activeIndex]!;
+    fills.set(
+      live.id,
+      active.backing
+        ? { kind: 'done', progress: 1, paused }
+        : { kind: 'in', progress: active.progress, paused },
+    );
+  }
+  if (leaving) {
+    const leavingIndex = cues.findIndex((c) =>
+      leaving.cueId !== null ? c.id === leaving.cueId : c.number === leaving.cueNumber,
+    );
+    if (leavingIndex >= 0) {
+      const fade = { progress: leaving.progress, from: leaving.from, paused: leaving.paused };
+      if (leaving.kind === 'back') {
+        fills.set(cues[leavingIndex]!.id, { kind: 'back', ...fade });
+      } else {
+        // The released cue drains (striped); the green of the cues before it recedes with it.
+        for (let i = 0; i < leavingIndex; i++) {
+          fills.set(cues[i]!.id, { kind: 'back', ...fade, from: 1 });
+        }
+        fills.set(cues[leavingIndex]!.id, { kind: 'out', ...fade });
+      }
     }
-    return null;
-  };
+  }
+  const fillOf = (cue: CueRecord): CueFillState | null => fills.get(cue.id) ?? null;
 
   let body;
   if (cuelist.isError) {
@@ -828,6 +859,9 @@ export function CueSheetView(props: CueSheetViewProps) {
             const isNext = isNextCue(cue);
             const fill = fillOf(cue);
             const fading = fill !== null && fill.progress < 1;
+            const isDone = fill?.kind === 'done' && !isLive;
+            const isReleasing = fill?.kind === 'out';
+            const isPaused = isLive && paused;
             const wait = triggerWait(cue.trigger);
             const modeLabel = t(`cueSheet.mode.${cue.mode}`);
             const review = reviewOf(cue);
@@ -859,7 +893,7 @@ export function CueSheetView(props: CueSheetViewProps) {
             return (
               <div
                 key={cue.id}
-                className={`${grid.row} ${styles.cueRow} ${isSelected ? styles.selected : ''} ${isLive ? styles.live : ''} ${isNext ? styles.next : ''} ${fill?.kind === 'out' ? styles.releasing : ''} ${removed ? styles.removed : ''}`}
+                className={`${grid.row} ${styles.cueRow} ${isSelected ? styles.selected : ''} ${isLive ? styles.live : ''} ${isDone ? styles.done : ''} ${isNext ? styles.next : ''} ${isReleasing ? styles.releasing : ''} ${fill?.kind === 'back' ? styles.receding : ''} ${removed ? styles.removed : ''}`}
                 role="row"
                 aria-rowindex={index + 2}
                 aria-selected={isSelected}
@@ -868,7 +902,10 @@ export function CueSheetView(props: CueSheetViewProps) {
                 data-next={isNext ? 'true' : undefined}
                 data-pending={pending ? 'true' : undefined}
                 data-removed={removed ? 'true' : undefined}
-                data-releasing={fill?.kind === 'out' ? 'true' : undefined}
+                data-releasing={isReleasing ? 'true' : undefined}
+                data-done={isDone ? 'true' : undefined}
+                data-receding={fill?.kind === 'back' ? 'true' : undefined}
+                data-paused={isPaused ? 'true' : undefined}
                 data-fading={fading ? 'true' : undefined}
                 title={
                   isLive ? t('cueSheet.liveTitle') : isNext ? t('cueSheet.nextTitle') : undefined
@@ -897,6 +934,11 @@ export function CueSheetView(props: CueSheetViewProps) {
                     ) : null}
                     {removed ? (
                       <span className={styles.removedTag}>{t('pco.cue.removed')}</span>
+                    ) : null}
+                    {isPaused ? (
+                      <span className={styles.pausedTag} data-testid="cue-paused">
+                        {t('cueSheet.strip.paused')}
+                      </span>
                     ) : null}
                     {cue.name}
                   </>,
@@ -1051,11 +1093,12 @@ export function CueSheetView(props: CueSheetViewProps) {
   const cuelistName = cuelist.data?.name ?? '';
 
   /** Pressing a transport button also points the rest of the workspace at this cuelist. */
-  const transport = (kind: 'go' | 'back' | 'release') => {
+  const transport = (kind: 'go' | 'back' | 'pause' | 'release') => {
     cueFocus.focusCuelist(cuelistId);
     const input = { cuelistId };
     if (kind === 'go') go.mutate(input);
     else if (kind === 'back') back.mutate(input);
+    else if (kind === 'pause') pause.mutate(input);
     else release.mutate(input);
   };
 
@@ -1085,6 +1128,21 @@ export function CueSheetView(props: CueSheetViewProps) {
             >
               <PlayIcon size={18} />
               {t('cuelists.go')}
+            </Button>
+            <Button
+              disabled={!ready || !(active || leaving)}
+              aria-label={
+                paused
+                  ? t('cuelists.resumeOf', { name: cuelistName })
+                  : t('cuelists.pauseOf', { name: cuelistName })
+              }
+              aria-pressed={paused}
+              className={paused ? styles.pausedButton : undefined}
+              title={t('cuelists.pauseTitle')}
+              onClick={() => transport('pause')}
+            >
+              {paused ? <PlayIcon size={16} /> : <PauseIcon size={16} />}
+              {paused ? t('cuelists.resume') : t('cuelists.pause')}
             </Button>
             <Button
               disabled={!ready}

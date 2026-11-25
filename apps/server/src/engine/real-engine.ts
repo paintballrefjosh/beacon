@@ -320,6 +320,10 @@ export class RealEngine implements EngineFacade {
     this.#running?.host.back(cuelistId);
   }
 
+  pause(cuelistId: string, paused?: boolean): void {
+    this.#running?.host.pause(cuelistId, paused);
+  }
+
   jump(cuelistId: string, cueIndex: number): void {
     this.#running?.host.jump(cuelistId, cueIndex);
   }

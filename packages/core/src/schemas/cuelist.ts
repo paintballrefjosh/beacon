@@ -194,6 +194,13 @@ export type Cue = z.infer<typeof cueSchema>;
 export const cueRecordSchema = cueSchema.extend({ cuelistId: cuelistIdSchema });
 export type CueRecord = z.infer<typeof cueRecordSchema>;
 
+/** What Back does on a cuelist's first cue (the general setting has no `default`). */
+export const BACK_FROM_FIRST = ['stay', 'release', 'last'] as const;
+export const backFromFirstSchema = z.enum(BACK_FROM_FIRST);
+/** A cuelist's own choice: `default` follows the general setting. */
+export const backFromFirstChoiceSchema = z.enum(['default', ...BACK_FROM_FIRST]);
+export type BackFromFirstChoice = z.infer<typeof backFromFirstChoiceSchema>;
+
 /** The fields of a cuelist without its cues (what the `cuelists` table stores). */
 export const cuelistRecordSchema = z.object({
   id: cuelistIdSchema,
@@ -205,6 +212,8 @@ export const cuelistRecordSchema = z.object({
   unrecordedFixtures: z.enum(['release', 'hold']).default('release'),
   releaseTimeSec: secondsSchema.default(2),
   wrap: z.boolean().default(false),
+  /** What Back does on the first cue: follow the general setting, or this list's own choice. */
+  backFromFirst: backFromFirstChoiceSchema.default('default'),
   masterLevel: normalizedSchema.default(1),
   /** The outside plan this cuelist was imported from (Planning Center), if any. */
   externalRef: cuelistExternalRefSchema.optional(),

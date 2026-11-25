@@ -4,6 +4,7 @@ import {
   cuelistBack,
   cuelistGo,
   cuelistJump,
+  cuelistPause,
   cuelistRelease,
   cuelistReleaseAll,
   cuelistSetMaster,
@@ -329,6 +330,23 @@ export function registerPlaybackHandlers(registry: CommandRegistry<ServerContext
       () => services.engine.back(def.id),
       services.playback.predictBack(def),
     );
+  });
+
+  registry.register(cuelistPause, async (input, { services }) => {
+    const { def } = services.playback.require(input.cuelistId);
+    const paused = await services.playback.pause(
+      def,
+      () => services.engine.pause(def.id, input.paused),
+      input.paused,
+    );
+    const cueId = services.playback.activeCueOf(def.id);
+    const cue = cueId ? def.cues.find((c) => c.id === cueId) : undefined;
+    return {
+      cuelistId: def.id as Id<'Cuelist'>,
+      activeCueId: (cue?.id ?? null) as Id<'Cue'> | null,
+      activeCueNumber: cue?.number ?? null,
+      paused,
+    };
   });
 
   registry.register(cuelistJump, async (input, { services }) => {

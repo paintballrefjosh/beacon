@@ -97,6 +97,8 @@ export type HostToWorker =
   | { type: 'loadProgram'; program: PlaybackProgram }
   | { type: 'go'; cuelistId: string }
   | { type: 'back'; cuelistId: string }
+  /** `paused` omitted toggles. */
+  | { type: 'pause'; cuelistId: string; paused?: boolean }
   | { type: 'jump'; cuelistId: string; cueIndex: number }
   | { type: 'release'; cuelistId: string; timeSec?: number }
   | { type: 'releaseAll'; timeSec?: number }

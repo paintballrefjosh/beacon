@@ -1,6 +1,7 @@
 /*
- * The progress background of the running cue (Cue Sheet row, strip card). A row or card sets
- * `--cue-fill` to recolor it, for example on hover.
+ * The progress background of the running cue (Cue Sheet row, strip card): it grows during a GO,
+ * stays solid on every cue that has been reached, and recedes (green after a Back, striped
+ * after a Release). A row or card sets `--cue-fill` to recolor it, for example on hover.
  */
 .fill {
   position: absolute;
@@ -36,6 +37,13 @@
 
 .fill[data-kind='out']::after {
   background: var(--warn);
+}
+
+/* A paused fade holds its edge: wider and in the warning color, so it does not look stuck. */
+.fill[data-paused='true']::after {
+  width: 5px;
+  background: var(--warn);
+  opacity: 1;
 }
 
 /* A fade that is done has no moving edge to show. */

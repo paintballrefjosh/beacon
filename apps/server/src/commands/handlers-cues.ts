@@ -331,6 +331,7 @@ export function registerCueHandlers(registry: CommandRegistry<ServerContext>): v
       unrecordedFixtures: input.unrecordedFixtures,
       releaseTimeSec: input.releaseTimeSec,
       wrap: input.wrap,
+      backFromFirst: input.backFromFirst,
       masterLevel: input.masterLevel,
     });
     s.atomic(() => s.showWriter.put('cuelists', list, null));

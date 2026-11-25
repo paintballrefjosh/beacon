@@ -100,6 +100,9 @@ export function CueStrip(props: CueStripProps) {
         const removed = props.isRemoved(cue);
         const fill = props.fillOf(cue);
         const fading = fill !== null && fill.progress < 1;
+        const done = fill?.kind === 'done' && !live;
+        const releasing = fill?.kind === 'out';
+        const paused = live && fill?.paused === true;
         const wait = triggerWait(cue.trigger);
         const stops = stopEffectsOf(cue).length;
         const trigger =
@@ -111,7 +114,7 @@ export function CueStrip(props: CueStripProps) {
         return (
           <div
             key={cue.id}
-            className={`${styles.card} ${selected ? styles.selected : ''} ${live ? styles.live : ''} ${next ? styles.next : ''} ${removed ? styles.removed : ''}`}
+            className={`${styles.card} ${selected ? styles.selected : ''} ${live ? styles.live : ''} ${done ? styles.done : ''} ${next ? styles.next : ''} ${removed ? styles.removed : ''}`}
             role="option"
             aria-selected={selected}
             aria-current={live ? 'true' : undefined}
@@ -120,7 +123,10 @@ export function CueStrip(props: CueStripProps) {
             data-number={cue.number}
             data-live={live ? 'true' : undefined}
             data-next={next ? 'true' : undefined}
-            data-releasing={fill?.kind === 'out' ? 'true' : undefined}
+            data-releasing={releasing ? 'true' : undefined}
+            data-done={done ? 'true' : undefined}
+            data-receding={fill?.kind === 'back' ? 'true' : undefined}
+            data-paused={paused ? 'true' : undefined}
             data-fading={fading ? 'true' : undefined}
             data-removed={removed ? 'true' : undefined}
             title={live ? t('cueSheet.liveTitle') : next ? t('cueSheet.nextTitle') : undefined}
@@ -135,6 +141,11 @@ export function CueStrip(props: CueStripProps) {
                 {live ? (
                   <span className={`${styles.tag} ${styles.tagLive}`}>
                     {t('cueSheet.strip.live')}
+                  </span>
+                ) : null}
+                {paused ? (
+                  <span className={`${styles.tag} ${styles.tagPaused}`}>
+                    {t('cueSheet.strip.paused')}
                   </span>
                 ) : null}
                 {fill?.kind === 'out' ? (

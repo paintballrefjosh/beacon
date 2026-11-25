@@ -152,6 +152,13 @@ describe('Companion module against a real Beacon server', () => {
     await run(instance, 'back', { cuelist: 1 });
     await waitFor(() => instance.variableValues['cuelist_1_active_cue'] === '2', 'cue 2');
 
+    // Pause toggles; the feedback follows the server's state.
+    expect(feedback(instance, 'cuelist_paused', { cuelist: 1 })).toBe(false);
+    await run(instance, 'pause', { cuelist: 1, state: 'pause' });
+    await waitFor(() => feedback(instance, 'cuelist_paused', { cuelist: 1 }) === true, 'paused');
+    await run(instance, 'pause', { cuelist: 1, state: 'resume' });
+    await waitFor(() => feedback(instance, 'cuelist_paused', { cuelist: 1 }) === false, 'resumed');
+
     // Masters and blackout come back over the WebSocket.
     await run(instance, 'grand_master_set', { level: 50 });
     await waitFor(() => instance.variableValues['grand_master'] === 50, 'grand master 50');

@@ -187,6 +187,7 @@ function list(
     unrecordedFixtures: 'release',
     releaseTimeSec: 2,
     wrap: true,
+    backFromFirst: 'stay',
     masterLevel: 1,
     cues: [
       look(`${id}1`, slots, include, random, fadeSeconds),
@@ -314,5 +315,10 @@ export function buildPlaybackProgram(
     const effects = buildEffects(slots);
     for (const cuelist of cuelists) for (const cue of cuelist.cues) cue.effects = effects;
   }
-  return { version: 1, slots, cuelists, settings: { backTimeSec: null, snapAt: 0 } };
+  return {
+    version: 1,
+    slots,
+    cuelists,
+    settings: { backTimeSec: null, backFromFirst: 'stay', snapAt: 0 },
+  };
 }

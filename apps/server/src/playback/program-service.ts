@@ -70,7 +70,11 @@ export function affectsProgram(event: ShowChangeEvent): boolean {
     case 'settings':
       // Switching shows, and the playback settings the program carries.
       return event.ids.some(
-        (id) => id === 'currentShowId' || id === 'playback.backTimeSec' || id === 'playback.snapAt',
+        (id) =>
+          id === 'currentShowId' ||
+          id === 'playback.backTimeSec' ||
+          id === 'playback.backFromFirst' ||
+          id === 'playback.snapAt',
       );
     case 'venue':
       // Parked values live in the venue settings.
@@ -244,6 +248,7 @@ export class ProgramService {
         cuelists: [],
         settings: {
           backTimeSec: settings.get('playback.backTimeSec'),
+          backFromFirst: settings.get('playback.backFromFirst'),
           snapAt: settings.get('playback.snapAt'),
         },
       },
@@ -290,6 +295,7 @@ export class ProgramService {
       cuelists,
       settings: {
         backTimeSec: settings.get('playback.backTimeSec'),
+        backFromFirst: settings.get('playback.backFromFirst'),
         snapAt: settings.get('playback.snapAt'),
       },
     };

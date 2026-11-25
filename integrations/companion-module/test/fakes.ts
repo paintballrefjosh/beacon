@@ -85,6 +85,9 @@ export function cuelist(
     pendingTriggerSec: null,
     master: 1,
     releasing: false,
+    paused: false,
+    leavingCueId: null,
+    leavingFrom: 1,
     ...overrides,
   };
 }

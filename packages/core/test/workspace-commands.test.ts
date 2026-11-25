@@ -106,9 +106,17 @@ describe('administration command definitions', () => {
       false,
     );
     expect(settingsPatchSchema.safeParse({ showLock: true }).success).toBe(false);
+    // What Back does on the first cue: stay (today's behavior), release or last; no `default`.
+    for (const value of ['stay', 'release', 'last']) {
+      expect(settingsPatchSchema.safeParse({ 'playback.backFromFirst': value }).success).toBe(true);
+    }
+    expect(settingsPatchSchema.safeParse({ 'playback.backFromFirst': 'default' }).success).toBe(
+      false,
+    );
     expect(settingsUpdate.input.safeParse({}).success).toBe(true);
     const defaults = settingsSchema.parse({});
     expect(defaults).toMatchObject({
+      'playback.backFromFirst': 'stay',
       'playback.restoreHouseReleaseSec': 1,
       'playback.confirmReleaseAll': true,
       'playback.confirmRestoreHouse': false,

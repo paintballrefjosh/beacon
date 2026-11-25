@@ -82,6 +82,7 @@ export function cuelist(
     unrecordedFixtures: 'release',
     releaseTimeSec: 2,
     wrap: false,
+    backFromFirst: 'stay',
     masterLevel: 1,
     cues,
     ...options,
@@ -97,7 +98,7 @@ export function program(
     version: options.version ?? 1,
     slots,
     cuelists,
-    settings: { backTimeSec: null, snapAt: 0, ...options.settings },
+    settings: { backTimeSec: null, backFromFirst: 'stay', snapAt: 0, ...options.settings },
   };
 }
 

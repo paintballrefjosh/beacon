@@ -1,4 +1,5 @@
 import { cuelistCreate, cuelistUpdate } from '@beacon/core';
+import type { BackFromFirstChoice } from '@beacon/core';
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -22,6 +23,7 @@ interface FormState {
   unrecordedFixtures: 'release' | 'hold';
   releaseTime: string;
   wrap: boolean;
+  backFromFirst: BackFromFirstChoice;
   master: string;
 }
 
@@ -33,6 +35,7 @@ const NEW_FORM: FormState = {
   unrecordedFixtures: 'release',
   releaseTime: '2',
   wrap: false,
+  backFromFirst: 'default',
   master: '100',
 };
 
@@ -46,6 +49,7 @@ function formFor(cuelist: CuelistListItem | null): FormState {
     unrecordedFixtures: cuelist.unrecordedFixtures,
     releaseTime: formatSeconds(cuelist.releaseTimeSec),
     wrap: cuelist.wrap,
+    backFromFirst: cuelist.backFromFirst,
     master: String(Math.round(cuelist.masterLevel * 1000) / 10),
   };
 }
@@ -100,6 +104,7 @@ export function CuelistDialog(props: {
         unrecordedFixtures: form.unrecordedFixtures,
         releaseTimeSec: release,
         wrap: form.wrap,
+        backFromFirst: form.backFromFirst,
         masterLevel: Math.round(master * 10) / 1000,
       };
       if (editing) {
@@ -214,6 +219,18 @@ export function CuelistDialog(props: {
             />
           </Field>
         </div>
+        <Field label={t('cuelists.field.backFromFirst')} hint={t('cuelists.backFromFirstHint')}>
+          <select
+            className={controls.select}
+            value={form.backFromFirst}
+            onChange={(event) => set('backFromFirst', event.target.value as BackFromFirstChoice)}
+          >
+            <option value="default">{t('backFromFirst.default')}</option>
+            <option value="stay">{t('backFromFirst.stay')}</option>
+            <option value="release">{t('backFromFirst.release')}</option>
+            <option value="last">{t('backFromFirst.last')}</option>
+          </select>
+        </Field>
         <label className={controls.checkbox}>
           <input
             type="checkbox"

@@ -34,9 +34,27 @@ export const cuelistBack = defineCommand({
   ...playback,
   name: 'cuelist.back',
   title: 'Back',
-  description: 'Return a cuelist to its previous cue.',
+  description:
+    "Return a cuelist to its previous cue. On the first cue it follows the cuelist's " +
+    '`backFromFirst` setting (or the general `playback.backFromFirst` default): stay on cue 1 ' +
+    '(a cuelist that wraps goes to its last cue), release the cuelist, or go to the last cue.',
   input: cuelistRef,
   output: cuelistStateOutput,
+});
+
+export const cuelistPause = defineCommand({
+  ...playback,
+  name: 'cuelist.pause',
+  title: 'Pause',
+  description:
+    "Pause or resume a cuelist's transition. Paused, the running fade (or release fade) and the " +
+    'pending follow/wait timer stop where they are, so the output holds; resumed, they carry on ' +
+    'from there. `paused: true` pauses, `false` resumes, omitted toggles. Pausing does nothing ' +
+    'when nothing is moving. GO on a paused cuelist resumes it (it does not advance); Jump, ' +
+    'Back and Release resume it first and then do their own thing. Returns the cuelist state ' +
+    'and whether it is now paused.',
+  input: z.object({ cuelistId: cuelistIdSchema, paused: z.boolean().optional() }),
+  output: cuelistStateOutput.extend({ paused: z.boolean() }),
 });
 
 export const cuelistJump = defineCommand({
@@ -159,6 +177,7 @@ export const tempoSet = defineCommand({
 export const playbackCommands = [
   cuelistGo,
   cuelistBack,
+  cuelistPause,
   cuelistJump,
   cuelistRelease,
   cuelistReleaseAll,

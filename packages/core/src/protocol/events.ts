@@ -89,6 +89,11 @@ export const playbackEventSchema = z.object({
   nextCue: z.string().nullable().optional(),
   master: normalizedSchema.optional(),
   releasing: z.boolean().optional(),
+  /** Fades and follow/wait timers are frozen (Pause). */
+  paused: z.boolean().optional(),
+  /** The cue visually fading out (a Back's left cue, or the released cue), see the state. */
+  leavingCueId: cueIdSchema.nullable().optional(),
+  leavingFrom: normalizedSchema.optional(),
   pendingTriggerSec: z.number().min(0).nullable().optional(),
   /** `PlaybackProgram.version` this state belongs to. */
   programVersion: z.number().int().min(0).optional(),

@@ -54,7 +54,28 @@ describe('compileProgram', () => {
     expect(pc.values).toBeInstanceOf(Float32Array);
     expect([...pc.slots]).toEqual([1, 2, 3]);
     expect([...pc.values]).toEqual([0.25, 1, 0.5]);
-    expect(program.settings).toEqual({ backTimeSec: null, snapAt: 0 });
+    expect(program.settings).toEqual({ backTimeSec: null, backFromFirst: 'stay', snapAt: 0 });
+  });
+
+  it("resolves what Back does on the first cue: the cuelist's own choice, else the general setting", () => {
+    const lists = [
+      cuelist([cue(1, { [f1.id]: { Dimmer: raw(1) } })], { backFromFirst: 'default' }),
+      cuelist([cue(1, { [f1.id]: { Dimmer: raw(1) } })], { backFromFirst: 'last' }),
+      cuelist([cue(1, { [f1.id]: { Dimmer: raw(1) } })], { backFromFirst: 'stay' }),
+    ];
+    const compile = (general: 'stay' | 'release' | 'last') =>
+      compileProgram(
+        compileInput({
+          fixtures: [f1],
+          profiles: [p],
+          cuelists: lists.map((l, i) => ({ ...l, id: tid('cuelist', i + 1), number: i + 1 })),
+          settings: { backTimeSec: null, backFromFirst: general, snapAt: 0 },
+        }),
+      ).program;
+    expect(compile('stay').cuelists.map((l) => l.backFromFirst)).toEqual(['stay', 'last', 'stay']);
+    const released = compile('release');
+    expect(released.cuelists.map((l) => l.backFromFirst)).toEqual(['release', 'last', 'stay']);
+    expect(released.settings.backFromFirst).toBe('release');
   });
 
   it('resolves tracking: later cues carry earlier values', () => {

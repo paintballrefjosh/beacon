@@ -80,6 +80,7 @@ number or drive it with an expression).
 | Action                                                | Beacon command                                    |
 | ----------------------------------------------------- | ------------------------------------------------- |
 | Cuelist: GO / Back / Release                          | `cuelist.go` / `cuelist.back` / `cuelist.release` |
+| Cuelist: Pause / resume (toggle, pause, resume)       | `cuelist.pause`                                   |
 | Cuelist: Jump to cue                                  | `cuelist.jump` (by cue number, e.g. `5.5`)        |
 | Cuelist: Set master level / Change master level (+/-) | `cuelist.setMaster`                               |
 | Grand Master: Set level / Change level (+/-)          | `master.grand.set`                                |
@@ -101,6 +102,7 @@ Companion log with an explanation.
 | ---------------------------------------------------------------------- | ---------------------------------------------------- |
 | Cuelist: active (optionally for one cue number)                        | white on green                                       |
 | Cuelist: running (fading or releasing)                                 | black on amber                                       |
+| Cuelist: paused (fade and timers frozen)                               | white on blue                                        |
 | Cuelist: has a next cue                                                | white on dark grey                                   |
 | Cuelist: master level at or above X%                                   | white on green                                       |
 | Grand Master: level at or above X%                                     | white on green                                       |
