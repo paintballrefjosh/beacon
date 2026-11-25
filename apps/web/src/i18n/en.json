@@ -3,6 +3,8 @@
     "name": "Beacon"
   },
   "libraryPanel": {
+    "rowMenu": "More actions",
+    "rowMenuLabel": "Fixture type actions",
     "panelTitle": "Fixture Library",
     "panelDescription": "Browse fixture types, see their channels, import fixture files",
     "toolbar": "Fixture library tools",
@@ -93,6 +95,10 @@
     "power": "Power",
     "weight": "Weight",
     "modes": "Modes",
+    "mode": "Channel configuration",
+    "modeOption": "{{name}} · {{count}} ch",
+    "modeChannels_one": "Uses {{count}} channel. They are:",
+    "modeChannels_other": "Uses {{count}} channels. They are:",
     "footprint_one": "{{count}} channel",
     "footprint_other": "{{count}} channels",
     "channel": "Channel",
@@ -346,9 +352,11 @@
   },
   "addFixtures": {
     "title": "Add fixtures",
+    "changeType": "Change type",
     "description": "Choose a fixture type, then say how many and where to patch them.",
     "chooseHeading": "1. Fixture type",
     "settingsHeading": "2. Quantity and address",
+    "settingsHeadingShort": "Quantity and address",
     "search": "Search",
     "searchPlaceholder": "Manufacturer or model, e.g. “par 64”",
     "manufacturer": "Manufacturer",
@@ -3645,7 +3653,16 @@
     "selectedList": "Selected fixtures",
     "bulk": "Change all selected",
     "readOnly": "Only an administrator can change fixtures.",
-    "editDialog": "Edit…",
+    "delete": "Delete",
+    "save": "Save",
+    "revert": "Revert",
+    "unsaved": "Unsaved changes",
+    "theSelected": "the selected fixtures",
+    "leaveTitle": "Unsaved changes",
+    "leaveMessage": "{{name}} has changes that are not saved.",
+    "leaveHint": "Apply saves them as one change. Discard puts the saved values back. Cancel keeps you on this fixture.",
+    "leaveApply": "Apply",
+    "leaveDiscard": "Discard",
     "type": "Fixture type",
     "address": "Address",
     "addressHint": "Type 2.045 for universe 2, address 45, or leave empty to unpatch.",
@@ -3677,7 +3694,9 @@
   },
   "libraryPatch": {
     "customOnly": "Custom only",
-    "useInPatch": "Use in patch"
+    "useInPatch": "Use in patch",
+    "patchFixture": "Patch fixture",
+    "patchFixtureHint": "Open Add fixtures with this type and mode filled in"
   },
   "menuBar": {
     "label": "Main menu",

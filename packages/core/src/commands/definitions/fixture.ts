@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { defineCommand } from '../define.js';
 import { fixtureIdSchema, fixtureModeIdSchema, fixtureProfileIdSchema } from '../../ids.js';
 import { dmxAddressSchema, nameSchema, universeSchema, vec3Schema } from '../../schemas/common.js';
-import { dimmerCurveSchema, fixtureSchema } from '../../schemas/fixture.js';
+import { dimmerCurveSchema, fixtureSchema, patchSchema } from '../../schemas/fixture.js';
 
 // Fixture commands edit the rig of the open show's venue (permission `patch.edit`, Admin by
 // default). Every bulk command is atomic: if any item is rejected nothing changes.
@@ -82,6 +82,11 @@ export const fixtureChangesShape = {
   number: z.number().int().min(1).optional(),
   /** Another mode of the same profile; footprint and patch are re-validated. */
   modeId: fixtureModeIdSchema.optional(),
+  /**
+   * Where the fixture is patched; `null` unpatches it. Lets one call change the mode and the
+   * address together (the Fixture Details panel saves everything it staged as one undo step).
+   */
+  patch: patchSchema.nullable().optional(),
   invertPan: z.boolean().optional(),
   invertTilt: z.boolean().optional(),
   swapPanTilt: z.boolean().optional(),
@@ -100,9 +105,10 @@ export const fixtureUpdate = defineCommand({
   title: 'Update fixtures',
   description:
     'Bulk partial update: each entry names a fixture and the fields to change (name, number, ' +
-    'mode, pan/tilt inversion, offsets, dimmer curve, notes, tags). Numbers are checked against ' +
-    'the final state, so two fixtures can swap numbers in one call. Changing the mode ' +
-    're-validates the footprint against the current patch.',
+    'mode, patch (universe/address, or null to unpatch), pan/tilt inversion, offsets, dimmer ' +
+    'curve, notes, tags). Numbers are checked against the final state, so two fixtures can swap numbers in one call. Changing the mode ' +
+    're-validates the footprint against the current patch; a changed patch or mode is checked ' +
+    'against the other fixtures (overlap, past 512) unless `allowOverlap`.',
   category: 'patch',
   permission: 'patch.edit',
   undoable: true,

@@ -31,7 +31,7 @@ describe('pendingConsoles (the pure list, with the fake MIDI driver)', () => {
         inputName: APC,
         outputName: APC,
         templateId: 'akai-apc-mini-mk2',
-        templateName: expect.stringContaining('APC mini'),
+        templateName: expect.stringContaining('APC mini') as string,
         ignored: false,
       },
     ]);

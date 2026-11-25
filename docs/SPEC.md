@@ -274,8 +274,19 @@ Fixture {
   merges the `.glb` geometry into the room model; `.3ds` geometry is reported as skipped. GDTF
   wheel images are kept as profile pictures (`WheelSlot.image`,
   `GET /profiles/{id}/resources/{name}`) so the visualizer can project gobos.
-- Patch validation flags overlaps and footprints that run past address 512, and offers
+- Patch validation refuses overlaps and footprints that run past address 512, and offers
   "next free address" and "patch N fixtures sequentially".
+  - **Addresses are exact.** `fixture.add`, `fixture.patch` and `fixture.update` never move a fixture
+    to make room, neither the new ones nor the existing ones. If any address of the planned range is
+    taken (at the start of the range or in the middle of a batch), or a run goes past 512 (a batch
+    continues in the next universe only with `wrapUniverses`), the command is refused with a
+    CONFLICT that names the fixtures in the way, and nothing is written. Double-patching on purpose
+    (two identical fixtures on one address) is allowed only with `allowOverlap: true`, and the
+    result lists it as a warning; running past 512 is never allowed.
+  - **`fixture.update` can change the patch too.** Each update may carry `patch: { universe, address }`
+    (or `null` to unpatch) next to `name`, `number`, `modeId` and the other fields. All of it is
+    checked against the final state, so a bigger mode and the address that makes room for it go
+    through together, and it is one undo step. This is what the Fixture Details panel saves (§10.2).
 
 ### 4.4 Groups
 
@@ -489,6 +500,15 @@ selection in the Cuelists panel, the way a lighting console edits the cue you ha
 - **Permissions.** Editing a cue needs `program.edit` and Show Lock off. Without `program.edit` the
   plan shows the cue's preview and Fixture Controls say "You can look but not edit", with no editing. With Show Lock on the
   controls are disabled and say why.
+- **Live holds the fixtures (the warning).** Edits to a cue are blocked by nothing, but while a cue
+  is the edit target Live (§5.1) still outranks it on the output: a fixture that Live holds a value on
+  will not show the cue's edit. Fixture Controls says so in a warning card above the controls: how many
+  of the selected fixtures Live holds, with a **Release from Live** button that releases those values
+  (it keeps what Live holds on fixtures that are not selected; the release is a series of programmer
+  commands, not one undo step). The card is not shown when the target is Live itself, and does not
+  animate when the person prefers reduced motion. The **2D plan** and the **3D visualizer** mark a
+  fixture that Live holds with a small **"L"** badge (the same count as the card, shown while a cue is
+  the edit target), so the cause is visible where the fixture is.
 - **Not covered by the edit target:** effects (edited in the Effects panel and shown in Fixture Controls),
   highlight, Clear and Record (they always act on Live, and live in the Cuelists panel's Live tab), and cue timing, trigger and
   mode (the Cuelists panel). Applying a preset from the Presets pool follows the target (stored as
@@ -742,9 +762,10 @@ when; the change is pushed as `settings` events (`showLock`, `showLockedBy`).
     happen here (they used to be in the Settings window, and Setup > Control Surfaces now goes to this
     page).
   - **Patch:** the patch table (universe tabs and a grid of the patched fixtures) at about 70%, the
-    selected fixture's details under it, and the Fixture Library and the Add fixtures form as tabs of a
-    column of about 30%. A panel that does not exist in this build is left out and the rest stays
-    connected.
+    selected fixture's details under it, and the Fixture Library in a column of about 30%. Adding
+    fixtures is a **popup** (§10.2), not a panel of this page; the Add Fixtures panel is still
+    registered and in Add panel for anyone who wants it docked. A panel that does not exist in this
+    build is left out and the rest stays connected.
   - **Custom:** the free-form workspace of before pages existed. It starts as the role's classic layout
     (§10.3), and a user who had a layout keeps it here.
 - **The Cuelists panel on 2D and 3D has no outer tab.** While the Cuelists panel is alone in its group the
@@ -752,6 +773,30 @@ when; the change is pushed as `settings` events (`showLock`, `showLockedBy`).
   top-level tabs of that area (the header used to repeat the name of the selected cuelist). Dragging
   another panel into the group brings the header back so the tabs can be switched, and it goes away again
   when that panel leaves. The group stays resizable.
+- **The top bar.** From the left: the Beacon logo and name, the menus (§10.4), the **page switcher**,
+  then at the right **Show unlocked / Show locked** (the Show Lock button says which it is, §11.4), the
+  **console alert** (below), the layout undo/redo, Add panel, Layout and the user menu. The page
+  switcher is **centered between the end of the Help menu and the start of Show Lock** (a three-part
+  grid: the middle column takes the space between the two ends and centers the pages in it) and nothing
+  overlaps at 1024, 1366 or 1920 px wide. When the window gets narrower things give way in this order:
+  the show name (the Shows panel has it too, below 1500 px), then the labels of Add panel, Layout and
+  the user button and the icons of pages other than the one shown (below 1500 px), then the labels of the
+  other pages (below 1180 px), then the name beside the logo and all page labels (below 1100 px, pages
+  are icons with the name as tooltip and for screen readers; the page shown keeps its underline), and
+  only below that the bar scrolls sideways.
+- **Console alert.** A person with `surfaces.configure` sees a **bell with a count** to the right of
+  Show Lock when a MIDI controller is plugged in that is not set up. The server keeps the list
+  (`GET /surfaces/pending`, pushed as `{ type: 'pending' }` events on the surfaces topic, so there is no
+  polling in the browser): a device's input and output ports are paired by name, a device that any
+  surface already uses is not listed, system ports ("Midi Through") are ignored, and the matching
+  built-in template is suggested. The bell's popover lists each device ("APC mini mk2 · not set up") with
+  **Set up**, which opens the Consoles page and its add-surface dialog already holding the port and the
+  template, and **Dismiss**, which remembers the device by port name in the system setting
+  `surfaces.ignoredPorts` (`PUT /surfaces/pending/ignore`). Dismissed devices are listed under
+  **Ignored devices** on the Consoles page, each with an undo. A short toast says when a device first
+  appears. Without `surfaces.configure` the bell is not shown at all. The real MIDI driver looks again
+  for ports every few seconds, and backs off for 30 s after a failure to open the system's MIDI
+  (a server with no ALSA keeps quiet).
 - **Layouts:** saved per user **per page**, plus named layouts. "Save layout as" names the page being
   shown, and a named layout is offered on that page only. Admins publish default layouts per role.
   - *Stored format (version 2):* the working layout is one document, `{ version: 2, pages: { <page>:
@@ -759,6 +804,12 @@ when; the change is pushed as `settings` events (`showLock`, `showLockedBy`).
     existing autosave. A page with no entry has not been changed from its default. A layout saved before
     pages (version 1, one snapshot) is read as the **Custom** page and the user starts on it, so nothing
     is lost; it is written in the new format with the next change.
+  - **Changed built-in layouts.** A saved page records the revision of the built-in layouts it was
+    saved under (`defaultsRev`; none means 1). When a built-in layout changes, a page saved under an
+    older revision is brought along when it is loaded, but only where the user never arranged it.
+    Revision 2: the Patch page lost its Add Fixtures tab, so an Add Fixtures panel that sits as a
+    background tab beside the Library alone is closed; one in front, in a group of its own or with
+    other panels is left as the user has it.
   - **Layout menu:** *Reset this page to default* (the published layout of the role for that page, else the
     built-in one; other pages are untouched), save, switch, rename and delete named layouts of the page,
     and publish. **Add panel** adds to the page being shown. **Undo/redo of the layout** (Ctrl+Alt+Z) has
@@ -784,14 +835,15 @@ when; the change is pushed as `settings` events (`showLock`, `showLockedBy`).
 
 | Panel | Purpose |
 |---|---|
-| **Patch** | The main panel of the Patch page: fixtures by universe. **Grid** view (default): one tab per universe in use (with a fixture count and a conflict mark), a 32 x 16 grid of the 512 addresses, and a "Not patched (N)" list. Hovering a cell outlines the whole fixture; click selects it (the shared fixture selection); Ctrl/Shift-click selects several, which shows a bar with Re-address..., Delete selected and Clear; double-click or Enter opens the edit dialog; arrow keys move between fixtures; Delete asks before removing. Admins drag a fixture (or an unpatched one, or a Library type) to a new start address, and a click on a free cell fills the Add Fixtures panel's universe and address when it is open. Overlapping addresses are marked. **List** view: the spreadsheet-style fixture list with inline editing and conflict highlighting. Without `patch.edit` the grid is read-only |
-| **Fixture Details** | Follows the selection: number, name, profile, mode, universe and address range, footprint, channel list (offset, absolute address, attribute, category), tags, position and RDM device. Admins edit name, number, tags, mode and address in place; with several fixtures selected it shows a summary with bulk tags and mode; with none it explains what to do |
-| **Add Fixtures** | The add form as a panel (the same form as the Add fixtures dialog): fixture type picker with search, mode, quantity, name pattern, first number, universe, start address (or the next free address), gap between fixtures, and a live preview. The addresses it will fill are outlined on the Patch grid, and overlaps with existing fixtures are warned about before adding. Admin only; other roles see a note |
-| **Fixture Library** | Search, import (OFL/GDTF/QLC+), profile details; filter to custom (user-added) profiles; **Use in patch** loads the type and mode into Add Fixtures; types can be dragged onto the Patch grid to patch one fixture (Admin) |
+| **Patch** | The main panel of the Patch page: fixtures by universe. **Grid** view (default): one tab per universe in use (with a fixture count and a conflict mark), a 32 x 16 grid of the 512 addresses, and a "Not patched (N)" list. Hovering a cell outlines the whole fixture; click selects it (the shared fixture selection); Ctrl/Shift-click selects several, which shows a bar with Re-address..., Delete selected and Clear; double-click or Enter opens the edit dialog; arrow keys move between fixtures; Delete asks before removing. Admins drag a fixture (or an unpatched one, or a Library type) to a new start address: while dragging, **every address the fixture would take is outlined** (in the mode the drop would use), green when it fits and red with the reason when it does not (past 512, or on top of another fixture, which is named); a drop never moves or clamps anything, it is refused. A **double-click on a free cell opens the Add fixtures popup** at that universe and address (a single click sets the address of the popup or panel when one is open). Overlapping addresses are marked. **List** view: the spreadsheet-style fixture list with inline editing and conflict highlighting. Without `patch.edit` the grid is read-only |
+| **Fixture Details** | Follows the selection: number, name, profile, mode, universe and address range, footprint, channel list (offset, absolute address, attribute, category), tags, position and RDM device. **Delete** is at the top right of the panel (`patch.edit`; asks first, and with several selected deletes them all). There is no Edit button: the fields are the editor, and their changes are **staged**. **Save** (lower right, with **Revert**) applies everything staged as **one** `fixture.update` (name, number, tags, mode and address together, one undo step); a small **Unsaved changes** marker shows while something is staged. A taken number, an address that overlaps another fixture or runs past 512 shows under its field at once (red, `aria-invalid`, Save disabled); a refusal from the server shows on the field and the changes stay staged. Enter in a field saves. With several fixtures selected it shows a summary and the bulk fields (tags, and mode when they share a type), staged and saved the same way (one `fixture.update` for all). With none it explains what to do. Without `patch.edit` it is the same layout with the fields disabled and no Delete, Save or Revert, only "Read only". **Leaving with unsaved changes** (selecting another fixture or several in the Patch grid, the 2D plan or anywhere, switching page, closing the panel) asks **Apply / Discard / Cancel**: Apply saves them (and stays if the save is refused), Discard throws them away. **Cancel keeps the fixture being edited and puts the shared selection back on it** (rather than letting the panel "pin" a fixture the rest of the workspace no longer has selected), so every panel agrees on what is selected. A browser reload or close warns too |
+| **Add fixtures (popup)** | Every way of adding or patching opens this popup: the Library's **Patch fixture** button (type and mode filled in), a double-click on a free address of the Patch grid (universe and address filled in), and the **Add fixtures** buttons. It is a **non-modal side sheet** hung on the right edge of the window, below the top bar, about 420 px wide, with no overlay: the grid beside it stays visible and clickable (on the default Patch page it covers the Library column, not the grid), a click on a free cell sets its start address, and Esc or the close button closes it. When it opens with a type already chosen it shows only the settings, with **Change type**. It holds the same form as the Add Fixtures panel: mode, quantity, name pattern, first number, universe, start address (or **Use next free**), gap between fixtures, a "continue in the next universe" checkbox, and a live preview. While it is open the addresses it will fill are outlined on the Patch grid **with the names the fixtures will get in their first cells**, and the **start address is exact**: if any address of the planned range is taken, or the run goes past 512, the Start address field turns red with the reason ("Addresses 1.003–1.006 overlap 1 Mover 1", "Needs 12 channels from 505; only 8 left in universe 1"), the cells in the way are marked, and Add is disabled; nothing is shifted. The server refuses the same cases. There is no "double-patch anyway" in the form. Admin only |
+| **Add Fixtures (panel)** | The same form docked as a panel (Add panel). It stays registered, but it is not in the default Patch layout. When it is open, the Library, the grid and the Add fixtures buttons send their request to it instead of opening the popup |
+| **Fixture Library** | Search, import (OFL/GDTF/QLC+), profile details; filter to custom (user-added) profiles. The result list takes only the height its results need (up to about four rows, then it scrolls) and the details card follows directly under it, whether there is one result or fifty. The card shows the type's identity and licence, then **Channel configuration**: a dropdown of the modes (name and channel count) with "Uses N channels" and the channel list of the chosen mode under it. One primary **Patch fixture** button at the lower right opens the Add fixtures popup with the type and the mode chosen here (with `patch.edit`). The old buttons on the card are gone: *Edit / Edit a copy*, *Save to my library*, *Remove from venue* and *Delete* (custom types) moved to a **"…" menu on each result row** (also the right-click menu; with `library.edit`), because they are the way into the Profile Editor and the library's housekeeping. Types can be dragged onto the Patch grid to patch one fixture (Admin), with the footprint outlined as above |
 | **Profile Editor** | Create/edit profiles; live channel test |
 | **2D Plan** | The main panel of the 2D page. Top-down plan of fixture positions; drag to position; background image and scale; lasso selection; Live/Preview toggle (Preview follows the selected cue); shows intensity, color, beam direction and FX animation. It has no value controls: intensity and color are set in Fixture Controls |
 | **3D Visualizer** | The 3D view of the rig and its output; the main panel of the 3D page |
-| **Fixture Controls** | Attribute controls for the selected fixtures: intensity (fader, quick levels and a number box that applies on Enter or when it loses focus), color picker (wheel, RGB, swatches), position pad, beam controls; shows the selection and a small "→ Live" / "→ Cue 5" label. The controls edit the **edit target** (§5.4): Live, or the one selected cue. It has no Prev/Next, Highlight, Deselect, Live/Blind, Fade, Clear or Record buttons: Clear, Record and Update cue are on the Cuelists panel's Live tab. A blind buffer (made by an AI assistant or the API) shows a BLIND banner with the target picker and a **Go live** button. Saved layouts still use the panel id `programmer` |
+| **Fixture Controls** | Attribute controls for the selected fixtures (with the "Live holds these fixtures" warning, §5.4): intensity (fader, quick levels and a number box that applies on Enter or when it loses focus), color picker (wheel, RGB, swatches), position pad, beam controls; shows the selection and a small "→ Live" / "→ Cue 5" label. The controls edit the **edit target** (§5.4): Live, or the one selected cue. It has no Prev/Next, Highlight, Deselect, Live/Blind, Fade, Clear or Record buttons: Clear, Record and Update cue are on the Cuelists panel's Live tab. A blind buffer (made by an AI assistant or the API) shows a BLIND banner with the target picker and a **Go live** button. Saved layouts still use the panel id `programmer` |
 | **Groups** | Group pool: tap to select |
 | **Presets** | Preset pools, one tab per category (the show's own: defaults plus any an admin adds; an **Other** tab for presets whose category is gone): tap to apply, Record opens the Record preset dialog (source, value types, name, category, slot). Right-click a preset (or press the context-menu key / Shift+F10) for **Update from live output**, **Rename** (F2), **Duplicate** and **Delete** (asks first, shows how many cues use it); each is one undo step, and none is offered without `program.edit`. With `show.manage`, the **+** after the tabs adds a category, and right-clicking a tab offers Edit (name and families), Move left / right and Delete (asks where its presets go) |
 | **Cuelists** | One tab per cuelist plus a **Live** tab (Live shown like a cue, with Clear, Record and Update cue); each tab has its own settings menu and a running dot. The selected cuelist's cues in a table or a horizontal strip with timing (one Fade time), trigger and mode (blocked/tracking), GO/Back/Release; selecting a cue drives Preview. Right-click a cue for Edit… (the cue's Edit dialog, below), Copy, Cut, Paste, Paste Special (choose fade, trigger, link, mark, mode, notes, effects and the intensity/color/position/beam values), Delete, Insert cue before/after and Duplicate; Ctrl+C/X/V work on the selection, between cuelists too, and every change is one undo step (`cue.paste`). Drag a cue (or press Alt+Up/Down, Alt+Left/Right) to reorder it: it is renumbered between its new neighbours (3 and 4 give 3.5), and if no number fits the panel offers to renumber the cuelist first |
@@ -884,7 +936,7 @@ Generated from the command registry (§9.3), plus higher-level read tools design
 ### 11.4 Safety
 - **Blind-first:** MCP edits default to blind. Affecting live output requires a token
   with `programmer.live`, and **Show Lock** must be off.
-- **Show Lock:** a one-tap toggle (Operator-accessible) that blocks all non-UI changes to live output
+- **Show Lock:** a one-tap toggle in the top bar that reads **Show unlocked** and **Show locked** (Operator-accessible) that blocks all non-UI changes to live output
   and all show edits from integrations/MCP during a service. Playback from trusted surfaces still works.
 - **Audit log:** every MCP/API action records actor, token, command, input and result, and can be undone.
 - **Rate limiting** per token, to protect the engine from runaway agents.

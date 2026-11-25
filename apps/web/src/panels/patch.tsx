@@ -20,7 +20,8 @@ import { ConfirmDialog } from '../ui/dialog.js';
 import panel from '../ui/panel.module.css';
 import { EditIcon, RedoIcon, TableIcon, TrashIcon, UndoIcon } from '../ui/rig-icons.js';
 import { useToast } from '../ui/toast.js';
-import { AddFixturesDialog } from './add-fixtures-dialog.js';
+import { openAddFixtures } from '../state/add-fixtures-popup.js';
+import { AddFixturesHost } from './add-fixtures-dialog.js';
 import { MvrImportDialog } from './mvr/mvr-import-dialog.js';
 import { FixtureEditDialog } from './fixture-edit-dialog.js';
 import { definePanel } from './panel-definition.js';
@@ -31,7 +32,7 @@ import { usePatchDrop } from './use-patch-drop.js';
 import { usePatchEdits } from './use-patch-edits.js';
 import styles from './patch.module.css';
 
-type DialogKind = 'add' | 'patch' | 'renumber' | 'delete' | 'mvr' | null;
+type DialogKind = 'patch' | 'renumber' | 'delete' | 'mvr' | null;
 type PatchView = 'grid' | 'list';
 
 const VIEW_KEY = 'beacon.patch.view';
@@ -188,7 +189,7 @@ function PatchPanel() {
         <p>{canEdit ? t('patch.emptyEdit') : t('patch.emptyView')}</p>
         {canEdit ? (
           <div className={styles.emptyActions}>
-            <Button variant="primary" size="touch" onClick={() => setDialog('add')}>
+            <Button variant="primary" size="touch" onClick={() => openAddFixtures()}>
               {t('patch.addFixtures')}
             </Button>
             <Button size="touch" onClick={() => setDialog('mvr')}>
@@ -231,7 +232,7 @@ function PatchPanel() {
       <div className={panel.toolbar} role="toolbar" aria-label={t('patch.toolbar')}>
         {canEdit && !noShow ? (
           <>
-            <Button variant="primary" onClick={() => setDialog('add')}>
+            <Button variant="primary" onClick={() => openAddFixtures()}>
               {t('patch.addFixtures')}
             </Button>
             <Button data-testid="patch-import-mvr" onClick={() => setDialog('mvr')}>
@@ -339,10 +340,7 @@ function PatchPanel() {
 
       {canEdit ? (
         <>
-          <AddFixturesDialog
-            open={dialog === 'add'}
-            onOpenChange={(open) => setDialog(open ? 'add' : null)}
-          />
+          <AddFixturesHost />
           <MvrImportDialog
             open={dialog === 'mvr'}
             onOpenChange={(open) => setDialog(open ? 'mvr' : null)}

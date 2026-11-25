@@ -191,7 +191,9 @@ for (const width of [1024, 1366]) {
     expect(nav.x + nav.width).toBeLessThanOrEqual(lock.x);
     const gapCenter = (helpBox.x + helpBox.width + lock.x) / 2;
     expect(Math.abs(nav.x + nav.width / 2 - gapCenter)).toBeLessThanOrEqual(4);
-    const fits = await page.getByTestId('top-bar').evaluate((el) => el.scrollWidth <= el.clientWidth);
+    const fits = await page
+      .getByTestId('top-bar')
+      .evaluate((el) => el.scrollWidth <= el.clientWidth);
     expect(fits).toBe(true);
     driver.unplug(device);
   });

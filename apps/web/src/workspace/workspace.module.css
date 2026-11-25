@@ -33,8 +33,9 @@
   gap: var(--space-2);
 }
 
+/* min-content, not 0: on a phone the bar scrolls, and the end must not slide over the menus. */
 .barEnd {
-  min-width: 0;
+  min-width: min-content;
   justify-self: end;
 }
 
@@ -128,6 +129,7 @@
 
   .topBar {
     column-gap: var(--space-1);
+    padding-inline: var(--space-2);
   }
 
   .barStart,

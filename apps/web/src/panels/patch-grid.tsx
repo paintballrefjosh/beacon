@@ -28,6 +28,7 @@ import {
   usedUniverses,
 } from '../lib/patch-universe.js';
 import type { UniverseBlock } from '../lib/patch-universe.js';
+import { openAddFixtures } from '../state/add-fixtures-popup.js';
 import { patchAddStore, usePatchAddPreview } from '../state/patch-add.js';
 import { Button } from '../ui/button.js';
 import { WarningIcon } from '../ui/rig-icons.js';
@@ -555,10 +556,17 @@ export function PatchGrid(props: PatchGridProps) {
   };
 
   const onDoubleClick = (event: MouseEvent<HTMLElement>) => {
-    if (!canEdit || !onEditRow) return;
-    const id = cellOf(event.target)?.getAttribute('data-fixture');
-    const row = id ? rowOf(id) : undefined;
-    if (row) onEditRow(row);
+    if (!canEdit) return;
+    const cell = cellOf(event.target);
+    const id = cell?.getAttribute('data-fixture');
+    if (!id) {
+      // A free address: add fixtures starting here (the popup opens with it filled in).
+      const address = Number(cell?.getAttribute('data-address'));
+      if (Number.isInteger(address) && address >= 1) openAddFixtures({ universe, address });
+      return;
+    }
+    const row = rowOf(id);
+    if (row && onEditRow) onEditRow(row);
   };
 
   const onPointerOver = (event: PointerEvent<HTMLElement>) => {

@@ -525,7 +525,7 @@ describe('the Live-is-holding warning in Fixture Controls', () => {
     made.program.programmer.values = {
       [made.f1.id]: { Dimmer: raw(0.8) },
       [made.f2.id]: { ColorAdd_R: raw(1) },
-    } as never;
+    };
     return made;
   };
 
@@ -553,7 +553,7 @@ describe('the Live-is-holding warning in Fixture Controls', () => {
     program.programmer.values = {
       [f1.id]: { Dimmer: raw(0.8) },
       [f2.id]: { Dimmer: raw(0.4) },
-    } as never;
+    };
     renderProgram(ui, { program });
     await screen.findByRole('grid', { name: 'Cues' });
     // Only Front L is selected: its release leaves Front R's value in Live.
@@ -572,7 +572,7 @@ describe('the Live-is-holding warning in Fixture Controls', () => {
 
   it('says "1 of 2" when only some of the selected fixtures are held', async () => {
     const { program, f1, f2, ui } = withLive();
-    program.programmer.values = { [f1.id]: { Dimmer: raw(0.8) } } as never;
+    program.programmer.values = { [f1.id]: { Dimmer: raw(0.8) } };
     renderProgram(ui, { program });
     await screen.findByRole('grid', { name: 'Cues' });
     act(() => fixtureSelection.set([f1.id, f2.id]));
@@ -584,7 +584,7 @@ describe('the Live-is-holding warning in Fixture Controls', () => {
 
   it('is not shown for fixtures Live does not hold, or for Live itself', async () => {
     const { program, f1, f2, ui } = withLive();
-    program.programmer.values = { [f2.id]: { Dimmer: raw(0.8) } } as never;
+    program.programmer.values = { [f2.id]: { Dimmer: raw(0.8) } };
     renderProgram(ui, { program });
     await screen.findByRole('grid', { name: 'Cues' });
     act(() => fixtureSelection.set([f1.id]));

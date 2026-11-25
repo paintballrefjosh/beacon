@@ -241,7 +241,7 @@ describe('Add Fixtures panel', () => {
     const address = await screen.findByLabelText('Start address');
     await user.clear(address);
     await user.type(address, '20');
-    const mode = screen.getByLabelText('Mode') as HTMLSelectElement;
+    const mode = screen.getByLabelText<HTMLSelectElement>('Mode');
     expect(mode.options.length).toBeGreaterThan(1);
     await user.selectOptions(mode, mode.options[mode.options.length - 1]?.value ?? '0');
     await screen.findByLabelText('Mode');

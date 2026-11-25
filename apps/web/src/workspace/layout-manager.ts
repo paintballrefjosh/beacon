@@ -3,6 +3,7 @@ import { getPanel } from '../panels/registry.js';
 import { isMovedPanel } from '../settings/registry.js';
 import type { PanelDefinition } from '../panels/panel-definition.js';
 import type { PanelPlacement } from './default-layouts.js';
+import { snapshotPage } from './layout-store.js';
 import type { LayoutSnapshot } from './layout-store.js';
 import type { PageId } from './pages.js';
 import { applyPlacements, capturePlacements, getScreens } from './popout-placement.js';
@@ -158,6 +159,34 @@ export function closeForbiddenPanels(
   return closed;
 }
 
+/**
+ * Revision of the built-in page layouts. 2: the Patch page no longer starts with the Add Fixtures
+ * panel as a tab beside the Library (adding fixtures is a popup now).
+ */
+export const LAYOUT_DEFAULTS_REV = 2;
+
+/**
+ * Bring a Patch page saved under revision 1 to the current default: the Add Fixtures panel that
+ * sat as a background tab in the Library's group is closed, so a user who never arranged that page
+ * gets the new default. A panel the user made their own (its own group, or the tab in front, or
+ * a group of more panels) is left alone, and it stays in the Add panel menu for anyone who wants
+ * it. Returns whether it closed the panel.
+ */
+export function migrateOldDefaults(
+  api: DockviewApi,
+  snapshot: Pick<LayoutSnapshot, 'defaultsRev'>,
+): boolean {
+  if ((snapshot.defaultsRev ?? 1) >= LAYOUT_DEFAULTS_REV) return false;
+  const add = api.panels.find((panel) => panel.api.component === 'patchAdd');
+  if (!add) return false;
+  const group = add.api.group;
+  const panels = group.panels.map((panel) => panel.api.component);
+  const onlyWithLibrary = panels.length === 2 && panels.includes('library');
+  if (!onlyWithLibrary || add.api.isActive) return false;
+  add.api.close();
+  return true;
+}
+
 /** The layout on screen. `page` tags it for named layouts, which are offered on one page only. */
 export async function captureSnapshot(api: DockviewApi, page?: PageId): Promise<LayoutSnapshot> {
   const screens = await getScreens(false);
@@ -165,6 +194,7 @@ export async function captureSnapshot(api: DockviewApi, page?: PageId): Promise<
     dockview: api.toJSON(),
     popouts: capturePlacements(api.getPopouts(), screens),
     savedAt: new Date().toISOString(),
+    defaultsRev: LAYOUT_DEFAULTS_REV,
     ...(page ? { page } : {}),
   };
 }
@@ -227,6 +257,7 @@ export function syncBareCuelists(api: DockviewApi, enabled: boolean): number {
 export async function restoreSnapshot(api: DockviewApi, snapshot: LayoutSnapshot): Promise<void> {
   api.fromJSON(snapshot.dockview);
   migrateCuelistPanels(api);
+  if (snapshotPage(snapshot) === 'patch') migrateOldDefaults(api, snapshot);
   if (snapshot.popouts.length > 0) {
     await api.popoutRestorationPromise;
     const screens = await getScreens(false);

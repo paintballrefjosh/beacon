@@ -1,8 +1,9 @@
 import { attributeCategory, channelByteWidth } from '@beacon/core';
 import type { ChannelDef, FixtureMode, FixtureProfile } from '@beacon/core';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { percent } from '../lib/profile-edit.js';
+import controls from '../ui/controls.module.css';
 import styles from './profile-details.module.css';
 
 const SOURCE_KEY = {
@@ -128,6 +129,7 @@ export function ProfileDetails({
   onModeIndexChange?: (index: number) => void;
 }) {
   const { t } = useTranslation();
+  const modeSelectId = useId();
   const [ownIndex, setOwnIndex] = useState(0);
   const modeIndex = controlledIndex ?? ownIndex;
   const setModeIndex = (index: number) => {
@@ -193,25 +195,27 @@ export function ProfileDetails({
         </dl>
       ) : null}
 
-      <div role="tablist" aria-label={t('profileDetails.modes')} className={styles.tabs}>
-        {profile.modes.map((m, i) => (
-          <button
-            type="button"
-            role="tab"
-            key={m.id}
-            aria-selected={m === mode}
-            className={styles.tab}
-            onClick={() => setModeIndex(i)}
-          >
-            {m.name}
-            <span className={styles.muted}>
-              {' '}
-              · {t('profileDetails.footprint', { count: m.footprint })}
-            </span>
-          </button>
-        ))}
+      <div className={styles.modePicker}>
+        <label htmlFor={modeSelectId} className={styles.modeLabel}>
+          {t('profileDetails.mode')}
+        </label>
+        <select
+          id={modeSelectId}
+          className={controls.select}
+          value={profile.modes.indexOf(mode)}
+          onChange={(event) => setModeIndex(Number(event.target.value))}
+        >
+          {profile.modes.map((m, i) => (
+            <option key={m.id} value={i}>
+              {t('profileDetails.modeOption', { name: m.name, count: m.footprint })}
+            </option>
+          ))}
+        </select>
+        <p className={styles.modeSummary} data-testid="mode-channel-count">
+          {t('profileDetails.modeChannels', { count: mode.footprint })}
+        </p>
       </div>
-      <div role="tabpanel" className={styles.tabPanel}>
+      <div className={styles.tabPanel}>
         <ChannelRows mode={mode} profile={profile} />
         {mode.cells && mode.cells.length > 0 ? (
           <p className={styles.muted}>{t('profileDetails.cells', { count: mode.cells.length })}</p>

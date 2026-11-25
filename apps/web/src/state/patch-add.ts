@@ -42,6 +42,7 @@ const EMPTY: PatchAddRequest = {
 let request: PatchAddRequest = EMPTY;
 let ranges: readonly PreviewRange[] = [];
 let openCount = 0;
+let panelCount = 0;
 const listeners = new Set<Listener>();
 const emit = () => {
   for (const l of listeners) l();
@@ -74,15 +75,20 @@ export const patchAddStore = {
     emit();
   },
   /** The form is mounted (call the returned function when it goes away). */
-  registerOpen: (): (() => void) => {
+  registerOpen: (kind: 'panel' | 'popup' = 'panel'): (() => void) => {
     openCount += 1;
+    if (kind === 'panel') panelCount += 1;
     emit();
     return () => {
       openCount = Math.max(0, openCount - 1);
+      if (kind === 'panel') panelCount = Math.max(0, panelCount - 1);
       emit();
     };
   },
+  /** An Add fixtures form (the panel or the popup) is on screen. */
   isOpen: (): boolean => openCount > 0,
+  /** The Add fixtures panel (not the popup) is on screen. */
+  isPanelOpen: (): boolean => panelCount > 0,
   setPreview: (next: readonly PreviewRange[]): void => {
     if (
       next.length === ranges.length &&
@@ -110,6 +116,7 @@ export const patchAddStore = {
     request = EMPTY;
     ranges = [];
     openCount = 0;
+    panelCount = 0;
     emit();
   },
 };

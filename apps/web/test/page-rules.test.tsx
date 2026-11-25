@@ -288,12 +288,11 @@ describe('the default layouts as dockview builds them', () => {
     const { api, added } = sizedStub();
     applyLayoutSpec(api, PAGE_LAYOUTS.patch, title);
     expect(added.find((options) => options['id'] === 'library')?.['initialWidth']).toBe(300);
-    // `fixtureDetails` and `patchAdd` are skipped by the caller while unregistered; applying the
-    // raw spec ignores ids that are not registered instead of failing.
+    // `fixtureDetails` is skipped by the caller while unregistered; applying the raw spec ignores
+    // ids that are not registered instead of failing. Add Fixtures is a popup, not a panel here.
     const ids = added.map((options) => options['id']);
-    for (const id of ['fixtureDetails', 'patchAdd']) {
-      expect(ids.includes(id)).toBe(getPanel(id) !== undefined);
-    }
+    expect(ids.includes('fixtureDetails')).toBe(getPanel('fixtureDetails') !== undefined);
+    expect(ids).not.toContain('patchAdd');
   });
 
   it('leaves the split to dockview when the workspace has no size yet', () => {

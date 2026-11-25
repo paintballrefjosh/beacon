@@ -342,7 +342,7 @@ export function registerRigHandlers(registry: CommandRegistry<ServerContext>): v
     const next = new Map<string, Fixture>();
     const resized = new Set<string>();
     for (const update of input.updates) {
-      const { id, notes, tags, modeId, ...simple } = update;
+      const { id, notes, tags, modeId, patch, ...simple } = update;
       const current = found.get(id) as Fixture;
       const draft: Record<string, unknown> = { ...current };
       for (const [key, value] of Object.entries(simple))
@@ -360,6 +360,16 @@ export function registerRigHandlers(registry: CommandRegistry<ServerContext>): v
         }
         draft['modeId'] = modeId;
         resized.add(id);
+      }
+      if (patch !== undefined) {
+        const same =
+          patch === null
+            ? current.patch === null
+            : current.patch?.universe === patch.universe && current.patch.address === patch.address;
+        if (!same) {
+          draft['patch'] = patch;
+          resized.add(id);
+        }
       }
       if (notes !== undefined) {
         if (notes === null || notes === '') delete draft['notes'];

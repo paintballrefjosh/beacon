@@ -7,6 +7,7 @@ import type { PatchDragPayload } from '../src/lib/patch-dnd.js';
 import { buildRows } from '../src/lib/patch-rows.js';
 import type { PatchRow } from '../src/lib/patch-rows.js';
 import { PatchGrid } from '../src/panels/patch-grid.js';
+import { addFixturesPopup } from '../src/state/add-fixtures-popup.js';
 import { patchAddStore } from '../src/state/patch-add.js';
 import { makeFixture, makeProfile } from './rig-helpers.js';
 
@@ -366,6 +367,31 @@ describe('PatchGrid: editing, keyboard and prefill', () => {
     await user.click(cell(container, 5));
     expect(patchAddStore.get()).toMatchObject({ universe: 2, address: 5 });
     close();
+  });
+
+  it('opens the Add fixtures popup at a free cell on double-click, and leaves a fixture cell to the editor', async () => {
+    const user = userEvent.setup();
+    addFixturesPopup.reset();
+    const onEditRow = vi.fn();
+    const { container } = render(<Harness onEditRow={onEditRow} />);
+    await user.dblClick(cell(container, 77));
+    expect(addFixturesPopup.get()).toMatchObject({
+      open: true,
+      initial: { universe: 1, address: 77 },
+    });
+    expect(onEditRow).not.toHaveBeenCalled();
+    addFixturesPopup.reset();
+    await user.dblClick(cell(container, 11));
+    expect(addFixturesPopup.get().open).toBe(false);
+    expect(onEditRow).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not open the popup on double-click for people who cannot edit', async () => {
+    const user = userEvent.setup();
+    addFixturesPopup.reset();
+    const { container } = render(<Harness canEdit={false} />);
+    await user.dblClick(cell(container, 77));
+    expect(addFixturesPopup.get().open).toBe(false);
   });
 
   it('does not prefill for people who cannot edit', async () => {

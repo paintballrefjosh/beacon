@@ -156,11 +156,11 @@ describe('the default page layouts', () => {
     }
   });
 
-  it('give the Patch page a 70% main panel with the library and the add form in a 30% column', () => {
+  it('give the Patch page a 70% main panel and the library in a 30% column (adding fixtures is a popup)', () => {
     const spec = layoutForPage('patch', 'admin');
     expect(spec[0]?.panel).toBe('patch');
     expect(spec[1]).toMatchObject({ panel: 'library', direction: 'right', ratio: 0.3 });
-    expect(spec[2]).toMatchObject({ panel: 'patchAdd', reference: 'library', direction: 'within' });
+    expect(spec.map((entry) => entry.panel)).not.toContain('patchAdd');
     expect(spec.find((entry) => entry.panel === 'fixtureDetails')).toMatchObject({
       reference: 'patch',
       direction: 'below',

@@ -202,7 +202,9 @@ test('dragging a fixture type over the Patch grid outlines its whole footprint a
   await page.getByRole('tab', { name: 'This venue' }).click();
   const item = page.getByRole('button', { name: /^LED Par/ });
   await item.click();
-  await page.getByRole('tab', { name: /Extended/ }).click();
+  await page
+    .getByRole('combobox', { name: 'Channel configuration' })
+    .selectOption({ label: 'Extended · 6 ch' });
 
   const status = page.getByTestId('patch-drop-status');
   const ghost = grid.locator('[data-address][data-ghost]');
@@ -448,7 +450,7 @@ test('Fixture Controls warns while Live holds the selected fixtures, and release
   for (const f of fixtures) await expect(readout(f.id)).toHaveAttribute('data-live-held', 'true');
   // It is the first thing in the panel.
   const panelBox = await page.getByTestId('edits-to').evaluate((el) => {
-    const root = el.closest('[class*="root"]') as HTMLElement | null;
+    const root = el.closest<HTMLElement>('[class*="root"]');
     return root?.firstElementChild?.getAttribute('data-testid') ?? '';
   });
   expect(panelBox).toBe('live-holds-card');

@@ -42,6 +42,8 @@ import {
 } from './popout-placement.js';
 import { StatusBar } from './status-bar.js';
 import { useTheme } from './theme.js';
+import { unsavedGuards } from '../state/unsaved-guard.js';
+import { AddFixturesHost } from '../panels/add-fixtures-dialog.js';
 import { TopBar } from './top-bar.js';
 import styles from './workspace.module.css';
 
@@ -268,6 +270,20 @@ function WorkspaceShell({ layoutStore: provided }: WorkspaceProps) {
   );
   const [theme, setTheme] = useTheme(popoutDocuments);
 
+  // Leaving a page with unsaved edits (Fixture Details stages them) asks first.
+  const goToPage = useCallback(
+    (id: PageId) => {
+      if (!unsavedGuards.anyDirty()) {
+        pageStore.set(id);
+        return;
+      }
+      void unsavedGuards.confirmLeave().then((carryOn) => {
+        if (carryOn) pageStore.set(id);
+      });
+    },
+    [pageStore],
+  );
+
   // Ctrl+Alt+1..5 go to a page; Ctrl+Alt+Z / Ctrl+Alt+Shift+Z (rebindable) undo and redo the
   // arrangement of the page shown. Plain Ctrl+Z stays with the show data.
   useEffect(() => {
@@ -278,7 +294,7 @@ function WorkspaceShell({ layoutStore: provided }: WorkspaceProps) {
       event.preventDefault();
       const target = PAGES.find((entry) => entry.shortcut === action);
       if (target) {
-        pageStore.set(target.id);
+        goToPage(target.id);
         return;
       }
       const handle = handles.current.get(pageRef.current);
@@ -288,7 +304,7 @@ function WorkspaceShell({ layoutStore: provided }: WorkspaceProps) {
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [pageStore]);
+  }, [pageStore, goToPage]);
 
   // ---- panels, layouts -------------------------------------------------------------------
 
@@ -477,6 +493,7 @@ function WorkspaceShell({ layoutStore: provided }: WorkspaceProps) {
         <LiveSync />
         <SelectionSyncHost />
         <GlobalShortcuts />
+        <AddFixturesHost />
         <TopBar
           theme={theme}
           onThemeChange={setTheme}
@@ -496,7 +513,7 @@ function WorkspaceShell({ layoutStore: provided }: WorkspaceProps) {
           onOpenShortcuts={() => setShortcutsOpen(true)}
           pages={pages}
           activePage={page}
-          onSelectPage={(id) => pageStore.set(id)}
+          onSelectPage={goToPage}
           pageKeys={pageKeys}
           layoutLocked={layoutLocked}
           layoutReady={layoutReady}
