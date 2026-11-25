@@ -1,4 +1,5 @@
 import {
+  artnetSnapshotSchema,
   cueEventSchema,
   engineEventSchema,
   fixtureStateEventSchema,
@@ -13,6 +14,7 @@ import {
   tempoEventSchema,
 } from '@beacon/core';
 import type {
+  ArtnetSnapshot,
   CueEvent,
   EngineEvent,
   FixtureStateEvent,
@@ -99,6 +101,8 @@ export interface TopicEventMap {
   propresenter: ProPresenterEventPayload;
   /** Timecode source status (`TimecodeSourceStatus`): at most 10 Hz per source while running, and at once on start / stop / locate. */
   timecode: TimecodeEvent;
+  /** The Art-Net device list with port assignments and mismatch flags (`output.configure`): a full snapshot on subscribe, on every change and about every 3 s while polling. */
+  artnet: ArtnetSnapshot;
 }
 
 export type KnownTopic = keyof TopicEventMap;
@@ -125,6 +129,7 @@ const TOPIC_SCHEMAS: Readonly<Record<string, z.ZodType>> = {
   surfaces: surfaceEventSchema,
   propresenter: proPresenterEventPayloadSchema,
   timecode: timecodeEventSchema,
+  artnet: artnetSnapshotSchema,
 };
 
 /** The schema that validates events of `topic`, if the topic has a fixed payload. */

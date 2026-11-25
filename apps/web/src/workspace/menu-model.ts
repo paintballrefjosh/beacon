@@ -3,7 +3,7 @@ import type { TranslationKey } from '../i18n/index.js';
 import { availableSections, groupSections } from '../settings/registry.js';
 import type { SettingsSection } from '../settings/section-definition.js';
 import { PhoneIcon } from '../remote/remote-icons.js';
-import { InfoIcon, KeyboardIcon } from '../ui/icons.js';
+import { GridIcon, InfoIcon, KeyboardIcon } from '../ui/icons.js';
 import type { IconComponent } from '../ui/icons.js';
 import { LinkIcon } from '../ui/m8-icons.js';
 import { SlidersIcon } from '../ui/icons.js';
@@ -29,6 +29,8 @@ export type MenuEntry =
       kind: 'page';
       id: string;
       page: PageId;
+      /** A panel to bring to the front on that page (opened there when its layout lacks it). */
+      panel?: string;
       labelKey: TranslationKey;
       icon: IconComponent;
     }
@@ -77,11 +79,26 @@ export function buildMenus({ can, layoutLocked }: MenuContext): MenuSpec[] {
   // Control Surfaces used to be a Settings section. They are managed on the Consoles page now:
   // the menu item stays where it was and goes there (a locked layout has no pages to go to).
   const setupEntries = sectionEntries('setup');
-  if (!layoutLocked && can('surfaces.configure')) {
-    const afterOutput = setupEntries.findIndex(
-      (entry) => entry.kind === 'section' && entry.section.id === 'outputSettings',
-    );
+  const afterOutput = setupEntries.findIndex(
+    (entry) => entry.kind === 'section' && entry.section.id === 'outputSettings',
+  );
+  // Art-Net Devices is a panel of the Patch page, next to the Library.
+  if (!layoutLocked && can('output.configure')) {
     setupEntries.splice(afterOutput + 1, 0, {
+      kind: 'page',
+      id: 'artnetDevices',
+      page: 'patch',
+      panel: 'artnetDevices',
+      labelKey: 'artnet.panelTitle',
+      icon: GridIcon,
+    });
+  }
+  if (!layoutLocked && can('surfaces.configure')) {
+    const afterArtnet = Math.max(
+      afterOutput,
+      setupEntries.findIndex((entry) => entry.kind === 'page' && entry.id === 'artnetDevices'),
+    );
+    setupEntries.splice(afterArtnet + 1, 0, {
       kind: 'page',
       id: 'surfaces',
       page: 'consoles',

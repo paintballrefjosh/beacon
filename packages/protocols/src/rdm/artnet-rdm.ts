@@ -43,7 +43,10 @@ export interface ArtnetRdmSocket {
 export function createDgramArtnetRdmSocket(): ArtnetRdmSocket {
   const socket = createSocket({ type: 'udp4', reuseAddr: true });
   return {
-    bind: (port, address) => bindSocket(socket, port, address),
+    bind: async (port, address) => {
+      await bindSocket(socket, port, address);
+      socket.setBroadcast(true); // ArtPoll for device discovery goes to the broadcast address
+    },
     send: (data, port, address) => sendDatagram(socket, data, port, address),
     onMessage: (listener) => {
       socket.on('message', (msg, rinfo) =>

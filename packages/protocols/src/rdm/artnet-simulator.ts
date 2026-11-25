@@ -25,7 +25,11 @@ import type { RdmUid } from './uid.js';
 
 type Listener = (data: Buffer, from: { address: string; port: number }) => void;
 
-/** Routes datagrams between sockets by `address:port`, delivered asynchronously like real UDP. */
+/**
+ * Routes datagrams between sockets by `address:port`, delivered asynchronously like real UDP. A
+ * datagram to an address ending in `.255` is a broadcast: every other socket bound to that port
+ * gets it.
+ */
 export class FakeUdpNetwork {
   private readonly bound = new Map<string, Listener>();
   private nextPort = 49152;
@@ -51,6 +55,14 @@ export class FakeUdpNetwork {
         const datagram = { from: address, to: `${destination}:${port}`, data: copy };
         this.sent.push(datagram);
         if (this.dropIf?.(datagram)) return Promise.resolve();
+        if (destination.endsWith('.255')) {
+          // A broadcast (255.255.255.255 or a directed one) reaches every other socket on the port.
+          for (const [bound, target] of this.bound) {
+            if (bound === key() || !bound.endsWith(`:${port}`)) continue;
+            setImmediate(() => target(copy, { address, port: localPort }));
+          }
+          return Promise.resolve();
+        }
         const target = this.bound.get(datagram.to);
         if (target) setImmediate(() => target(copy, { address, port: localPort }));
         return Promise.resolve();

@@ -44,6 +44,7 @@ describe('menu model: what each role is offered', () => {
     expect(menus.map((menu) => menu.id)).toEqual(['setup', 'admin', 'view', 'help']);
     expect(menus[0]?.entries).toEqual([
       'outputSettings',
+      'artnetDevices',
       'surfaces',
       'propresenter',
       'integrations',
@@ -118,6 +119,7 @@ describe('menu bar', () => {
       .map((el) => el.textContent);
     expect(items).toEqual([
       'Output Settings',
+      'Art-Net Devices',
       'Control surfaces',
       'ProPresenter triggers',
       'Integrations',
@@ -156,7 +158,7 @@ describe('menu bar', () => {
     const first = await screen.findByRole('menuitem', { name: 'Output Settings' });
     expect(first).toHaveFocus();
     await user.keyboard('{ArrowDown}');
-    expect(screen.getByRole('menuitem', { name: 'Control surfaces' })).toHaveFocus();
+    expect(screen.getByRole('menuitem', { name: 'Art-Net Devices' })).toHaveFocus();
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('menu')).toBeNull();
     expect(title('Setup')).toHaveFocus();
@@ -210,6 +212,18 @@ describe('menu bar', () => {
     expect(onPage).toHaveBeenCalledWith('consoles');
     expect(onSection).not.toHaveBeenCalled();
     expect(screen.queryByRole('menu')).toBeNull();
+  });
+
+  it('sends Setup > Art-Net Devices to its panel on the Patch page', async () => {
+    const user = userEvent.setup();
+    const onSection = vi.fn();
+    const onPage = vi.fn();
+    renderProgram(<Bar onSection={onSection} onPage={onPage} />, { program: new FakeProgram() });
+    await screen.findByRole('menubar');
+    await user.click(title('Setup'));
+    await user.click(await screen.findByRole('menuitem', { name: 'Art-Net Devices' }));
+    expect(onPage).toHaveBeenCalledWith('patch', 'artnetDevices');
+    expect(onSection).not.toHaveBeenCalled();
   });
 
   it('opens the menu under the pointer once another one is open, like a desktop menu bar', async () => {

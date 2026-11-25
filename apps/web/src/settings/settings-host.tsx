@@ -1,7 +1,16 @@
-import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import type { ReactNode } from 'react';
 import { useCan } from '../api/session.js';
 import { rememberMenuTrigger } from '../workspace/menu-focus.js';
+import { pageRequests } from '../workspace/page-request.js';
 import { availableSections, getSection } from './registry.js';
 import { SettingsWindow } from './settings-window.js';
 
@@ -58,6 +67,9 @@ export function SettingsHost({ children }: { children: ReactNode }) {
   const onUnsavedChange = useCallback((next: boolean) => {
     dirty.current = next;
   }, []);
+
+  // Going to a page (a link in a section) leaves the window, unless edits are waiting.
+  useEffect(() => pageRequests.subscribe(() => request({ kind: 'close' })), [request]);
 
   const openSettings = useCallback<OpenSettings>(
     (sectionId, returnTo) => {

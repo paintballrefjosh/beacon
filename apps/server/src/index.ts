@@ -29,3 +29,5 @@ export { runCli, createAdminCommand } from './cli.js';
 export { MCP_PATH } from './mcp/gateway.js';
 export type { McpGateway } from './mcp/gateway.js';
 export { generatedTools, toolNameFor } from './mcp/generated.js';
+export { FakeArtnetNetwork, FakeArtnetNode } from './hardware/fake-artnet.js';
+export type { FakeArtnetNodeSpec } from './hardware/fake-artnet.js';

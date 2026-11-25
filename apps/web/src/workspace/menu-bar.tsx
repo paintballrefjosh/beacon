@@ -17,8 +17,11 @@ export interface MenuBarProps {
   onThemeChange: (theme: Theme) => void;
   onSection: (section: SettingsSection) => void;
   onAction: (action: MenuActionId) => void;
-  /** A menu item that goes to a workspace page (Setup, Control Surfaces: the Consoles page). */
-  onPage: (page: PageId) => void;
+  /**
+   * A menu item that goes to a workspace page (Setup, Control Surfaces: the Consoles page), and
+   * shows a panel there when it names one (Setup, Art-Net Devices: the Patch page's tab).
+   */
+  onPage: (page: PageId, panel?: string) => void;
 }
 
 type OpenedBy = 'pointer' | 'hover' | 'keyboard';
@@ -213,7 +216,8 @@ export function MenuBar({
                         onSelect={() => {
                           // Nothing opens over the page, so focus goes back to the page itself.
                           rememberMenuTrigger(null);
-                          onPage(entry.page);
+                          if (entry.panel) onPage(entry.page, entry.panel);
+                          else onPage(entry.page);
                         }}
                       >
                         <Icon />

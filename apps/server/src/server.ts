@@ -18,6 +18,7 @@ import { undoMiddleware } from './undo/middleware.js';
 import type { RateLimitOptions } from './commands/rate-limit.js';
 import type { EngineFacade } from './engine/facade.js';
 import { FakeEngine } from './engine/fake-engine.js';
+import { ArtnetDeviceService } from './hardware/artnet-devices.js';
 import { ArtnetHub } from './hardware/artnet-hub.js';
 import { InputService } from './hardware/inputs.js';
 import { RdmService } from './hardware/rdm-service.js';
@@ -186,6 +187,13 @@ export interface HardwareOptions {
   rdmController?: RdmControllerOptions;
   /** Art-Net RDM tuning (timeouts). */
   artnetRdm?: ArtnetRdmOptions;
+  /** Art-Net device discovery timing (tests shorten the poll interval). */
+  artnetDevices?: {
+    pollIntervalMs?: number;
+    offlineAfterMissedPolls?: number;
+    settleMs?: number;
+    verifyMs?: number;
+  };
   /** How long an ArtPoll result is reused (ms) and how long it listens (ms). */
   nodePollTtlMs?: number;
   nodePollTimeoutMs?: number;
@@ -315,6 +323,15 @@ export function createServer(options: ServerOptions): BeaconServer {
       : {}),
     now,
   });
+  const artnetDevices = new ArtnetDeviceService({
+    hub: artnetHub,
+    settings: system.settings,
+    network,
+    bus,
+    logger: app.log,
+    now,
+    ...hardware.artnetDevices,
+  });
   const auth = new AuthService(system, { now, ...options.auth });
   const programmer = new ProgrammerService({ engine: engineFacade, program, bus });
   const playback = new PlaybackService({ engine: engineFacade, program, bus, live, catalog, now });
@@ -393,6 +410,7 @@ export function createServer(options: ServerOptions): BeaconServer {
     library,
     inputs,
     rdm,
+    artnetDevices,
     serial: hardware.serial ?? (() => listSerialDevices()),
     surfaces,
     pco: new PcoService({ db: system.db, logger: app.log, now, ...options.pco }),
@@ -569,6 +587,7 @@ export function createServer(options: ServerOptions): BeaconServer {
     }
     services.timecode.stop();
     hub.close();
+    await artnetDevices.close();
     await inputs.stop();
     await rdm.close();
     services.program.stop();

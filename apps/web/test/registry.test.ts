@@ -42,6 +42,7 @@ describe('panel registry', () => {
       [
         'service',
         'aiReview',
+        'artnetDevices',
         'channelTest',
         'cueEditor',
         'cuelistTabs',
@@ -115,6 +116,7 @@ describe('panel registry', () => {
       'visualizer3d',
       'shows',
       'outputMonitor',
+      'artnetDevices',
       'channelTest',
       'plan2d',
       'fixtureInspector',

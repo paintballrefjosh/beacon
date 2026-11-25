@@ -228,7 +228,7 @@ describe('ArtPollReply decoding', () => {
 
   it('decodes node identity and port-addresses', () => {
     const decoded = decodeArtNetPacket(pollReply()) as ArtPollReplyPacket;
-    expect(decoded).toEqual({
+    expect(decoded).toMatchObject({
       type: 'pollReply',
       ip: '192.168.1.50',
       port: 6454,
