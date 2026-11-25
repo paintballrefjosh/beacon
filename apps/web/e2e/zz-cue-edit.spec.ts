@@ -300,7 +300,7 @@ test('Cue Edit dialog: every property, Apply / OK / Cancel, undo, contents and r
 
   // ---- Show Lock: the dialog opens, but read only ------------------------------------------------
   await admin.rawCommand('show.lock', {});
-  await expect(page.getByRole('button', { name: 'Show Locked' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Show locked' })).toBeVisible();
   await edit(row('3').locator('[data-col="name"]'));
   await expect(dialog).toContainText('you cannot change it');
   await expect(dialog.getByLabel('Name', { exact: true })).toBeDisabled();

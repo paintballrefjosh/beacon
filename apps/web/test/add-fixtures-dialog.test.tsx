@@ -80,6 +80,7 @@ describe('AddFixturesDialog', () => {
       name: 'SlimPAR {n}',
       universe: 1,
       startAddress: 4,
+      wrapUniverses: false,
       allowOverlap: false,
     });
     expect(r.callsOf('profile.add')).toHaveLength(0);
@@ -117,22 +118,35 @@ describe('AddFixturesDialog', () => {
     expect(screen.getByRole('button', { name: 'Add 1 fixture' })).toBeDisabled();
   });
 
-  it('explains an overlap and offers "Double-patch anyway"', async () => {
+  it('shows what the server refuses (a stale view) and never offers to double-patch', async () => {
     const user = userEvent.setup();
     const r = rig();
-    r.on('fixture.add', (input) => {
-      if (input['allowOverlap'] === false) {
-        throw overlapError({ number: 101, name: 'Existing' }, { number: 102, name: 'SlimPAR 102' });
-      }
-      return { fixtures: [] };
+    r.on('fixture.add', () => {
+      throw overlapError({ number: 101, name: 'Existing' }, { number: 102, name: 'SlimPAR 102' });
     });
     open(r, { kind: 'venue', profileId: venueProfile.id });
     await user.click(await screen.findByRole('button', { name: 'Add 1 fixture' }));
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent('would overlap');
-    await user.click(within(alert).getByRole('button', { name: 'Double-patch anyway' }));
-    await waitFor(() => expect(r.callsOf('fixture.add')).toHaveLength(2));
-    expect(r.callsOf('fixture.add')[1]?.input).toMatchObject({ allowOverlap: true });
+    expect(within(alert).queryByRole('button', { name: 'Double-patch anyway' })).toBeNull();
+    expect(r.callsOf('fixture.add')).toHaveLength(1);
+  });
+
+  it('turns the start address red and disables Add when it is already taken', async () => {
+    const user = userEvent.setup();
+    const r = rig();
+    open(r, { kind: 'venue', profileId: venueProfile.id });
+    const address = await screen.findByLabelText('Start address');
+    await waitFor(() => expect(address).toHaveValue(4));
+    await user.clear(address);
+    await user.type(address, '2');
+    await waitFor(() => expect(address).toBeInvalid());
+    expect(address).toHaveAccessibleDescription(/overlap 101 Existing/);
+    expect(screen.getByRole('button', { name: 'Add 1 fixture' })).toBeDisabled();
+    await user.clear(address);
+    await user.type(address, '4');
+    await waitFor(() => expect(address).not.toBeInvalid());
+    expect(screen.getByRole('button', { name: 'Add 1 fixture' })).toBeEnabled();
   });
 
   it('says so when the library is not installed', async () => {

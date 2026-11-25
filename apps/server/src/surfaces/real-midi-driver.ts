@@ -51,6 +51,9 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+/** After RtMidi fails to start, how long before it is tried again. */
+const INIT_RETRY_MS = 30_000;
+
 /**
  * MIDI through the native `@julusian/midi` (RtMidi) addon.
  *
@@ -70,6 +73,8 @@ export class RealMidiDriver implements MidiDriver {
   #loadError: string | undefined;
   #probeIn: NativeMidiInput | undefined;
   #probeOut: NativeMidiOutput | undefined;
+  /** When RtMidi last failed to start, and why: it is not asked again for a while (see below). */
+  #initFailure: { at: number; error: string } | undefined;
   readonly #stops = new Set<() => void>();
 
   constructor(options: RealMidiDriverOptions = {}) {
@@ -105,16 +110,25 @@ export class RealMidiDriver implements MidiDriver {
         outputs: [],
       };
     }
+    // RtMidi prints its complaint to stderr on every attempt: where it cannot start (no ALSA
+    // sequencer: a container, a headless box) asking on every poll would fill the log, so a
+    // failure is remembered for a while.
+    const failure = this.#initFailure;
+    if (failure && Date.now() - failure.at < INIT_RETRY_MS) {
+      return { available: false, error: failure.error, inputs: [], outputs: [] };
+    }
     try {
+      this.#initFailure = undefined;
       this.#probeIn ??= new native.Input();
       this.#probeOut ??= new native.Output();
       const names = (probe: NativeMidiInput | NativeMidiOutput): string[] =>
         Array.from({ length: probe.getPortCount() }, (_unused, i) => probe.getPortName(i));
       return { available: true, inputs: names(this.#probeIn), outputs: names(this.#probeOut) };
     } catch (error) {
-      // RtMidi could not initialise (no ALSA sequencer, no permission): retry on the next call.
+      // RtMidi could not initialise (no ALSA sequencer, no permission): retry after a while.
       this.#probeIn = undefined;
       this.#probeOut = undefined;
+      this.#initFailure = { at: Date.now(), error: messageOf(error) };
       return { available: false, error: messageOf(error), inputs: [], outputs: [] };
     }
   }

@@ -205,6 +205,38 @@ describe('fixture.add', () => {
     expect(await h.fixtures()).toEqual([]);
   });
 
+  it('refuses an overlap anywhere in a batch, and never moves anything to make room', async () => {
+    const h = await harness();
+    const par = rgbwPar();
+    const [blocker] = await addFixtures(h, par, { universe: 1, startAddress: 10, name: 'Blocker' });
+    // Three 4-channel fixtures from 1 take 1-4, 5-8, 9-12: the third is the one that hits 10.
+    const batch = await h.run<ErrorBody>('fixture.add', {
+      profileId: par.id,
+      modeId: par.modes[0]?.id,
+      count: 3,
+      universe: 1,
+      startAddress: 1,
+    });
+    expect(batch.status).toBe(409);
+    expect(batch.body.error.message).toContain('Blocker');
+    // Nothing was created and the fixture that was there did not move.
+    const after = await h.fixtures();
+    expect(after).toHaveLength(1);
+    expect(after[0]?.patch).toEqual({ universe: 1, address: 10 });
+    expect(after[0]?.id).toBe(blocker?.id);
+    // Past 512 without wrapping is refused too, even for a batch that starts in range.
+    const past = await h.run<ErrorBody>('fixture.add', {
+      profileId: par.id,
+      modeId: par.modes[0]?.id,
+      count: 3,
+      universe: 1,
+      startAddress: 505,
+      wrapUniverses: false,
+    });
+    expect(past.status).toBe(409);
+    expect(await h.fixtures()).toHaveLength(1);
+  });
+
   it('rejects overlaps (listing them) unless allowOverlap, and unknown profile or mode', async () => {
     const h = await harness();
     const par = rgbwPar();

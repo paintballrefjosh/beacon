@@ -6,19 +6,42 @@
   background: var(--bg-app);
 }
 
+/*
+ * The top bar is a three-part grid: the Beacon name and menus at the start, the page switcher in
+ * the middle, and Show Lock, the show name and the other buttons at the end. The middle column
+ * takes all the space between the two ends and centers the pages in it, so they stay centered
+ * between the end of the Help menu and the start of Show Lock as the window changes. Nothing is
+ * allowed to overlap: as the space shrinks the show name gives way first (it truncates), then
+ * the buttons at the end lose their labels, then the pages lose theirs (see the media queries
+ * below), and only when even that is not enough the bar scrolls sideways.
+ */
 .topBar {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(min-content, 1fr) auto;
   align-items: center;
-  gap: var(--space-2);
+  column-gap: var(--space-3);
   padding: 0 var(--space-3);
   background: var(--bg-surface);
   border-bottom: 1px solid var(--border);
   overflow-x: auto;
 }
 
-/* In a narrow window the bar scrolls sideways; its buttons keep their size instead of being
-   squeezed until their labels spill over their neighbours. */
-.topBar > * {
+.barStart,
+.barEnd {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.barEnd {
+  min-width: 0;
+  justify-self: end;
+}
+
+/* The buttons keep their size instead of being squeezed until their labels spill over their
+   neighbours. */
+.barStart > *,
+.barEnd > * {
   flex-shrink: 0;
 }
 
@@ -32,9 +55,10 @@
   font-size: var(--text-lg);
 }
 
-.topBar > .showName {
+.barEnd > .showName {
   flex-shrink: 1;
   min-width: 0;
+  max-width: 24ch;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -65,8 +89,8 @@
   text-overflow: ellipsis;
 }
 
-/* The page switcher needs the room: below 1500px the Add panel, Layout and user buttons are icons
-   (they keep their accessible name and get a tooltip) and the other pages drop their icon. */
+/* Below 1500px the Add panel, Layout and user buttons are icons (they keep their accessible name
+   and get a tooltip) and the pages other than the one shown drop their icon. */
 @media (max-width: 1499px) {
   .menuLabel {
     display: none;
@@ -75,6 +99,55 @@
   /* Only the page being shown keeps its icon. */
   .pageTab:not([aria-current='page']) > svg {
     display: none;
+  }
+
+  /* The show name (also in the Shows panel) is the first thing to give way: Show Lock, the
+     console alert and the history buttons next to it matter more in a narrow window. */
+  .barEnd > .showName {
+    display: none;
+  }
+}
+
+/* Below 1180px the pages other than the one shown are icons too. */
+@media (max-width: 1179px) {
+  .pageTab:not([aria-current='page']) > svg {
+    display: block;
+  }
+
+  .pageTab:not([aria-current='page']) > span {
+    display: none;
+  }
+}
+
+/* Below 1100px the name beside the lighthouse goes too (the logo stays), so the page buttons keep
+   their room between the menus and Show Lock. */
+@media (max-width: 1099px) {
+  .brandName {
+    display: none;
+  }
+
+  .topBar {
+    column-gap: var(--space-1);
+  }
+
+  .barStart,
+  .barEnd {
+    gap: var(--space-1);
+  }
+
+  .pageTab {
+    padding: 0 var(--space-1);
+  }
+
+  /* All five pages are icons now; the one being shown keeps its accent and underline, and every
+     page keeps its name for screen readers and as a tooltip. This is also what leaves room for
+     the console bell next to Show Lock. */
+  .pageTab > span {
+    display: none;
+  }
+
+  .pageTab > svg {
+    display: block;
   }
 }
 
@@ -137,9 +210,8 @@
   display: inline-flex;
   align-items: stretch;
   align-self: stretch;
+  justify-self: center;
   gap: 0;
-  padding-left: var(--space-2);
-  border-left: 1px solid var(--border-strong);
 }
 
 .pageTab {
@@ -152,6 +224,7 @@
   font-size: var(--text-md);
   font-weight: 700;
   text-decoration: none;
+  white-space: nowrap;
 }
 
 .pageTab:hover {

@@ -43,16 +43,29 @@ function Authed({ children }: { children: ReactNode }) {
   return state.status === 'authenticated' ? <>{children}</> : null;
 }
 
-function setup(role: 'admin' | 'operator' = 'admin') {
+const emptyProgrammer = {
+  selection: [],
+  stepping: null,
+  values: {},
+  effects: [],
+  mode: 'live',
+  target: null,
+  highlight: false,
+  programEffects: [],
+};
+
+function setup(role: 'admin' | 'operator' = 'admin', programmer: object = emptyProgrammer) {
   const client = fakeClient({
     me: () => Promise.resolve(makeMe(role)),
     request: (_method: string, path: string) =>
       Promise.resolve(
         path === '/fixtures'
           ? [placed, placedB, loose]
-          : path === '/profiles'
-            ? [profile]
-            : venuePlanSchema.parse({}),
+          : path === '/programmer'
+            ? programmer
+            : path === '/profiles'
+              ? [profile]
+              : venuePlanSchema.parse({}),
       ),
     command: vi.fn(() => Promise.resolve({})),
   });
@@ -64,6 +77,34 @@ function setup(role: 'admin' | 'operator' = 'admin') {
     { client, socket: new FakeSocket() },
   );
 }
+
+describe('Plan2d panel: fixtures Live is holding', () => {
+  const held = {
+    ...emptyProgrammer,
+    values: { [placed.id]: { Dimmer: { kind: 'raw', value: 1 } } },
+  };
+
+  it('marks them in the hidden readout and says how many in a legend', async () => {
+    setup('admin', held);
+    const chip = await screen.findByTestId('plan-live-held');
+    expect(chip).toHaveTextContent('Live is holding 1 fixture');
+    expect(chip).toHaveAttribute('title', expect.stringContaining('priority over cues'));
+    const readout = screen.getByTestId('plan-fixture-state');
+    expect(readout.querySelector(`[data-fixture-id="${placed.id}"]`)).toHaveAttribute(
+      'data-live-held',
+      'true',
+    );
+    expect(readout.querySelector(`[data-fixture-id="${placedB.id}"]`)).not.toHaveAttribute(
+      'data-live-held',
+    );
+  });
+
+  it('shows no legend when Live holds nothing', async () => {
+    setup();
+    await screen.findByRole('group', { name: 'Plan view' });
+    expect(screen.queryByTestId('plan-live-held')).toBeNull();
+  });
+});
 
 describe('Plan2d panel', () => {
   it('is registered for show.view', () => {

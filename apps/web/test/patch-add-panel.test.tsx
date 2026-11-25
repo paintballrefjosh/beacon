@@ -107,8 +107,8 @@ describe('Add Fixtures panel', () => {
     await user.type(count, '2');
     await waitFor(() =>
       expect(patchAddStore.getPreview()).toEqual([
-        { universe: 1, start: 4, end: 6 },
-        { universe: 1, start: 7, end: 9 },
+        { universe: 1, start: 4, end: 6, label: 'SlimPAR 102' },
+        { universe: 1, start: 7, end: 9, label: 'SlimPAR 103' },
       ]),
     );
     // Not patching now: nothing to outline.
@@ -147,23 +147,105 @@ describe('Add Fixtures panel', () => {
     });
   });
 
-  it('warns when the new fixtures would share addresses with existing ones', async () => {
+  it('refuses a start address that is taken: red field, the reason, and Add is off', async () => {
     const user = userEvent.setup();
     renderSignedIn(<PatchAdd {...panelProps} />, { rig: rig() });
     await pickVenue(user);
-    expect(screen.queryByTestId('patch-add-overlap')).toBeNull();
     const address = await screen.findByLabelText('Start address');
+    expect(address).not.toBeInvalid();
     await user.clear(address);
     await user.type(address, '2');
-    const warning = await screen.findByTestId('patch-add-overlap');
-    expect(warning).toHaveTextContent('1 new fixture would share addresses with 101 Existing');
+    await waitFor(() => expect(address).toBeInvalid());
+    // The reason is tied to the field, shown under it and as its tooltip.
+    expect(address).toHaveAccessibleDescription(
+      'Addresses 1.002–1.004 overlap 101 Existing (1.001–1.003).',
+    );
+    expect(address).toHaveAttribute(
+      'title',
+      'Addresses 1.002–1.004 overlap 101 Existing (1.001–1.003).',
+    );
+    expect(screen.getByRole('button', { name: 'Add to patch' })).toBeDisabled();
     const preview = screen.getByRole('region', { name: 'Preview' });
     expect(within(preview).getAllByRole('row')[1]).toHaveTextContent('(overlap)');
-    // Typing an address turns the automatic next free address off.
+    // The grid is told the same addresses; nothing moved the number the user typed.
+    expect(address).toHaveValue(2);
+    expect(patchAddStore.getPreview()).toEqual([
+      { universe: 1, start: 2, end: 4, label: 'SlimPAR 102' },
+    ]);
+    // Typing an address turns the automatic next free address off, and "next free" is explicit.
     expect(screen.getByLabelText('Use the next free address')).not.toBeChecked();
     await user.click(screen.getByLabelText('Use the next free address'));
-    await waitFor(() => expect(screen.queryByTestId('patch-add-overlap')).toBeNull());
-    expect(screen.getByLabelText('Start address')).toHaveValue(4);
+    await waitFor(() => expect(address).not.toBeInvalid());
+    expect(address).toHaveValue(4);
+    expect(screen.getByRole('button', { name: 'Add to patch' })).toBeEnabled();
+  });
+
+  it('checks every fixture of the batch, not only the first one', async () => {
+    const user = userEvent.setup();
+    const r = rig();
+    // Existing fixture at 1-3 plus another at 10-12: three new ones from 4 hit the second.
+    r.fixtures.push(
+      makeFixture(venueProfile, { number: 102, name: 'Second', universe: 1, address: 10 }),
+    );
+    renderSignedIn(<PatchAdd {...panelProps} />, { rig: r });
+    await pickVenue(user);
+    const address = await screen.findByLabelText('Start address');
+    await user.clear(address);
+    await user.type(address, '4');
+    expect(address).not.toBeInvalid();
+    const count = screen.getByLabelText('How many');
+    await user.clear(count);
+    await user.type(count, '3');
+    // 4-6, 7-9, 10-12: the third one runs into Second.
+    await waitFor(() => expect(address).toBeInvalid());
+    expect(address).toHaveAccessibleDescription(/Addresses 1\.010–1\.012 overlap 102 Second/);
+    expect(screen.getByRole('button', { name: 'Add to patch' })).toBeDisabled();
+    // A gap moves the fixtures along; with a gap of 5 the middle one is the one in the way.
+    await user.clear(count);
+    await user.type(count, '2');
+    await waitFor(() => expect(address).not.toBeInvalid());
+    await user.clear(screen.getByLabelText('Gap between fixtures'));
+    await user.type(screen.getByLabelText('Gap between fixtures'), '3');
+    await waitFor(() => expect(address).toBeInvalid());
+    expect(address).toHaveAccessibleDescription(/overlap 102 Second \(1\.010–1\.012\)/);
+  });
+
+  it('refuses a batch that runs past address 512 and says how much is left', async () => {
+    const user = userEvent.setup();
+    renderSignedIn(<PatchAdd {...panelProps} />, { rig: rig() });
+    await pickVenue(user);
+    const count = await screen.findByLabelText('How many');
+    await user.clear(count);
+    await user.type(count, '4');
+    const address = screen.getByLabelText('Start address');
+    await user.clear(address);
+    await user.type(address, '505');
+    // 4 x 3 = 12 channels from 505: only 8 left.
+    await waitFor(() => expect(address).toBeInvalid());
+    expect(address).toHaveAccessibleDescription(
+      'Needs 12 channels from 505; only 8 left in universe 1.',
+    );
+    expect(screen.getByRole('button', { name: 'Add to patch' })).toBeDisabled();
+    // The grid outlines the part of it that is left, as a conflict.
+    expect(patchAddStore.getPreview()).toEqual([{ universe: 1, start: 505, end: 512, bad: true }]);
+    // Continuing in the next universe is an explicit choice.
+    await user.click(screen.getByLabelText('Continue in the next universe when this one is full'));
+    await waitFor(() => expect(address).not.toBeInvalid());
+    expect(screen.getByRole('button', { name: 'Add to patch' })).toBeEnabled();
+  });
+
+  it('keeps the address the user chose when the mode changes', async () => {
+    const user = userEvent.setup();
+    renderSignedIn(<PatchAdd {...panelProps} />, { rig: rig() });
+    await pickVenue(user);
+    const address = await screen.findByLabelText('Start address');
+    await user.clear(address);
+    await user.type(address, '20');
+    const mode = screen.getByLabelText('Mode') as HTMLSelectElement;
+    expect(mode.options.length).toBeGreaterThan(1);
+    await user.selectOptions(mode, mode.options[mode.options.length - 1]?.value ?? '0');
+    await screen.findByLabelText('Mode');
+    expect(screen.getByLabelText('Start address')).toHaveValue(20);
   });
 
   it('loads the type and mode chosen in the Library ("Use in patch")', async () => {
@@ -212,6 +294,7 @@ describe('Add Fixtures panel', () => {
       name: 'SlimPAR {n}',
       universe: 1,
       startAddress: 4,
+      wrapUniverses: false,
       allowOverlap: false,
     });
     await waitFor(() => expect(fixtureSelection.get()).toEqual([added.id]));

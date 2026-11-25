@@ -9,6 +9,7 @@ import {
   useProfiles,
   useVenueScene,
 } from '../../api/rig-queries.js';
+import { useLiveHeldIds } from '../../api/live-holds.js';
 import { useCan, useClient } from '../../api/session.js';
 import { errorMessage } from '../../lib/errors.js';
 import { browserFrameClock } from '../../lib/frame-clock.js';
@@ -24,6 +25,7 @@ import type { RendererLike } from '../../lib/viz/three/visualizer-scene.js';
 import type { ModelBounds } from '../../lib/scene.js';
 import { fixtureSelection, useFixtureSelection } from '../../state/selection.js';
 import { Button } from '../../ui/button.js';
+import { LiveHeldChip } from '../../ui/live-held-chip.js';
 import panel from '../../ui/panel.module.css';
 import { MvrImportDialog } from '../mvr/mvr-import-dialog.js';
 import { SceneSettingsDialog } from '../scene/scene-settings-dialog.js';
@@ -200,6 +202,10 @@ export function VisualizerView({ panelId = 'default', rendererFactory }: Visuali
   useEffect(() => scene?.setFixtures(vizFixtures), [scene, vizFixtures]);
   useEffect(() => scene?.bindStore(looks), [scene, looks]);
   useEffect(() => scene?.fixtures.setSelection(selection), [scene, selection]);
+  // Live has priority over cues: fixtures it holds get a small "L", in Live and in Preview.
+  const liveHeld = useLiveHeldIds();
+  useEffect(() => scene?.fixtures.setLiveHeld(liveHeld), [scene, liveHeld]);
+  const liveHeldHere = vizFixtures.filter((f) => liveHeld.has(f.id)).length;
   useEffect(() => scene?.fixtures.setLabels(prefs.labels), [scene, prefs.labels]);
   useEffect(() => scene?.fixtures.setBeams(prefs.beams), [scene, prefs.beams]);
   // Haze: the venue's setting unless this viewer chose otherwise; the venue's density either way.
@@ -377,6 +383,11 @@ export function VisualizerView({ panelId = 'default', rendererFactory }: Visuali
           data-testid="visualizer3d-canvas"
         />
         <p className={styles.hint}>{t('visualizer3d.hint')}</p>
+        {liveHeldHere > 0 ? (
+          <div className={styles.liveHeld}>
+            <LiveHeldChip count={liveHeldHere} testId="viz-live-held" />
+          </div>
+        ) : null}
         {fixtures.data && vizFixtures.length === 0 ? (
           <div className={styles.empty} data-testid="visualizer3d-empty">
             <p>{t('visualizer3d.noFixtures')}</p>

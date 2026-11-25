@@ -370,6 +370,14 @@
     "nameHint": "{n} is the fixture number",
     "patchNow": "Patch them now",
     "unpatchedHint": "The fixtures will be added without addresses. Use “Patch selected…” later.",
+    "wrapOption": "Continue in the next universe when this one is full",
+    "problem": {
+      "range": "The start address must be between 1 and 512.",
+      "overflow": "Needs {{needed}} channels from {{address}}; only {{left}} left in universe {{universe}}.",
+      "overlap": "Addresses {{range}} overlap {{names}} ({{used}}).",
+      "more_one": " and {{count}} more",
+      "more_other": " and {{count}} more"
+    },
     "universeFull": "Universe {{universe}} has no room for all of them. Universe {{other}} does, so it was filled in for you.",
     "wrapNotice_one": "{{count}} fixture continues in universe {{first}} because the universe before it is full.",
     "wrapNotice_other": "{{count}} fixtures continue in the next universe because the universe before it is full.",
@@ -485,8 +493,8 @@
     }
   },
   "lock": {
-    "locked": "Show Locked",
-    "unlocked": "Show Lock off",
+    "locked": "Show locked",
+    "unlocked": "Show unlocked",
     "lockHint": "Turn Show Lock on: blocks changes from the API and integrations",
     "unlockHint": "Turn Show Lock off",
     "lockedBy": "Locked by {{name}} at {{time}}",
@@ -1514,6 +1522,28 @@
     },
     "timecodeTitle": "Timecode trigger: press to change",
     "timecodeChip": "Timecode trigger {{frame}}. Press to change."
+  },
+  "liveHolds": {
+    "all_one": "Live is holding the selected fixture ({{groups}}).",
+    "all_other": "Live is holding all {{count}} selected fixtures ({{groups}}).",
+    "some": "Live is holding {{held}} of {{total}} selected fixtures ({{groups}}).",
+    "tail_one": "Changes to Cue {{cue}} won't show on it until Live lets go.",
+    "tail_other": "Changes to Cue {{cue}} won't show on these until Live lets go.",
+    "release": "Release from Live",
+    "releaseHint_one": "Take this fixture's values back from Live, so the cue shows on it again",
+    "releaseHint_other": "Take these fixtures' values back from Live, so the cue shows on them again",
+    "group": {
+      "intensity": "intensity",
+      "color": "color",
+      "position": "position",
+      "beam": "beam",
+      "control": "control"
+    },
+    "badge": "L",
+    "badgeTitle": "Live is holding this fixture: values set from the Live tab override cues until they are released",
+    "legend_one": "Live is holding {{count}} fixture",
+    "legend_other": "Live is holding {{count}} fixtures",
+    "legendHint": "Fixtures marked L have values set from the Live tab. Live has priority over cues, so they ignore the cue until released."
   },
   "programmer": {
     "panelTitle": "Fixture Controls",
@@ -2658,6 +2688,25 @@
     "set": "Set",
     "invalid": "Enter a tempo from 20 to 300 BPM."
   },
+  "pendingConsoles": {
+    "alert_one": "{{count}} console waiting to be set up",
+    "alert_other": "{{count}} consoles waiting to be set up",
+    "title": "Plugged in, not set up",
+    "notSetUp": "{{name}} — not set up",
+    "suggestion": "Looks like {{template}}.",
+    "setUp": "Set up",
+    "setUpLabel": "Set up {{name}}",
+    "dismiss": "Dismiss",
+    "dismissLabel": "Dismiss {{name}}",
+    "dismissHint": "Ignore this device. You can take that back on the Consoles page.",
+    "toast": "{{name}} is plugged in but not set up yet.",
+    "ignoredTitle": "Ignored devices",
+    "ignoredHint": "Devices you dismissed. Beacon does not ask about them.",
+    "ignoredPlugged": "plugged in",
+    "ignoredAbsent": "not plugged in",
+    "stopIgnoring": "Stop ignoring",
+    "stopIgnoringLabel": "Stop ignoring {{name}}"
+  },
   "surfaces": {
     "panelTitle": "Control surfaces",
     "panelDescription": "MIDI and OSC devices: map controls to actions, MIDI learn, templates",
@@ -3542,6 +3591,17 @@
     "addUniverseGo": "Show",
     "gridLabel": "Universe {{n}} patch grid",
     "legendSelected": "Selected",
+    "drop": {
+      "what": "{{label}}, {{mode}} mode",
+      "fits_one": "{{what}}: {{range}} ({{count}} channel). Fits here.",
+      "fits_other": "{{what}}: {{range}} ({{count}} channels). Fits here.",
+      "noFit_one": "{{what}}: {{range}} ({{count}} channel). Does not fit: {{reasons}}.",
+      "noFit_other": "{{what}}: {{range}} ({{count}} channels). Does not fit: {{reasons}}.",
+      "overlaps": "overlaps {{names}}",
+      "more": "{{names}} and {{count}} more",
+      "overflow_one": "needs {{count}} channel, only {{left}} left",
+      "overflow_other": "needs {{count}} channels, only {{left}} left"
+    },
     "unpatchedChip": "Not patched ({{count}})",
     "unpatchedList": "Fixtures that are not patched",
     "unpatchedHint": "Drag one onto an address to patch it there.",

@@ -104,3 +104,98 @@ export function previewAddFixtures(input: PreviewInput): Preview {
 export function fitsUniverse(address: number, footprint: number): boolean {
   return address >= 1 && address + footprint - 1 <= DMX_MAX_ADDRESS;
 }
+
+/** A patched fixture, as the Add Fixtures form compares the new ones against. */
+export interface ExistingSpan {
+  number: number;
+  name: string;
+  universe: number;
+  start: number;
+  end: number;
+}
+
+/** Why the start address cannot be used (the fixtures would not fit, or are not alone there). */
+export type PlacementProblem =
+  | {
+      kind: 'overflow';
+      /** Channels the whole batch needs, gaps included. */
+      needed: number;
+      address: number;
+      /** Channels left in the universe from `address`. */
+      left: number;
+      universe: number;
+    }
+  | {
+      kind: 'overlap';
+      /** The span of the new fixtures that run into others, in the first universe it happens. */
+      universe: number;
+      from: number;
+      to: number;
+      /** The fixtures already there. */
+      hits: readonly ExistingSpan[];
+      /** The span they use. */
+      usedFrom: number;
+      usedTo: number;
+    }
+  | { kind: 'other'; reason: string };
+
+/** The patched fixtures a preview item would share addresses with. */
+export function overlapsOfItem(
+  item: PreviewItem,
+  existing: readonly ExistingSpan[],
+): ExistingSpan[] {
+  if (item.universe === null || item.address === null || item.endAddress === null) return [];
+  const { universe, address, endAddress } = item;
+  return existing.filter(
+    (e) => e.universe === universe && e.start <= endAddress && e.end >= address,
+  );
+}
+
+/**
+ * What is wrong with the planned addresses, if anything: the batch runs past address 512 (when
+ * it may not continue in the next universe), or any of its fixtures would share an address with
+ * one that is already patched, wherever in the range that happens.
+ */
+export function placementProblem(input: {
+  preview: Preview;
+  existing: readonly ExistingSpan[];
+  count: number;
+  footprint: number;
+  gap: number;
+  universe: number;
+  address: number;
+  wrap: boolean;
+}): PlacementProblem | null {
+  const { preview, existing, count, footprint, gap, universe, address, wrap } = input;
+  if (!preview.ok) {
+    if (!wrap && footprint > 0) {
+      return {
+        kind: 'overflow',
+        needed: count * footprint + Math.max(0, count - 1) * gap,
+        address,
+        left: Math.max(0, DMX_MAX_ADDRESS - address + 1),
+        universe,
+      };
+    }
+    return { kind: 'other', reason: preview.reason };
+  }
+  const hitItems = preview.items.flatMap((item) => {
+    const hits = overlapsOfItem(item, existing);
+    return hits.length > 0 ? [{ item, hits }] : [];
+  });
+  const first = hitItems[0]?.item;
+  if (!first || first.universe === null) return null;
+  const inFirst = hitItems.filter((h) => h.item.universe === first.universe);
+  const hits = [
+    ...new Map(inFirst.flatMap((h) => h.hits).map((h) => [h.number, h] as const)).values(),
+  ].sort((a, b) => a.number - b.number);
+  return {
+    kind: 'overlap',
+    universe: first.universe,
+    from: Math.min(...inFirst.map((h) => h.item.address ?? 1)),
+    to: Math.max(...inFirst.map((h) => h.item.endAddress ?? 1)),
+    hits,
+    usedFrom: Math.min(...hits.map((h) => h.start)),
+    usedTo: Math.max(...hits.map((h) => h.end)),
+  };
+}

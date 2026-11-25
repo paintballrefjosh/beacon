@@ -122,7 +122,7 @@ describe('Show Lock shows who and when', () => {
       return element as HTMLElement;
     });
     expect(info).toHaveTextContent('Locked by Sarah at');
-    const buttons = await screen.findAllByRole('button', { name: 'Show Locked' });
+    const buttons = await screen.findAllByRole('button', { name: 'Show locked' });
     expect(buttons.length).toBeGreaterThan(0);
     for (const button of buttons)
       expect(button).toHaveAttribute('title', expect.stringContaining('Locked by Sarah'));
@@ -133,7 +133,7 @@ describe('Show Lock shows who and when', () => {
       program: new FakeProgram(),
       role: 'operator',
     });
-    await screen.findByRole('button', { name: 'Show Lock off' });
+    await screen.findByRole('button', { name: 'Show unlocked' });
     expect(document.querySelector('[data-role="lock-info"]')).toBeNull();
   });
 
@@ -146,7 +146,7 @@ describe('Show Lock shows who and when', () => {
       </>,
       { program, role: 'operator' },
     );
-    await screen.findByRole('button', { name: 'Show Lock off' });
+    await screen.findByRole('button', { name: 'Show unlocked' });
     program.showLocked = true;
     program.lockedBy = lockedBy;
     act(() =>

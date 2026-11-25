@@ -251,12 +251,12 @@ test('an Operator runs a service on two monitors with a locked layout', async ({
   await expect(page.getByText('Sunday Morning').first()).toBeVisible();
 
   // Show Lock on (the top bar of the main window), then Restore House Look still works.
-  await page.getByRole('button', { name: 'Show Lock off' }).click();
-  await expect(page.getByRole('button', { name: 'Show Locked' })).toHaveAttribute(
+  await page.getByRole('button', { name: 'Show unlocked' }).click();
+  await expect(page.getByRole('button', { name: 'Show locked' })).toHaveAttribute(
     'title',
     /Locked by Pat/,
   );
-  await expect(service.getByRole('button', { name: 'Show Locked' }).first()).toBeVisible();
+  await expect(service.getByRole('button', { name: 'Show locked' }).first()).toBeVisible();
   await go.click(); // GO is a playback command: allowed while locked
   await expect(current).toContainText('Message');
   const house = service.getByRole('button', { name: /Restore House Look/ });

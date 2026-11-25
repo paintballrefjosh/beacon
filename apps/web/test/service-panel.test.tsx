@@ -279,7 +279,7 @@ describe('Service panel', () => {
       const user = userEvent.setup();
       const { program } = setup();
       renderProgram(<ServicePanel {...panelProps} />, { program, role: 'operator' });
-      const toggle = await screen.findByRole('button', { name: 'Show Lock off' });
+      const toggle = await screen.findByRole('button', { name: 'Show unlocked' });
       expect(toggle).toHaveAttribute('aria-pressed', 'false');
       await user.click(toggle);
       await waitFor(() => expect(program.callsOf('show.lock')).toHaveLength(1));
@@ -289,7 +289,7 @@ describe('Service panel', () => {
       const { program } = setup();
       program.showLocked = true;
       renderProgram(<ServicePanel {...panelProps} />, { program, role: 'operator' });
-      expect(await screen.findByRole('button', { name: 'Show Locked' })).toHaveAttribute(
+      expect(await screen.findByRole('button', { name: 'Show locked' })).toHaveAttribute(
         'aria-pressed',
         'true',
       );

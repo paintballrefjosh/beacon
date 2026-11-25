@@ -1,6 +1,6 @@
 import type { BeaconClient } from '@beacon/client';
 import { BeaconError, newId } from '@beacon/core';
-import type { Binding, BindingDraft, BindingId, SurfaceId } from '@beacon/core';
+import type { Binding, BindingDraft, BindingId, Role, SurfaceId } from '@beacon/core';
 import { BUILT_IN_TEMPLATES, expandTemplatePreset } from '@beacon/surfaces';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render } from '@testing-library/react';
@@ -86,6 +86,11 @@ export class FakeM7 {
   templates: unknown = BUILT_IN_TEMPLATES;
   lines: z.input<typeof rdmLineSchema>[] = [];
   devices = new Map<string, RdmDevice[]>();
+  /** `GET /surfaces/pending`: devices waiting to be set up, and the dismissed ones. */
+  pending: { consoles: Record<string, unknown>[]; ignored: { id: string; name: string }[] } = {
+    consoles: [],
+    ignored: [],
+  };
   readonly calls: RecordedCall[] = [];
   readonly handlers = new Map<string, Handler>();
 
@@ -178,8 +183,19 @@ export class FakeM7 {
     const impl = {
       ...base,
       request: (method: string, path: string, options?: Record<string, unknown>) => {
+        if (method === 'PUT' && path === '/surfaces/pending/ignore') {
+          const body = options?.['body'] as { id: string; name: string; ignored: boolean };
+          this.calls.push({ name: 'pending.ignore', input: body });
+          const rest = this.pending.ignored.filter((entry) => entry.id !== body.id);
+          this.pending.ignored = body.ignored ? [...rest, { id: body.id, name: body.name }] : rest;
+          this.pending.consoles = this.pending.consoles.map((c) =>
+            c['id'] === body.id ? { ...c, ignored: body.ignored } : c,
+          );
+          return Promise.resolve(structuredClone(this.pending));
+        }
         if (method === 'GET') {
           if (path === '/surfaces') return Promise.resolve(structuredClone(this.surfaces));
+          if (path === '/surfaces/pending') return Promise.resolve(structuredClone(this.pending));
           if (path === '/surfaces/ports') return Promise.resolve(structuredClone(this.ports));
           if (path === '/surfaces/templates') {
             return this.templates === null
@@ -218,10 +234,10 @@ function Gate({ children }: { children: ReactElement }) {
 /** Render `ui` as a signed-in Admin against a FakeM7. */
 export function renderM7(
   ui: ReactElement,
-  options: { fake: FakeM7 },
+  options: { fake: FakeM7; role?: Role },
 ): RenderResult & { queryClient: QueryClient; socket: FakeSocket } {
   const client = options.fake.client();
-  const me = makeMe('admin', 'Admin');
+  const me = makeMe(options.role ?? 'admin', 'Admin');
   (client as unknown as { me: () => Promise<unknown> }).me = () => Promise.resolve(me);
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } },

@@ -116,10 +116,25 @@ const previewOf = (cueId: string) => ({
   diagnostics: [],
 });
 
+const emptyProgrammer = {
+  selection: [],
+  stepping: null,
+  values: {},
+  effects: [],
+  mode: 'live',
+  target: null,
+  highlight: false,
+  programEffects: [],
+};
+
 type Call = { method: string; path: string; query?: Record<string, unknown> };
 
 function setup(
-  options: { factory?: (canvas: HTMLCanvasElement) => RendererLike; scene?: object } = {},
+  options: {
+    factory?: (canvas: HTMLCanvasElement) => RendererLike;
+    scene?: object;
+    programmer?: object;
+  } = {},
 ) {
   const calls: Call[] = [];
   const command = vi.fn(() => Promise.resolve({}));
@@ -133,6 +148,7 @@ function setup(
     request: (method: string, path: string, req?: { query?: Record<string, unknown> }) => {
       calls.push({ method, path, ...(req?.query ? { query: req.query } : {}) });
       if (path === '/fixtures') return Promise.resolve([front, head, loose]);
+      if (path === '/programmer') return Promise.resolve(options.programmer ?? emptyProgrammer);
       if (path === '/profiles') return Promise.resolve([profile, mover]);
       if (path === `/cuelists/${list.id}`) return Promise.resolve(list);
       if (/\/state$/.test(path)) return Promise.resolve(previewOf(cue5?.id ?? ''));
@@ -460,6 +476,29 @@ describe('3D Visualizer panel', () => {
     // The scene marks what the shared selection holds.
     await waitFor(() => expect(applied(1)?.selected).toBe(true));
     expect(applied(2)?.selected).toBe(false);
+  });
+
+  it('marks the fixtures Live holds with a small L, with a legend', async () => {
+    setup({
+      programmer: {
+        ...emptyProgrammer,
+        values: { [head.id]: { Dimmer: { kind: 'raw', value: 1 } } },
+      },
+    });
+    await screen.findByLabelText('3D view of the stage');
+    await waitFor(() => expect(applied(2)?.liveHeld).toBe(true));
+    expect(applied(1)?.liveHeld).toBe(false);
+    expect(await screen.findByTestId('viz-live-held')).toHaveTextContent(
+      'Live is holding 1 fixture',
+    );
+  });
+
+  it('shows no mark or legend when Live holds nothing', async () => {
+    setup();
+    await screen.findByLabelText('3D view of the stage');
+    await waitFor(() => expect(debug().fixtures()).toHaveLength(2));
+    expect(applied(2)?.liveHeld).toBe(false);
+    expect(screen.queryByTestId('viz-live-held')).toBeNull();
   });
 
   it('removes the debug hook and disposes the renderer on unmount', async () => {

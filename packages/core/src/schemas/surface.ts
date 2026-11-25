@@ -316,6 +316,37 @@ export const surfacePortsSchema = z.object({
 });
 export type SurfacePorts = z.infer<typeof surfacePortsSchema>;
 
+/**
+ * A MIDI device that is plugged in but belongs to no control surface yet: "pending console".
+ * Its input and output ports are paired by name into one entry.
+ */
+export const pendingConsoleSchema = z.object({
+  /** Stable key of the device (its port name without the numbers the OS renumbers on every plug). */
+  id: z.string(),
+  /** What to show: the port name without the OS numbering. */
+  name: z.string(),
+  inputName: z.string().optional(),
+  outputName: z.string().optional(),
+  /** The built-in template whose `portMatch` fits the port name, if any. */
+  templateId: z.string().optional(),
+  templateName: z.string().optional(),
+  /** The user chose to ignore this device. */
+  ignored: z.boolean(),
+});
+export type PendingConsole = z.infer<typeof pendingConsoleSchema>;
+
+/** A device the user dismissed, kept by port name so it survives restarts. */
+export const ignoredConsoleSchema = z.object({ id: z.string(), name: z.string() });
+export type IgnoredConsole = z.infer<typeof ignoredConsoleSchema>;
+
+/** `GET /surfaces/pending` and the `pending` event: what is waiting to be set up. */
+export const pendingConsolesSchema = z.object({
+  consoles: z.array(pendingConsoleSchema),
+  /** Every dismissed device, present or not, so the Consoles page can take the dismissal back. */
+  ignored: z.array(ignoredConsoleSchema),
+});
+export type PendingConsoles = z.infer<typeof pendingConsolesSchema>;
+
 /** One control movement as shown in the activity monitor (`surfaces` topic, `input` event). */
 export const surfaceInputActivitySchema = z.object({
   kind: bindingInputKindSchema,
@@ -343,6 +374,8 @@ export const surfaceEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('learning'), surfaceId: surfaceIdSchema, armed: z.boolean() }),
   /** A learn session produced this (already saved) binding. */
   z.object({ type: z.literal('learned'), surfaceId: surfaceIdSchema, binding: bindingSchema }),
+  /** The devices waiting to be set up changed (plug, unplug, a surface added, a dismissal). */
+  z.object({ type: z.literal('pending'), ...pendingConsolesSchema.shape }),
   /** Activity monitor: at most 20 per second per surface, only for subscribers with `surfaces.configure`. */
   z.object({
     type: z.literal('input'),

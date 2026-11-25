@@ -335,6 +335,15 @@
   pointer-events: none;
 }
 
+/* The name a fixture about to be added will get: the same label, but dashed and italic. */
+.pendingLabel {
+  z-index: 5;
+  padding-bottom: 1px;
+  border-bottom: 1px dashed var(--ok);
+  font-style: italic;
+  font-weight: 500;
+}
+
 /* Hovering any cell of a fixture outlines all of its cells. */
 .hover {
   z-index: 3;
@@ -379,12 +388,44 @@
   opacity: 0.45;
 }
 
-/* Where the fixture will land when dropped. */
+/* Where the fixture will land when dropped: every address it takes. Green when it fits. */
 .ghost {
   z-index: 4;
-  outline: 2px dashed var(--accent);
+  outline: 2px dashed var(--ok);
   outline-offset: -2px;
-  background-color: var(--accent-soft);
+  background-color: color-mix(in srgb, var(--ok) 26%, var(--bg-surface));
+}
+
+/* ... and red, with stripes, when it overlaps another fixture or runs past address 512. */
+.ghostBad {
+  z-index: 4;
+  outline: 2px dashed var(--danger);
+  outline-offset: -2px;
+  background-image: repeating-linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--danger) 55%, transparent) 0 4px,
+    color-mix(in srgb, var(--danger-bg) 30%, transparent) 4px 8px
+  );
+}
+
+/* The status line while dragging: it takes the place of the summary, so nothing moves. */
+.dropStatus {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dropFits {
+  color: var(--ok);
+}
+
+.dropNoFit {
+  color: var(--danger);
 }
 
 /* The addresses the Add fixtures panel is about to fill. */
@@ -443,4 +484,16 @@
   border: 1px solid var(--danger);
   border-radius: var(--radius-md);
   font-size: var(--text-sm);
+}
+
+/* ... and red where an address it wants is taken (or past 512): the new fixtures cannot go here. */
+.previewBad {
+  z-index: 3;
+  outline: 2px dashed var(--danger);
+  outline-offset: -2px;
+  background-image: repeating-linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--danger) 55%, transparent) 0 4px,
+    color-mix(in srgb, var(--danger-bg) 30%, transparent) 4px 8px
+  );
 }

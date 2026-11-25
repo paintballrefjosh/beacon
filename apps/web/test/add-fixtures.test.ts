@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   defaultNameTemplate,
   effectiveTemplate,
+  placementProblem,
   previewAddFixtures,
   renderNameTemplate,
 } from '../src/lib/add-fixtures.js';
@@ -72,5 +73,72 @@ describe('previewAddFixtures', () => {
   it('fails clearly when a batch cannot fit without wrapping', () => {
     const preview = previewAddFixtures({ ...base, count: 3, footprint: 300, wrapUniverses: false });
     expect(preview.ok).toBe(false);
+  });
+});
+
+describe('placementProblem', () => {
+  const span = (number: number, start: number, end: number) => ({
+    number,
+    name: `Mover ${number}`,
+    universe: 1,
+    start,
+    end,
+  });
+  const check = (over: Partial<Parameters<typeof placementProblem>[0]> & { address: number }) => {
+    const count = over.count ?? 3;
+    const footprint = over.footprint ?? 12;
+    const gap = over.gap ?? 0;
+    const wrap = over.wrap ?? false;
+    const preview = previewAddFixtures({
+      ...base,
+      count,
+      footprint,
+      gap,
+      universe: 1,
+      address: over.address,
+      wrapUniverses: wrap,
+    });
+    return placementProblem({
+      preview,
+      existing: over.existing ?? [],
+      count,
+      footprint,
+      gap,
+      universe: 1,
+      address: over.address,
+      wrap,
+    });
+  };
+
+  it('is fine when the whole range is free', () => {
+    expect(check({ address: 1, existing: [span(1, 40, 52)] })).toBeNull();
+  });
+
+  it('finds an overlap at the start of the range', () => {
+    const problem = check({ address: 1, existing: [span(1, 1, 36)] });
+    expect(problem).toMatchObject({ kind: 'overlap', universe: 1, from: 1, to: 36, usedFrom: 1 });
+  });
+
+  it('finds an overlap in the middle of a multi-fixture range, gaps included', () => {
+    // Fixtures at 1-12, 13-24, 25-36: the existing one at 30-31 is under the third.
+    const problem = check({ address: 1, existing: [span(5, 30, 31)] });
+    expect(problem).toMatchObject({ kind: 'overlap', from: 25, to: 36, usedFrom: 30, usedTo: 31 });
+    // A gap of 5 shifts the second fixture over 18-29 and the third to 35-46.
+    const gapped = check({ address: 1, gap: 5, existing: [span(5, 30, 31)] });
+    expect(gapped).toBeNull();
+    const hit = check({ address: 1, gap: 5, existing: [span(5, 20, 20)] });
+    expect(hit).toMatchObject({ kind: 'overlap', from: 18, to: 29 });
+  });
+
+  it('says how much is left when the batch runs past 512', () => {
+    expect(check({ address: 490, count: 3 })).toEqual({
+      kind: 'overflow',
+      needed: 36,
+      address: 490,
+      left: 23,
+      universe: 1,
+    });
+    expect(check({ address: 477, count: 3 })).toBeNull();
+    expect(check({ address: 490, count: 3, wrap: true })).toBeNull();
   });
 });

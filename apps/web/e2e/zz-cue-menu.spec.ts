@@ -390,7 +390,7 @@ test('Cue menu: copy, cut, paste, paste special, duplicate, insert, undo and reo
 
   // ---- Show Lock keeps the programming as it is: the menu only copies, and nothing drags ------
   await admin.rawCommand('show.lock', {});
-  await expect(page.getByRole('button', { name: 'Show Locked' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Show locked' })).toBeVisible();
   await expect(row('1')).toHaveAttribute('draggable', 'false');
   await row('1').locator('[data-col="name"]').click({ button: 'right' });
   await expect(menu.getByRole('menuitem', { name: /^Copy/ })).not.toHaveAttribute(

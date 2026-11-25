@@ -515,3 +515,98 @@ describe('who may edit a cue', () => {
     expect(cueCalls(program)).toHaveLength(0);
   });
 });
+
+// ---- Live is holding the selected fixtures ----------------------------------------------------
+
+describe('the Live-is-holding warning in Fixture Controls', () => {
+  /** `setup()` with Live holding Dimmer on Front L and Color on Front R. */
+  const withLive = () => {
+    const made = setup();
+    made.program.programmer.values = {
+      [made.f1.id]: { Dimmer: raw(0.8) },
+      [made.f2.id]: { ColorAdd_R: raw(1) },
+    } as never;
+    return made;
+  };
+
+  it('names the held fixtures and values, and releases only those from Live', async () => {
+    const { program, f1, f2, ui } = withLive();
+    renderProgram(ui, { program });
+    await screen.findByRole('grid', { name: 'Cues' });
+    act(() => fixtureSelection.set([f1.id, f2.id]));
+    // Editing Live itself: nothing to warn about.
+    expect(screen.queryByTestId('live-holds-card')).not.toBeInTheDocument();
+    fireEvent.click(row('5'));
+    const card = await screen.findByTestId('live-holds-card');
+    expect(card).toHaveTextContent(
+      "Live is holding all 2 selected fixtures (intensity, color). Changes to Cue 5 won't show on these until Live lets go.",
+    );
+    fireEvent.click(within(card).getByRole('button', { name: 'Release from Live' }));
+    // The server only clears everything: it is cleared, and what is not released is put back.
+    await waitFor(() => expect(program.callsOf('programmer.clear')).toHaveLength(1));
+    expect(program.callsOf('programmer.setAttribute')).toHaveLength(0);
+    expect(cueCalls(program)).toHaveLength(0);
+  });
+
+  it('counts only the selected fixtures Live holds, and keeps what it does not release', async () => {
+    const { program, f1, f2, ui } = withLive();
+    program.programmer.values = {
+      [f1.id]: { Dimmer: raw(0.8) },
+      [f2.id]: { Dimmer: raw(0.4) },
+    } as never;
+    renderProgram(ui, { program });
+    await screen.findByRole('grid', { name: 'Cues' });
+    // Only Front L is selected: its release leaves Front R's value in Live.
+    act(() => fixtureSelection.set([f1.id]));
+    fireEvent.click(row('5'));
+    const card = await screen.findByTestId('live-holds-card');
+    expect(card).toHaveTextContent('Live is holding the selected fixture (intensity).');
+    expect(card).toHaveTextContent("won't show on it until Live lets go");
+    fireEvent.click(within(card).getByRole('button', { name: 'Release from Live' }));
+    await waitFor(() => expect(program.callsOf('programmer.setAttribute')).toHaveLength(1));
+    expect(program.callsOf('programmer.setAttribute')[0]?.input).toMatchObject({
+      fixtureIds: [f2.id],
+      attribute: 'Dimmer',
+    });
+  });
+
+  it('says "1 of 2" when only some of the selected fixtures are held', async () => {
+    const { program, f1, f2, ui } = withLive();
+    program.programmer.values = { [f1.id]: { Dimmer: raw(0.8) } } as never;
+    renderProgram(ui, { program });
+    await screen.findByRole('grid', { name: 'Cues' });
+    act(() => fixtureSelection.set([f1.id, f2.id]));
+    fireEvent.click(row('5'));
+    expect(await screen.findByTestId('live-holds-card')).toHaveTextContent(
+      'Live is holding 1 of 2 selected fixtures (intensity).',
+    );
+  });
+
+  it('is not shown for fixtures Live does not hold, or for Live itself', async () => {
+    const { program, f1, f2, ui } = withLive();
+    program.programmer.values = { [f2.id]: { Dimmer: raw(0.8) } } as never;
+    renderProgram(ui, { program });
+    await screen.findByRole('grid', { name: 'Cues' });
+    act(() => fixtureSelection.set([f1.id]));
+    fireEvent.click(row('5'));
+    await screen.findAllByText('Editing Cue 5 · Worship Set (not live)');
+    expect(screen.queryByTestId('live-holds-card')).not.toBeInTheDocument();
+    // Now a fixture Live does hold.
+    act(() => fixtureSelection.set([f2.id]));
+    expect(await screen.findByTestId('live-holds-card')).toBeInTheDocument();
+    // Back to Live: the edits go to Live, which holds them itself.
+    act(() => editTarget.backToLive());
+    await waitFor(() => expect(screen.queryByTestId('live-holds-card')).not.toBeInTheDocument());
+  });
+
+  it('is not shown while the buffer is blind: staged values are not on the output', async () => {
+    const { program, f1, ui } = withLive();
+    program.programmer.mode = 'blind';
+    renderProgram(ui, { program });
+    await screen.findByRole('grid', { name: 'Cues' });
+    act(() => fixtureSelection.set([f1.id]));
+    fireEvent.click(row('5'));
+    await screen.findAllByText('Editing Cue 5 · Worship Set (not live)');
+    expect(screen.queryByTestId('live-holds-card')).not.toBeInTheDocument();
+  });
+});

@@ -88,6 +88,50 @@ export function labelAnchors(block: UniverseBlock): LabelAnchor[] {
   }));
 }
 
+/** Why a footprint does not fit where it was put. */
+export type FitReason =
+  { kind: 'overflow'; needed: number; left: number } | { kind: 'overlap'; names: string[] };
+
+/** Where a fixture of a given footprint would sit, and whether that works. */
+export interface FootprintFit {
+  start: number;
+  /** Last address, cut off at 512. */
+  end: number;
+  footprint: number;
+  ok: boolean;
+  reasons: FitReason[];
+}
+
+/**
+ * Would `footprint` channels starting at `start` fit among `blocks` (the patched fixtures of
+ * one universe)? It does not when it runs past address 512 or shares an address with another
+ * fixture (`ignoreId`: the fixture being re-addressed, which does not collide with itself).
+ */
+export function checkFootprint(
+  blocks: readonly UniverseBlock[],
+  start: number,
+  footprint: number,
+  ignoreId?: string,
+): FootprintFit {
+  const size = Math.max(1, Math.trunc(footprint));
+  const first = Math.min(UNIVERSE_SIZE, Math.max(1, Math.trunc(start)));
+  const wantedEnd = first + size - 1;
+  const end = Math.min(UNIVERSE_SIZE, wantedEnd);
+  const reasons: FitReason[] = [];
+  if (wantedEnd > UNIVERSE_SIZE) {
+    reasons.push({ kind: 'overflow', needed: size, left: UNIVERSE_SIZE - first + 1 });
+  }
+  const names: string[] = [];
+  for (const block of blocks) {
+    if (block.row.id === ignoreId) continue;
+    if (block.start <= end && block.end >= first && !names.includes(block.row.name)) {
+      names.push(block.row.name);
+    }
+  }
+  if (names.length > 0) reasons.push({ kind: 'overlap', names });
+  return { start: first, end, footprint: size, ok: reasons.length === 0, reasons };
+}
+
 export type ArrowKey = 'ArrowLeft' | 'ArrowRight' | 'ArrowUp' | 'ArrowDown';
 
 /**

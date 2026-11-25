@@ -1,19 +1,14 @@
-import {
-  programmerClear,
-  programmerHighlight,
-  programmerSetAttribute,
-  programmerSetMode,
-} from '@beacon/core';
+import { programmerSetMode } from '@beacon/core';
 import type { ProgrammerMode } from '@beacon/core';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEditTarget } from '../api/edit-target.js';
-import { programmerSetEffect } from '../api/effects-contract.js';
 import { useLiveCommand } from '../api/live-command.js';
+import { useLiveRelease } from '../api/live-holds.js';
 import { useProgrammer } from '../api/programmer.js';
 import { profileMap, useFixtures, useProfiles } from '../api/rig-queries.js';
 import { useCan } from '../api/session.js';
-import { deriveLayout, remainingProgrammerCalls } from '../lib/programmer-model.js';
+import { deriveLayout } from '../lib/programmer-model.js';
 import { useOptimisticValue } from '../lib/use-live-value.js';
 import { useFixtureSelection } from '../state/selection.js';
 import { Button } from '../ui/button.js';
@@ -24,6 +19,7 @@ import { BlindBar } from './programmer/blind.js';
 import { EffectsSection } from './programmer/effects.js';
 import { ColorSection } from './programmer/color.js';
 import { IntensitySection } from './programmer/intensity.js';
+import { LiveHoldsCard } from './programmer/live-holds-card.js';
 import { PositionSection } from './programmer/position.js';
 import { SectionFrame } from './programmer/section.js';
 import type { SectionProps } from './programmer/section.js';
@@ -65,9 +61,8 @@ function ProgrammerPanel() {
     [selection, fixtureById, profileById],
   );
 
-  // Live's own values (what a release puts back) ...
+  // Live's own values, and what the controls show: those, or what the target cue holds.
   const programmerValues = buffer?.values;
-  // ... and what the controls show: Live's, or what the target cue holds.
   const values = target.values;
   const valueCount = useMemo(
     () => Object.values(programmerValues ?? {}).reduce((n, own) => n + Object.keys(own).length, 0),
@@ -77,33 +72,11 @@ function ProgrammerPanel() {
   /** Anything the programmer holds that a record or clear would act on. */
   const hasProgrammed = valueCount > 0 || effects.length > 0;
   const blind = mode === 'blind';
-  const highlight = buffer?.highlight ?? false;
   const stepping = buffer?.stepping ?? null;
 
   // ---- actions -----------------------------------------------------------------------------
 
-  const release = async (attributes: readonly string[], fixtureIds: readonly string[]) => {
-    if (!programmerValues) return;
-    const calls = remainingProgrammerCalls(
-      programmerValues,
-      new Set(attributes),
-      new Set(fixtureIds),
-    );
-    // The server can only clear the whole programmer, so clear and put the rest back.
-    await run(programmerClear, {});
-    await Promise.all(
-      calls.map((call) =>
-        run(programmerSetAttribute, {
-          fixtureIds: call.fixtureIds,
-          attribute: call.attribute,
-          value: call.value,
-        }),
-      ),
-    );
-    // Clear takes the effects with it: put them back.
-    await Promise.all(effects.map((effect) => run(programmerSetEffect, { effect })));
-    if (highlight) await run(programmerHighlight, { on: true });
-  };
+  const releaseLive = useLiveRelease();
 
   /** Blind is only entered from elsewhere (the AI, a remote, the API): this is the way out. */
   const goLive = () => {
@@ -118,7 +91,7 @@ function ProgrammerPanel() {
     values,
     canEdit: target.editable,
     run: target.run,
-    release: (a, f) => (editingCue ? target.release(a, f) : void release(a, f)),
+    release: (a, f) => (editingCue ? target.release(a, f) : void releaseLive(a, f)),
   };
   const editsTo =
     target.blocked === 'readOnly'
@@ -142,6 +115,9 @@ function ProgrammerPanel() {
 
   return (
     <div className={panel.root}>
+      {target.kind === 'cue' ? (
+        <LiveHoldsCard selection={selection} cueNumber={target.cueNumber} canEdit={canEdit} />
+      ) : null}
       {blind && !editingCue ? (
         <div className={styles.blindBanner} role="status" data-blind="true">
           <strong>{t('programmer.blindBanner')}</strong>

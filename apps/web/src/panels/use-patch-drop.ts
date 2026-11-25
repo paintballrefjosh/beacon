@@ -9,7 +9,6 @@ import { defaultNameTemplate } from '../lib/add-fixtures.js';
 import { describeError } from '../lib/command-errors.js';
 import type { PatchDragPayload } from '../lib/patch-dnd.js';
 import type { PatchRow } from '../lib/patch-rows.js';
-import { clampStart } from '../lib/patch-universe.js';
 import { fixtureSelection } from '../state/selection.js';
 import { useToast } from '../ui/toast.js';
 import { venueProfileFor } from './add-fixtures-run.js';
@@ -37,9 +36,7 @@ export function usePatchDrop(rows: readonly PatchRow[]) {
           const row = rows.find((r) => r.id === payload.id);
           if (!row) return null;
           await run(fixturePatch, {
-            assignments: [
-              { id: row.id, universe, address: clampStart(address, Math.max(1, row.footprint)) },
-            ],
+            assignments: [{ id: row.id, universe, address }],
             allowOverlap: false,
           });
           return null;
@@ -68,7 +65,7 @@ export function usePatchDrop(rows: readonly PatchRow[]) {
           count: 1,
           name: defaultNameTemplate(profile.shortName),
           universe,
-          startAddress: clampStart(address, mode.footprint),
+          startAddress: address,
           allowOverlap: false,
         });
         fixtureSelection.set(result.fixtures.map((f) => f.id));

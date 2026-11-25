@@ -53,8 +53,8 @@ test('admin signs in, opens the 3D visualizer and creates a show', async ({ page
   await shot(page, 'output-monitor');
 
   // Show Lock toggles and shows a clear locked state.
-  await page.getByRole('button', { name: /Show Lock off/ }).click();
-  await expect(page.getByRole('button', { name: /Show Locked/ })).toHaveAttribute(
+  await page.getByRole('button', { name: /Show unlocked/ }).click();
+  await expect(page.getByRole('button', { name: /Show locked/ })).toHaveAttribute(
     'aria-pressed',
     'true',
   );

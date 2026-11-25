@@ -8,6 +8,7 @@ import {
   enttecOutputStatusSchema,
   fixtureValuesSchema,
   getCommandDefinition,
+  ignoredConsoleSchema,
   inputSourceSchema,
   inputValuesSchema,
   pcoPlanItemSchema,
@@ -130,6 +131,8 @@ export const settingsSchema = z.looseObject({
   outputs: outputConfigSchema,
   /** DMX input sources (`input.*` commands). */
   inputs: z.array(inputSourceSchema).default([]),
+  /** MIDI devices dismissed from the "console waiting to be set up" alert. */
+  'surfaces.ignoredPorts': z.array(ignoredConsoleSchema).default([]),
 });
 export type ServerSettings = z.infer<typeof settingsSchema>;
 export type SettingsPatch = Partial<

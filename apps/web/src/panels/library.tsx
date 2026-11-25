@@ -47,6 +47,10 @@ type Confirm =
   | { kind: 'deleteVenue'; profile: FixtureProfile }
   | null;
 
+/** The mode a drag carries: the one chosen in the details, kept inside the type's mode list. */
+const dragModeIndex = (wanted: number, count: number): number =>
+  Math.max(0, Math.min(wanted, count - 1));
+
 /** Fixture Library: browse the shared libraries, look at any fixture's channels, import files. */
 function LibraryPanel(props: PanelProps) {
   const { t } = useTranslation();
@@ -213,14 +217,26 @@ function LibraryPanel(props: PanelProps) {
                 type="button"
                 className={styles.item}
                 draggable={canPatch}
-                onDragStart={(event) =>
-                  writePatchDrag(event.dataTransfer, {
-                    kind: 'profile',
-                    choice: { kind: 'library', key: entry.key },
-                    modeIndex:
-                      selected?.scope === 'library' && selected.key === entry.key ? modeIndex : 0,
-                  })
-                }
+                onDragStart={(event) => {
+                  const index = dragModeIndex(
+                    selected?.scope === 'library' && selected.key === entry.key ? modeIndex : 0,
+                    entry.modes.length,
+                  );
+                  const mode = entry.modes[index];
+                  writePatchDrag(
+                    event.dataTransfer,
+                    {
+                      kind: 'profile',
+                      choice: { kind: 'library', key: entry.key },
+                      modeIndex: index,
+                    },
+                    {
+                      footprint: mode?.footprint ?? 1,
+                      label: `${entry.manufacturer} ${entry.model}`,
+                      modeName: mode?.name ?? null,
+                    },
+                  );
+                }}
                 aria-current={selected?.scope === 'library' && selected.key === entry.key}
                 onClick={() => {
                   setSelected({ scope: 'library', key: entry.key });
@@ -260,14 +276,26 @@ function LibraryPanel(props: PanelProps) {
               type="button"
               className={styles.item}
               draggable={canPatch}
-              onDragStart={(event) =>
-                writePatchDrag(event.dataTransfer, {
-                  kind: 'profile',
-                  choice: { kind: 'venue', profileId: p.id },
-                  modeIndex:
-                    selected?.scope === 'venue' && selected.profileId === p.id ? modeIndex : 0,
-                })
-              }
+              onDragStart={(event) => {
+                const index = dragModeIndex(
+                  selected?.scope === 'venue' && selected.profileId === p.id ? modeIndex : 0,
+                  p.modes.length,
+                );
+                const mode = p.modes[index];
+                writePatchDrag(
+                  event.dataTransfer,
+                  {
+                    kind: 'profile',
+                    choice: { kind: 'venue', profileId: p.id },
+                    modeIndex: index,
+                  },
+                  {
+                    footprint: mode?.footprint ?? 1,
+                    label: `${p.manufacturer} ${p.model}`,
+                    modeName: mode?.name ?? null,
+                  },
+                );
+              }}
               aria-current={selected?.scope === 'venue' && selected.profileId === p.id}
               onClick={() => {
                 setSelected({ scope: 'venue', profileId: p.id });

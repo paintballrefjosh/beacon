@@ -21,6 +21,8 @@ export interface PlanTheme {
   /** Strong outline for pale colors on a pale stage (the light theme's text color). */
   fixtureOutline: string;
   danger: string;
+  /** The color of the small "Live is holding this fixture" mark. */
+  warn: string;
   font: string;
 }
 
@@ -38,6 +40,7 @@ export const FALLBACK_THEME: PlanTheme = {
   fixtureStroke: '#9fadba',
   fixtureOutline: '#e8edf2',
   danger: '#ff6b6b',
+  warn: '#ffcf5c',
   font: 'system-ui, sans-serif',
 };
 
@@ -62,6 +65,7 @@ export function readTheme(element: Element): PlanTheme {
     fixtureStroke: get('--text-muted', FALLBACK_THEME.fixtureStroke),
     fixtureOutline: get('--text', FALLBACK_THEME.fixtureOutline),
     danger: get('--danger', FALLBACK_THEME.danger),
+    warn: get('--warn', FALLBACK_THEME.warn),
     font: get('--font-sans', FALLBACK_THEME.font),
   };
 }
@@ -123,6 +127,8 @@ export interface RenderFixture {
   glyph: Glyph;
   label: string;
   selected: boolean;
+  /** Live (the programmer) holds values on this fixture: it gets a small "L" mark. */
+  liveHeld?: boolean;
   /** What the fixture is doing (Live) or would do (Preview); absent = a plain static symbol. */
   look?: FixtureLook;
   /** Where a moving head points; computed by the caller from `look` and the fixture rotation. */
@@ -483,6 +489,37 @@ function drawGlyph(ctx: CanvasRenderingContext2D, scene: Scene, fixture: RenderF
   return radius * (glyph.kind === 'moving' ? 1.7 : 1);
 }
 
+/**
+ * The quiet mark for a fixture Live is holding: a dashed ring around the symbol and a small "L"
+ * badge at its upper right. Live has priority over cues, so these ignore what a cue says.
+ */
+function drawLiveMark(ctx: CanvasRenderingContext2D, scene: Scene, fixture: RenderFixture): void {
+  const { view, theme } = scene;
+  const c = worldToScreen(view, fixture);
+  const radius = glyphRadiusPx(fixture.glyph, view.scale);
+  ctx.save();
+  ctx.strokeStyle = theme.warn;
+  ctx.lineWidth = 1.5;
+  ctx.setLineDash([3, 3]);
+  ctx.beginPath();
+  ctx.arc(c.x, c.y, radius + 4, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  const bx = c.x + (radius + 4) * 0.72;
+  const by = c.y - (radius + 4) * 0.72;
+  ctx.fillStyle = theme.bg;
+  ctx.beginPath();
+  ctx.arc(bx, by, 6.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = theme.warn;
+  ctx.font = `800 9px ${theme.font}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('L', bx, by + 0.5);
+  ctx.restore();
+}
+
 /** Draw the whole plan. Pure with respect to the scene: call it whenever the scene changed. */
 export function drawPlan(ctx: CanvasRenderingContext2D, scene: Scene): void {
   const { width, height, theme, view, plan } = scene;
@@ -506,6 +543,7 @@ export function drawPlan(ctx: CanvasRenderingContext2D, scene: Scene): void {
   }
   for (const fixture of visible) drawGlow(ctx, scene, fixture);
   for (const fixture of visible) extents.set(fixture.id, drawGlyph(ctx, scene, fixture));
+  for (const fixture of visible) if (fixture.liveHeld) drawLiveMark(ctx, scene, fixture);
 
   if (scene.labels && view.scale >= LABEL_MIN_SCALE) {
     const culler = new LabelCuller();

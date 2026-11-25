@@ -53,6 +53,8 @@ export interface PlanCanvasProps {
    * store changes, without React re-rendering. `null` draws plain static symbols.
    */
   looks?: FixtureLookStore | null;
+  /** Fixtures Live holds values on: drawn with a small "L" mark, in Live and in Preview. */
+  liveHeld?: ReadonlySet<string>;
   /** `live` or `preview`; exposed as `data-mode` for styling and tests. */
   mode?: 'live' | 'preview';
 }
@@ -239,6 +241,7 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(
           label: labelFor(fixture, current.plan.labels),
           selected: selected.has(item.id),
         };
+        if (current.liveHeld?.has(item.id)) render.liveHeld = true;
         const look = looks?.get(item.id);
         if (look) {
           render.look = look;

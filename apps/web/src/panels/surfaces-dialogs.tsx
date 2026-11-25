@@ -47,6 +47,14 @@ export function pairedOutput(
 
 type Kind = 'midi' | 'osc';
 
+/** What the add-surface dialog starts with when it is opened for a particular device. */
+export interface SurfacePrefill {
+  name: string;
+  inputName?: string | undefined;
+  outputName?: string | undefined;
+  templateId?: string | undefined;
+}
+
 export interface SurfaceDialogProps {
   open: boolean;
   onClose: () => void;
@@ -54,6 +62,8 @@ export interface SurfaceDialogProps {
   templates: readonly SurfaceTemplate[];
   /** Edit this surface instead of adding one. */
   surface?: SurfaceView | undefined;
+  /** Start a new surface with these (a plugged-in device waiting to be set up). */
+  prefill?: SurfacePrefill | undefined;
   onSaved: (surface: Surface, created: boolean) => void;
 }
 
@@ -66,17 +76,19 @@ const validPort = (value: number | undefined): boolean =>
 
 /** Add a MIDI device or OSC endpoint (or change one). */
 export function SurfaceDialog(props: SurfaceDialogProps) {
-  const { open, onClose, ports, templates, surface, onSaved } = props;
+  const { open, onClose, ports, templates, surface, prefill, onSaved } = props;
   const { t } = useTranslation();
   const midiUsable = ports?.midi.available ?? false;
   const editing = surface !== undefined;
 
-  const [kind, setKind] = useState<Kind>(surface?.kind ?? (midiUsable ? 'midi' : 'osc'));
-  const [name, setName] = useState(surface?.name ?? '');
-  const [nameTouched, setNameTouched] = useState(editing);
-  const [input, setInput] = useState(surface?.midi?.inputName ?? '');
-  const [output, setOutput] = useState(surface?.midi?.outputName ?? '');
-  const [templateId, setTemplateId] = useState(surface?.templateId ?? '');
+  const [kind, setKind] = useState<Kind>(
+    surface?.kind ?? (prefill ? 'midi' : midiUsable ? 'midi' : 'osc'),
+  );
+  const [name, setName] = useState(surface?.name ?? prefill?.name ?? '');
+  const [nameTouched, setNameTouched] = useState(editing || prefill !== undefined);
+  const [input, setInput] = useState(surface?.midi?.inputName ?? prefill?.inputName ?? '');
+  const [output, setOutput] = useState(surface?.midi?.outputName ?? prefill?.outputName ?? '');
+  const [templateId, setTemplateId] = useState(surface?.templateId ?? prefill?.templateId ?? '');
   const [listenPort, setListenPort] = useState(String(surface?.osc?.listenPort ?? 8000));
   const [feedbackHost, setFeedbackHost] = useState(surface?.osc?.feedbackHost ?? '');
   const [feedbackPort, setFeedbackPort] = useState(

@@ -23,6 +23,10 @@ export interface PreviewRange {
   universe: number;
   start: number;
   end: number;
+  /** The name the fixture will get, drawn in its first cell as a pending label. */
+  label?: string;
+  /** The whole run is unusable (it runs past address 512): outline it as a conflict. */
+  bad?: boolean;
 }
 
 type Listener = () => void;
@@ -86,7 +90,9 @@ export const patchAddStore = {
         (r, i) =>
           r.universe === ranges[i]?.universe &&
           r.start === ranges[i]?.start &&
-          r.end === ranges[i]?.end,
+          r.end === ranges[i]?.end &&
+          r.label === ranges[i]?.label &&
+          r.bad === ranges[i]?.bad,
       )
     ) {
       return;
