@@ -78,6 +78,12 @@ note the version.
 - [ ] Recording presets with several cuelists controlling the same fixture: the level before the
       masters is estimated. Making it exact needs the engine to publish pre-master values.
 
+- [ ] Art-Net Devices: programming a node (ArtAddress) changes the device permanently, and changing
+      its net/sub-net moves every port on it. Should Beacon remember the old address and offer
+      Restore? Should it need its own permission instead of output settings?
+- [ ] Pause: add it to the ProPresenter trigger actions and the Service panel? Give it a keyboard
+      shortcut?
+
 ## Small fixes
 
 - [ ] Fixture Controls: the Position pad overflows below about 175px panel width
