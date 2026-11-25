@@ -108,8 +108,9 @@ test('AI review: toast, badges, review panel, preview, approve and reject', asyn
 
   // Preview this change: the 2D plan opens in Preview on that cue; the output stays dark.
   await page.getByRole('button', { name: 'Preview this change' }).click();
-  await expect(page.getByTestId('plan-preview-badge')).toBeVisible();
-  await expect(page.getByTestId('plan-preview-label')).toContainText('Cue 4');
+  await expect(page.getByTestId('plan-view-label')).toHaveAttribute('data-state', 'requested');
+  await expect(page.getByTestId('plan-view-label')).toContainText('Cue 4');
+  await expect(page.getByTestId('plan-view-label-show-stage')).toBeVisible();
   await expect
     .poll(async () =>
       page

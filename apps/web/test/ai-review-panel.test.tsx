@@ -65,10 +65,10 @@ function setup() {
 
 beforeEach(() => {
   cueFocus.clear();
-  planPreviewRequest.take();
+  planPreviewRequest.clear();
 });
 afterEach(() => {
-  planPreviewRequest.take();
+  planPreviewRequest.clear();
 });
 
 const itemButton = (cue: string) =>
@@ -233,7 +233,10 @@ describe('AI Review panel', () => {
     await user.click(await screen.findByRole('button', { name: 'Preview this change' }));
     expect(open).toHaveBeenCalledWith('plan2d');
     expect(cueFocus.get().cueId).toBe(program.cuelists[0]?.cues[2]?.id);
-    expect(planPreviewRequest.take()).toBe(true);
+    expect(planPreviewRequest.get()).toEqual({
+      cuelistId: program.cuelists[0]?.id,
+      cueId: program.cuelists[0]?.cues[2]?.id,
+    });
     // Previewing is a read: no command was sent.
     expect(program.calls).toHaveLength(0);
   });

@@ -36,17 +36,33 @@ const list = async (h: Harness): Promise<RoomObject[]> =>
 const create = async (h: Harness, ...objects: Record<string, unknown>[]): Promise<RoomObject[]> =>
   (await h.ok<{ objects: RoomObject[] }>('room.create', { objects })).objects;
 
+/** A harness whose room is empty: the seeded stage and captions are deleted first. */
+async function emptyRoom(): Promise<Harness> {
+  const h = await harness();
+  const seeded = await list(h);
+  await h.ok('room.delete', { ids: seeded.map((o) => o.id) });
+  return h;
+}
+
 describe('room objects', () => {
-  it('starts empty, needs an open show, and everyone with show.view can read', async () => {
+  it('starts with the stage and its UPSTAGE / AUDIENCE captions, needs an open show, and everyone with show.view can read', async () => {
     const h = await harness();
-    expect(await list(h)).toEqual([]);
+    const seeded = await list(h);
+    expect(seeded.map((o) => [o.type, o.name])).toEqual([
+      ['stage', ''],
+      ['label', 'UPSTAGE'],
+      ['label', 'AUDIENCE'],
+    ]);
+    expect(seeded[0]).toMatchObject({ x: 0, y: 6, widthM: 20, depthM: 12, heightM: 0 });
+    expect(seeded[1]).toMatchObject({ x: 0, y: 12.55 });
+    expect(seeded[2]).toMatchObject({ x: 0, y: -0.55 });
     expect((await h.get('/room-objects', h.operator.cookie)).status).toBe(200);
     const closed = await harness({ openShow: false });
     expect((await closed.get('/room-objects')).status).toBe(409);
   });
 
   it('creates objects with defaults, ids and a drawing order that puts new ones on top', async () => {
-    const h = await harness();
+    const h = await emptyRoom();
     const [riser, vocal] = await create(h, rect(), person('Vocal 1', -1));
     expect(riser).toMatchObject({
       type: 'rectangle',
@@ -63,7 +79,7 @@ describe('room objects', () => {
   });
 
   it('validates the shape of each type', async () => {
-    const h = await harness();
+    const h = await emptyRoom();
     const bad = [
       // a line has exactly two points
       { ...rect(), type: 'line' },
@@ -88,7 +104,7 @@ describe('room objects', () => {
   });
 
   it('derives the size of lines and chair rows', async () => {
-    const h = await harness();
+    const h = await emptyRoom();
     const [line, row] = await create(
       h,
       {
@@ -128,7 +144,7 @@ describe('room objects', () => {
   });
 
   it('updates fields and clears color and elevation with null', async () => {
-    const h = await harness();
+    const h = await emptyRoom();
     const [truss] = await create(h, {
       type: 'truss',
       name: 'Front truss',
@@ -155,7 +171,7 @@ describe('room objects', () => {
   });
 
   it('moves and rotates a multi-selection in one step, and undoes it', async () => {
-    const h = await harness();
+    const h = await emptyRoom();
     const objects = await create(h, rect(), person('Vocal 1', -1), person('Vocal 2', 1));
     const ids = objects.map((o) => o.id);
     h.clock.now += 5000;
@@ -185,7 +201,7 @@ describe('room objects', () => {
   });
 
   it('merges drags within the coalescing window into one undo step', async () => {
-    const h = await harness();
+    const h = await emptyRoom();
     const [object] = await create(h, rect());
     h.clock.now += 5000;
     await h.ok('room.move', { moves: [{ id: object?.id, x: 1 }] });
@@ -195,7 +211,7 @@ describe('room objects', () => {
   });
 
   it('deletes, undoes the delete and the create', async () => {
-    const h = await harness();
+    const h = await emptyRoom();
     const objects = await create(h, rect(), person('Vocal 1', 0));
     await h.ok('room.delete', { ids: [objects[0]?.id] });
     expect((await list(h)).map((o) => o.name)).toEqual(['Vocal 1']);
@@ -207,7 +223,7 @@ describe('room objects', () => {
   });
 
   it('refuses to move, change or delete a locked object until it is unlocked', async () => {
-    const h = await harness();
+    const h = await emptyRoom();
     const [object] = await create(h, rect({ locked: true }));
     const id = object?.id;
     expect((await h.run('room.move', { moves: [{ id, x: 3 }] })).status).toBe(409);
@@ -221,7 +237,7 @@ describe('room objects', () => {
   });
 
   it('is atomic: one bad item changes nothing', async () => {
-    const h = await harness();
+    const h = await emptyRoom();
     const [a, b] = await create(h, rect(), rect({ name: 'B', locked: true }));
     const res = await h.run('room.move', {
       moves: [
@@ -234,7 +250,7 @@ describe('room objects', () => {
   });
 
   it('needs patch.edit (read-only roles can look but not change) and respects Show Lock', async () => {
-    const h = await harness();
+    const h = await emptyRoom();
     const [object] = await create(h, rect());
     for (const who of [h.operator, h.programmer]) {
       const as = { cookie: who.cookie };
@@ -257,7 +273,7 @@ describe('room objects', () => {
   });
 
   it('is readable through the MCP describe_rig data and resource', async () => {
-    const h = await harness();
+    const h = await emptyRoom();
     await create(h, person('Vocal 1', 0));
     const { readResource } = await import('../src/mcp/resources.js');
     const actor = { kind: 'user', id: h.admin.userId, name: 'a', role: 'admin' } as never;
@@ -287,11 +303,82 @@ describe('room objects migration', () => {
     });
     expect(upgraded.migration).toMatchObject({ from: 5, to: VENUE_MIGRATIONS.length });
     expect(upgraded.db.prepare('SELECT COUNT(*) AS n FROM groups').get()).toEqual({ n: 1 });
-    expect(upgraded.db.prepare('SELECT COUNT(*) AS n FROM room_objects').get()).toEqual({ n: 0 });
+    // The upgrade seeds the stage and its two captions (and nothing else).
+    expect(upgraded.db.prepare('SELECT COUNT(*) AS n FROM room_objects').get()).toEqual({ n: 3 });
     upgraded.db
       .prepare('INSERT INTO room_objects (id, data) VALUES (?, ?)')
       .run('o1', JSON.stringify({ id: 'o1', order: 7 }));
-    expect(upgraded.db.prepare('SELECT z_order FROM room_objects').get()).toEqual({ z_order: 7 });
+    expect(upgraded.db.prepare('SELECT z_order FROM room_objects WHERE id = ?').get('o1')).toEqual({
+      z_order: 7,
+    });
+    upgraded.db.close();
+  });
+});
+
+describe('stage migration (version 7)', () => {
+  const objectsOf = (db: { prepare(sql: string): { all(): unknown[] } }) =>
+    (db.prepare('SELECT data FROM room_objects ORDER BY z_order').all() as { data: string }[]).map(
+      (row) => JSON.parse(row.data) as RoomObject,
+    );
+  const open = (path: string, version: number, dir: string) =>
+    openDatabase(path, {
+      kind: 'venue',
+      migrations: VENUE_MIGRATIONS.slice(0, version),
+      backupDir: join(dir, 'backups'),
+    });
+
+  it('turns the plan box and captions of an existing venue into objects, once', () => {
+    const dir = makeTempDir();
+    const path = join(dir, 'venue.sqlite');
+    const old = open(path, 6, dir);
+    old.db
+      .prepare("INSERT INTO plan (id, data) VALUES ('v1', ?)")
+      .run(JSON.stringify({ id: 'v1', widthM: 30, depthM: 10, gridM: 1 }));
+    old.db.close();
+
+    const upgraded = open(path, VENUE_MIGRATIONS.length, dir);
+    expect(upgraded.migration).toMatchObject({ from: 6, to: 7 });
+    const [stage, upstage, audience] = objectsOf(upgraded.db);
+    expect(stage).toMatchObject({
+      type: 'stage',
+      x: 0,
+      y: 5,
+      widthM: 30,
+      depthM: 10,
+      heightM: 0,
+      rotationDeg: 0,
+      locked: false,
+    });
+    expect(upstage).toMatchObject({ type: 'label', name: 'UPSTAGE', x: 0 });
+    expect(audience).toMatchObject({ type: 'label', name: 'AUDIENCE', x: 0 });
+    // Above the upstage edge and below the downstage edge, text behind everything else.
+    expect(upstage?.y).toBeGreaterThan(10);
+    expect(audience?.y).toBeLessThan(0);
+    expect(stage?.order).toBeLessThan(upstage?.order ?? 0);
+
+    // The user deletes them all; opening the file again never puts them back.
+    upgraded.db.prepare('DELETE FROM room_objects').run();
+    upgraded.db.close();
+    const again = open(path, VENUE_MIGRATIONS.length, dir);
+    expect(again.migration).toMatchObject({ from: 7, to: 7 });
+    expect(objectsOf(again.db)).toEqual([]);
+    again.db.close();
+  });
+
+  it('uses the default 20 x 12 stage without a plan, and sits behind existing objects', () => {
+    const dir = makeTempDir();
+    const path = join(dir, 'venue.sqlite');
+    const old = open(path, 6, dir);
+    old.db
+      .prepare('INSERT INTO room_objects (id, data) VALUES (?, ?)')
+      .run('o1', JSON.stringify({ id: 'o1', type: 'person', order: -4 }));
+    old.db.close();
+    const upgraded = open(path, VENUE_MIGRATIONS.length, dir);
+    const objects = objectsOf(upgraded.db);
+    expect(objects).toHaveLength(4);
+    expect(objects[0]).toMatchObject({ type: 'stage', y: 6, widthM: 20, depthM: 12 });
+    expect(Math.max(...objects.slice(0, 3).map((o) => o.order))).toBeLessThan(-4);
+    expect(objects[3]?.id).toBe('o1');
     upgraded.db.close();
   });
 });

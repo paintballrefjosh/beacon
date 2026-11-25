@@ -113,7 +113,7 @@ const describeRig = defineTool({
         }),
       )
       .describe(
-        'Set pieces drawn on the plan and in 3D (people, trusses, risers, chairs...); empty when none. Full details: the beacon://room resource.',
+        'Set pieces drawn on the plan and in 3D (the stage deck of type "stage", people, trusses, risers, chairs...), including the UPSTAGE / AUDIENCE text labels; empty when none. `venue.stage` is the box around the stage decks. Full details: the beacon://room resource.',
       ),
   }),
   run(input, env) {
@@ -133,7 +133,7 @@ const describeRig = defineTool({
 
     const lines: string[] = [];
     lines.push(
-      `Venue "${rig.venue.name}", show "${rig.show.name}". Stage ${rig.plan.widthM} m wide x ${rig.plan.depthM} m deep. ${COORDINATES}`,
+      `Venue "${rig.venue.name}", show "${rig.show.name}". Stage ${Math.round(rig.plan.widthM * 100) / 100} m wide x ${Math.round(rig.plan.depthM * 100) / 100} m deep. ${COORDINATES}`,
     );
     lines.push(`${plural(rig.fixtures.length, 'fixture')} in ${plural(types.size, 'type')}:`);
     for (const [name, t] of types) {

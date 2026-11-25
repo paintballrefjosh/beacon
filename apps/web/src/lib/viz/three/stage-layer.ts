@@ -1,6 +1,5 @@
 import type { PlanBackground } from '@beacon/core';
 import {
-  BoxGeometry,
   BufferGeometry,
   DoubleSide,
   Float32BufferAttribute,
@@ -14,10 +13,9 @@ import {
   TextureLoader,
 } from 'three';
 import type { Texture } from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { venueToThree } from '../coords.js';
 import type { SceneContext, SceneLayer } from './layer.js';
-import { ResourceBag, createTextTexture } from './resources.js';
+import { ResourceBag } from './resources.js';
 
 export interface StagePlan {
   widthM: number;
@@ -26,12 +24,7 @@ export interface StagePlan {
   background?: PlanBackground | undefined;
 }
 
-export interface StageLabels {
-  upstage: string;
-  audience: string;
-}
-
-/** The floor drawn under the stage (`venueSceneSchema.floor`). */
+/** The floor under the room (`venueSceneSchema.floor`); the stage objects use it too. */
 export interface StageFloor {
   visible: boolean;
   /** `#rrggbb` deck color; unset keeps the default dark deck. */
@@ -59,11 +52,19 @@ export const STAGE_COLORS = {
 
 const MAX_GRID_LINES = 160;
 
+/** A rectangle on the floor, venue meters. */
+export interface FloorExtent {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+}
+
 /**
- * The floor: a large dark house floor, the stage deck, a grid at the plan's grid size, the
- * stage edge (the downstage / audience edge in amber), flat UPSTAGE and AUDIENCE labels, an
- * axes hint at the origin and the 2D plan's background image as a floor texture (placed,
- * scaled and rotated like the plan draws it).
+ * The floor: a large dark house floor, a grid at the plan's grid size over the area the room
+ * and the fixtures occupy, an axes hint at the origin and the 2D plan's background image as a
+ * floor texture (placed, scaled and rotated like the plan draws it). The stage deck and the
+ * UPSTAGE / AUDIENCE captions are room objects now (`RoomObjectsLayer`).
  */
 export class StageLayer implements SceneLayer {
   readonly id = 'stage';
@@ -72,7 +73,7 @@ export class StageLayer implements SceneLayer {
   readonly #loadTexture: TextureSource;
   #context: SceneContext | null = null;
   #plan: StagePlan | null = null;
-  #labels: StageLabels = { upstage: '', audience: '' };
+  #extent: FloorExtent | null = null;
   #floor: StageFloor = { visible: true };
   #backgroundKey = '';
   #disposed = false;
@@ -91,21 +92,30 @@ export class StageLayer implements SceneLayer {
     this.#rebuild();
   }
 
+  /** The plan's default view area (used when the venue has neither room objects nor fixtures). */
   get size(): { widthM: number; depthM: number } {
     return { widthM: this.#plan?.widthM ?? 20, depthM: this.#plan?.depthM ?? 12 };
   }
 
-  /** Show or hide the house floor and deck, and recolor the deck. */
-  setFloor(floor: StageFloor): void {
-    if (floor.visible === this.#floor.visible && floor.color === this.#floor.color) return;
-    this.#floor = { visible: floor.visible, color: floor.color };
+  /** The area the grid covers; `null` uses the plan's default view area. */
+  setExtent(extent: FloorExtent | null): void {
+    const same =
+      extent === this.#extent ||
+      (extent !== null &&
+        this.#extent !== null &&
+        extent.minX === this.#extent.minX &&
+        extent.maxX === this.#extent.maxX &&
+        extent.minY === this.#extent.minY &&
+        extent.maxY === this.#extent.maxY);
+    if (same) return;
+    this.#extent = extent;
     this.#rebuild();
   }
 
-  setLabels(labels: StageLabels): void {
-    if (labels.upstage === this.#labels.upstage && labels.audience === this.#labels.audience)
-      return;
-    this.#labels = labels;
+  /** Show or hide the house floor. */
+  setFloor(floor: StageFloor): void {
+    if (floor.visible === this.#floor.visible && floor.color === this.#floor.color) return;
+    this.#floor = { visible: floor.visible, color: floor.color };
     this.#rebuild();
   }
 
@@ -114,8 +124,7 @@ export class StageLayer implements SceneLayer {
     this.#plan = plan;
     const structural =
       !prev ||
-      prev.widthM !== plan.widthM ||
-      prev.depthM !== plan.depthM ||
+      (this.#extent === null && (prev.widthM !== plan.widthM || prev.depthM !== plan.depthM)) ||
       prev.gridM !== plan.gridM;
     if (structural) this.#rebuild();
     this.#setBackground(plan.background, backgroundUrl);
@@ -130,34 +139,36 @@ export class StageLayer implements SceneLayer {
   #rebuild(): void {
     if (!this.#plan) return;
     this.#clear(this.#content);
-    const { widthM, depthM, gridM } = this.#plan;
-    const span = Math.max(widthM, depthM);
+    const { gridM } = this.#plan;
+    const extent = this.#extent ?? {
+      minX: -this.#plan.widthM / 2,
+      maxX: this.#plan.widthM / 2,
+      minY: 0,
+      maxY: this.#plan.depthM,
+    };
+    const span = Math.max(extent.maxX - extent.minX, extent.maxY - extent.minY, 1);
     const content = this.#content;
     const res = this.#resources;
 
-    // Floors.
-    const house = res.track(new PlaneGeometry(span * 6, span * 6));
+    // The house floor (the stage deck is a room object).
+    const house = res.track(new PlaneGeometry(span * 6 + 60, span * 6 + 60));
     house.rotateX(-Math.PI / 2);
-    const floor = this.#floor;
     const houseMesh = new Mesh(
       house,
       res.track(new MeshBasicMaterial({ color: STAGE_COLORS.house })),
     );
     houseMesh.position.y = -0.01;
     houseMesh.name = 'house-floor';
-    const deck = res.track(new PlaneGeometry(widthM, depthM));
-    deck.rotateX(-Math.PI / 2);
-    const deckMesh = new Mesh(
-      deck,
-      res.track(new MeshBasicMaterial({ color: floor.color ?? STAGE_COLORS.stage })),
-    );
-    deckMesh.position.set(...venueToThree(0, depthM / 2, 0.0));
-    deckMesh.name = 'stage-deck';
-    if (floor.visible) content.add(houseMesh, deckMesh);
+    if (this.#floor.visible) content.add(houseMesh);
 
-    // Grid over the deck (a coarser step when the plan grid is very fine).
+    // Grid over the occupied area, on whole steps so a line always passes through the origin
+    // (a coarser step when the plan grid is very fine).
     let step = gridM;
-    while (Math.max(widthM, depthM) / step > MAX_GRID_LINES) step *= 2;
+    while (span / step > MAX_GRID_LINES) step *= 2;
+    const i0 = Math.floor(extent.minX / step - 1e-9);
+    const i1 = Math.ceil(extent.maxX / step + 1e-9);
+    const j0 = Math.floor(extent.minY / step - 1e-9);
+    const j1 = Math.ceil(extent.maxY / step + 1e-9);
     const minor: number[] = [];
     const major: number[] = [];
     const push = (target: number[], x0: number, y0: number, x1: number, y1: number) => {
@@ -165,44 +176,17 @@ export class StageLayer implements SceneLayer {
       const b = venueToThree(x1, y1, 0.004);
       target.push(...a, ...b);
     };
-    const half = widthM / 2;
-    for (let i = 0; i * step <= half + 1e-6; i++) {
-      const x = i * step;
-      const target = i % 5 === 0 ? major : minor;
-      push(target, x, 0, x, depthM);
-      if (i > 0) push(target, -x, 0, -x, depthM);
+    for (let i = i0; i <= i1; i++) {
+      push(i % 5 === 0 ? major : minor, i * step, j0 * step, i * step, j1 * step);
     }
-    for (let j = 0; j * step <= depthM + 1e-6; j++) {
-      push(j % 5 === 0 ? major : minor, -half, j * step, half, j * step);
+    for (let j = j0; j <= j1; j++) {
+      push(j % 5 === 0 ? major : minor, i0 * step, j * step, i1 * step, j * step);
     }
     content.add(this.#lines(minor, STAGE_COLORS.grid), this.#lines(major, STAGE_COLORS.gridMajor));
-
-    // Edge: thin slabs around the deck; the downstage edge is amber.
-    const slab = (w: number, d: number, x: number, y: number) => {
-      const box = new BoxGeometry(w, 0.06, d);
-      box.translate(...venueToThree(x, y, 0.03));
-      return box;
-    };
-    const t = 0.08;
-    const side = res.track(
-      mergeGeometries([
-        slab(widthM + t, t, 0, depthM + t / 2),
-        slab(t, depthM, -half - t / 2, depthM / 2),
-        slab(t, depthM, half + t / 2, depthM / 2),
-      ]),
-    );
-    content.add(new Mesh(side, res.track(new MeshBasicMaterial({ color: STAGE_COLORS.edge }))));
-    const front = res.track(slab(widthM + t, t, 0, -t / 2));
-    content.add(
-      new Mesh(front, res.track(new MeshBasicMaterial({ color: STAGE_COLORS.downstageEdge }))),
-    );
 
     // Axes hint at the origin: x red, upstage (y) green, up (z) blue.
     content.add(this.#axes());
 
-    // Flat labels, readable from the audience.
-    if (this.#labels.upstage) content.add(this.#floorLabel(this.#labels.upstage, 0, depthM + 1.1));
-    if (this.#labels.audience) content.add(this.#floorLabel(this.#labels.audience, 0, -1.3));
     this.#context?.requestRender();
   }
 
@@ -233,26 +217,6 @@ export class StageLayer implements SceneLayer {
     geometry.setAttribute('position', new Float32BufferAttribute(points, 3));
     geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
     return new LineSegments(geometry, res.track(new LineBasicMaterial({ vertexColors: true })));
-  }
-
-  #floorLabel(text: string, venueX: number, venueY: number): Mesh {
-    const res = this.#resources;
-    const made = createTextTexture(text, { color: '#7d8b98', height: 96, weight: '600' });
-    const height = 0.7;
-    const geometry = res.track(new PlaneGeometry(height * (made?.aspect ?? 4), height));
-    geometry.rotateX(-Math.PI / 2);
-    const material = res.track(
-      new MeshBasicMaterial({
-        transparent: true,
-        depthWrite: false,
-        opacity: made ? 0.9 : 0,
-        ...(made ? { map: res.track(made.texture) } : {}),
-      }),
-    );
-    const mesh = new Mesh(geometry, material);
-    mesh.position.set(...venueToThree(venueX, venueY, 0.012));
-    mesh.name = 'floor-label';
-    return mesh;
   }
 
   /** The plan's background image as a floor texture, placed like the plan draws it. */

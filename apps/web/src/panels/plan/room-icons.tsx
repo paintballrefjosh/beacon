@@ -19,6 +19,12 @@ export const SelectToolIcon = makeIcon(
   </>,
 );
 
+const stage = makeIcon(
+  <>
+    <rect x="3" y="4.5" width="18" height="11" rx="0.8" />
+    <path d="M3 15.5l-1.5 4h21l-1.5-4" />
+  </>,
+);
 const rectangle = makeIcon(<rect x="4" y="7" width="16" height="10" rx="1" />);
 const ellipse = makeIcon(<ellipse cx="12" cy="12" rx="8" ry="5.5" />);
 const line = makeIcon(
@@ -124,6 +130,7 @@ const label = makeIcon(
 
 /** The icon of each room object type. */
 export const ROOM_TYPE_ICONS: Readonly<Record<RoomObjectType, IconComponent>> = {
+  stage,
   rectangle,
   ellipse,
   line,

@@ -322,11 +322,9 @@ test('M9 exit: the 3D room render matches a programmed cue in Live and Preview',
   expect(isNear(live[MOVER_BASE + 1] ?? 0, Math.round((0.5 + 30 / 270) * 255), 1)).toBe(true);
 
   // ---- Preview: focus cue 2 without GO --------------------------------------------------------
-  await page.getByTestId('viz-mode-preview').click();
-  await expect(page.getByTestId('viz-preview-badge')).toHaveText('PREVIEW');
   await page.locator('[role="row"][data-number="2"]').getByRole('gridcell').first().click();
-  await expect(page.getByTestId('viz-preview-label')).toHaveText(
-    'Preview: Looks — Cue 2 Blue half',
+  await expect(page.getByTestId('viz-view-label')).toHaveText(
+    'Cue 2 Blue half · Looks — not on stage',
   );
   await expect
     .poll(async () => (await fixtureNo(page, 1)).intensity, { timeout: 15_000 })
@@ -364,7 +362,8 @@ test('M9 exit: the 3D room render matches a programmed cue in Live and Preview',
   await shot(page, 'preview-dark-cue2-top');
 
   // ---- Back to Live: cue 1 again -----------------------------------------------------------
-  await page.getByTestId('viz-mode-live').click();
+  await page.getByRole('tablist', { name: 'Cuelists' }).getByRole('tab', { name: 'Live' }).click();
+  await expect(page.getByTestId('viz-view-label')).toHaveText('On stage');
   await expect
     .poll(async () => (await fixtureNo(page, 1)).color[0], { timeout: 15_000 })
     .toBeGreaterThan(0.95);

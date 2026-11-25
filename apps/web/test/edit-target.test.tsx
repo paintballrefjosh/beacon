@@ -299,8 +299,7 @@ const row = (number: string) => {
 const bannerTexts = () => screen.getAllByTestId('edit-target-text').map((node) => node.textContent);
 const swatch = (name: string) =>
   within(screen.getByRole('group', { name: /swatches/ })).getByRole('button', { name });
-const planMode = (name: 'Live' | 'Preview') =>
-  within(screen.getByRole('group', { name: 'Plan view' })).getByRole('button', { name });
+const planView = () => screen.getByTestId('plan-view-label');
 const cueCalls = (program: FakeProgram) => program.callsOf('cue.setValues');
 const programmerCalls = (program: FakeProgram) =>
   program.calls.filter((c) => c.name.startsWith('programmer.'));
@@ -317,8 +316,8 @@ describe('editing the selected cue from the Programmer', () => {
     fireEvent.click(swatch('Red'));
     await waitFor(() => expect(program.callsOf('programmer.setColor')).toHaveLength(1));
     expect(cueCalls(program)).toHaveLength(0);
-    // The plan stays on Live: nothing is being previewed.
-    expect(planMode('Live')).toHaveAttribute('aria-pressed', 'true');
+    // The plan shows the stage: nothing else is being shown.
+    expect(planView()).toHaveAttribute('data-state', 'stage');
   });
 
   it('a selected cue takes the edits, the plan previews it and the programmer stays untouched', async () => {
@@ -331,9 +330,9 @@ describe('editing the selected cue from the Programmer', () => {
       expect(new Set(bannerTexts())).toEqual(new Set(['Editing Cue 5 · Worship Set (not live)'])),
     );
     expect(screen.getByTestId('edits-to')).toHaveTextContent('→ Cue 5');
-    // The plan went to Preview by itself.
-    expect(planMode('Preview')).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByTestId('plan-preview-badge')).toBeInTheDocument();
+    // The plan shows that cue by itself, and says it is not on stage.
+    await waitFor(() => expect(planView()).toHaveAttribute('data-state', 'cue'));
+    expect(planView()).toHaveTextContent('not on stage');
 
     fireEvent.click(swatch('Red'));
     await waitFor(() => expect(cueCalls(program)).toHaveLength(1));
@@ -463,8 +462,8 @@ describe('editing the selected cue from the Programmer', () => {
     fireEvent.click(swatch('Red'));
     await waitFor(() => expect(program.callsOf('programmer.setColor')).toHaveLength(1));
     expect(cueCalls(program)).toHaveLength(0);
-    // The plan goes back to Live by itself.
-    expect(planMode('Live')).toHaveAttribute('aria-pressed', 'true');
+    // The plan goes back to the stage by itself.
+    await waitFor(() => expect(planView()).toHaveAttribute('data-state', 'stage'));
   });
 
   it('switching to another cue edits that cue, nothing is carried over', async () => {
@@ -499,7 +498,7 @@ describe('who may edit a cue', () => {
       ),
     );
     expect(screen.getAllByText('You can look but not edit').length).toBeGreaterThan(0);
-    expect(screen.getByTestId('plan-preview-badge')).toBeInTheDocument();
+    await waitFor(() => expect(planView()).toHaveAttribute('data-state', 'cue'));
   });
 
   it('Show Lock keeps the cue as it is', async () => {

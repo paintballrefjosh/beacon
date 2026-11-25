@@ -7,6 +7,7 @@ import { useAuth } from '../src/api/session.js';
 import { changeAffectsPreview, previewKey } from '../src/api/plan-preview.js';
 import { plan2dPanel } from '../src/panels/plan2d.js';
 import { cueFocus } from '../src/state/cue-focus.js';
+import { editTarget } from '../src/state/edit-target.js';
 import { planPreviewRequest } from '../src/state/plan-preview-request.js';
 import { fixtureSelection } from '../src/state/selection.js';
 import { FakeSocket, fakeClient, makeMe, renderWithProviders } from './helpers.js';
@@ -43,6 +44,8 @@ beforeAll(() => {
 afterEach(() => {
   fixtureSelection.clear();
   cueFocus.clear();
+  editTarget.reset();
+  planPreviewRequest.clear();
 });
 
 function Authed({ children }: { children: ReactNode }) {
@@ -74,7 +77,7 @@ function previewOf(cueId: string, number: string, a: number, b: number, merged =
 
 type Call = { method: string; path: string; query?: Record<string, unknown> };
 
-function setup() {
+function setup(setupOptions: { blind?: boolean; activeCueId?: string | null } = {}) {
   const calls: Call[] = [];
   const command = vi.fn(() => Promise.resolve({}));
   const socket = new FakeSocket();
@@ -99,6 +102,42 @@ function setup() {
       if (path === '/preview/programmer') {
         return Promise.resolve({ ...previewOf('', '', 0.75, 0), cuelistId: null, cueId: null });
       }
+      if (path === '/programmer') {
+        return Promise.resolve({
+          selection: [],
+          stepping: null,
+          values: {},
+          effects: [],
+          mode: setupOptions.blind ? 'blind' : 'live',
+          target: null,
+          highlight: false,
+          programEffects: [],
+        });
+      }
+      if (path === '/playback') {
+        return Promise.resolve({
+          grandMaster: 1,
+          blackout: false,
+          cuelists: setupOptions.activeCueId
+            ? [
+                {
+                  cuelistId: list.id,
+                  number: 1,
+                  name: list.name,
+                  activeCueId: setupOptions.activeCueId,
+                  activeCueNumber: '5',
+                  activeCueName: 'Bridge',
+                  nextCueId: null,
+                  nextCueNumber: null,
+                  progress: 1,
+                  pendingTriggerSec: null,
+                  master: 1,
+                  releasing: false,
+                },
+              ]
+            : [],
+        });
+      }
       if (path === '/history') return Promise.resolve({ undo: [], redo: [] });
       if (path === '/room-objects') return Promise.resolve([]);
       return Promise.resolve(venuePlanSchema.parse({}));
@@ -122,8 +161,8 @@ describe('Plan2d Live mode', () => {
     const { socket, stateCalls } = setup();
     await screen.findByLabelText('2D plan of the stage');
     await waitFor(() => expect(socket.handlers.get('state:fixtures')?.size).toBe(1));
-    expect(screen.getByRole('button', { name: 'Live' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.queryByTestId('plan-preview-badge')).not.toBeInTheDocument();
+    expect(screen.getByTestId('plan-view-label')).toHaveAttribute('data-state', 'stage');
+    expect(screen.getByTestId('plan-view-label')).toHaveTextContent('On stage');
     expect(stateCalls()).toHaveLength(0);
 
     act(() =>
@@ -156,82 +195,78 @@ describe('Plan2d Live mode', () => {
 });
 
 describe('Plan2d "Preview this change" request', () => {
-  it('switches a plan that is already open to Preview on the focused cue', async () => {
-    const { stateCalls } = setup();
+  it('shows the cue on a plan that is already open, with a Show stage button', async () => {
+    const { stateCalls, socket } = setup();
     await screen.findByLabelText('2D plan of the stage');
-    expect(screen.getByRole('button', { name: 'Live' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('plan-view-label')).toHaveAttribute('data-state', 'stage');
     act(() => {
       cueFocus.focusCue(list.id, cue5?.id ?? '');
-      planPreviewRequest.request();
+      planPreviewRequest.request(list.id, cue5?.id ?? '');
     });
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Preview' })).toHaveAttribute(
-        'aria-pressed',
-        'true',
-      ),
+      expect(screen.getByTestId('plan-view-label')).toHaveAttribute('data-state', 'requested'),
     );
     await waitFor(() =>
-      expect(screen.getByTestId('plan-preview-label')).toHaveTextContent(
-        'Preview: Worship Set — Cue 5 Bridge',
+      expect(screen.getByTestId('plan-view-label')).toHaveTextContent(
+        'Cue 5 Bridge · Worship Set — not on stage',
       ),
     );
     expect(stateCalls()).toHaveLength(1);
+    expect(socket.handlers.get('state:fixtures')?.size ?? 0).toBe(0);
+
+    fireEvent.click(screen.getByTestId('plan-view-label-show-stage'));
+    await waitFor(() =>
+      expect(screen.getByTestId('plan-view-label')).toHaveAttribute('data-state', 'stage'),
+    );
+    await waitFor(() => expect(socket.handlers.get('state:fixtures')?.size).toBe(1));
   });
 
   it('honours a request made before the plan panel was open', async () => {
     cueFocus.focusCue(list.id, cue5?.id ?? '');
-    planPreviewRequest.request();
+    planPreviewRequest.request(list.id, cue5?.id ?? '');
     setup();
     await screen.findByLabelText('2D plan of the stage');
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Preview' })).toHaveAttribute(
-        'aria-pressed',
-        'true',
-      ),
+      expect(screen.getByTestId('plan-view-label')).toHaveAttribute('data-state', 'requested'),
     );
-    // It is used up: a second plan would not flip by itself.
-    expect(planPreviewRequest.take()).toBe(false);
   });
 
-  it('lets a request expire so a plan opened much later stays Live', () => {
-    vi.useFakeTimers();
-    try {
-      planPreviewRequest.request();
-      vi.advanceTimersByTime(11_000);
-      expect(planPreviewRequest.take()).toBe(false);
-    } finally {
-      vi.useRealTimers();
-    }
+  it('ends when the edit target changes', async () => {
+    setup();
+    await screen.findByLabelText('2D plan of the stage');
+    act(() => planPreviewRequest.request(list.id, cue5?.id ?? ''));
+    await waitFor(() =>
+      expect(screen.getByTestId('plan-view-label')).toHaveAttribute('data-state', 'requested'),
+    );
+    act(() => editTarget.setCues(list.id, [cue6?.id ?? '']));
+    await waitFor(() =>
+      expect(screen.getByTestId('plan-view-label')).toHaveAttribute('data-state', 'cue'),
+    );
   });
 });
 
-describe('Plan2d Preview mode', () => {
-  it('leaves the live stream, shows the PREVIEW badge and asks for a cue first', async () => {
+describe('Plan2d follows the edit target', () => {
+  it('shows a selected cue, not on stage, and leaves the live stream', async () => {
     const { socket, stateCalls } = setup();
     await screen.findByLabelText('2D plan of the stage');
     await waitFor(() => expect(socket.handlers.get('state:fixtures')?.size).toBe(1));
-    fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
-    expect(screen.getByRole('button', { name: 'Preview' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByTestId('plan-preview-badge')).toHaveTextContent('PREVIEW');
-    expect(screen.getByTestId('plan-preview-label')).toHaveTextContent(
-      'Preview: select a cue in the Cue Sheet',
-    );
-    expect(socket.handlers.get('state:fixtures')?.size ?? 0).toBe(0);
     expect(stateCalls()).toHaveLength(0);
+    act(() => editTarget.setCues(list.id, [cue5?.id ?? '']));
+    await waitFor(() =>
+      expect(screen.getByTestId('plan-view-label')).toHaveTextContent(
+        'Cue 5 Bridge · Worship Set — not on stage',
+      ),
+    );
+    expect(screen.getByTestId('plan-view-label')).toHaveAttribute('data-state', 'cue');
+    expect(socket.handlers.get('state:fixtures')?.size ?? 0).toBe(0);
   });
 
-  it('fetches the focused cue state, names it, and refetches on focus change', async () => {
+  it('fetches the cue state, not merged with live, and refetches on a new selection', async () => {
     const { stateCalls, command } = setup();
     await screen.findByLabelText('2D plan of the stage');
     await screen.findByLabelText('Unplaced fixtures');
-    fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
 
-    act(() => cueFocus.focusCue(list.id, cue5?.id ?? null));
-    await waitFor(() =>
-      expect(screen.getByTestId('plan-preview-label')).toHaveTextContent(
-        'Preview: Worship Set — Cue 5 Bridge',
-      ),
-    );
+    act(() => editTarget.setCues(list.id, [cue5?.id ?? '']));
     await waitFor(() => expect(row(front.id)).toHaveAttribute('data-intensity', '1'));
     expect(row(front.id)).toHaveAttribute('data-color', '#ff0000');
     expect(row(back.id)).toHaveAttribute('data-intensity', '0.25');
@@ -244,11 +279,11 @@ describe('Plan2d Preview mode', () => {
       },
     ]);
 
-    // Focus another cue (cue 6 has no name).
-    act(() => cueFocus.focusCue(list.id, cue6?.id ?? null));
+    // Select another cue (cue 6 has no name).
+    act(() => editTarget.setCues(list.id, [cue6?.id ?? '']));
     await waitFor(() =>
-      expect(screen.getByTestId('plan-preview-label')).toHaveTextContent(
-        /^Preview: Worship Set — Cue 6$/,
+      expect(screen.getByTestId('plan-view-label')).toHaveTextContent(
+        /^Cue 6 · Worship Set — not on stage$/,
       ),
     );
     await waitFor(() => expect(row(front.id)).toHaveAttribute('data-intensity', '0'));
@@ -256,16 +291,26 @@ describe('Plan2d Preview mode', () => {
     expect(row(back.id)).toHaveAttribute('data-intensity', '0.5');
     expect(stateCalls()).toHaveLength(2);
 
-    // Preview only reads: nothing that could change the output was ever sent.
+    // Showing a cue only reads: nothing that could change the output was ever sent.
     expect(command).not.toHaveBeenCalled();
     expect(stateCalls().every((c) => c.method === 'GET')).toBe(true);
   });
 
-  it('refetches on show.changes for the focused cuelist only', async () => {
+  it('says "on stage" for the cue that is playing', async () => {
+    setup({ activeCueId: cue5?.id ?? null });
+    await screen.findByLabelText('2D plan of the stage');
+    act(() => editTarget.setCues(list.id, [cue5?.id ?? '']));
+    await waitFor(() =>
+      expect(screen.getByTestId('plan-view-label')).toHaveTextContent(
+        'Cue 5 Bridge · Worship Set — on stage',
+      ),
+    );
+  });
+
+  it('refetches on show.changes for the shown cuelist only', async () => {
     const { stateCalls, socket } = setup();
     await screen.findByLabelText('2D plan of the stage');
-    fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
-    act(() => cueFocus.focusCue(list.id, cue5?.id ?? null));
+    act(() => editTarget.setCues(list.id, [cue5?.id ?? '']));
     await waitFor(() => expect(stateCalls()).toHaveLength(1));
     await waitFor(() => expect(socket.handlers.get('show.changes')?.size).toBeGreaterThan(0));
 
@@ -285,52 +330,51 @@ describe('Plan2d Preview mode', () => {
     await waitFor(() => expect(stateCalls()).toHaveLength(2));
   });
 
-  it('merges with live on request', async () => {
-    const { stateCalls } = setup();
-    await screen.findByLabelText('2D plan of the stage');
-    fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
-    act(() => cueFocus.focusCue(list.id, cue5?.id ?? null));
-    await waitFor(() => expect(stateCalls()).toHaveLength(1));
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Merge with live' }));
-    await waitFor(() => expect(stateCalls()).toHaveLength(2));
-    expect(stateCalls()[1]?.query).toEqual({ merged: 'live' });
-  });
-
-  it('shows the programmer and refreshes when the programmer topic reports changes', async () => {
-    const { stateCalls, socket, command } = setup();
+  it('shows blind edits over the output and refreshes when the programmer changes', async () => {
+    const { stateCalls, socket, command } = setup({ blind: true });
     await screen.findByLabelText('2D plan of the stage');
     await screen.findByLabelText('Unplaced fixtures');
-    fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Show Live values' }));
-    expect(screen.getByTestId('plan-preview-label')).toHaveTextContent('Preview: blind edits');
+    await waitFor(() =>
+      expect(screen.getByTestId('plan-view-label')).toHaveAttribute('data-state', 'blind'),
+    );
+    expect(screen.getByTestId('plan-view-label')).toHaveTextContent('Blind edits — not on stage');
     await waitFor(() => expect(stateCalls()).toHaveLength(1));
     expect(stateCalls()[0]?.path).toBe('/preview/programmer');
+    // Blind edits lie on top of what is live.
+    expect(stateCalls()[0]?.query).toEqual({ merged: 'live' });
     await waitFor(() => expect(row(front.id)).toHaveAttribute('data-intensity', '0.75'));
-    // Two handlers: the plan's own preview refresh, and the programmer feed the plan's quick
-    // controls (the edit target) share with every other panel.
-    await waitFor(() => expect(socket.handlers.get('programmer')?.size).toBe(2));
 
-    act(() => socket.emit('programmer', { selection: [], values: {} }));
-    await waitFor(() => expect(stateCalls()).toHaveLength(2));
+    act(() =>
+      socket.emit('programmer', {
+        selection: [],
+        stepping: null,
+        values: {},
+        effects: [],
+        mode: 'blind',
+        target: null,
+        highlight: false,
+        programEffects: [],
+      }),
+    );
+    await waitFor(() => expect(stateCalls().length).toBeGreaterThan(1));
     expect(command).not.toHaveBeenCalled();
-
-    // Back to the cue.
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Show Live values' }));
-    await waitFor(() => expect(socket.handlers.get('programmer')?.size ?? 0).toBe(1));
   });
 
-  it('keeps selection working in Preview and returns to the live stream', async () => {
+  it('keeps selection working while a cue is shown and returns to the live stream', async () => {
     const { socket } = setup();
     const canvas = await screen.findByLabelText('2D plan of the stage');
     await screen.findByLabelText('Unplaced fixtures');
-    fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+    act(() => editTarget.setCues(list.id, [cue5?.id ?? '']));
+    await waitFor(() =>
+      expect(screen.getByTestId('plan-view-label')).toHaveAttribute('data-state', 'cue'),
+    );
     fireEvent.keyDown(canvas, { key: 'a', ctrlKey: true });
     await waitFor(() => expect(fixtureSelection.get()).toEqual([front.id, back.id]));
     expect(await screen.findByText('2 selected')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Live' }));
+    act(() => editTarget.setLive());
     await waitFor(() => expect(socket.handlers.get('state:fixtures')?.size).toBe(1));
-    expect(screen.queryByTestId('plan-preview-badge')).not.toBeInTheDocument();
+    expect(screen.getByTestId('plan-view-label')).toHaveTextContent('On stage');
   });
 });
 

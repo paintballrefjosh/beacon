@@ -12,13 +12,18 @@ import type {
   RoomUpdate,
 } from '../src/lib/plan/room-editor.js';
 import { rotateHandlePoint } from '../src/lib/plan/room-geometry.js';
+import { roomClipboard } from '../src/state/room-clipboard.js';
 
 const VIEW: View = { x: 400, y: 300, scale: 50 };
 const input: RoomPointerInput = { x: 0, y: 0, shift: false, ctrl: false, alt: false, touch: false };
 const at = (x: number, y: number) => worldToScreen(VIEW, { x, y });
 const ids = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 
-function setup(initial: RoomObjectInput[] = [], tool: RoomTool = 'select') {
+function setup(
+  initial: RoomObjectInput[] = [],
+  tool: RoomTool = 'select',
+  extra?: { notify?: (event: { kind: 'copied' | 'pasted'; count: number }) => void },
+) {
   let objects: RoomObject[] = initial.map((o, i) =>
     roomObjectSchema.parse({ ...o, id: ids(i + 1), order: i }),
   );
@@ -78,6 +83,7 @@ function setup(initial: RoomObjectInput[] = [], tool: RoomTool = 'select') {
       throw error instanceof Error ? error : new Error(String(error));
     },
     baseName: () => 'Person',
+    ...(extra ?? {}),
   });
   return {
     editor,
@@ -202,5 +208,77 @@ describe('RoomEditor', () => {
     expect(off.capture(at(0, 0), input)).toBe(false);
     expect(off.claim(at(0, 0), input)).toBe(false);
     expect(off.key({ key: 'Delete', shift: false, ctrl: false })).toBe(false);
+  });
+
+  describe('copy and paste', () => {
+    const box = (x: number, y: number, locked = false): RoomObjectInput => ({
+      type: 'rectangle',
+      x,
+      y,
+      widthM: 2,
+      depthM: 1,
+      heightM: 1,
+      locked,
+    });
+    const keys = { shift: false, ctrl: true };
+
+    it('Ctrl+C copies, Ctrl+V pastes new unlocked objects one grid step away, selected', async () => {
+      roomClipboard.clear();
+      const notify = vi.fn();
+      const t = setup([box(2, 3, true), box(4, 3)], 'select', { notify });
+      t.editor.key({ key: 'a', ...keys });
+      expect(t.selection).toHaveLength(2);
+      expect(t.editor.key({ key: 'c', ...keys })).toBe(true);
+      expect(notify).toHaveBeenLastCalledWith({ kind: 'copied', count: 2 });
+      expect(t.editor.key({ key: 'v', ...keys })).toBe(true);
+      await vi.waitFor(() => expect(t.log.created).toHaveLength(1));
+      // One command (one undo step), offset by one grid step (+x, -y), never locked.
+      const pasted = t.log.created[0] ?? [];
+      expect(pasted.map((o) => [o.x, o.y])).toEqual([
+        [2.5, 2.5],
+        [4.5, 2.5],
+      ]);
+      expect(pasted.every((o) => !o.locked)).toBe(true);
+      await vi.waitFor(() => expect(notify).toHaveBeenLastCalledWith({ kind: 'pasted', count: 2 }));
+      expect(t.selection).toHaveLength(2);
+
+      // Pasting again keeps stepping away.
+      t.editor.key({ key: 'v', ...keys });
+      await vi.waitFor(() => expect(t.log.created).toHaveLength(2));
+      expect((t.log.created[1] ?? []).map((o) => [o.x, o.y])).toEqual([
+        [3, 2],
+        [5, 2],
+      ]);
+    });
+
+    it('Ctrl+V with nothing copied is not handled, and Ctrl+D duplicates', async () => {
+      roomClipboard.clear();
+      const t = setup([box(0, 1)]);
+      expect(t.editor.key({ key: 'v', ...keys })).toBe(false);
+      t.editor.key({ key: 'a', ...keys });
+      expect(t.editor.key({ key: 'd', ...keys })).toBe(true);
+      await vi.waitFor(() => expect(t.log.created).toHaveLength(1));
+      expect(t.log.created[0]?.[0]).toMatchObject({ x: 0.5, y: 0.5 });
+    });
+
+    it('does nothing at all when room mode is off', () => {
+      roomClipboard.clear();
+      const off = new RoomEditor({
+        objects: () => [],
+        selection: () => [],
+        select: () => undefined,
+        settings: () => ({ active: false, tool: 'select', gridM: 0, snap: false, panTool: false }),
+        view: () => VIEW,
+        changed: () => undefined,
+        commands: setup().commands,
+        placed: () => undefined,
+        leaveTool: () => undefined,
+        error: () => undefined,
+        baseName: () => '',
+      });
+      expect(off.key({ key: 'c', ...keys })).toBe(false);
+      expect(off.key({ key: 'v', ...keys })).toBe(false);
+      expect(off.key({ key: 'd', ...keys })).toBe(false);
+    });
   });
 });

@@ -161,6 +161,7 @@ export function PlanSettingsDialog(props: PlanSettingsDialogProps) {
     >
       <fieldset className={styles.group}>
         <legend className={styles.legend}>{t('plan.settings.stage')}</legend>
+        <p className={styles.hint}>{t('plan.settings.stageHint')}</p>
         <div className={styles.row}>
           <Field label={t('plan.settings.width')} error={errors.widthM}>
             <input

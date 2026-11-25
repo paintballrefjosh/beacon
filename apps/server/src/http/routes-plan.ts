@@ -1,9 +1,10 @@
-import { BeaconError, newId, venuePlanSchema } from '@beacon/core';
+import { BeaconError, newId, stageArea, venuePlanSchema } from '@beacon/core';
 import type { Actor } from '@beacon/core';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { PLAN_IMAGE_RETENTION_MS, PlanImages, readPlan } from '../catalog/plan.js';
 import type { PlanImageMime } from '../catalog/plan.js';
+import { readRoomObjects } from '../catalog/room.js';
 import { openRigReader } from '../commands/rig-support.js';
 import { executeCommand } from './deps.js';
 import type { RouteDeps } from './deps.js';
@@ -119,16 +120,18 @@ export function planRoutes(deps: RouteDeps): RouteDef[] {
         const imageId = newId();
         images.put({ id: imageId, mime, bytes: body }, new Date(services.now()).toISOString());
         try {
-          const widthM = current.widthM;
+          // A new background starts over the stage (the plan's default area without one).
+          const area = stageArea(readRoomObjects(rig.db), current);
+          const widthM = area.widthM;
           const plan = await run(
             actor,
             {
               background: {
                 imageId,
-                x: 0,
-                y: current.depthM / 2,
+                x: area.x,
+                y: area.y,
                 widthM,
-                heightM: query.aspect ? widthM * query.aspect : current.depthM,
+                heightM: query.aspect ? widthM * query.aspect : area.depthM,
                 opacity: current.background?.opacity ?? 0.5,
                 rotationDeg: 0,
               },

@@ -1,11 +1,12 @@
 import { venuePlanSchema } from '@beacon/core';
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { useAuth } from '../src/api/session.js';
 import type { PanelProps } from '../src/panels/panel-definition.js';
 import { plan2dPanel } from '../src/panels/plan2d.js';
 import { cueFocus } from '../src/state/cue-focus.js';
+import { editTarget } from '../src/state/edit-target.js';
 import { fixtureSelection } from '../src/state/selection.js';
 import { FakeSocket, fakeClient, makeMe, renderWithProviders } from './helpers.js';
 import { makeCue, makeCuelist } from './program-helpers.js';
@@ -36,6 +37,7 @@ beforeAll(() => {
 afterEach(() => {
   fixtureSelection.clear();
   cueFocus.clear();
+  editTarget.reset();
 });
 
 function Authed({ children }: { children: ReactNode }) {
@@ -124,12 +126,11 @@ const row = (id: string) => document.querySelector(`li[data-fixture-id="${id}"]`
 
 async function openPreview() {
   await screen.findByLabelText('2D plan of the stage');
-  fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
-  act(() => cueFocus.focusCue(list.id, cue1?.id ?? null));
+  act(() => editTarget.setCues(list.id, [cue1?.id ?? '']));
   await waitFor(() => expect(row(front.id)).toHaveAttribute('data-intensity', '1'));
 }
 
-describe('Plan2d Preview: effect animation', () => {
+describe('Plan2d cue look: effect animation', () => {
   it('animates the fixtures a previewed effect drives, and only those', async () => {
     setup([chase]);
     await openPreview();
@@ -156,12 +157,12 @@ describe('Plan2d Preview: effect animation', () => {
     expect(before).toBe('#ff0000');
   });
 
-  it('stops animating when the plan goes back to Live', async () => {
+  it('stops animating when the plan goes back to the stage', async () => {
     setup([chase]);
     await openPreview();
-    fireEvent.click(screen.getByRole('button', { name: 'Live' }));
+    act(() => editTarget.setLive());
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Live' })).toHaveAttribute('aria-pressed', 'true'),
+      expect(screen.getByTestId('plan-view-label')).toHaveAttribute('data-state', 'stage'),
     );
     await act(() => new Promise((resolve) => setTimeout(resolve, 250)));
     const frozen = row(front.id)?.getAttribute('data-color');

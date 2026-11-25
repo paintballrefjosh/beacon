@@ -143,17 +143,17 @@ const round3 = (n: number): number => Math.round(n * 1000) / 1000 + 0;
 
 /**
  * The position that sets the model's lowest point on the floor (z = 0) and its middle over the
- * middle of the stage (x centred, y halfway to the back). Scale and rotation stay as they are.
+ * middle of the stage (`x`/`y` is its centre; default centred, halfway to the back). Scale and rotation stay as they are.
  */
 export function fitModelToStage(
   bounds: ModelBounds,
   model: Pick<SceneModel, 'rotationDeg' | 'scale' | 'units' | 'upAxis'>,
-  stage: { widthM: number; depthM: number },
+  stage: { widthM: number; depthM: number; x?: number; y?: number },
 ): Vec3 {
   const { min, max } = beaconExtent(bounds, model);
   return {
-    x: round3(0 - (min.x + max.x) / 2),
-    y: round3(stage.depthM / 2 - (min.y + max.y) / 2),
+    x: round3((stage.x ?? 0) - (min.x + max.x) / 2),
+    y: round3((stage.y ?? stage.depthM / 2) - (min.y + max.y) / 2),
     z: round3(0 - min.z),
   };
 }

@@ -1,3 +1,11 @@
+import {
+  defaultStageObjects,
+  newId,
+  normalizeRoomObject,
+  roomObjectSchema,
+  venuePlanSchema,
+} from '@beacon/core';
+import type { RoomObjectId } from '@beacon/core';
 import type { Migration } from './migrate.js';
 
 /**
@@ -312,6 +320,39 @@ export const VENUE_MIGRATIONS: readonly Migration[] = [
           GENERATED ALWAYS AS (json_extract(data, '$.order')) VIRTUAL;
         CREATE INDEX room_objects_order ON room_objects(z_order);
       `);
+    },
+  },
+  {
+    version: 7,
+    name: 'the stage and its UPSTAGE / AUDIENCE captions become room objects',
+    up(db) {
+      // Until now the stage was a box drawn from the plan's width and depth, with two captions.
+      // They are now ordinary room objects so a user can move, reshape, rename or delete them.
+      // This runs once per venue file (also for a brand-new file, which then starts with the
+      // default stage): a deleted stage is never put back. The plan's width and depth stay as
+      // they were, they only size the seeded stage. The captions are English: the language of
+      // the venue is not known on the server.
+      const row = db.prepare('SELECT data FROM plan LIMIT 1').get() as { data: string } | undefined;
+      let plan = venuePlanSchema.parse({});
+      if (row) {
+        try {
+          const parsed = venuePlanSchema.safeParse(JSON.parse(row.data));
+          if (parsed.success) plan = parsed.data;
+        } catch {
+          // an unreadable plan document: seed the default stage
+        }
+      }
+      const lowest = (
+        db.prepare('SELECT MIN(z_order) AS min FROM room_objects').get() as { min: number | null }
+      ).min;
+      const base = Math.min(0, lowest ?? 0) - 3;
+      const insert = db.prepare('INSERT INTO room_objects (id, data) VALUES (?, ?)');
+      for (const input of defaultStageObjects(plan, undefined, base)) {
+        const object = normalizeRoomObject(
+          roomObjectSchema.parse({ ...input, id: newId<RoomObjectId>() }),
+        );
+        insert.run(object.id, JSON.stringify(object));
+      }
     },
   },
 ];

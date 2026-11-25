@@ -57,37 +57,43 @@ span + .segment {
   cursor: not-allowed;
 }
 
-/* Preview is blue (not the accent orange of selection) so it is never mistaken for Live. */
-.segmentPreview[aria-pressed='true'] {
-  background: var(--info);
-  color: #06121f;
-}
-
-.badge {
-  display: inline-flex;
-  align-items: center;
-  min-height: 24px;
-  padding: 0 var(--space-2);
-  border-radius: var(--radius-md);
-  background: var(--info);
-  color: #06121f;
-  font-size: var(--text-xs);
-  font-weight: 800;
-  letter-spacing: 0.08em;
-}
-
-.previewLabel {
-  font-size: var(--text-sm);
-  font-weight: 600;
-  color: var(--text);
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .bodyPreview {
   box-shadow: inset 0 0 0 2px var(--info);
+}
+
+/* Room editing is a mode: its button stays filled and breathes, and the canvas gets a rim. */
+.bodyRoom {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.lockToggle[aria-pressed='true'] {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--text);
+}
+
+.roomToggle[aria-pressed='true'] {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-contrast);
+  font-weight: 700;
+  animation: room-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes room-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+  50% {
+    box-shadow: 0 0 0 5px var(--accent-soft);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .roomToggle[aria-pressed='true'] {
+    animation: none;
+  }
 }
 
 .banner {

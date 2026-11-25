@@ -1,41 +1,55 @@
-import { useEffect } from 'react';
+import { useSyncExternalStore } from 'react';
+import { editTarget } from './edit-target.js';
 
 /**
- * "Show this in the 2D plan's Preview mode." The plan keeps its Live/Preview mode in its own
- * state, so other parts of the app (the AI Review panel, a cue row, a toast) ask for Preview
- * through this tiny module-level store instead of reaching into the plan. The request waits for
- * the plan to mount (it may be a closed panel that is being opened), and expires after a few
- * seconds so a plan opened much later does not flip to Preview unprompted.
+ * "Show this cue in the plan and the 3D view." The AI Review panel and the Cue Editor ask for a
+ * look through this tiny module-level store (both visualizers read it, so the 2D plan and the
+ * 3D view agree, and a view that is not open yet still gets it). The request holds until the
+ * edit target changes (another cue or the Live tab is selected) or someone asks for the stage
+ * again with `clear`.
  */
-const EXPIRES_MS = 10_000;
+export interface PreviewOverride {
+  cuelistId: string;
+  cueId: string;
+}
 
-let requestedAt: number | null = null;
+let override: PreviewOverride | null = null;
+let targetAtRequest: unknown = null;
 const listeners = new Set<() => void>();
 
+const emit = (): void => {
+  for (const listener of [...listeners]) listener();
+};
+
+// Selecting something else (a cue row, the Live tab) ends the request.
+editTarget.subscribe(() => {
+  if (override !== null && editTarget.get() !== targetAtRequest) {
+    override = null;
+    emit();
+  }
+});
+
 export const planPreviewRequest = {
-  /** Ask the plan to switch to Preview. */
-  request(): void {
-    requestedAt = Date.now();
-    for (const listener of [...listeners]) listener();
+  /** Show this cue's look, as it would play, until the edit target changes. */
+  request: (cuelistId: string, cueId: string): void => {
+    override = { cuelistId, cueId };
+    targetAtRequest = editTarget.get();
+    emit();
   },
-  /** Take the pending request (true once), clearing it. */
-  take(): boolean {
-    const pending = requestedAt !== null && Date.now() - requestedAt < EXPIRES_MS;
-    requestedAt = null;
-    return pending;
+  /** Back to following the edit target ("Show stage"). */
+  clear: (): void => {
+    if (override === null) return;
+    override = null;
+    emit();
   },
-  subscribe(listener: () => void): () => void {
+  get: (): PreviewOverride | null => override,
+  subscribe: (listener: () => void): (() => void) => {
     listeners.add(listener);
     return () => listeners.delete(listener);
   },
 };
 
-/** Called by the plan: run `onRequest` for a request made before or after it mounted. */
-export function usePlanPreviewRequest(onRequest: () => void): void {
-  useEffect(() => {
-    if (planPreviewRequest.take()) onRequest();
-    return planPreviewRequest.subscribe(() => {
-      if (planPreviewRequest.take()) onRequest();
-    });
-  }, [onRequest]);
+/** The cue a "Preview this change" asked for, or `null`. */
+export function usePlanPreviewOverride(): PreviewOverride | null {
+  return useSyncExternalStore(planPreviewRequest.subscribe, planPreviewRequest.get);
 }

@@ -105,7 +105,7 @@ describe('Plan2d panel: fixtures Live is holding', () => {
 
   it('shows no legend when Live holds nothing', async () => {
     setup();
-    await screen.findByRole('group', { name: 'Plan view' });
+    await screen.findByTestId('plan-view-label');
     expect(screen.queryByTestId('plan-live-held')).toBeNull();
   });
 });
@@ -116,14 +116,12 @@ describe('Plan2d panel', () => {
     expect(plan2dPanel.permission).toBe('show.view');
   });
 
-  it('renders the canvas, the Live/Preview toggle and the unplaced drawer', async () => {
+  it('renders the canvas, the view label and the unplaced drawer', async () => {
     setup();
     expect(await screen.findByLabelText('2D plan of the stage')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Live' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: 'Preview' })).toHaveAttribute(
-      'aria-pressed',
-      'false',
-    );
+    expect(screen.getByTestId('plan-view-label')).toHaveTextContent('On stage');
+    // There is no Live / Preview switch any more: the view follows what is edited.
+    expect(screen.queryByRole('button', { name: 'Preview' })).toBeNull();
     // Only the fixture at exactly (0, 0, 0) is unplaced.
     expect(await screen.findByLabelText('Unplaced fixtures')).toHaveTextContent('Loose');
     expect(screen.getByLabelText('Unplaced fixtures')).not.toHaveTextContent('Front L');

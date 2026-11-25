@@ -65,7 +65,7 @@ const STATIC: readonly ResourceInfo[] = [
     name: 'room',
     title: 'Room objects',
     description:
-      'The set pieces drawn on the plan and shown in 3D: risers, trusses, battens and pipes that hang fixtures (with their elevation), people with names, chairs, instruments, screens and labels. Same coordinates as fixtures; x/y is the centre, rotation is counter-clockwise seen from above.',
+      'The set pieces drawn on the plan and shown in 3D: the stage deck(s) (type "stage"; the stage itself is an object a user can move, resize or delete, and the UPSTAGE / AUDIENCE captions are text labels), risers, trusses, battens and pipes that hang fixtures (with their elevation), people with names, chairs, instruments, screens and labels. Same coordinates as fixtures; x/y is the centre, rotation is counter-clockwise seen from above.',
     mimeType: RESOURCE_MIME,
   },
 ];

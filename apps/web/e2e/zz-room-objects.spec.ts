@@ -159,8 +159,14 @@ async function seedShow(name: string) {
   return { admin, profile };
 }
 
-const listRoom = (admin: BeaconClient) =>
+const listEverything = (admin: BeaconClient) =>
   admin.request('GET', '/room-objects', { schema: roomSchema });
+
+/** The objects a user made: without the stage and its two captions every venue starts with. */
+const listRoom = async (admin: BeaconClient) =>
+  (await listEverything(admin)).filter(
+    (o) => o.type !== 'stage' && !(o.type === 'label' && ['UPSTAGE', 'AUDIENCE'].includes(o.name)),
+  );
 
 /** Where world meters are on the screen, from the view the plan publishes on its canvas. */
 async function screenOf(canvas: Locator) {
@@ -305,8 +311,10 @@ test('Room mode: place, name, move, rotate and undo; 3D shows them; fixtures sta
   // Names show on the plan and as labels in the 3D scene.
   const roomDebug = () =>
     page.evaluate(() => (window as VizWindow).__beaconViz?.roomObjects() ?? null);
-  await expect.poll(roomDebug).toMatchObject({ objects: 4, labels: 2 });
-  expect((await roomDebug())!.meshes).toBeGreaterThanOrEqual(4);
+  // The seeded stage and its two captions count too.
+  await expect.poll(roomDebug).toMatchObject({ objects: 7 });
+  expect((await roomDebug())!.labels).toBeGreaterThanOrEqual(2);
+  expect((await roomDebug())!.meshes).toBeGreaterThanOrEqual(5);
 
   // Locking: a locked object does not move.
   at = await screenOf(canvas);
@@ -523,7 +531,7 @@ test('worship stage screenshots', async ({ page }) => {
   await expect(page.getByTestId('visualizer3d')).toHaveAttribute('data-ready', 'true');
   await expect
     .poll(() => page.evaluate(() => (window as VizWindow).__beaconViz?.roomObjects().objects ?? 0))
-    .toBe(12);
+    .toBe(15);
   for (const theme of ['Dark', 'Light'] as const) {
     await setTheme(page, theme);
     await page.waitForTimeout(800);

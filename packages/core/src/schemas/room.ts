@@ -16,8 +16,15 @@ import { hexColorSchema } from './common.js';
  * the same direction as a fixture's yaw `rotation.z`). At 0 the object's front faces downstage
  * (toward the audience): a person faces the house, a chair's back is upstage, a piano's keys
  * are downstage.
+ *
+ * The **stage itself is a room object** (`stage`): a rectangular deck whose `heightM` is the
+ * deck height (0 = flush with the floor). A venue starts with one stage plus the "UPSTAGE" and
+ * "AUDIENCE" captions as `label` objects (see `defaultStageObjects`); all of them can be moved,
+ * resized, recolored, renamed, locked, reordered and deleted like any other object. More `stage`
+ * objects make risers or a thrust.
  */
 export const ROOM_OBJECT_TYPES = [
+  'stage',
   'rectangle',
   'ellipse',
   'line',
@@ -172,6 +179,7 @@ export const ROOM_OBJECT_DEFAULTS: Readonly<Record<RoomObjectType, RoomObjectDef
   podium: { widthM: 0.6, depthM: 0.5, heightM: 1.1, drawn: false },
   screen: { widthM: 4, depthM: 0.1, heightM: 2.4, elevationM: 0.4, drawn: true },
   label: { widthM: 2, depthM: 0.5, heightM: 0, drawn: false },
+  stage: { widthM: 4, depthM: 3, heightM: 0, drawn: true },
 };
 
 /** The bounding box of a line's points, as the size `widthM` x `depthM` of the object. */
@@ -226,4 +234,90 @@ export function roomObjectCorners(
     y: object.y + lx * sin + ly * cos,
   });
   return [at(-hw, -hd), at(hw, -hd), at(hw, hd), at(-hw, hd)];
+}
+
+/** Width of a text label for `text` at text size `sizeM` (meters), a rough but stable estimate. */
+export function roomLabelWidth(text: string, sizeM: number): number {
+  return Math.max(0.5, Math.round(Math.max(text.length, 1) * sizeM * 0.58 * 100) / 100);
+}
+
+/** Text size (a label's `depthM`, meters) of the seeded UPSTAGE and AUDIENCE captions. */
+export const STAGE_CAPTION_SIZE_M = 0.45;
+/** Gap between the stage edge and its caption, meters. */
+export const STAGE_CAPTION_GAP_M = 0.55;
+
+/**
+ * The objects a venue starts with: one `stage` covering `widthM` x `depthM` (centred on x = 0,
+ * from the downstage edge at y = 0 back to y = `depthM`) and the two captions "UPSTAGE" (just
+ * above the upstage edge) and "AUDIENCE" (just below the downstage edge) as `label` objects.
+ * `orderBase` is the drawing order of the first of the three; they sit behind everything else.
+ */
+export function defaultStageObjects(
+  plan: { widthM: number; depthM: number },
+  captions: { upstage: string; audience: string } = { upstage: 'UPSTAGE', audience: 'AUDIENCE' },
+  orderBase = -3,
+): RoomObjectInput[] {
+  const label = (name: string, y: number, order: number): RoomObjectInput => ({
+    type: 'label',
+    name,
+    x: 0,
+    y,
+    widthM: roomLabelWidth(name, STAGE_CAPTION_SIZE_M),
+    depthM: STAGE_CAPTION_SIZE_M,
+    heightM: 0,
+    order,
+  });
+  return [
+    {
+      type: 'stage',
+      name: '',
+      x: 0,
+      y: plan.depthM / 2,
+      widthM: plan.widthM,
+      depthM: plan.depthM,
+      heightM: 0,
+      order: orderBase,
+    },
+    label(captions.upstage, plan.depthM + STAGE_CAPTION_GAP_M, orderBase + 1),
+    label(captions.audience, -STAGE_CAPTION_GAP_M, orderBase + 2),
+  ];
+}
+
+/** Where the stage is: its centre and size in plan meters. */
+export interface StageArea {
+  x: number;
+  y: number;
+  widthM: number;
+  depthM: number;
+}
+
+/**
+ * The box around all `stage` objects (rotation included). With no stage object (the user
+ * deleted it) the plan's default view area, `widthM` x `depthM` from the downstage centre.
+ */
+export function stageArea(
+  objects: readonly Pick<RoomObject, 'type' | 'x' | 'y' | 'widthM' | 'depthM' | 'rotationDeg'>[],
+  plan: { widthM: number; depthM: number },
+): StageArea {
+  let minX = Infinity;
+  let maxX = -Infinity;
+  let minY = Infinity;
+  let maxY = -Infinity;
+  for (const object of objects) {
+    if (object.type !== 'stage') continue;
+    for (const c of roomObjectCorners(object)) {
+      minX = Math.min(minX, c.x);
+      maxX = Math.max(maxX, c.x);
+      minY = Math.min(minY, c.y);
+      maxY = Math.max(maxY, c.y);
+    }
+  }
+  if (minX === Infinity)
+    return { x: 0, y: plan.depthM / 2, widthM: plan.widthM, depthM: plan.depthM };
+  return {
+    x: (minX + maxX) / 2,
+    y: (minY + maxY) / 2,
+    widthM: maxX - minX,
+    depthM: maxY - minY,
+  };
 }

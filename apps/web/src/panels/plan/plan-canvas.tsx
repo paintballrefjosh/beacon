@@ -5,13 +5,13 @@ import { useTranslation } from 'react-i18next';
 import { PlanController } from '../../lib/plan/controller.js';
 import type { PlanItem, PlanTool } from '../../lib/plan/controller.js';
 import type { PlanPoint } from '../../lib/plan/edit.js';
-import { boundsOf, fitView, unionRects } from '../../lib/plan/geometry.js';
-import type { Rect, Vec2 } from '../../lib/plan/geometry.js';
+import { fitView } from '../../lib/plan/geometry.js';
+import type { Vec2 } from '../../lib/plan/geometry.js';
+import { contentBounds } from '../../lib/plan/framing.js';
 import { glyphFor, labelFor } from '../../lib/plan/glyph.js';
 import type { FixtureLookStore } from '../../lib/plan/look-store.js';
 import { RoomEditor } from '../../lib/plan/room-editor.js';
 import type { RoomCommands, RoomTool } from '../../lib/plan/room-editor.js';
-import { objectBounds } from '../../lib/plan/room-geometry.js';
 import { MoveSender } from '../../lib/plan/move-sender.js';
 import type { MoveSend } from '../../lib/plan/move-sender.js';
 import { FALLBACK_THEME, drawPlan, readTheme } from '../../lib/plan/render.js';
@@ -48,6 +48,8 @@ export interface PlanRoomProps {
   /** A placement finished; `keep` is true when Shift was held. */
   onPlaced: (created: readonly RoomObject[], keep: boolean) => void;
   onLeaveTool: () => void;
+  /** Objects were copied or pasted (for a toast). */
+  onNotify?: (event: { kind: 'copied' | 'pasted'; count: number }) => void;
   onError: (error: unknown) => void;
   baseName: RoomHostNames;
   /** The context menu was asked for at a client point, over an object (or over nothing). */
@@ -64,6 +66,10 @@ export interface PlanCanvasProps {
   selection: readonly string[];
   onSelect: (ids: string[]) => void;
   canEdit: boolean;
+  /** The plan lock is on: fixtures show the "not allowed" cursor and a press raises `onLocked`. */
+  locked?: boolean;
+  /** The user pressed a fixture while the plan is locked (show a hint). */
+  onLocked?: () => void;
   tool: PlanTool;
   /** Sends a `fixture.move` batch. */
   send: MoveSend;
@@ -88,28 +94,6 @@ export interface PlanCanvasProps {
 }
 
 const DEFAULT_RANGES: BeamRanges = beamRanges(undefined);
-
-/** The rectangle `fit` frames: the stage, the background and every fixture. */
-export function contentBounds(plan: VenuePlan, points: readonly Vec2[]): Rect {
-  let rect: Rect = {
-    minX: -plan.widthM / 2,
-    maxX: plan.widthM / 2,
-    minY: 0,
-    maxY: plan.depthM,
-  };
-  const bg = plan.background;
-  if (bg) {
-    const half = Math.hypot(bg.widthM, bg.heightM) / 2;
-    rect =
-      unionRects(rect, {
-        minX: bg.x - half,
-        maxX: bg.x + half,
-        minY: bg.y - half,
-        maxY: bg.y + half,
-      }) ?? rect;
-  }
-  return unionRects(rect, boundsOf(points)) ?? rect;
-}
 
 /**
  * The drawing surface of the 2D plan: a DPR-aware canvas redrawn only when something changed
@@ -209,6 +193,7 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(
           leaveTool: () => propsRef.current.room?.onLeaveTool(),
           error: (error) => propsRef.current.room?.onError(error),
           baseName: (type) => propsRef.current.room?.baseName(type) ?? '',
+          notify: (event) => propsRef.current.room?.onNotify?.(event),
         }),
       [],
     );
@@ -246,16 +231,11 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(
 
     const fit = () => {
       const { plan, fixtures, room } = propsRef.current;
-      const rect = contentBounds(plan, [
-        ...fixtures.map((f) => f.position),
-        ...(room?.objects ?? []).flatMap((o) => {
-          const b = objectBounds(o);
-          return [
-            { x: b.minX, y: b.minY },
-            { x: b.maxX, y: b.maxY },
-          ];
-        }),
-      ]);
+      const rect = contentBounds(
+        plan,
+        fixtures.map((f) => f.position),
+        room?.objects ?? [],
+      );
       controller.setView(fitView(rect, controller.size));
     };
 
@@ -355,11 +335,7 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(
         calibration: current.calibration?.points ?? [],
         theme: themeRef.current,
         labels: true,
-        captions: {
-          upstage: t('plan.upstage'),
-          audience: t('plan.audience'),
-          meters: (value) => t('plan.meters', { value }),
-        },
+        captions: { meters: (value) => t('plan.meters', { value }) },
       });
       const mode = controller.mode;
       // The view as text ("x,y,scale" in pixels), so a test can see the plan pan and zoom.
@@ -368,19 +344,21 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(
       const roomCursor = roomEditor.cursor();
       canvas.style.cursor = current.calibration
         ? 'crosshair'
-        : roomCursor
-          ? roomCursor
-          : mode === 'pan'
-            ? 'grabbing'
-            : mode === 'idle' && spaceRef.current
-              ? 'grab'
-              : mode === 'drag'
-                ? 'move'
-                : controller.hover
-                  ? 'pointer'
-                  : current.tool === 'box'
-                    ? 'crosshair'
-                    : 'grab';
+        : current.locked && controller.hover && mode === 'idle'
+          ? 'not-allowed'
+          : roomCursor
+            ? roomCursor
+            : mode === 'pan'
+              ? 'grabbing'
+              : mode === 'idle' && spaceRef.current
+                ? 'grab'
+                : mode === 'drag'
+                  ? 'move'
+                  : controller.hover
+                    ? 'pointer'
+                    : current.tool === 'box'
+                      ? 'crosshair'
+                      : 'grab';
     };
 
     // Redraw when the live or previewed look of the fixtures changes (no React render involved).
@@ -481,6 +459,7 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(
 
     const onPointerDown = (event: ReactPointerEvent<HTMLCanvasElement>) => {
       wrapRef.current?.focus({ preventScroll: true });
+      if (propsRef.current.locked && controller.hover) propsRef.current.onLocked?.();
       event.currentTarget.setPointerCapture?.(event.pointerId);
       const p = local(event);
       controller.pointerDown({
@@ -538,7 +517,15 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(
         shift: event.shiftKey,
         ctrl: event.ctrlKey || event.metaKey,
       });
-      if (used) event.preventDefault();
+      if (used) {
+        event.preventDefault();
+        // Room mode owns Ctrl+C / V / D while the plan has focus: the fixture and cue copy
+        // shortcuts (app-wide) must not run as well.
+        if ((event.ctrlKey || event.metaKey) && 'cvd'.includes(event.key.toLowerCase())) {
+          event.stopPropagation();
+          event.nativeEvent.stopImmediatePropagation();
+        }
+      }
     };
 
     return (

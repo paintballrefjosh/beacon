@@ -370,8 +370,7 @@ test('M3 exit: program a 10-cue service, run it, preview any cue without output 
   const outputBefore = await readUniverse(page);
   expect(outputBefore).toEqual(frame6);
 
-  await page.getByRole('button', { name: 'Preview', exact: true }).click();
-  await expect(page.getByTestId('plan-preview-badge')).toHaveText('PREVIEW');
+  await expect(page.getByTestId('plan-view-label')).toHaveText('On stage');
   await shot(page, 'plan-preview-empty');
 
   const cueRow = (n: string) =>
@@ -383,8 +382,8 @@ test('M3 exit: program a 10-cue service, run it, preview any cue without output 
 
   // Cue 3: blue pars at full, moving heads lit and aimed.
   await cueRow('3').click();
-  await expect(page.getByTestId('plan-preview-label')).toHaveText(
-    'Preview: Service — Cue 3 Worship 1',
+  await expect(page.getByTestId('plan-view-label')).toHaveText(
+    'Cue 3 Worship 1 · Service — not on stage',
   );
   await expect(rowOf(page, 'Par 9')).toHaveAttribute('data-intensity', '1');
   const blue = await hex('Par 9');
@@ -396,8 +395,8 @@ test('M3 exit: program a 10-cue service, run it, preview any cue without output 
 
   // Cue 8: purple pars at 60 %, a different aim.
   await cueRow('8').click();
-  await expect(page.getByTestId('plan-preview-label')).toHaveText(
-    'Preview: Service — Cue 8 Offering',
+  await expect(page.getByTestId('plan-view-label')).toHaveText(
+    'Cue 8 Offering · Service — not on stage',
   );
   await expect(rowOf(page, 'Par 9')).toHaveAttribute('data-intensity', '0.6');
   const purple = await hex('Par 9');
@@ -408,8 +407,8 @@ test('M3 exit: program a 10-cue service, run it, preview any cue without output 
 
   // Cue 4 (tracking): pars keep cue 3's blue, the moving heads re-aim.
   await cueRow('4').click();
-  await expect(page.getByTestId('plan-preview-label')).toHaveText(
-    'Preview: Service — Cue 4 Worship 2',
+  await expect(page.getByTestId('plan-view-label')).toHaveText(
+    'Cue 4 Worship 2 · Service — not on stage',
   );
   await expect(rowOf(page, 'Mover 19')).toHaveAttribute('data-pan', '0.75');
   await expect(rowOf(page, 'Dim 1')).toHaveAttribute('data-intensity', '0.6');
@@ -418,18 +417,16 @@ test('M3 exit: program a 10-cue service, run it, preview any cue without output 
 
   // Cue 10 (the one that links back): previewed as itself.
   await cueRow('10').click();
-  await expect(page.getByTestId('plan-preview-label')).toHaveText(
-    'Preview: Service — Cue 10 Postlude',
+  await expect(page.getByTestId('plan-view-label')).toHaveText(
+    'Cue 10 Postlude · Service — not on stage',
   );
   await expect(rowOf(page, 'Dim 1')).toHaveAttribute('data-intensity', '0.4');
 
-  // Merged with live: cue 3's look over what the output is doing now.
+  // A cue's look is never merged with what the output is doing now.
   await cueRow('3').click();
-  await page.getByRole('checkbox', { name: 'Merge with live' }).check();
   await expect(rowOf(page, 'Par 9')).toHaveAttribute('data-intensity', '1');
-  await page.getByRole('checkbox', { name: 'Merge with live' }).uncheck();
 
-  // Selection still works in Preview.
+  // Selection still works while a cue is shown.
   await page.getByTestId('plan-canvas-wrap').focus();
   await page.keyboard.press('Control+a');
   await expect(page.getByText('20 selected')).toBeVisible();
@@ -440,8 +437,8 @@ test('M3 exit: program a 10-cue service, run it, preview any cue without output 
   expect(await activeCue(client)).toBe('6');
 
   // ---- Back to Live: the plan follows the running look again --------------------------------
-  await page.getByRole('button', { name: 'Live', exact: true }).click();
-  await expect(page.getByTestId('plan-preview-badge')).toHaveCount(0);
+  await page.getByRole('tablist', { name: 'Cuelists' }).getByRole('tab', { name: 'Live' }).click();
+  await expect(page.getByTestId('plan-view-label')).toHaveText('On stage');
   await expect(rowOf(page, 'Dim 1')).toHaveAttribute('data-intensity', '0.4');
   await expect(rowOf(page, 'Par 9')).toHaveAttribute('data-intensity', '0.4');
 

@@ -26,8 +26,7 @@ import {
   useRoomObjects,
 } from '../api/rig-queries.js';
 import { useHistory } from '../api/rig.js';
-import { usePlanLooks, usePreviewLabel } from '../api/plan-looks.js';
-import { useEditTarget } from '../api/edit-target.js';
+import { usePlanLooks } from '../api/plan-looks.js';
 import { useLiveHeldIds } from '../api/live-holds.js';
 import { useCan, useClient } from '../api/session.js';
 import { errorMessage } from '../lib/errors.js';
@@ -40,8 +39,11 @@ import { isUnplaced } from '../lib/plan/glyph.js';
 import type { MoveEntry } from '../lib/plan/move-sender.js';
 import { applyMovesToFixtures, rigKeys } from '../lib/rig-cache.js';
 import { queryKeys } from '../lib/changes.js';
+import { stageArea } from '../lib/plan/framing.js';
+import { lockHintDue, planLock, usePlanLocked } from '../state/plan-lock.js';
+import { roomClipboard } from '../state/room-clipboard.js';
+import { LockIcon, UnlockIcon } from '../ui/icons.js';
 import { labelWidth } from '../lib/plan/room-geometry.js';
-import { usePlanPreviewRequest } from '../state/plan-preview-request.js';
 import { fixtureSelection, useFixtureSelection } from '../state/selection.js';
 import { Button } from '../ui/button.js';
 import { ContextMenu } from '../ui/context-menu.js';
@@ -49,7 +51,6 @@ import type { ContextMenuItem } from '../ui/context-menu.js';
 import { PromptDialog } from '../ui/dialog.js';
 import { LiveHeldChip } from '../ui/live-held-chip.js';
 import { useToast } from '../ui/toast.js';
-import controls from '../ui/controls.module.css';
 import panel from '../ui/panel.module.css';
 import {
   BoxSelectIcon,
@@ -66,6 +67,7 @@ import type { PlanCanvasHandle } from './plan/plan-canvas.js';
 import { PlanSettingsDialog } from './plan/plan-settings.js';
 import { SceneSettingsDialog } from './scene/scene-settings-dialog.js';
 import { PlanToolbar } from './plan/plan-toolbar.js';
+import { PlanViewLabel } from './plan/plan-view-label.js';
 import { RoomIcon } from './plan/room-icons.js';
 import { RoomPalette } from './plan/room-palette.js';
 import { RoomPanel } from './plan/room-panel.js';
@@ -82,7 +84,10 @@ function Plan2dPanel() {
   const queryClient = useQueryClient();
   const toast = useToast();
   const can = useCan();
-  const canEdit = can('patch.edit');
+  const hasEdit = can('patch.edit');
+  // The plan lock (one per window) freezes everything that moves; selecting and viewing stay.
+  const locked = usePlanLocked() && hasEdit;
+  const canEdit = hasEdit && !locked;
   const plan = usePlan();
   const fixtures = useFixtures();
   const profiles = useProfiles();
@@ -109,45 +114,16 @@ function Plan2dPanel() {
   const [menu, setMenu] = useState<{ x: number; y: number; id: string } | null>(null);
   const [renaming, setRenaming] = useState<RoomObject | null>(null);
   const roomActive = roomMode && canEdit;
-
-  // Live shows what the output is doing (`state:fixtures`); Preview shows a cue or the blind
-  // programmer without touching the output (SPEC §5.4).
-  const [mode, setMode] = useState<'live' | 'preview'>('live');
-  const [mergeLive, setMergeLive] = useState(false);
-  const [showProgrammer, setShowProgrammer] = useState(false);
-  const previewing = mode === 'preview';
-  // "Preview this change" from the AI Review panel and the cue panels switches the plan here.
-  const showPreview = useCallback(() => {
-    setShowProgrammer(false);
-    setMode('preview');
-  }, []);
-  usePlanPreviewRequest(showPreview);
-
-  // The plan shows what you are editing (SPEC §5.4): a selected cue puts it in Preview so the
-  // changes are visible without touching the output, and going back to Live (the programmer)
-  // returns to Live unless the user had chosen Preview themselves.
-  const target = useEditTarget();
-  const targetKey = target.kind === 'cue' ? (target.cueId ?? '') : target.kind;
-  const autoPreview = useRef(false);
-  const modeRef = useRef(mode);
-  modeRef.current = mode;
+  // Locking the plan leaves Room mode: the lock stops all edits, and entering it is disabled.
   useEffect(() => {
-    if (targetKey === 'live') {
-      if (autoPreview.current) {
-        autoPreview.current = false;
-        setMode('live');
-      }
-      return;
-    }
-    setShowProgrammer(false);
-    if (modeRef.current === 'live') autoPreview.current = true;
-    setMode('preview');
-  }, [targetKey]);
-  const chooseMode = (next: 'live' | 'preview') => {
-    autoPreview.current = false;
-    setMode(next);
-  };
-  const lookState = usePlanLooks({ previewing, mergeLive, showProgrammer });
+    if (locked) setRoomMode(false);
+  }, [locked]);
+
+  // What the plan shows follows what you are editing (SPEC §5.4): the output for the Live tab,
+  // a cue's look for a selected cue, the blind values on top of the output when blind.
+  const lookState = usePlanLooks();
+  const { view: planView } = lookState;
+  const previewing = planView.previewing;
   // Live has priority over cues: fixtures it holds get a small "L" in both Live and Preview.
   const liveHeld = useLiveHeldIds();
   const { looks } = lookState;
@@ -306,6 +282,20 @@ function Plan2dPanel() {
     return [
       { id: 'rename', label: t('plan.room.menu.rename'), onSelect: () => setRenaming(target) },
       {
+        id: 'copy',
+        label: t('plan.room.menu.copy'),
+        shortcut: 'Ctrl+C',
+        separatorBefore: true,
+        onSelect: () => void editor.copy(ids),
+      },
+      {
+        id: 'paste',
+        label: t('plan.room.menu.paste'),
+        shortcut: 'Ctrl+V',
+        disabled: roomClipboard.get() === null,
+        onSelect: () => void editor.paste(),
+      },
+      {
         id: 'duplicate',
         label: t('plan.room.menu.duplicate'),
         shortcut: 'Ctrl+D',
@@ -440,8 +430,10 @@ function Plan2dPanel() {
   const placeAll = () => {
     if (!planData || unplaced.length === 0) return;
     const spacing = Math.max(planData.gridM * 2, 1);
-    const columns = Math.max(1, Math.floor((planData.widthM - 2) / spacing) + 1);
-    const corner = { x: -planData.widthM / 2 + 1, y: planData.depthM - 1 };
+    // Into the upstage-left corner of the stage (the plan's default area without one).
+    const area = stageArea(roomObjects, planData);
+    const columns = Math.max(1, Math.floor((area.widthM - 2) / spacing) + 1);
+    const corner = { x: area.x - area.widthM / 2 + 1, y: area.y + area.depthM / 2 - 1 };
     const points = arrangeGrid(
       unplaced.map((f) => ({ id: f.id, ...corner })),
       { columns, spacingX: spacing, spacingY: spacing },
@@ -450,7 +442,6 @@ function Plan2dPanel() {
     void canvas.current?.commitPositions(points);
   };
 
-  const previewLabel = usePreviewLabel(lookState, previewing, showProgrammer);
   const liveHeldHere = placed.filter((f) => liveHeld.has(f.id)).length;
 
   if (plan.isError || fixtures.isError) {
@@ -473,53 +464,13 @@ function Plan2dPanel() {
   }
 
   return (
-    <div className={styles.root} data-mode={mode} onKeyDown={onRoomKeyDown}>
+    <div
+      className={styles.root}
+      data-mode={previewing ? 'preview' : 'live'}
+      onKeyDown={onRoomKeyDown}
+    >
       <div className={styles.header}>
-        <div className={styles.segmented} role="group" aria-label={t('plan.mode.label')}>
-          <button
-            type="button"
-            className={styles.segment}
-            aria-pressed={!previewing}
-            onClick={() => chooseMode('live')}
-          >
-            {t('plan.mode.live')}
-          </button>
-          <button
-            type="button"
-            className={`${styles.segment} ${styles.segmentPreview}`}
-            aria-pressed={previewing}
-            title={t('plan.mode.previewHint')}
-            onClick={() => chooseMode('preview')}
-          >
-            {t('plan.mode.preview')}
-          </button>
-        </div>
-        {previewing ? (
-          <>
-            <span className={styles.badge} data-testid="plan-preview-badge">
-              {t('plan.preview.badge')}
-            </span>
-            <span className={styles.previewLabel} role="status" data-testid="plan-preview-label">
-              {previewLabel}
-            </span>
-            <label className={controls.checkbox}>
-              <input
-                type="checkbox"
-                checked={mergeLive}
-                onChange={(event) => setMergeLive(event.target.checked)}
-              />
-              {t('plan.preview.mergeLive')}
-            </label>
-            <label className={controls.checkbox}>
-              <input
-                type="checkbox"
-                checked={showProgrammer}
-                onChange={(event) => setShowProgrammer(event.target.checked)}
-              />
-              {t('plan.preview.showProgrammer')}
-            </label>
-          </>
-        ) : null}
+        <PlanViewLabel view={planView} testId="plan-view-label" />
         <LiveHeldChip count={liveHeldHere} testId="plan-live-held" />
         <span className={styles.spacer} />
         <div className={styles.segmented} role="group" aria-label={t('plan.tool.label')}>
@@ -576,11 +527,13 @@ function Plan2dPanel() {
         >
           {t('plan.unplaced.toggle', { count: unplaced.length })}
         </Button>
-        {canEdit ? (
+        {hasEdit ? (
           <Button
             variant="ghost"
-            aria-pressed={roomMode}
-            title={t('plan.room.toggleHint')}
+            className={styles.roomToggle}
+            aria-pressed={roomMode && !locked}
+            disabled={locked}
+            title={locked ? t('plan.lock.roomBlocked') : t('plan.room.toggleHint')}
             data-testid="plan-room-toggle"
             onClick={toggleRoomMode}
           >
@@ -588,7 +541,20 @@ function Plan2dPanel() {
             {t('plan.room.toggle')}
           </Button>
         ) : null}
-        {canEdit ? (
+        {hasEdit ? (
+          <Button
+            variant="ghost"
+            aria-pressed={locked}
+            className={styles.lockToggle}
+            title={locked ? t('plan.lock.hintLocked') : t('plan.lock.hint')}
+            data-testid="plan-lock-toggle"
+            onClick={() => planLock.toggle()}
+          >
+            {locked ? <LockIcon /> : <UnlockIcon />}
+            {locked ? t('plan.lock.locked') : t('plan.lock.unlocked')}
+          </Button>
+        ) : null}
+        {hasEdit ? (
           <Button
             variant="ghost"
             aria-label={t('plan.settings.open')}
@@ -629,12 +595,14 @@ function Plan2dPanel() {
         </div>
       ) : null}
 
-      <div className={`${styles.body} ${previewing ? styles.bodyPreview : ''}`}>
+      <div
+        className={`${styles.body} ${previewing ? styles.bodyPreview : ''} ${roomActive ? styles.bodyRoom : ''}`}
+      >
         <PlanCanvas
           ref={canvas}
           looks={looks}
           liveHeld={liveHeld}
-          mode={mode}
+          mode={previewing ? 'preview' : 'live'}
           label={t('plan.canvasLabel')}
           plan={planData}
           fixtures={placed}
@@ -662,6 +630,11 @@ function Plan2dPanel() {
               if (!keep) setRoomTool('select');
             },
             onLeaveTool: () => setRoomTool('select'),
+            onNotify: ({ kind, count }) =>
+              toast.push({
+                kind: 'success',
+                message: t(kind === 'copied' ? 'plan.room.copied' : 'plan.room.pasted', { count }),
+              }),
             onError: onRoomError,
             baseName: (type) =>
               t(type === 'person' ? 'plan.room.defaultName.person' : 'plan.room.defaultName.label'),
@@ -676,6 +649,10 @@ function Plan2dPanel() {
             },
           }}
           canEdit={canEdit}
+          locked={locked}
+          onLocked={() => {
+            if (lockHintDue()) toast.push({ kind: 'info', message: t('plan.lock.blocked') });
+          }}
           tool={tool}
           send={send}
           onSendError={onSendError}
@@ -748,7 +725,7 @@ function Plan2dPanel() {
       <SceneSettingsDialog
         open={sceneOpen}
         onOpenChange={setSceneOpen}
-        stage={{ widthM: planData.widthM, depthM: planData.depthM }}
+        stage={stageArea(roomObjects, planData)}
       />
 
       {menu ? (
