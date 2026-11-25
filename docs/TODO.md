@@ -60,8 +60,8 @@ note the version.
   - **Admins are not bound by the limits.**
   - **Masters are not part of a fixture's limit check.** They get their own limits, like any other
     value. For example, grand master between 50% and 100%.
-- Still open: logging changes that hit a limit (or that an admin makes outside a limit) in the audit
-  log. Suggested yes.
+  - **Audit log:** record every change that hits a limit (who, what, the value asked for and the value
+    allowed) and every admin change that goes outside a limit.
 
 ## Open questions
 
