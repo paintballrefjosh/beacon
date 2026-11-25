@@ -99,6 +99,8 @@ function setup() {
       if (path === '/preview/programmer') {
         return Promise.resolve({ ...previewOf('', '', 0.75, 0), cuelistId: null, cueId: null });
       }
+      if (path === '/history') return Promise.resolve({ undo: [], redo: [] });
+      if (path === '/room-objects') return Promise.resolve([]);
       return Promise.resolve(venuePlanSchema.parse({}));
     },
   });

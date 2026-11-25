@@ -46,6 +46,7 @@ import { libraryRoutes, registerLibraryBodyParsers } from './http/routes-library
 import { hardwareRoutes } from './http/routes-hardware.js';
 import { outputRoutes } from './http/routes-outputs.js';
 import { planRoutes, registerImageBodies } from './http/routes-plan.js';
+import { roomRoutes } from './http/routes-room.js';
 import { registerSceneBodies, sceneRoutes } from './http/routes-scene.js';
 import { playbackRoutes } from './http/routes-playback.js';
 import { programRoutes } from './http/routes-program.js';
@@ -477,6 +478,7 @@ export function createServer(options: ServerOptions): BeaconServer {
     ...timecodeRoutes(deps),
     ...outputRoutes(deps),
     ...planRoutes(deps),
+    ...roomRoutes(deps),
     ...sceneRoutes(deps),
     ...libraryRoutes(deps),
     ...hardwareRoutes(deps),

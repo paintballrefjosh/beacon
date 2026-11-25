@@ -11,6 +11,7 @@ export * from './external-ref.js';
 export * from './pco.js';
 export * from './timecode.js';
 export * from './venue.js';
+export * from './room.js';
 export * from './scene.js';
 export * from './mvr.js';
 export * from './user.js';

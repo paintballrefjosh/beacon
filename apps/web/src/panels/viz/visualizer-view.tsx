@@ -7,6 +7,7 @@ import {
   useFixtures,
   usePlan,
   useProfiles,
+  useRoomObjects,
   useVenueScene,
 } from '../../api/rig-queries.js';
 import { useCan, useClient } from '../../api/session.js';
@@ -190,6 +191,10 @@ export function VisualizerView({ panelId = 'default', rendererFactory }: Visuali
       client.roomModelUrl(modelId),
     );
   }, [scene, sceneData, client]);
+  // Set pieces (risers, trusses, people, furniture); names follow the labels toggle.
+  const roomObjects = useRoomObjects().data;
+  useEffect(() => scene?.setRoomObjects(roomObjects ?? []), [scene, roomObjects]);
+  useEffect(() => scene?.roomObjects.setLabels(prefs.labels), [scene, prefs.labels]);
   // The loaded model's box, for "Fit model to stage" in the scene dialog.
   useEffect(() => {
     if (!scene) return;
@@ -271,6 +276,7 @@ export function VisualizerView({ panelId = 'default', rendererFactory }: Visuali
         name: roomNameRef.current,
         bbox: scene.room.bounds,
       }),
+      roomObjects: () => scene.roomObjects.stats(),
       renderNow: () => scene.renderNow(),
       sampleFloorSpot: (number) => scene.sampleFloorSpot(number),
       screenPosition: (number) => scene.screenPosition(number),

@@ -52,7 +52,11 @@ function setup(role: 'admin' | 'operator' = 'admin') {
           ? [placed, placedB, loose]
           : path === '/profiles'
             ? [profile]
-            : venuePlanSchema.parse({}),
+            : path === '/history'
+              ? { undo: [], redo: [] }
+              : path === '/room-objects'
+                ? []
+                : venuePlanSchema.parse({}),
       ),
     command: vi.fn(() => Promise.resolve({})),
   });
@@ -142,5 +146,32 @@ describe('Plan2d panel', () => {
     expect(screen.getByRole('button', { name: 'Align left' })).toBeDisabled();
     act(() => fixtureSelection.set([placed.id, placedB.id]));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Align left' })).toBeEnabled());
+  });
+
+  it('has a Room mode for editors: a palette of tools and a properties panel', async () => {
+    setup('admin');
+    await screen.findByLabelText('2D plan of the stage');
+    const toggle = await screen.findByTestId('plan-room-toggle');
+    expect(screen.queryByTestId('room-palette')).not.toBeInTheDocument();
+    fireEvent.click(toggle);
+    expect(screen.getByTestId('room-palette')).toBeInTheDocument();
+    expect(screen.getByTestId('room-panel')).toBeInTheDocument();
+    // Select is the tool to begin with; picking another one shows how to use it.
+    expect(screen.getByTestId('room-tool-select')).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByTestId('room-tool-truss'));
+    expect(screen.getByTestId('room-tool-truss')).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByTestId('room-tip')).toHaveTextContent(/Drag on the plan/);
+    expect(screen.getByRole('button', { name: 'Person' })).toBeInTheDocument();
+    // Undo and Redo wait for something to undo.
+    expect(screen.getByTestId('room-undo')).toBeDisabled();
+    // Back to normal use: the palette goes away.
+    fireEvent.click(toggle);
+    expect(screen.queryByTestId('room-palette')).not.toBeInTheDocument();
+  });
+
+  it('gives read-only roles no Room mode', async () => {
+    setup('operator');
+    await screen.findByLabelText('2D plan of the stage');
+    expect(screen.queryByTestId('plan-room-toggle')).not.toBeInTheDocument();
   });
 });

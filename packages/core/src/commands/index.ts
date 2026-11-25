@@ -1,6 +1,7 @@
 import { systemCommands } from './definitions/system.js';
 import { showCommands } from './definitions/show.js';
 import { venueCommands } from './definitions/venue.js';
+import { roomCommands } from './definitions/room.js';
 import { outputCommands } from './definitions/output.js';
 import { playbackCommands } from './definitions/playback.js';
 import { profileCommands } from './definitions/profile.js';
@@ -31,6 +32,7 @@ export * from './show-lock.js';
 export * from './definitions/system.js';
 export * from './definitions/show.js';
 export * from './definitions/venue.js';
+export * from './definitions/room.js';
 export * from './definitions/output.js';
 export * from './definitions/playback.js';
 export * from './definitions/profile.js';
@@ -59,6 +61,7 @@ export const ALL_COMMAND_DEFINITIONS = [
   ...systemCommands,
   ...showCommands,
   ...venueCommands,
+  ...roomCommands,
   ...outputCommands,
   ...playbackCommands,
   ...profileCommands,

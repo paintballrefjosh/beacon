@@ -274,6 +274,27 @@ Fixture {
   merges the `.glb` geometry into the room model; `.3ds` geometry is reported as skipped. GDTF
   wheel images are kept as profile pictures (`WheelSlot.image`,
   `GET /profiles/{id}/resources/{name}`) so the visualizer can project gobos.
+- **Room objects** (set pieces, venue data, table `room_objects`): the things on and around the
+  stage that are not fixtures, so the plan and the 3D view show where people, risers and rigging are.
+
+  ```ts
+  RoomObject { id, type, name, x, y, widthM, depthM, heightM, rotationDeg, color?, elevationM?,
+               locked, order, points?, count?, spacingM? }
+  ```
+
+  `type` is one of: `rectangle`, `ellipse`, `line`, `polyline` (drawing); `truss`, `batten`, `pipe`
+  (rigging bars that hang fixtures); `person` (top-down marker, `name` is the label such as "Vocal 1");
+  `chair`, `chair-row` (`count` chairs `spacingM` apart; the width follows), `drum-kit`, `piano`,
+  `keyboard`, `podium`, `screen`, `label` (`name` is the text). Meters in plan coordinates, the same
+  as fixtures. `x, y` is the centre, `rotationDeg` is counter-clockwise seen from above, `elevationM`
+  is the height of the underside above the floor (a truss at 5 m, a screen at 0.4 m), `order` is
+  drawing order (higher is in front) and `locked` stops moves, resizes and deletes until unlocked.
+  A `line` has exactly 2 `points` and a `polyline` 2 or more (plan coordinates, rotation 0); their
+  size is derived from the points. Commands (all undoable, need `patch.edit` like fixture positions,
+  so Operators and Programmers can see but not change): `room.create`, `room.update`, `room.move`
+  (position and rotation of several objects at once; consecutive drags coalesce into one undo
+  step), `room.delete`. Read: `GET /room-objects`, MCP resource `beacon://room`, and `describe_rig`
+  includes them. A change emits `show.changes` with entity `roomObject`.
 - Patch validation flags overlaps and footprints that run past address 512, and offers
   "next free address" and "patch N fixtures sequentially".
 
@@ -852,8 +873,8 @@ when; the change is pushed as `settings` events (`showLock`, `showLockedBy`).
 | **Add Fixtures** | The add form as a panel (the same form as the Add fixtures dialog): fixture type picker with search, mode, quantity, name pattern, first number, universe, start address (or the next free address), gap between fixtures, and a live preview. The addresses it will fill are outlined on the Patch grid, and overlaps with existing fixtures are warned about before adding. Admin only; other roles see a note |
 | **Fixture Library** | Search, import (OFL/GDTF/QLC+), profile details; filter to custom (user-added) profiles; **Use in patch** loads the type and mode into Add Fixtures; types can be dragged onto the Patch grid to patch one fixture (Admin) |
 | **Profile Editor** | Create/edit profiles; live channel test |
-| **2D Plan** | The main panel of the 2D page. Top-down plan of fixture positions; drag to position; background image and scale; lasso selection; Live/Preview toggle (Preview follows the selected cue); shows intensity, color, beam direction and FX animation. It has no value controls: intensity and color are set in Fixture Controls |
-| **3D Visualizer** | The 3D view of the rig and its output; the main panel of the 3D page |
+| **2D Plan** | The main panel of the 2D page. Top-down plan of fixture positions; drag to position; background image and scale; lasso selection; Live/Preview toggle (Preview follows the selected cue); shows intensity, color, beam direction and FX animation. It has no value controls: intensity and color are set in Fixture Controls. Room objects (§4.3) are drawn under the fixtures. The **Room** toggle (needs `patch.edit`) opens room edit mode: a palette to draw shapes by dragging and place icons by clicking, select, move, resize (handles), rotate (handle, Shift for 15 degree steps), duplicate, delete, a properties panel, and a right-click menu (rename, duplicate, delete, bring forward / send back, lock). It snaps to the plan grid when the plan has one. In room mode box select picks objects; objects never take fixture selection clicks |
+| **3D Visualizer** | The 3D view of the rig and its output; the main panel of the 3D page. Room objects appear as simple low-poly solids at their height (boxes for risers, cylinders for people, a lattice for trusses, drum kit and piano shapes); their names float above them as billboards (the view's Labels toggle). Editing them is 2D only |
 | **Fixture Controls** | Attribute controls for the selected fixtures: intensity (fader, quick levels and a number box that applies on Enter or when it loses focus), color picker (wheel, RGB, swatches), position pad, beam controls; shows the selection and a small "→ Live" / "→ Cue 5" label. The controls edit the **edit target** (§5.4): Live, or the one selected cue. It has no Prev/Next, Highlight, Deselect, Live/Blind, Fade, Clear or Record buttons: Clear, Record and Update cue are on the Cuelists panel's Live tab. A blind buffer (made by an AI assistant or the API) shows a BLIND banner with the target picker and a **Go live** button. Saved layouts still use the panel id `programmer` |
 | **Groups** | Group pool: tap to select |
 | **Presets** | Preset pools, one tab per category (the show's own: defaults plus any an admin adds; an **Other** tab for presets whose category is gone): tap to apply, Record opens the Record preset dialog (source, value types, name, category, slot). Right-click a preset (or press the context-menu key / Shift+F10) for **Update from live output**, **Rename** (F2), **Duplicate** and **Delete** (asks first, shows how many cues use it); each is one undo step, and none is offered without `program.edit`. With `show.manage`, the **+** after the tabs adds a category, and right-clicking a tab offers Edit (name and families), Move left / right and Delete (asks where its presets go) |
@@ -941,7 +962,7 @@ Generated from the command registry (§9.3), plus higher-level read tools design
 
 ### 11.3 Resources & Prompts
 - **Resources:** `beacon://show`, `beacon://venue`, `beacon://cuelists/{id}`, `beacon://presets`,
-  `beacon://groups`, `beacon://fixtures`.
+  `beacon://groups`, `beacon://fixtures`, `beacon://room` (room objects).
 - **Prompts:** "Build a look for a song", "Create a service cuelist from an order of service",
   "Diagnose fixture problems".
 

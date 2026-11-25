@@ -233,6 +233,9 @@ export function staleQueryKeys(event: ShowChangeEvent): (readonly string[])[] {
       return [queryKeys.profiles, queryKeys.fixtures, queryKeys.patch, queryKeys.history];
     case 'fixture':
       return [queryKeys.fixtures, queryKeys.patch, queryKeys.history];
+    case 'roomObject':
+      // The plan's room-object cache is patched by `syncRigCache`; only the history list lives here.
+      return [queryKeys.history];
     case 'group':
       return [queryKeys.groups, queryKeys.history];
     case 'preset':

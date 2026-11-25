@@ -15,6 +15,7 @@ import { applyLasso, hitTest, lassoSelect, rectFromCorners } from './hit-test.js
 import type { HitItem } from './hit-test.js';
 import type { MoveEntry, MoveSender } from './move-sender.js';
 import { glyphRadiusPx, rotationHandle } from './render.js';
+import type { RoomEditor, RoomPointerInput } from './room-editor.js';
 
 /** A fixture as the controller sees it. */
 export interface PlanItem {
@@ -41,6 +42,8 @@ export interface ControllerHost {
   /** While picking calibration points: return true to swallow a click at this plan point. */
   pick?(point: Vec2): boolean;
   calibrating?(): boolean;
+  /** The room object editor (room edit mode); it sees presses before and after the fixtures. */
+  room?(): RoomEditor | null;
 }
 
 export interface PointerInput {
@@ -71,7 +74,8 @@ type Mode =
       moved: boolean;
       collapseTo: string | null;
     }
-  | { kind: 'rotate'; id: string; moved: boolean; start: number };
+  | { kind: 'rotate'; id: string; moved: boolean; start: number }
+  | { kind: 'room' };
 
 /** Pixels a pointer must travel before a press becomes a drag. */
 const DRAG_THRESHOLD_PX = 4;
@@ -96,6 +100,8 @@ export class PlanController {
   readonly overlay = new Map<string, { x: number; y: number; yaw: number }>();
   lasso: Rect | null = null;
   hover: string | null = null;
+  /** The last press ended a pan that moved (a right-drag must not open a context menu). */
+  panned = false;
   #mode: Mode = { kind: 'idle' };
   readonly #pointers = new Map<number, Vec2>();
   #settleTimer: ReturnType<typeof setTimeout> | undefined;
@@ -185,6 +191,7 @@ export class PlanController {
   pointerDown(e: PointerInput): void {
     const touch = e.pointerType === 'touch';
     this.#pointers.set(e.id, { x: e.x, y: e.y });
+    this.panned = false;
 
     if (this.#pointers.size >= 2) {
       this.#cancelGesture(true);
@@ -210,6 +217,20 @@ export class PlanController {
       return;
     }
 
+    const room = this.#host.room?.() ?? null;
+    const roomInput: RoomPointerInput = {
+      x: e.x,
+      y: e.y,
+      shift: e.shift,
+      ctrl: e.ctrl,
+      alt: e.alt,
+      touch,
+    };
+    if (room?.active && room.capture(point, roomInput)) {
+      this.#mode = { kind: 'room' };
+      return;
+    }
+
     if (settings.canEdit) {
       const handle = this.#handleHit(point, touch);
       if (handle) {
@@ -221,6 +242,11 @@ export class PlanController {
     const hit = hitTest(this.#hitItems(touch), point);
     if (hit) {
       this.#pressFixture(hit, e, point, settings.canEdit);
+      return;
+    }
+
+    if (room?.active && room.claim(point, roomInput)) {
+      this.#mode = { kind: 'room' };
       return;
     }
 
@@ -284,6 +310,7 @@ export class PlanController {
     const point = { x: e.x, y: e.y };
     if (!previous) {
       this.#updateHover(point, e.pointerType === 'touch');
+      this.#host.room?.()?.hoverAt(point, e.pointerType === 'touch');
       return;
     }
     this.#pointers.set(e.id, point);
@@ -291,6 +318,17 @@ export class PlanController {
     const threshold = e.pointerType === 'touch' ? TOUCH_THRESHOLD_PX : DRAG_THRESHOLD_PX;
 
     switch (mode.kind) {
+      case 'room': {
+        this.#host.room?.()?.move(point, {
+          x: e.x,
+          y: e.y,
+          shift: e.shift,
+          ctrl: false,
+          alt: e.alt,
+          touch: e.pointerType === 'touch',
+        });
+        return;
+      }
       case 'pinch': {
         const [a, b] = [...this.#pointers.values()] as [Vec2, Vec2];
         const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
@@ -361,7 +399,9 @@ export class PlanController {
     }
   }
 
-  async pointerUp(e: Pick<PointerInput, 'id' | 'x' | 'y'>): Promise<void> {
+  async pointerUp(
+    e: Pick<PointerInput, 'id' | 'x' | 'y'> & Partial<Pick<PointerInput, 'shift' | 'ctrl' | 'alt'>>,
+  ): Promise<void> {
     this.#pointers.delete(e.id);
     const mode = this.#mode;
     if (mode.kind === 'pinch') {
@@ -370,7 +410,22 @@ export class PlanController {
     }
     this.#mode = { kind: 'idle' };
     switch (mode.kind) {
+      case 'room': {
+        await this.#host.room?.()?.up(
+          { x: e.x, y: e.y },
+          {
+            x: e.x,
+            y: e.y,
+            shift: e.shift ?? false,
+            ctrl: e.ctrl ?? false,
+            alt: e.alt ?? false,
+            touch: false,
+          },
+        );
+        return;
+      }
       case 'pan': {
+        this.panned = mode.moved;
         if (!mode.moved) {
           const point = { x: e.x, y: e.y };
           if (this.#host.calibrating?.()) this.#host.pick?.(screenToWorld(this.view, point));
@@ -409,6 +464,7 @@ export class PlanController {
   #cancelGesture(sendFinal: boolean): void {
     const mode = this.#mode;
     this.lasso = null;
+    if (mode.kind === 'room') this.#host.room?.()?.cancelGesture();
     if ((mode.kind === 'drag' && mode.moved) || (mode.kind === 'rotate' && mode.moved)) {
       if (sendFinal)
         void this.#commit(mode.kind === 'drag' ? mode.origin.map((o) => o.id) : [mode.id]);
@@ -498,6 +554,9 @@ export class PlanController {
     const settings = this.#host.settings();
     const selection = this.#host.selection();
     const key = e.key;
+
+    const room = this.#host.room?.() ?? null;
+    if (room?.active && room.key(e)) return true;
 
     if (e.ctrl && key.toLowerCase() === 'a') {
       this.#host.select(this.#host.items().map((i) => i.id));

@@ -1,7 +1,9 @@
 import { fixtureVisualState } from '@beacon/core';
 import type { CueRecord } from '@beacon/core';
 import { z } from 'zod';
+import { readRoomObjects } from '../catalog/room.js';
 import { openProgramReader } from '../commands/program-support.js';
+import { openRigReader } from '../commands/rig-support.js';
 import { computeCueState } from '../playback/cue-state.js';
 import { clusterSchema, describeEffect, effectLines, summarizeState } from './describe-state.js';
 import { capabilityMatches, categoryName, loadRig, plural, rangeText, zoneMatches } from './rig.js';
@@ -100,9 +102,23 @@ const describeRig = defineTool({
       z.object({ name: z.string(), category: z.string(), number: z.number().int() }),
     ),
     fixtures: z.array(fixtureOut).optional(),
+    roomObjects: z
+      .array(
+        z.object({
+          type: z.string(),
+          name: z.string(),
+          x: z.number(),
+          y: z.number(),
+          elevationM: z.number().nullable(),
+        }),
+      )
+      .describe(
+        'Set pieces drawn on the plan and in 3D (people, trusses, risers, chairs...); empty when none. Full details: the beacon://room resource.',
+      ),
   }),
   run(input, env) {
     const rig = loadRig(env.services);
+    const room = readRoomObjects(openRigReader(env.services).rig.db);
     const full = input.detail === 'full' || (input.detail === 'auto' && rig.fixtures.length <= 60);
     const types = new Map<string, { entries: FixtureEntry[] }>();
     for (const e of rig.fixtures) {
@@ -127,6 +143,12 @@ const describeRig = defineTool({
     }
     if (rig.venue.scene?.model) {
       lines.push(`The 3D view has a room model ("${rig.venue.scene.model.name}").`);
+    }
+    if (room.length > 0) {
+      const named = room.filter((o) => o.name).map((o) => `${o.name} (${o.type})`);
+      lines.push(
+        `The room has ${plural(room.length, 'set piece')}${named.length > 0 ? `: ${named.slice(0, 20).join(', ')}${named.length > 20 ? ', ...' : ''}` : ''}. Read beacon://room for positions.`,
+      );
     }
     if (groups.length > 0) {
       lines.push('Groups:');
@@ -178,6 +200,13 @@ const describeRig = defineTool({
           number: p.number,
         })),
         ...(full ? { fixtures: rig.fixtures.map(fixtureData) } : {}),
+        roomObjects: room.slice(0, 100).map((o) => ({
+          type: o.type,
+          name: o.name,
+          x: o.x,
+          y: o.y,
+          elevationM: o.elevationM ?? null,
+        })),
       },
     };
   },

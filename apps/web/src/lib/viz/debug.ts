@@ -32,6 +32,8 @@ export interface VizDebugApi {
   state(): VizDebugState;
   /** The venue's room model (`loaded` once its glTF is in the scene). */
   room(): VizDebugRoom;
+  /** The room objects (set pieces) in the scene: objects, meshes, name labels, triangles. */
+  roomObjects(): { objects: number; meshes: number; labels: number; triangles: number };
   /** Draw synchronously. */
   renderNow(): void;
   /**
