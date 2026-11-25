@@ -299,6 +299,21 @@ export const VENUE_MIGRATIONS: readonly Migration[] = [
       `);
     },
   },
+  {
+    version: 6,
+    name: 'room objects (set pieces on the plan and in 3D)',
+    up(db) {
+      // `(id, data JSON)` documents validated with `roomObjectSchema`, like fixtures, so they
+      // take part in undo and `show.changes` and travel with the venue. A virtual column over
+      // the drawing order serves the ordered listing; it is not unique.
+      db.exec(`
+        CREATE TABLE room_objects (id TEXT PRIMARY KEY, data TEXT NOT NULL);
+        ALTER TABLE room_objects ADD COLUMN z_order INTEGER
+          GENERATED ALWAYS AS (json_extract(data, '$.order')) VIRTUAL;
+        CREATE INDEX room_objects_order ON room_objects(z_order);
+      `);
+    },
+  },
 ];
 
 const OLD_TIMING_FIELDS = ['fadeInSec', 'fadeOutSec', 'delayInSec', 'delayOutSec', 'byCategory'];

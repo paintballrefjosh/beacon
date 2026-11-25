@@ -7,6 +7,7 @@ import {
   fixtureProfileSchema,
   fixtureSchema,
   groupSchema,
+  roomObjectSchema,
   presetCategorySchema,
   presetSchema,
   proPresenterConnectionSchema,
@@ -153,6 +154,17 @@ registerDocTable({
       str(field(doc, 'cuelistId')),
       json,
     );
+  },
+});
+
+registerDocTable({
+  scope: 'venue',
+  table: 'room_objects',
+  entity: 'roomObject',
+  parse: (doc) => toJsonDoc(roomObjectSchema.parse(doc)),
+  label: (doc) => {
+    const name = str(field(doc, 'name'));
+    return `${str(field(doc, 'type')) || 'room object'}${name ? ` "${name}"` : ''}`;
   },
 });
 

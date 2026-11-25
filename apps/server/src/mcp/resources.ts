@@ -1,7 +1,9 @@
 import { BeaconError } from '@beacon/core';
 import type { Actor } from '@beacon/core';
 import { hasPermission } from '@beacon/core';
+import { readRoomObjects } from '../catalog/room.js';
 import { openProgramReader } from '../commands/program-support.js';
+import { openRigReader } from '../commands/rig-support.js';
 import type { Services } from '../services.js';
 import { loadRig } from './rig.js';
 import { fixtureData } from './tools-read.js';
@@ -56,6 +58,14 @@ const STATIC: readonly ResourceInfo[] = [
     title: 'Fixtures',
     description:
       'Every fixture: number, name, type, capabilities, groups, position (and where that is in stage words) and DMX patch.',
+    mimeType: RESOURCE_MIME,
+  },
+  {
+    uri: 'beacon://room',
+    name: 'room',
+    title: 'Room objects',
+    description:
+      'The set pieces drawn on the plan and shown in 3D: risers, trusses, battens and pipes that hang fixtures (with their elevation), people with names, chairs, instruments, screens and labels. Same coordinates as fixtures; x/y is the centre, rotation is counter-clockwise seen from above.',
     mimeType: RESOURCE_MIME,
   },
 ];
@@ -146,6 +156,10 @@ export function readResource(services: Services, actor: Actor, uri: string): unk
       fixtureIds: g.fixtureIds,
       fixtureNumbers: g.fixtureIds.map((id) => numberOf.get(id)).filter((n) => n !== undefined),
     }));
+  }
+  if (uri === 'beacon://room') {
+    if (!open) return [];
+    return readRoomObjects(openRigReader(services).rig.db);
   }
   if (uri === 'beacon://fixtures') {
     if (!open) return [];
