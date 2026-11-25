@@ -1,4 +1,4 @@
-import type { Fixture, FixtureProfile, VenuePlan } from '@beacon/core';
+import type { Fixture, FixtureProfile, RoomObject, VenuePlan } from '@beacon/core';
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent, PointerEvent as ReactPointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -9,6 +9,9 @@ import { boundsOf, fitView, unionRects } from '../../lib/plan/geometry.js';
 import type { Rect, Vec2 } from '../../lib/plan/geometry.js';
 import { glyphFor, labelFor } from '../../lib/plan/glyph.js';
 import type { FixtureLookStore } from '../../lib/plan/look-store.js';
+import { RoomEditor } from '../../lib/plan/room-editor.js';
+import type { RoomCommands, RoomTool } from '../../lib/plan/room-editor.js';
+import { objectBounds } from '../../lib/plan/room-geometry.js';
 import { MoveSender } from '../../lib/plan/move-sender.js';
 import type { MoveSend } from '../../lib/plan/move-sender.js';
 import { FALLBACK_THEME, drawPlan, readTheme } from '../../lib/plan/render.js';
@@ -28,7 +31,30 @@ export interface PlanCanvasHandle {
   center(): Vec2;
   /** Snap a plan point to the grid when snapping is enabled. */
   snapped(point: Vec2, bypass?: boolean): Vec2;
+  /** The room object editor (actions for the context menu and the properties panel). */
+  room: RoomEditor;
 }
+
+/** Room objects on the plan (SPEC §10.2): what to draw and how editing reaches the server. */
+export interface PlanRoomProps {
+  /** The objects, in drawing order. */
+  objects: readonly RoomObject[];
+  /** Room edit mode: objects can be selected, drawn and changed. */
+  active: boolean;
+  tool: RoomTool;
+  selection: readonly string[];
+  onSelect: (ids: string[]) => void;
+  commands: RoomCommands;
+  /** A placement finished; `keep` is true when Shift was held. */
+  onPlaced: (created: readonly RoomObject[], keep: boolean) => void;
+  onLeaveTool: () => void;
+  onError: (error: unknown) => void;
+  baseName: RoomHostNames;
+  /** The context menu was asked for at a client point, over an object (or over nothing). */
+  onContextMenu: (at: { x: number; y: number; id: string | null }) => void;
+}
+
+export type RoomHostNames = (type: RoomObject['type']) => string;
 
 export interface PlanCanvasProps {
   plan: VenuePlan;
@@ -55,6 +81,8 @@ export interface PlanCanvasProps {
   looks?: FixtureLookStore | null;
   /** `live` or `preview`; exposed as `data-mode` for styling and tests. */
   mode?: 'live' | 'preview';
+  /** Room objects (set pieces); absent draws none. */
+  room?: PlanRoomProps;
 }
 
 const DEFAULT_RANGES: BeamRanges = beamRanges(undefined);
@@ -95,12 +123,15 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(
     propsRef.current = props;
     const selectionRef = useRef<readonly string[]>(props.selection);
     selectionRef.current = props.selection;
+    const roomSelectionRef = useRef<readonly string[]>(props.room?.selection ?? []);
+    roomSelectionRef.current = props.room?.selection ?? [];
     const [image, setImage] = useState<HTMLImageElement | null>(null);
     const imageRef = useRef<HTMLImageElement | null>(null);
     imageRef.current = image;
     const themeRef = useRef<PlanTheme>(FALLBACK_THEME);
     const rafRef = useRef(0);
     const drawRef = useRef<() => void>(() => undefined);
+    const controllerRef = useRef<PlanController | null>(null);
     const fittedRef = useRef(false);
     /** The Space bar is held over the canvas: a drag pans, whatever the tool. */
     const spaceRef = useRef(false);
@@ -147,9 +178,44 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(
       [],
     );
 
+    const roomEditor = useMemo(
+      () =>
+        new RoomEditor({
+          objects: () => propsRef.current.room?.objects ?? [],
+          selection: () => roomSelectionRef.current,
+          select: (ids) => {
+            roomSelectionRef.current = ids;
+            propsRef.current.room?.onSelect(ids);
+            scheduleRef.current();
+          },
+          settings: () => ({
+            active: propsRef.current.room?.active ?? false,
+            tool: propsRef.current.room?.tool ?? 'select',
+            gridM: propsRef.current.plan.gridM,
+            snap: propsRef.current.plan.snap,
+            panTool: propsRef.current.tool === 'pan',
+          }),
+          view: () => (controllerRef.current as PlanController).view,
+          changed: () => scheduleRef.current(),
+          commands: {
+            create: (inputs) => propsRef.current.room!.commands.create(inputs),
+            move: (moves) => propsRef.current.room!.commands.move(moves),
+            update: (updates) => propsRef.current.room!.commands.update(updates),
+            remove: (ids) => propsRef.current.room!.commands.remove(ids),
+          },
+          placed: (created, keep) => propsRef.current.room?.onPlaced(created, keep),
+          leaveTool: () => propsRef.current.room?.onLeaveTool(),
+          error: (error) => propsRef.current.room?.onError(error),
+          baseName: (type) => propsRef.current.room?.baseName(type) ?? '',
+        }),
+      [],
+    );
+    useEffect(() => () => roomEditor.dispose(), [roomEditor]);
+
     const controller = useMemo(
       () =>
         new PlanController({
+          room: () => roomEditor,
           items: () => itemsRef.current,
           selection: () => selectionRef.current,
           select: (ids) => {
@@ -171,16 +237,23 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(
             return true;
           },
         }),
-      [sender],
+      [sender, roomEditor],
     );
+    controllerRef.current = controller;
     useEffect(() => () => controller.dispose(), [controller]);
 
     const fit = () => {
-      const { plan, fixtures } = propsRef.current;
-      const rect = contentBounds(
-        plan,
-        fixtures.map((f) => f.position),
-      );
+      const { plan, fixtures, room } = propsRef.current;
+      const rect = contentBounds(plan, [
+        ...fixtures.map((f) => f.position),
+        ...(room?.objects ?? []).flatMap((o) => {
+          const b = objectBounds(o);
+          return [
+            { x: b.minX, y: b.minY },
+            { x: b.maxX, y: b.maxY },
+          ];
+        }),
+      ]);
       controller.setView(fitView(rect, controller.size));
     };
 
@@ -204,6 +277,7 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(
       center: () =>
         controller.toWorld({ x: controller.size.width / 2, y: controller.size.height / 2 }),
       snapped: (point, bypass) => controller.snapped(point, bypass),
+      room: roomEditor,
     }));
 
     // Drawing ------------------------------------------------------------------------------
@@ -255,7 +329,20 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(
         plan: current.plan,
         fixtures: [...base, ...top],
         backgroundImage: imageRef.current,
-        lasso: controller.lasso,
+        lasso: controller.lasso ?? roomEditor.lasso,
+        ...(current.room
+          ? {
+              room: {
+                objects: roomEditor.effectiveObjects(),
+                selected: new Set(roomSelectionRef.current),
+                active: current.room.active,
+                hover: current.room.active ? roomEditor.hover : null,
+                draft: roomEditor.draft,
+                pending: roomEditor.pending,
+                pointer: roomEditor.pointer,
+              },
+            }
+          : {}),
         calibration: current.calibration?.points ?? [],
         theme: themeRef.current,
         labels: true,
@@ -269,19 +356,22 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(
       // The view as text ("x,y,scale" in pixels), so a test can see the plan pan and zoom.
       const view = controller.view;
       canvas.dataset['view'] = [view.x, view.y, view.scale].map((n) => Math.round(n)).join(',');
+      const roomCursor = roomEditor.cursor();
       canvas.style.cursor = current.calibration
         ? 'crosshair'
-        : mode === 'pan'
-          ? 'grabbing'
-          : mode === 'idle' && spaceRef.current
-            ? 'grab'
-            : mode === 'drag'
-              ? 'move'
-              : controller.hover
-                ? 'pointer'
-                : current.tool === 'box'
-                  ? 'crosshair'
-                  : 'grab';
+        : roomCursor
+          ? roomCursor
+          : mode === 'pan'
+            ? 'grabbing'
+            : mode === 'idle' && spaceRef.current
+              ? 'grab'
+              : mode === 'drag'
+                ? 'move'
+                : controller.hover
+                  ? 'pointer'
+                  : current.tool === 'box'
+                    ? 'crosshair'
+                    : 'grab';
     };
 
     // Redraw when the live or previewed look of the fixtures changes (no React render involved).
@@ -295,6 +385,7 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(
     // Redraw and reconcile whenever the data or the settings change.
     useEffect(() => {
       controller.reconcile();
+      roomEditor.reconcile();
       scheduleRef.current();
     });
 
@@ -409,7 +500,14 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(
     const onPointerUp = (event: ReactPointerEvent<HTMLCanvasElement>) => {
       event.currentTarget.releasePointerCapture?.(event.pointerId);
       const p = local(event);
-      void controller.pointerUp({ id: event.pointerId, x: p.x, y: p.y });
+      void controller.pointerUp({
+        id: event.pointerId,
+        x: p.x,
+        y: p.y,
+        shift: event.shiftKey,
+        ctrl: event.ctrlKey || event.metaKey,
+        alt: event.altKey,
+      });
     };
     const setSpace = (held: boolean) => {
       if (spaceRef.current === held) return;
@@ -455,7 +553,16 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
           onPointerCancel={(event) => controller.pointerCancel(event.pointerId)}
-          onContextMenu={(event) => event.preventDefault()}
+          onPointerLeave={() => roomEditor.leave()}
+          onContextMenu={(event) => {
+            event.preventDefault();
+            const room = propsRef.current.room;
+            if (!room?.active || controller.panned) return;
+            const rect = canvasRef.current?.getBoundingClientRect();
+            const p = { x: event.clientX - (rect?.left ?? 0), y: event.clientY - (rect?.top ?? 0) };
+            const hit = roomEditor.objectAt(p, false);
+            room.onContextMenu({ x: event.clientX, y: event.clientY, id: hit });
+          }}
         />
       </div>
     );

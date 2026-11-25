@@ -3,6 +3,8 @@ import { facing, niceScaleLength, visibleWorld, worldToScreen } from './geometry
 import type { Rect, Vec2, View } from './geometry.js';
 import type { Glyph } from './glyph.js';
 import { LabelCuller } from './hit-test.js';
+import { drawRoomHandles, drawRoomObjects } from './room-render.js';
+import type { RoomScene } from './room-render.js';
 import type { Beam, FixtureLook } from './visual.js';
 
 /** Colors the canvas needs, read from the CSS design tokens so themes apply. */
@@ -144,6 +146,8 @@ export interface Scene {
   calibration: readonly Vec2[];
   theme: PlanTheme;
   labels: boolean;
+  /** Room objects (set pieces) drawn under the fixtures; absent draws none. */
+  room?: RoomScene;
   /** Translated texts drawn on the canvas. */
   captions: { upstage: string; audience: string; meters: (value: string) => string };
 }
@@ -496,6 +500,12 @@ export function drawPlan(ctx: CanvasRenderingContext2D, scene: Scene): void {
   drawStageOutline(ctx, scene);
   drawOrigin(ctx, scene);
 
+  // One label culler for the whole plan: room names claim their spots first.
+  const culler = new LabelCuller();
+  if (scene.room) {
+    drawRoomObjects(ctx, { width, height, view, theme }, scene.room, culler);
+  }
+
   const margin = 60;
   const extents = new Map<string, number>();
   const visible: RenderFixture[] = [];
@@ -508,7 +518,6 @@ export function drawPlan(ctx: CanvasRenderingContext2D, scene: Scene): void {
   for (const fixture of visible) extents.set(fixture.id, drawGlyph(ctx, scene, fixture));
 
   if (scene.labels && view.scale >= LABEL_MIN_SCALE) {
-    const culler = new LabelCuller();
     ctx.font = `600 11px ${theme.font}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
@@ -532,6 +541,8 @@ export function drawPlan(ctx: CanvasRenderingContext2D, scene: Scene): void {
       ctx.fillText(fixture.label, c.x, top);
     }
   }
+
+  if (scene.room) drawRoomHandles(ctx, { width, height, view, theme }, scene.room);
 
   // Rotation handle for a single selected fixture.
   const selected = scene.fixtures.filter((f) => f.selected);

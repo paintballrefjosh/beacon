@@ -1,6 +1,12 @@
-import { BeaconError, fixtureProfileSchema, fixtureSchema, venuePlanSchema } from '@beacon/core';
+import {
+  BeaconError,
+  fixtureProfileSchema,
+  fixtureSchema,
+  roomObjectSchema,
+  venuePlanSchema,
+} from '@beacon/core';
 import type { BeaconClient } from '@beacon/client';
-import type { FixtureProfile, VenuePlan } from '@beacon/core';
+import type { FixtureProfile, RoomObject, VenuePlan } from '@beacon/core';
 import { useQuery } from '@tanstack/react-query';
 import { z } from 'zod';
 import { rigKeys } from '../lib/rig-cache.js';
@@ -37,6 +43,21 @@ export function usePlan() {
   return useQuery({
     queryKey: rigKeys.plan,
     queryFn: () => client.request('GET', '/plan', { schema: venuePlanSchema }),
+    retry,
+  });
+}
+
+/** The venue's room objects (set pieces), in drawing order; empty when there are none. */
+export function useRoomObjects() {
+  const client = useClient();
+  return useQuery({
+    queryKey: rigKeys.room,
+    queryFn: async (): Promise<RoomObject[]> => {
+      const objects = await client.request('GET', '/room-objects', {
+        schema: z.array(roomObjectSchema),
+      });
+      return Array.isArray(objects) ? objects : [];
+    },
     retry,
   });
 }

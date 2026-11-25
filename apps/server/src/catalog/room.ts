@@ -8,9 +8,7 @@ interface DataRow {
 
 /** The venue's room objects (set pieces), in drawing order (back to front). */
 export function readRoomObjects(db: Db): RoomObject[] {
-  const rows = db
-    .prepare('SELECT data FROM room_objects ORDER BY z_order, id')
-    .all() as DataRow[];
+  const rows = db.prepare('SELECT data FROM room_objects ORDER BY z_order, id').all() as DataRow[];
   return rows.map((row) => roomObjectSchema.parse(JSON.parse(row.data)));
 }
 

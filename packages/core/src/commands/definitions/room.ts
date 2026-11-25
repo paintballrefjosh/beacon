@@ -1,11 +1,7 @@
 import { z } from 'zod';
 import { defineCommand } from '../define.js';
 import { roomObjectIdSchema } from '../../ids.js';
-import {
-  roomFieldSchemas,
-  roomObjectInputSchema,
-  roomObjectSchema,
-} from '../../schemas/room.js';
+import { roomFieldSchemas, roomObjectInputSchema, roomObjectSchema } from '../../schemas/room.js';
 
 // Room objects (set pieces on the 2D plan and in 3D) belong to the venue, like fixture
 // positions, so they use the same permission as positioning fixtures (`patch.edit`). Every bulk

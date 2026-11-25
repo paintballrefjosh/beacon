@@ -70,7 +70,13 @@ describe('room objects', () => {
       { ...rect(), type: 'line', points: [{ x: 0, y: 0 }] },
       { ...rect(), type: 'polyline' },
       // only lines have points, only chair rows have a count
-      { ...rect(), points: [{ x: 0, y: 0 }, { x: 1, y: 1 }] },
+      {
+        ...rect(),
+        points: [
+          { x: 0, y: 0 },
+          { x: 1, y: 1 },
+        ],
+      },
       { ...rect(), count: 4 },
       { ...rect(), widthM: 0 },
       { ...rect(), color: 'red' },
@@ -99,7 +105,17 @@ describe('room objects', () => {
           { x: 1, y: 2 },
         ],
       },
-      { type: 'chair-row', name: 'Row A', x: 0, y: -6, widthM: 1, depthM: 0.5, heightM: 0.9, count: 10, spacingM: 0.5 },
+      {
+        type: 'chair-row',
+        name: 'Row A',
+        x: 0,
+        y: -6,
+        widthM: 1,
+        depthM: 0.5,
+        heightM: 0.9,
+        count: 10,
+        spacingM: 0.5,
+      },
     );
     expect(line).toMatchObject({ widthM: 4, depthM: 3 });
     expect(row).toMatchObject({ count: 10, spacingM: 0.5, widthM: 5 });
@@ -133,7 +149,9 @@ describe('room objects', () => {
     });
     expect(cleared.objects[0]?.color).toBeUndefined();
     expect(cleared.objects[0]?.elevationM).toBeUndefined();
-    expect((await h.run('room.update', { updates: [{ id: crypto.randomUUID(), name: 'x' }] })).status).toBe(404);
+    expect(
+      (await h.run('room.update', { updates: [{ id: crypto.randomUUID(), name: 'x' }] })).status,
+    ).toBe(404);
   });
 
   it('moves and rotates a multi-selection in one step, and undoes it', async () => {
@@ -152,9 +170,11 @@ describe('room objects', () => {
     expect(now.find((o) => o.id === ids[0])).toMatchObject({ x: 1, y: 5 });
     expect(now.find((o) => o.id === ids[1])).toMatchObject({ x: -2, y: 6, rotationDeg: 90 });
     expect(now.find((o) => o.id === ids[2])).toMatchObject({ x: 1, y: 5, rotationDeg: 45 });
-    expect(h.events.filter((e: ShowChangeEvent) => e.entity === 'roomObject').at(-1)).toMatchObject({
-      op: 'update',
-    });
+    expect(h.events.filter((e: ShowChangeEvent) => e.entity === 'roomObject').at(-1)).toMatchObject(
+      {
+        op: 'update',
+      },
+    );
 
     await h.ok('undo');
     now = await list(h);
@@ -219,8 +239,12 @@ describe('room objects', () => {
     for (const who of [h.operator, h.programmer]) {
       const as = { cookie: who.cookie };
       expect((await h.run('room.create', { objects: [rect()] }, as)).status).toBe(403);
-      expect((await h.run('room.update', { updates: [{ id: object?.id, name: 'x' }] }, as)).status).toBe(403);
-      expect((await h.run('room.move', { moves: [{ id: object?.id, x: 1 }] }, as)).status).toBe(403);
+      expect(
+        (await h.run('room.update', { updates: [{ id: object?.id, name: 'x' }] }, as)).status,
+      ).toBe(403);
+      expect((await h.run('room.move', { moves: [{ id: object?.id, x: 1 }] }, as)).status).toBe(
+        403,
+      );
       expect((await h.run('room.delete', { ids: [object?.id] }, as)).status).toBe(403);
       expect((await h.get('/room-objects', who.cookie)).status).toBe(200);
     }
@@ -252,9 +276,9 @@ describe('room objects migration', () => {
       migrations: VENUE_MIGRATIONS.slice(0, 5),
       backupDir: join(dir, 'backups'),
     });
-    old.db.prepare("INSERT INTO groups (id, data) VALUES ('g1', ?)").run(
-      JSON.stringify({ id: 'g1', number: 1, name: 'Wash', fixtureIds: [] }),
-    );
+    old.db
+      .prepare("INSERT INTO groups (id, data) VALUES ('g1', ?)")
+      .run(JSON.stringify({ id: 'g1', number: 1, name: 'Wash', fixtureIds: [] }));
     old.db.close();
     const upgraded = openDatabase(path, {
       kind: 'venue',

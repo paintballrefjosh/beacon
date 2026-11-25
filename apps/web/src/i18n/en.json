@@ -589,6 +589,7 @@
     "snapshot": "snapshot",
     "settings": "settings",
     "plan": "2D plan",
+    "roomObject": "room object",
     "scene": "3D scene"
   },
   "changes": {
@@ -715,6 +716,101 @@
       "label": "Pointer tool",
       "pan": "Pan and select (drag empty space to pan, Shift-drag to box select)",
       "box": "Box select (drag empty space to select). To pan: hold Space and drag, drag with the middle mouse button, or drag with two fingers. Scroll to zoom."
+    },
+    "room": {
+      "toggle": "Room",
+      "toggleHint": "Edit the room: draw and place risers, trusses, people, chairs and more. Fixtures stay on top and keep their own selection.",
+      "groups": {
+        "select": "Select",
+        "shapes": "Shapes",
+        "rigging": "Rigging",
+        "people": "People and furniture"
+      },
+      "tools": {
+        "select": "Select",
+        "rectangle": "Rectangle",
+        "ellipse": "Ellipse",
+        "line": "Line",
+        "polyline": "Polyline",
+        "truss": "Truss",
+        "batten": "Batten",
+        "pipe": "Pipe",
+        "person": "Person",
+        "chair": "Chair",
+        "chair-row": "Chair row",
+        "drum-kit": "Drum kit",
+        "piano": "Piano",
+        "keyboard": "Keyboard",
+        "podium": "Podium",
+        "screen": "Screen",
+        "label": "Text"
+      },
+      "hints": {
+        "select": "Select, move, resize and rotate room objects",
+        "rectangle": "Rectangle: a stage riser, platform or wall section. Drag to size it.",
+        "ellipse": "Circle or ellipse: a round platform or a column. Drag to size it.",
+        "line": "Line: a wall or a stage edge. Drag from one end to the other.",
+        "polyline": "Polyline: a wall or stage edge with corners. Click each corner.",
+        "truss": "Truss: a bar that hangs fixtures. Drag along its length.",
+        "batten": "Batten: a hanging bar. Drag along its length.",
+        "pipe": "Pipe: a hanging pipe. Drag along its length.",
+        "person": "Person: a marker with a name, such as Vocal 1. Click to place it.",
+        "chair": "Chair. Click to place it.",
+        "chair-row": "Row of chairs. Drag along the row; the number of chairs follows its length.",
+        "drum-kit": "Drum kit. Click to place it.",
+        "piano": "Piano. Click to place it.",
+        "keyboard": "Keyboard. Click to place it.",
+        "podium": "Podium or lectern. Click to place it.",
+        "screen": "Screen or projection surface. Drag along its width.",
+        "label": "Text label. Click to place it."
+      },
+      "tip": {
+        "select": "Click an object to select it; drag to move it, or drag empty space to select several. Fixtures are not selected in room mode.",
+        "drag": "Drag on the plan to draw it. Hold Shift to keep the tool; Esc to stop.",
+        "place": "Click on the plan to place it. Hold Shift to keep the tool; Esc to stop.",
+        "polyline": "Click each corner. Double-click or press Enter to finish; Esc cancels."
+      },
+      "defaultName": {
+        "person": "Person",
+        "label": "Label"
+      },
+      "panel": {
+        "title": "Room objects",
+        "count_one": "{{count}} object",
+        "count_other": "{{count}} objects",
+        "empty": "Pick a tool to draw or place objects, or select one to edit it.",
+        "many": "{{count}} objects selected. Drag to move them together.",
+        "name": "Name",
+        "x": "X",
+        "y": "Y",
+        "width": "Width",
+        "depth": "Depth",
+        "height": "Height",
+        "rotation": "Rotation",
+        "elevation": "Raised by",
+        "elevationBar": "Hung at",
+        "count": "Chairs",
+        "spacing": "Spacing",
+        "textSize": "Text size",
+        "color": "Color",
+        "defaultColor": "Default",
+        "locked": "Locked",
+        "invalid": "Enter a number from {{min}} to {{max}}.",
+        "rotateCw": "Turn -15°",
+        "rotateCcw": "Turn +15°"
+      },
+      "menu": {
+        "label": "Room object",
+        "rename": "Rename",
+        "duplicate": "Duplicate",
+        "delete": "Delete",
+        "front": "Bring to front",
+        "forward": "Bring forward",
+        "backward": "Send backward",
+        "back": "Send to back",
+        "lock": "Lock",
+        "unlock": "Unlock"
+      }
     },
     "toolbar": {
       "label": "Arrange selection"

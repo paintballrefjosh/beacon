@@ -8,6 +8,7 @@ import {
   Vector3,
   WebGLRenderer,
 } from 'three';
+import type { RoomObject } from '@beacon/core';
 import type { Camera } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { FrameClock } from '../../frame-clock.js';
@@ -24,6 +25,7 @@ import type { FrameInfo, SceneContext, SceneLayer } from './layer.js';
 import { STAGE_COLORS, StageLayer } from './stage-layer.js';
 import type { StageFloor, StageLabels, StagePlan, TextureSource } from './stage-layer.js';
 import { RoomLayer } from './room-layer.js';
+import { RoomObjectsLayer } from './room-objects-layer.js';
 import type { ModelSource, RoomPlacement } from './room-layer.js';
 
 /** The part of `WebGLRenderer` the scene uses; tests inject a fake. */
@@ -85,6 +87,7 @@ export class VisualizerScene {
   readonly camera = new PerspectiveCamera(CAMERA_FOV_DEG, 1, 0.1, 600);
   readonly stage: StageLayer;
   readonly room: RoomLayer;
+  readonly roomObjects: RoomObjectsLayer;
   readonly fixtures: FixtureLayer;
   readonly #renderer: RendererLike;
   readonly #clock: FrameClock;
@@ -130,9 +133,11 @@ export class VisualizerScene {
     };
     this.stage = new StageLayer(options.loadTexture);
     this.room = new RoomLayer(options.loadModel);
+    this.roomObjects = new RoomObjectsLayer();
     this.fixtures = new FixtureLayer(options.loadGobo ? { loadGobo: options.loadGobo } : {});
     this.addLayer(this.stage);
     this.addLayer(this.room);
+    this.addLayer(this.roomObjects);
     this.addLayer(this.fixtures);
 
     if (options.controls !== false) {
@@ -199,6 +204,11 @@ export class VisualizerScene {
   /** Haze strength 0..1 (0 = clear air), see `hazeLevel`. */
   setHaze(level: number): void {
     this.fixtures.setHaze(level);
+  }
+
+  /** The venue's room objects (set pieces): risers, trusses, people, furniture. */
+  setRoomObjects(objects: readonly RoomObject[]): void {
+    this.roomObjects.setObjects(objects);
   }
 
   setStageLabels(labels: StageLabels): void {

@@ -7,6 +7,7 @@ export const rigKeys = {
   fixtures: ['fixtures'] as const,
   profiles: ['profiles'] as const,
   plan: ['plan'] as const,
+  room: ['room-objects'] as const,
   scene: ['venue', 'scene'] as const,
 };
 
@@ -134,12 +135,15 @@ export function syncRigCache(queryClient: QueryClient, event: ShowChangeEvent): 
     void queryClient.invalidateQueries({ queryKey: rigKeys.profiles });
   } else if (event.entity === 'plan') {
     void queryClient.invalidateQueries({ queryKey: rigKeys.plan });
+  } else if (event.entity === 'roomObject') {
+    void queryClient.invalidateQueries({ queryKey: rigKeys.room });
   } else if (event.entity === 'scene') {
     void queryClient.invalidateQueries({ queryKey: rigKeys.scene });
   } else if (event.entity === 'settings' && event.ids[0] === 'currentShowId') {
     void queryClient.invalidateQueries({ queryKey: rigKeys.fixtures });
     void queryClient.invalidateQueries({ queryKey: rigKeys.profiles });
     void queryClient.invalidateQueries({ queryKey: rigKeys.plan });
+    void queryClient.invalidateQueries({ queryKey: rigKeys.room });
     void queryClient.invalidateQueries({ queryKey: rigKeys.scene });
   }
 }
