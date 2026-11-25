@@ -10,6 +10,7 @@ import type { Actor, Permission, ServerMessage } from '@beacon/core';
 import type { WebSocket } from 'ws';
 import type { Credentials } from '../auth/auth-service.js';
 import { AUTH_CHANGED_TOPIC } from '../events/bus.js';
+import { ARTNET_TOPIC } from '../hardware/artnet-devices.js';
 import type { BusEvent } from '../events/bus.js';
 import type { RouteDeps } from '../http/deps.js';
 import { FixtureStateSource } from '../playback/state-stream.js';
@@ -79,6 +80,7 @@ export const SURFACES_TOPIC = 'surfaces';
 function topicPermission(topic: string): Permission {
   if (topic === 'audit') return 'users.manage';
   if (topic === 'rdm') return 'rdm.view';
+  if (topic === ARTNET_TOPIC) return 'output.configure';
   return 'show.view';
 }
 
@@ -317,6 +319,13 @@ export class WsHub {
         });
       }
     }
+    if (topics.includes(ARTNET_TOPIC)) {
+      this.#send(session, {
+        type: 'event',
+        topic: ARTNET_TOPIC,
+        data: services.artnetDevices.snapshot(),
+      });
+    }
     if (topics.includes(PROPRESENTER_TOPIC)) {
       for (const data of services.propresenter.statusEvents()) {
         this.#send(session, { type: 'event', topic: PROPRESENTER_TOPIC, data });
@@ -412,6 +421,10 @@ export class WsHub {
     const wantsOutput = [...this.#sessions].some((s) => s.outputs.size > 0);
     const wantsStats = [...this.#sessions].some((s) => s.topics.has(ENGINE_STATS_TOPIC));
     const wantsFixtures = [...this.#sessions].some((s) => s.topics.has(FIXTURE_STATE_TOPIC));
+    // Art-Net devices are only polled for while somebody watches the list.
+    this.#deps.services.artnetDevices.setWatching(
+      [...this.#sessions].some((s) => s.topics.has(ARTNET_TOPIC)),
+    );
     if (wantsFixtures && !this.#fixtureTimer) {
       this.#fixtureTimer = setInterval(
         () => this.#streamFixtureState(this.#sessions),

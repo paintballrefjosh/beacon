@@ -29,6 +29,7 @@ import { SlidersIcon } from '../ui/icons.js';
 import panel from '../ui/panel.module.css';
 import { useToast } from '../ui/toast.js';
 import { defineSection } from '../settings/section-definition.js';
+import { pageRequests } from '../workspace/page-request.js';
 import { useReportUnsaved } from '../settings/unsaved.js';
 import styles from './output-settings.module.css';
 
@@ -472,6 +473,13 @@ function NodeDiscovery(props: {
         </Field>
         <Button disabled={discover.isPending} onClick={() => discover.mutate()}>
           {discover.isPending ? t('outputSettings.discovering') : t('outputSettings.discover')}
+        </Button>
+        <Button
+          variant="ghost"
+          data-testid="open-artnet-devices"
+          onClick={() => pageRequests.request({ page: 'patch', panel: 'artnetDevices' })}
+        >
+          {t('outputSettings.artnetDevices')}
         </Button>
         {discover.data && discover.data.length > 0 ? (
           <Field label={t('outputSettings.useForUniverse')}>

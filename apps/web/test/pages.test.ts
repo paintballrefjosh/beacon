@@ -167,6 +167,18 @@ describe('the default page layouts', () => {
     });
   });
 
+  it('put Art-Net Devices on the Patch page as an inactive tab next to the library, for those who may configure outputs', () => {
+    expect(layoutForPage('patch', 'admin').find((e) => e.panel === 'artnetDevices')).toMatchObject({
+      reference: 'library',
+      direction: 'within',
+      inactive: true,
+    });
+    const shown = (role: Role) =>
+      resolveLayoutSpec(PAGE_LAYOUTS.patch, getPanel, canFor(role)).map((e) => e.panel);
+    expect(shown('admin')).toContain('artnetDevices');
+    expect(shown('operator')).not.toContain('artnetDevices');
+  });
+
   it('skip the Patch page panels that are not registered yet, and keep the rest connected', () => {
     const resolved = resolveLayoutSpec(PAGE_LAYOUTS.patch, getPanel, () => true);
     const panels = resolved.map((entry) => entry.panel);

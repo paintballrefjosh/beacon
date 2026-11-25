@@ -946,7 +946,8 @@
     "nodePorts": "Output port-addresses",
     "useForUniverse": "Add to",
     "useNode": "Add as unicast output",
-    "nodeAdded": "Added {{ip}} to universe {{universe}}. Apply to use it."
+    "nodeAdded": "Added {{ip}} to universe {{universe}}. Apply to use it.",
+    "artnetDevices": "Art-Net devices…"
   },
   "channelTest": {
     "universe": "Universe",
@@ -2671,6 +2672,130 @@
     "entryPlaceholder": "BPM",
     "set": "Set",
     "invalid": "Enter a tempo from 20 to 300 BPM."
+  },
+  "artnet": {
+    "panelTitle": "Art-Net Devices",
+    "panelDescription": "Nodes found on the network, what each output port listens to, and what Beacon sends it",
+    "pollNow": "Poll now",
+    "polling": "Polling…",
+    "outputSettings": "Output settings",
+    "summary": "{{online}} of {{total}} online",
+    "every": "polling every {{seconds}} s ({{targets}})",
+    "notPolling": "not polling",
+    "attention": "Needs attention ({{count}})",
+    "allGood": "Every output port matches what Beacon sends.",
+    "empty": "No Art-Net devices have answered yet.",
+    "emptyHint": "Beacon asks the network every {{seconds}} seconds while this panel is open. Check that the node is on the same network as the output interface.",
+    "online": "Online",
+    "offline": "Offline",
+    "inBeacon": "In Beacon output",
+    "lastSeen": "seen {{seconds}} s ago",
+    "offlineSince_one": "offline: no answer for {{count}} poll (last seen {{seconds}} s ago)",
+    "offlineSince_other": "offline: no answer for {{count}} polls (last seen {{seconds}} s ago)",
+    "details": "Details of {{name}}",
+    "showDetails": "Details",
+    "hideDetails": "Hide details",
+    "ports": "Ports of {{name}}",
+    "noPorts": "This device reports no ports.",
+    "forget": "Forget",
+    "missingTitle": "Beacon sends to addresses that do not answer",
+    "missingItem": "{{address}} (universe {{universes}})",
+    "severity": {
+      "warning": "Problem",
+      "notice": "Note"
+    },
+    "via": {
+      "unicast": "unicast",
+      "broadcast": "broadcast"
+    },
+    "style": {
+      "node": "Node",
+      "controller": "Controller",
+      "media": "Media server",
+      "route": "Route",
+      "backup": "Backup",
+      "config": "Config",
+      "visual": "Visualizer",
+      "unknown": "Unknown"
+    },
+    "remote": {
+      "network": "Can be set from here",
+      "panel": "Set on the device",
+      "unknown": "Not stated"
+    },
+    "facts": {
+      "mac": "MAC address",
+      "firmware": "Firmware",
+      "manufacturer": "Manufacturer",
+      "oem": "OEM code",
+      "style": "Type",
+      "bind": "Bind index",
+      "remote": "Port addresses",
+      "features": "Features",
+      "rdm": "RDM",
+      "web": "Web configuration",
+      "dhcp": "DHCP",
+      "longName": "Long name",
+      "report": "Node report"
+    },
+    "port": {
+      "number": "Port {{n}}",
+      "out": "Out",
+      "in": "In",
+      "universe": "Universe {{universe}}",
+      "sacn": "Set to sACN",
+      "fed": "Beacon universe {{universe}} ({{via}})",
+      "notFed": "Beacon sends nothing",
+      "input": "Reads its input",
+      "shortCircuit": "Short circuit",
+      "merge": {
+        "htp": "Merging (HTP)",
+        "ltp": "Merging (LTP)"
+      }
+    },
+    "fix": {
+      "beaconSend": "Send universe {{universe}} here",
+      "beaconSendAs": "Send universe {{universe}} as {{address}}",
+      "nodeProgram": "Set port {{port}} to universe {{universe}}",
+      "beaconRemove": "Stop sending universe {{universe}} to {{ip}}",
+      "beaconRemoveAll": "Stop sending to {{ip}}"
+    },
+    "assign": {
+      "button": "Assign",
+      "open": "Assign a universe to port {{port}} of {{name}}",
+      "title": "Port {{port}} of {{name}}",
+      "intro": "Choose the Beacon universe this port should output, and how to set it up.",
+      "universe": "Beacon universe",
+      "invalid": "A whole number from 1 to 32768",
+      "method": "How to set it",
+      "apply": "Apply",
+      "continue": "Continue…",
+      "alsoSend": "Also send universe {{universe}} to this device from Beacon",
+      "beacon": {
+        "title": "Change what Beacon sends",
+        "text": "Universe {{universe}} goes to {{ip}} by unicast as {{address}}. The device is not changed."
+      },
+      "node": {
+        "title": "Set the port on the device",
+        "text": "Tells the device to listen to universe {{universe}} on port {{port}}. This changes the device.",
+        "offline": "The device is offline.",
+        "panel": "This device says its addresses are set on the device itself.",
+        "unknown": "This device does not say whether it accepts remote changes."
+      }
+    },
+    "confirm": {
+      "title": "Change {{name}}?",
+      "button": "Change the device",
+      "change": "Port {{port}} of {{ip}} will be set from universe {{from}} to universe {{to}} on the device itself.",
+      "warning": "This changes the device, and it keeps the new address. Some devices ignore the request; Beacon checks the answer and tells you.",
+      "moves": "The device shares the net and sub-net between its ports, so ports {{ports}} move with it."
+    },
+    "toast": {
+      "beacon": "Beacon now sends universe {{universe}} to {{ip}}.",
+      "removed": "Beacon no longer sends to {{ip}}.",
+      "nodeSet": "Port {{port}} of {{name}} is set to universe {{universe}}.",
+      "nodeIgnored": "{{name}} did not take the change. Set it on the device."
+    }
   },
   "surfaces": {
     "panelTitle": "Control surfaces",

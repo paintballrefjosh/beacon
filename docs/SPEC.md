@@ -595,6 +595,44 @@ EffectInstance {
 - A network interface can be selected per protocol. Keep-alive resend is supported for static universes.
 - **Output monitor panel:** live channel values per universe, with highlighting of the fixture that owns each channel.
 
+#### 8.1.1 Art-Net devices
+Beacon keeps a live list of the Art-Net nodes on the network, shows which universe feeds each output
+port, and flags where that does not match what Beacon sends.
+
+- **Discovery.** While a client watches the `artnet` WebSocket topic (the Art-Net Devices panel is
+  open) the server sends **ArtPoll** every 3 seconds to the broadcast address of each Art-Net output
+  interface (or of every non-loopback interface when none is set) and collects the **ArtPollReply**
+  packets. Nothing is sent while nobody watches. Replies from one device (one per bind index) are
+  merged into a single device keyed by MAC address (IP address when the node reports none); its ports
+  are numbered 1.. across the binds. A device is **offline** after 4 polls without a reply and is kept
+  in the list (with its last known ports) until it is forgotten. The list also shows the node's
+  names, firmware, manufacturer (ESTA code), type (style), RDM / web configuration / DHCP support
+  and whether its Port-Addresses can be set over the network.
+- **Port-Address.** A port's address is shown as `net:sub-net:universe` and as a Beacon universe: the
+  Port-Address plus one, the default mapping of §8.1 (an output with its own `portAddress`
+  overrides it). A port shows the Beacon universes that reach it and how (unicast to the device's IP,
+  or broadcast); ports switched to sACN are ignored.
+- **Mismatch flags** (short sentences, each with one-click fixes where one exists):
+  - *universe mismatch*: a port listens to a universe Beacon does not send, and Beacon sends a
+    different universe to that device by unicast. Fixes: send the universe the port listens to, or
+    set the port to the universe Beacon sends;
+  - *port not fed* / *universe not heard*: the same problem without a counterpart;
+  - *duplicate output* (a notice only): two ports listen to a universe Beacon sends;
+  - *node offline*: a device Beacon sends to has stopped answering (or no device answers at an
+    address Beacon sends to).
+- **Two ways to assign a universe to a port.** (1) **Configure Beacon's output:** universe N goes to
+  the device's IP by unicast as the Port-Address the port listens to. The device is not changed.
+  (2) **Program the node** with **ArtAddress** (opcode 0x6000): net, sub-net and the port's universe
+  switch are written to the node, which keeps them. This is offered only when the node reports that
+  its Port-Addresses can be set over the network (programming authority), only while it is online,
+  and only after a confirmation that says it changes the device, that some nodes ignore the request,
+  and which other ports share the net and sub-net and move with it. Beacon then polls again and
+  reports whether the node took the change. The request needs `confirm: true` and is audited.
+- **Permission:** `output.configure` for the topic, the panel and the endpoints.
+- **Panel placement.** **Art-Net Devices** is a tab next to the Library on the Patch page (inactive by
+  default), a **Setup** menu item (which goes to the Patch page and shows the tab), and is linked
+  from Setup > Output Settings > Art-Net nodes.
+
 ### 8.2 Input
 - **sACN/Art-Net input**, mappable to:
   - A merge source (HTP/LTP/priority) so an existing console can feed Beacon.
@@ -640,6 +678,7 @@ interactive docs at `/api/docs`.
 | Cues | `GET/POST /cuelists/{id}/cues`, `GET/PATCH/DELETE /cuelists/{id}/cues/{cueId}`, `GET …/state` |
 | Effects | `GET/POST /effects`, `GET/PATCH/DELETE /effects/{id}` |
 | Outputs | `GET/PUT /outputs`, `GET /outputs/nodes` (discovered) |
+| Art-Net devices | `GET /outputs/artnet/devices` (snapshot: devices, ports, flags), `POST /outputs/artnet/poll`, `POST /outputs/artnet/assign` (`mode: beacon`, `beacon-remove` or `node` with `confirm: true`), `DELETE /outputs/artnet/devices/{id}` (forget). All need `output.configure` |
 | RDM | `POST /rdm/discover`, `GET /rdm/devices`, `GET/PATCH /rdm/devices/{uid}` |
 | Surfaces | `GET/POST /surfaces`, `GET/PATCH/DELETE /surfaces/{id}`, `GET /surfaces/devices` |
 | Layouts | `GET/POST /layouts`, `GET/PATCH/DELETE /layouts/{id}` |
@@ -695,7 +734,7 @@ when; the change is pushed as `settings` events (`showLock`, `showLockedBy`).
 
 ```jsonc
 // client → server
-{ "type": "subscribe", "topics": ["playback", "show.changes", "output:1-4", "state:fixtures", "rdm", "audit"] }
+{ "type": "subscribe", "topics": ["playback", "show.changes", "output:1-4", "state:fixtures", "rdm", "artnet", "audit"] }
 { "type": "command", "id": "c1", "name": "cuelist.go", "input": { "cuelistId": "…" } }
 // server → client
 { "type": "result", "id": "c1", "ok": true, "output": { … } }
@@ -707,6 +746,8 @@ when; the change is pushed as `settings` events (`showLock`, `showLockedBy`).
 - `state:fixtures` streams resolved fixture attribute state (≤ 30 Hz) for visualizers. Per fixture it carries intensity, color, pan/tilt and, where the profile has the channels, the beam fields `zoom` (0 narrow .. 1 wide), `strobeHz`, `shutterClosed`, `gobo` (`{wheelId, slotIndex, rotationDeg?, spinHz?}`), `prism` and `iris` (closed fraction), all omitted at their defaults. Cue state previews use the same derivation.
 - `output:N` streams raw DMX for the output monitor. `GET /outputs/{universe}/values` returns the
   current 512 values once.
+- `artnet` pushes the Art-Net device snapshot (§8.1.1: devices, ports, flags) on every change and
+  after every poll (`output.configure`). Subscribing starts the polling; the last unsubscribe stops it.
 - The `playback` topic also carries `{ "type": "masters", "grandMaster": 1, "blackout": false }`
   events (the current values arrive right after subscribing).
 
@@ -764,8 +805,8 @@ when; the change is pushed as `settings` events (`showLock`, `showLockedBy`).
     happen here (they used to be in the Settings window, and Setup > Control Surfaces now goes to this
     page).
   - **Patch:** the patch table (universe tabs and a grid of the patched fixtures) at about 70%, the
-    selected fixture's details under it, and the Fixture Library and the Add fixtures form as tabs of a
-    column of about 30%. A panel that does not exist in this build is left out and the rest stays
+    selected fixture's details under it, and the Fixture Library, the Add fixtures form and (with
+    `output.configure`) Art-Net Devices as tabs of a column of about 30%. A panel that does not exist in this build is left out and the rest stays
     connected.
   - **Custom:** the free-form workspace of before pages existed. It starts as the role's classic layout
     (§10.3), and a user who had a layout keeps it here.
@@ -823,6 +864,7 @@ when; the change is pushed as `settings` events (`showLock`, `showLockedBy`).
 | **Playback / Faders** | Cuelist masters, grand master, blackout, tempo/tap |
 | **Output Monitor** | Universe channel grid |
 | **RDM** | Device discovery, identify, addressing, status |
+| **Art-Net Devices** | Live list of Art-Net nodes (§8.1.1): online state and last seen, details (MAC, firmware, manufacturer, type, bind index, remote configuration), and per output port its `net:sub:universe`, the Beacon universe and what Beacon sends it. A "Needs attention" list shows mismatches with one-click fixes (change what Beacon sends, or program the node after a confirmation), a per-port **Assign** dialog offers both ways, offline devices can be forgotten. A tab next to the Library on the Patch page and a Setup menu item. Needs `output.configure` |
 | **Channel Test** | Raise single channels to test wiring and patch |
 | **Timecode** | Timecode sources, triggers and the running clock |
 | **Shows** | Shows and venues: open, create, duplicate, delete |
@@ -842,7 +884,7 @@ A traditional **menu bar** sits next to the Beacon logo in the top bar: text men
 
 | Menu | Items (each is shown only to a role that may use it) |
 |---|---|
-| **Setup** | Output Settings (`output.configure`), Control Surfaces (`surfaces.configure`; goes to the Consoles page, §10.1, rather than opening the window), ProPresenter Triggers (`program.edit`), Integrations (`surfaces.configure`), General Settings (`system.settings`) |
+| **Setup** | Output Settings (`output.configure`), Art-Net Devices (`output.configure`; goes to the Patch page and shows the panel), Control Surfaces (`surfaces.configure`; goes to the Consoles page, §10.1, rather than opening the window), ProPresenter Triggers (`program.edit`), Integrations (`surfaces.configure`), General Settings (`system.settings`) |
 | **Admin** | Users, Role Permissions, Audit Log (`users.manage`), API Tokens (`integrations.manage`) |
 | **View** | Theme (dark, dim, light), Phone Remote (`program.edit`) |
 | **Help** | Keyboard Shortcuts, API Documentation (the server's interactive docs at `/api/docs`, opened in a new tab), About Beacon (version, GPL-3.0, credit to the Open Fixture Library) |

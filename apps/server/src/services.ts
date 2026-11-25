@@ -4,6 +4,7 @@ import type { FastifyBaseLogger } from 'fastify';
 import type { AuthService } from './auth/auth-service.js';
 import type { Catalog } from './catalog/catalog.js';
 import type { EngineFacade } from './engine/facade.js';
+import type { ArtnetDeviceService } from './hardware/artnet-devices.js';
 import type { InputService } from './hardware/inputs.js';
 import type { PcoService } from './integrations/pco/pco-service.js';
 import type { RdmService } from './hardware/rdm-service.js';
@@ -61,6 +62,8 @@ export interface Services {
   inputs: InputService;
   /** RDM lines, discovery and device operations (SPEC §8.3). */
   rdm: RdmService;
+  /** Continuous Art-Net device discovery and the port assignment view (SPEC §8.1.1). */
+  artnetDevices: ArtnetDeviceService;
   /** Serial ports that look like USB DMX widgets. */
   serial: SerialLister;
   /** Control surface runtime: MIDI/OSC input, feedback, learn (SPEC §12). */

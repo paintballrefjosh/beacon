@@ -50,7 +50,7 @@ export interface TopBarProps {
   /** The pages this user sees, in order. Omitted (or a locked layout): no page tabs. */
   pages?: readonly PageDefinition[];
   activePage?: PageId;
-  onSelectPage?: (page: PageId) => void;
+  onSelectPage?: (page: PageId, panel?: string) => void;
   /** Keys of a page shortcut, for the tab's tooltip (e.g. `Ctrl+Alt+2`); `''` when unbound. */
   pageKeys?: (page: PageDefinition) => string;
   /** An administrator locked the layout: no Add panel or layout menus. */
@@ -244,7 +244,7 @@ export function TopBar(props: TopBarProps) {
         onSection={(section) => {
           openSettings(section.id);
         }}
-        onPage={(page) => props.onSelectPage?.(page)}
+        onPage={(page, panel) => props.onSelectPage?.(page, panel)}
         onAction={(action) => {
           if (action === 'phoneRemote') setRemoteOpen(true);
           else if (action === 'shortcuts') props.onOpenShortcuts();

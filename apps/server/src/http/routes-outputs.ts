@@ -1,13 +1,17 @@
 import {
   BeaconError,
+  artnetAssignResultSchema,
+  artnetAssignSchema,
+  artnetSnapshotSchema,
   jsonValueSchema,
   outputConfigSchema,
   summarizeActor,
   universeSchema,
 } from '@beacon/core';
-import type { Actor, JsonValue } from '@beacon/core';
+import type { Actor, JsonValue, OutputConfig } from '@beacon/core';
 import { z } from 'zod';
 import { resolveInterface, validateOutputConfig } from '../engine/output-plan.js';
+import { applyBeaconAssignment } from '../hardware/artnet-assignments.js';
 import { audited } from './deps.js';
 import type { RouteDeps } from './deps.js';
 import { defineRoute } from './route.js';
@@ -68,7 +72,29 @@ function toJson(value: unknown): JsonValue {
 /** `GET/PUT /outputs` and the helpers the output configuration UI needs (SPEC §8.1, §9.2). */
 export function outputRoutes(deps: RouteDeps): RouteDef[] {
   const { services } = deps;
-  const { system, engine, network, changes } = services;
+  const { system, engine, network, changes, artnetDevices } = services;
+  /** Validate, run and save an output configuration (shared by `PUT /outputs` and the Art-Net assignments). */
+  const saveOutputs = async (user: Actor, body: OutputConfig): Promise<void> => {
+    const problems = validateOutputConfig(
+      body,
+      network.listInterfaces().map((i) => ({ name: i.name, address: i.address })),
+    );
+    if (problems.length > 0) {
+      throw BeaconError.validation(
+        'The output configuration cannot be used',
+        problems.map((message) => ({ path: ['universes'], message })),
+      );
+    }
+    await engine.applyOutputConfig?.(body);
+    system.settings.set('outputs', body);
+    changes.emit({
+      entity: 'settings',
+      op: 'update',
+      ids: ['outputs'],
+      patch: [{ op: 'replace', path: '/value', value: toJson(body) }],
+      actor: summarizeActor(user),
+    });
+  };
   const outputValues = (universe: number) => ({
     universe,
     at: new Date(services.now()).toISOString(),
@@ -107,27 +133,7 @@ export function outputRoutes(deps: RouteDeps): RouteDef[] {
       responses: { 409: 'The engine could not open the new outputs' },
       async handler({ actor, body }) {
         const user = actor as Actor;
-        await audited(services, user, 'outputs.update', body, async () => {
-          const problems = validateOutputConfig(
-            body,
-            network.listInterfaces().map((i) => ({ name: i.name, address: i.address })),
-          );
-          if (problems.length > 0) {
-            throw BeaconError.validation(
-              'The output configuration cannot be used',
-              problems.map((message) => ({ path: ['universes'], message })),
-            );
-          }
-          await engine.applyOutputConfig?.(body);
-          system.settings.set('outputs', body);
-          changes.emit({
-            entity: 'settings',
-            op: 'update',
-            ids: ['outputs'],
-            patch: [{ op: 'replace', path: '/value', value: toJson(body) }],
-            actor: summarizeActor(user),
-          });
-        });
+        await audited(services, user, 'outputs.update', body, () => saveOutputs(user, body));
         return system.settings.outputs;
       },
     }),
@@ -171,6 +177,104 @@ export function outputRoutes(deps: RouteDeps): RouteDef[] {
             `Art-Net discovery failed: ${error instanceof Error ? error.message : String(error)}`,
           );
         }
+      },
+    }),
+
+    defineRoute({
+      method: 'GET',
+      path: '/outputs/artnet/devices',
+      summary: 'Art-Net devices',
+      description:
+        'The Art-Net devices found by continuous discovery: IP, MAC, names, firmware, manufacturer, ' +
+        'every port with its direction, Port-Address and status, online state and missed polls, ' +
+        'which Beacon universes reach each output port, and the mismatches between the devices and ' +
+        "Beacon's output configuration (each flag lists the one-click fixes). Beacon polls every " +
+        '3 seconds while a client is subscribed to the `artnet` WebSocket topic, which pushes the ' +
+        'same snapshot on every change; this returns the latest one.',
+      tags: ['Output'],
+      auth: { permission: 'output.configure' },
+      response: artnetSnapshotSchema,
+      handler: () => artnetDevices.snapshot(),
+    }),
+
+    defineRoute({
+      method: 'POST',
+      path: '/outputs/artnet/poll',
+      summary: 'Poll for Art-Net devices now',
+      description:
+        'Sends an ArtPoll and returns the snapshot a second later. Use it when nobody is ' +
+        'subscribed to the `artnet` topic.',
+      tags: ['Output'],
+      auth: { permission: 'output.configure' },
+      response: artnetSnapshotSchema,
+      responses: { 409: 'The Art-Net socket could not be opened' },
+      async handler() {
+        try {
+          return await artnetDevices.pollNow();
+        } catch (error) {
+          throw BeaconError.conflict(
+            `Art-Net discovery failed: ${error instanceof Error ? error.message : String(error)}`,
+          );
+        }
+      },
+    }),
+
+    defineRoute({
+      method: 'POST',
+      path: '/outputs/artnet/assign',
+      summary: 'Assign a universe to an Art-Net device',
+      description:
+        "Two ways. `mode: beacon` changes Beacon's output configuration so universe N goes to the " +
+        "device's IP address by unicast, as Art-Net Port-Address `portAddress` (default N-1: give " +
+        "the port's own address to match a device whose universe is set on the device); " +
+        '`beacon-remove` stops sending to it. `mode: node` programs the device: it sends ArtAddress ' +
+        'to set one output port to a Port-Address, and reports whether the node then said so. ' +
+        'Programming a node changes the device, so it needs `confirm: true`, and it is refused ' +
+        'unless the node says its Port-Addresses can be set over the network. Some nodes ignore ' +
+        'ArtAddress anyway (`verified: false`).',
+      tags: ['Output'],
+      auth: { permission: 'output.configure' },
+      body: artnetAssignSchema,
+      response: artnetAssignResultSchema,
+      responses: {
+        404: 'No such device or port',
+        409: 'The device is offline or cannot be programmed over the network',
+      },
+      async handler({ actor, body }) {
+        const user = actor as Actor;
+        return audited(services, user, 'outputs.artnet.assign', body, async () => {
+          if (body.mode === 'node') {
+            const verified = await artnetDevices.programPort(
+              body.deviceId,
+              body.bindIndex,
+              body.slot,
+              body.portAddress,
+            );
+            return { mode: 'node' as const, verified };
+          }
+          await saveOutputs(user, applyBeaconAssignment(system.settings.outputs, body));
+          return { mode: body.mode, verified: null };
+        });
+      },
+    }),
+
+    defineRoute({
+      method: 'DELETE',
+      path: '/outputs/artnet/devices/:id',
+      summary: 'Forget an Art-Net device',
+      description:
+        'Drops a device from the list (one that is gone for good). It reappears if it answers ' +
+        'ArtPoll again.',
+      tags: ['Output'],
+      auth: { permission: 'output.configure' },
+      params: z.object({ id: z.string().min(1).max(100) }),
+      response: artnetSnapshotSchema,
+      responses: { 404: 'No such device' },
+      handler({ params }) {
+        if (!artnetDevices.forget(params.id)) {
+          throw BeaconError.notFound(`No Art-Net device ${params.id}`);
+        }
+        return artnetDevices.snapshot();
       },
     }),
 

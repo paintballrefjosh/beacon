@@ -1,5 +1,7 @@
 import {
   BeaconError,
+  artnetAssignResultSchema,
+  artnetSnapshotSchema,
   actorSchema,
   apiTokenSchema,
   auditEntrySchema,
@@ -55,6 +57,7 @@ import type {
   CommandName,
   CommandOutput,
   CommandRawInput,
+  ArtnetAssign,
   OutputConfig,
   SceneUnit,
   ShowId,
@@ -669,6 +672,31 @@ export class BeaconClient implements RawCommandRunner {
       query: { timeoutMs: options.timeoutMs, interface: options.interface },
       timeoutMs: (options.timeoutMs ?? 1500) + 15_000,
       schema: z.array(artNetNodeSchema),
+    });
+  }
+
+  /** The Art-Net devices found by continuous discovery, with port assignments and flags. */
+  artnetDevices() {
+    return this.request('GET', '/outputs/artnet/devices', { schema: artnetSnapshotSchema });
+  }
+
+  /** Poll for Art-Net devices now instead of waiting for the next tick. */
+  artnetPoll() {
+    return this.request('POST', '/outputs/artnet/poll', { schema: artnetSnapshotSchema });
+  }
+
+  /** Assign a universe to a device: configure Beacon's output, or program the node (ArtAddress). */
+  artnetAssign(body: ArtnetAssign) {
+    return this.request('POST', '/outputs/artnet/assign', {
+      body,
+      schema: artnetAssignResultSchema,
+    });
+  }
+
+  /** Forget a device that is gone for good. */
+  artnetForget(deviceId: string) {
+    return this.request('DELETE', `/outputs/artnet/devices/${encodeURIComponent(deviceId)}`, {
+      schema: artnetSnapshotSchema,
     });
   }
 

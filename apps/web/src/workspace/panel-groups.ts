@@ -38,6 +38,7 @@ const GROUP_OF: Readonly<Record<string, PanelGroupId>> = {
   plan2d: 'rig',
   visualizer3d: 'rig',
   rdm: 'rig',
+  artnetDevices: 'output',
   outputMonitor: 'output',
   channelTest: 'output',
   surfaces: 'output',

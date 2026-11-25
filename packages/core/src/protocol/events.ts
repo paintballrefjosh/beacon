@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { actorSummarySchema } from '../commands/actor.js';
 import { cuelistIdSchema, cueIdSchema, showIdSchema, venueIdSchema } from '../ids.js';
 import { jsonValueSchema, normalizedSchema, timestampSchema } from '../schemas/common.js';
+import { artnetSnapshotSchema } from '../schemas/artnet-devices.js';
 import { proPresenterEventPayloadSchema } from '../schemas/propresenter.js';
 import { surfaceEventSchema } from '../schemas/surface.js';
 import { timecodeEventSchema } from '../schemas/timecode.js';
@@ -138,10 +139,11 @@ export type PlaybackTopicEvent = z.infer<typeof playbackTopicEventSchema>;
  * released notifications), `surfaces` (control surface status, MIDI learn results and the input
  * activity monitor; see `surfaceEventSchema`), `propresenter` (ProPresenter connection status,
  * slide changes and fired triggers; see `proPresenterEventPayloadSchema`), `timecode` (timecode
- * source status; see `timecodeEventSchema`) and `output:N[-M]` (raw DMX).
+ * source status; see `timecodeEventSchema`), `artnet` (the Art-Net device list, a full
+ * `artnetSnapshotSchema` each time) and `output:N[-M]` (raw DMX).
  */
 export const TOPIC_PATTERN =
-  /^(?:playback|show\.changes|state:fixtures|programmer|rdm|audit|engine\.stats|engine\.events|cue\.events|surfaces|propresenter|timecode|output:[1-9]\d*(?:-[1-9]\d*)?)$/;
+  /^(?:playback|show\.changes|state:fixtures|programmer|rdm|audit|engine\.stats|engine\.events|cue\.events|surfaces|propresenter|timecode|artnet|output:[1-9]\d*(?:-[1-9]\d*)?)$/;
 
 export const topicSchema = z.string().regex(TOPIC_PATTERN, 'unknown topic');
 export type Topic = z.infer<typeof topicSchema>;
@@ -160,7 +162,8 @@ export type ParsedTopic =
         | 'cue.events'
         | 'surfaces'
         | 'propresenter'
-        | 'timecode';
+        | 'timecode'
+        | 'artnet';
     }
   | { kind: 'output'; from: number; to: number };
 
@@ -214,6 +217,7 @@ export const EVENT_DATA_SCHEMAS = {
   surfaces: surfaceEventSchema,
   propresenter: proPresenterEventPayloadSchema,
   timecode: timecodeEventSchema,
+  artnet: artnetSnapshotSchema,
   'state:fixtures': fixtureStateEventSchema,
   programmer: programmerEventSchema,
 } as const;

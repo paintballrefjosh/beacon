@@ -106,6 +106,7 @@ test('the menu bar offers Setup, Admin, View and Help to an Admin', async ({ pag
   await menuTitle(page, 'Setup').click();
   await expect(page.getByRole('menu').getByRole('menuitem')).toHaveText([
     'Output Settings',
+    'Art-Net Devices',
     'Control surfaces',
     'ProPresenter triggers',
     'Integrations',

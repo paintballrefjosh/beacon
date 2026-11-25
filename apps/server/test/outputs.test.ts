@@ -49,6 +49,15 @@ const NODE = {
   inputPortAddresses: [],
   mac: 'aa:bb:cc:dd:ee:ff',
   bindIndex: 1,
+  ports: [],
+  status1: 0,
+  status2: 0x08,
+  style: 0,
+  programmingAuthority: 'unknown',
+  rdmCapable: false,
+  supports15Bit: true,
+  webConfig: false,
+  dhcp: false,
   sourceAddress: '192.168.1.50',
 } as const satisfies ArtNetNode;
 

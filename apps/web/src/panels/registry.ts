@@ -1,5 +1,6 @@
 import type { Permission } from '@beacon/core';
 import { aiReviewPanel } from './ai-review.js';
+import { artnetDevicesPanel } from './artnet-devices.js';
 import { channelTestPanel } from './channel-test.js';
 import { clockPanel } from './clock.js';
 import { cueEditorPanel } from './cue-editor.js';
@@ -35,6 +36,7 @@ export const PANELS: readonly PanelDefinition[] = [
   visualizer3dPanel,
   showsPanel,
   outputMonitorPanel,
+  artnetDevicesPanel,
   channelTestPanel,
   plan2dPanel,
   fixtureInspectorPanel,

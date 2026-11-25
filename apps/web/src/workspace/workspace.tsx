@@ -9,6 +9,7 @@ import { SelectionSyncHost } from '../state/selection-sync.js';
 import { GlobalShortcuts, shortcutFor } from '../state/shortcuts.js';
 import { bindingParts, useShortcutBindings } from '../state/shortcut-registry.js';
 import { PanelOpenerContext } from '../panels/open-panel.js';
+import { pageRequests } from './page-request.js';
 import { getSection } from '../settings/registry.js';
 import { SettingsHost, useOpenSettings } from '../settings/settings-host.js';
 import { getPanel } from '../panels/registry.js';
@@ -210,6 +211,20 @@ function WorkspaceShell({ layoutStore: provided }: WorkspaceProps) {
   const page = useSyncExternalStore(pageStore.subscribe, pageStore.get);
   const pageRef = useRef(page);
   pageRef.current = page;
+  /** A panel to bring up once its page is on show (a menu item that names one). */
+  const [pendingPanel, setPendingPanel] = useState<{ page: PageId; panel: string } | null>(null);
+  const selectPage = useCallback(
+    (id: PageId, panel?: string) => {
+      pageStore.set(id);
+      setPendingPanel(panel ? { page: id, panel } : null);
+    },
+    [pageStore],
+  );
+  // The Settings window sends people to a page (Outputs, "Art-Net devices").
+  useEffect(
+    () => pageRequests.subscribe((request) => selectPage(request.page, request.panel)),
+    [selectPage],
+  );
 
   // Load every page's saved layout once, then decide which page opens.
   useEffect(() => {
@@ -331,6 +346,12 @@ function WorkspaceShell({ layoutStore: provided }: WorkspaceProps) {
     },
     [openSettings, titleOf],
   );
+
+  useEffect(() => {
+    if (!pendingPanel || pendingPanel.page !== page || !states[page]?.ready) return;
+    openPanelById(pendingPanel.panel);
+    setPendingPanel(null);
+  }, [pendingPanel, page, states, openPanelById]);
 
   const refreshNames = useCallback(async () => {
     const stored = await store.load(userKey);
@@ -496,7 +517,7 @@ function WorkspaceShell({ layoutStore: provided }: WorkspaceProps) {
           onOpenShortcuts={() => setShortcutsOpen(true)}
           pages={pages}
           activePage={page}
-          onSelectPage={(id) => pageStore.set(id)}
+          onSelectPage={selectPage}
           pageKeys={pageKeys}
           layoutLocked={layoutLocked}
           layoutReady={layoutReady}
