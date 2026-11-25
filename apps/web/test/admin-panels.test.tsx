@@ -56,7 +56,6 @@ const SETTINGS = {
   'network.port': 8080,
   'startup.mode': 'on-open',
   'venue.createHouseLook': true,
-  'programmer.clearAfterRecord': false,
   'playback.backTimeSec': null,
   'playback.snapAt': 0,
   'playback.restoreHouseReleaseSec': 1,

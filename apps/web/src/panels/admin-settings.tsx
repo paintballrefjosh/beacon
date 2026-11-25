@@ -27,7 +27,6 @@ export interface SettingsDraft {
   backFromFirst: Settings['playback.backFromFirst'];
   snapAt: '0' | '0.5';
   restoreHouseReleaseSec: string;
-  clearAfterRecord: boolean;
   createHouseLook: boolean;
   host: string;
   port: string;
@@ -48,7 +47,6 @@ export function draftFrom(settings: Settings): SettingsDraft {
     backFromFirst: settings['playback.backFromFirst'],
     snapAt: settings['playback.snapAt'] === 0.5 ? '0.5' : '0',
     restoreHouseReleaseSec: String(settings['playback.restoreHouseReleaseSec']),
-    clearAfterRecord: settings['programmer.clearAfterRecord'],
     createHouseLook: settings['venue.createHouseLook'],
     host: settings['network.host'],
     port: String(settings['network.port']),
@@ -105,9 +103,6 @@ export function buildSettingsPatch(
     patch['playback.restoreHouseReleaseSec'] = release;
   }
 
-  if (draft.clearAfterRecord !== settings['programmer.clearAfterRecord']) {
-    patch['programmer.clearAfterRecord'] = draft.clearAfterRecord;
-  }
   if (draft.createHouseLook !== settings['venue.createHouseLook']) {
     patch['venue.createHouseLook'] = draft.createHouseLook;
   }
@@ -300,15 +295,6 @@ function SettingsForm({ settings }: { settings: Settings }) {
             </Field>
           </div>
         ) : null}
-      </Group>
-
-      <Group title={t('admin.settings.programmer')}>
-        <Check
-          label={t('admin.settings.clearAfterRecord')}
-          hint={t('admin.settings.clearAfterRecordHint')}
-          checked={draft.clearAfterRecord}
-          onChange={(value) => set('clearAfterRecord', value)}
-        />
       </Group>
 
       <Group title={t('admin.settings.venue')}>

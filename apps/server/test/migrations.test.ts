@@ -123,6 +123,42 @@ describe('migration runner', () => {
     upgraded.db.close();
   });
 
+  it('migration 7 drops the obsolete clearAfterRecord setting; a stale row never breaks loading', () => {
+    const dir = makeTempDir();
+    const path = join(dir, 'system.sqlite');
+    const old = openDatabase(path, {
+      kind: 'system',
+      migrations: SYSTEM_MIGRATIONS.slice(0, 6),
+      backupDir: join(dir, 'backups'),
+    });
+    const put = old.db.prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, 't')");
+    put.run('programmer.clearAfterRecord', 'false');
+    put.run('venue.createHouseLook', 'false');
+    old.db.close();
+
+    // The settings store reads only the keys it knows, so a database that still has the row
+    // loads fine (this is also what happens before the migration runs).
+    const sys = new SystemDb(dir);
+    expect(sys.migration.to).toBe(SYSTEM_MIGRATIONS.length);
+    expect(sys.db.prepare('SELECT key FROM settings ORDER BY key').all()).toEqual([
+      { key: 'venue.createHouseLook' },
+    ]);
+    expect(sys.settings.all()).not.toHaveProperty('programmer.clearAfterRecord');
+    expect(sys.settings.get('venue.createHouseLook')).toBe(false);
+    sys.close();
+  });
+
+  it('a settings row of an unknown key is ignored, not an error', () => {
+    const dir = makeTempDir();
+    const sys = new SystemDb(dir);
+    sys.db
+      .prepare("INSERT INTO settings (key, value, updated_at) VALUES (?, ?, 't')")
+      .run('programmer.clearAfterRecord', 'true');
+    expect(sys.settings.all()).not.toHaveProperty('programmer.clearAfterRecord');
+    expect(sys.settings.get('network.port')).toBe(8080);
+    sys.close();
+  });
+
   it('migration 4 adds layouts and layout_locked, keeping users, after a backup', () => {
     const dir = makeTempDir();
     const path = join(dir, 'system.sqlite');

@@ -22,9 +22,9 @@ import {
   programmerSetEffect,
   programmerSetAttribute,
   programmerSetColor,
+  programmerSetValues,
   programmerSetIntensity,
   programmerSetMode,
-  programmerSetTarget,
   selectionAdd,
   selectionClear,
   selectionNext,
@@ -168,6 +168,33 @@ export function registerPlaybackHandlers(registry: CommandRegistry<ServerContext
     setValue(ctx, input.fixtureIds, input.attribute, input.value),
   );
 
+  registry.register(programmerSetValues, (input, ctx) => {
+    const { programmer } = ctx.services;
+    programmer.assertMayUse(ctx.actor, programmer.mode(ctx.actor));
+    const compiled = compiledShow(ctx);
+    const { accepted, count, skipped } = programmer.acceptable(compiled, input.values);
+    const effects = input.effects ?? [];
+    if (count === 0 && effects.length === 0) {
+      throw BeaconError.conflict('None of the fixtures has the attributes being pasted', {
+        fixtureIds: skipped.slice(0, 20),
+      });
+    }
+    const lookup = presetLookup(ctx);
+    for (const own of Object.values(accepted as Record<string, Record<string, AttributeValue>>)) {
+      for (const value of Object.values(own)) {
+        if (value.kind === 'preset' && !lookup(value.presetId)) {
+          throw BeaconError.notFound('Preset not found', { presetId: value.presetId });
+        }
+      }
+    }
+    programmer.setValues(ctx.actor, compiled, accepted, effects, lookup);
+    return {
+      applied: count,
+      skipped: skipped as Id<'Fixture'>[],
+      mode: programmer.mode(ctx.actor),
+    };
+  });
+
   registry.register(programmerSetIntensity, (input, ctx) =>
     setValue(ctx, input.fixtureIds, 'Dimmer', { kind: 'raw', value: input.level }),
   );
@@ -240,26 +267,6 @@ export function registerPlaybackHandlers(registry: CommandRegistry<ServerContext
     ctx.services.programmer.assertMayUse(ctx.actor, input.mode);
     ctx.services.programmer.setMode(ctx.actor, input.mode);
     return { mode: input.mode };
-  });
-
-  registry.register(programmerSetTarget, (input, ctx) => {
-    // Settle a pending show change first: a show switch resets the buffers.
-    compiledShow(ctx);
-    const { program } = openProgramReader(ctx.services);
-    const target = input.target;
-    if (target?.kind === 'cue') {
-      const cue = program.cue(target.cueId);
-      if (!cue || cue.cuelistId !== target.cuelistId) {
-        throw BeaconError.notFound('Cue not found in that cuelist', {
-          cuelistId: target.cuelistId,
-          cueId: target.cueId,
-        });
-      }
-    } else if (target?.kind === 'preset' && !program.preset(target.presetId)) {
-      throw BeaconError.notFound('Preset not found', { presetId: target.presetId });
-    }
-    ctx.services.programmer.setTarget(ctx.actor, target);
-    return { target };
   });
 
   // ---- parked values -----------------------------------------------------------------------

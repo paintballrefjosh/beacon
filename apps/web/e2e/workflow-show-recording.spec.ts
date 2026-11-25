@@ -212,16 +212,21 @@ test('programs two cues from the programmer, plays them back on the faders and c
   // Live output: fixture 1 (1-4) full with red.
   await expect.poll(async () => (await readUniverse(page)).slice(0, 4)).toEqual([255, 255, 0, 0]);
 
-  // Recording is on the Cuelists panel's Live tab.
+  // Live never records: copy it from the Live tab and paste it into a new cue (no cue selected).
   await addPanel(page, /^Cuelists/);
   await cuelistTab(page, 'Live').click();
-  await page.getByRole('button', { name: 'Record…', exact: true }).click();
-  const dialog = page.getByRole('dialog');
-  await expect(dialog.getByLabel('Cuelist')).toHaveValue(cuelistId);
-  await shot(page, 'record-cue-dialog');
-  await dialog.getByRole('button', { name: 'Record cue' }).click();
-  await expect(page.getByText('Recorded cue 1 in Worship Set')).toBeVisible();
-  // The programmer is cleared after recording (server default), and so is the live output.
+  await expect(page.getByRole('button', { name: /^Record/ })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Copy', exact: true }).click();
+  await expect(page.getByText(/Copied \d+ values from Live/)).toBeVisible();
+  await cuelistTab(page, 'Worship Set').click();
+  await page.locator('[data-cue-keys]').first().focus();
+  await page.keyboard.press('Control+v');
+  await expect(page.locator('[role="row"][data-number="1"]')).toBeVisible();
+  await shot(page, 'paste-from-live');
+  // Pasting does not clear Live: the user clears it.
+  expect(Object.keys((await programmerOf()).values).length).toBeGreaterThan(0);
+  await cuelistTab(page, 'Live').click();
+  await page.getByRole('button', { name: 'Clear', exact: true }).click();
   await expect.poll(async () => Object.keys((await programmerOf()).values).length).toBe(0);
   await expect.poll(async () => (await readUniverse(page)).slice(0, 4)).toEqual([0, 0, 0, 0]);
 
@@ -233,9 +238,14 @@ test('programs two cues from the programmer, plays them back on the faders and c
     .getByRole('button', { name: 'Blue', exact: true })
     .click();
   await dockTab(page, 'Live').click();
-  await page.getByRole('button', { name: 'Record…', exact: true }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Record cue' }).click();
-  await expect(page.getByText('Recorded cue 2 in Worship Set')).toBeVisible();
+  await cuelistTab(page, 'Live').click();
+  await page.getByRole('button', { name: 'Copy', exact: true }).click();
+  await cuelistTab(page, 'Worship Set').click();
+  await page.locator('[data-cue-keys]').first().focus();
+  // No cue selected: the paste makes cue 2 (with a cue selected it would merge into that cue).
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Control+v');
+  await expect(page.locator('[role="row"][data-number="2"]')).toBeVisible();
 
   const cues = (await client.request('GET', `/cuelists/${cuelistId}`, {
     schema: anyJson,
@@ -243,6 +253,9 @@ test('programs two cues from the programmer, plays them back on the faders and c
   expect(cues.cues.map((c) => c.number)).toEqual(['1', '2']);
   const first = cues.cues[0]?.values[fixtureIds[0] as string];
   expect(first?.['Dimmer']).toEqual({ kind: 'raw', value: 1 });
+
+  // The paste selected the new cue; back on the Live tab the edits go to Live again.
+  await cuelistTab(page, 'Live').click();
 
   // ---- movers: position pad, capability buttons, blind mode ---------------------------------
   await page.getByRole('tab', { name: 'Groups' }).click();

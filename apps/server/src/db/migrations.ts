@@ -183,6 +183,15 @@ export const SYSTEM_MIGRATIONS: readonly Migration[] = [
       db.exec(`CREATE TABLE propresenter_connections (id TEXT PRIMARY KEY, data TEXT NOT NULL);`);
     },
   },
+  {
+    version: 7,
+    name: 'drop the obsolete "clear Live after recording" setting',
+    up(db) {
+      // Live never records into a cue any more, so the setting is gone. The settings store
+      // already ignores rows of unknown keys; this just removes the leftover row.
+      db.prepare('DELETE FROM settings WHERE key = ?').run('programmer.clearAfterRecord');
+    },
+  },
 ];
 
 /**

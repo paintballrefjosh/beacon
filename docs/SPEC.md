@@ -385,8 +385,6 @@ and fades in progress, the Live layer and parked values), not the Live buffer al
   out for values a cuelist drives (exact for one claimant; with several overlapping cuelists the
   nearest candidate is used). When a master is at 0 and the level cannot be known, the command
   refuses and asks to raise it or to leave Intensity out.
-- `preset.recordFromProgrammer` (the Live buffer only) and the blind commit stay for scripts and
-  the MCP tools; they use the category's families the same way.
 
 ### 4.7 Cuelists & Cues
 
@@ -433,7 +431,7 @@ Cue {
 2. **Cuelists:** each active cuelist produces a state. Merged by priority. At equal priority,
    intensity uses HTP (or LTP per cuelist) and all other attributes use LTP (most recent
    activation wins).
-3. **Live (the programmer):** what is set by hand: the user's editing buffer, shown in the Cuelists panel's Live tab. Overrides cuelists until cleared.
+3. **Live (the programmer):** what is set by hand: the user's manual override layer, shown in the Cuelists panel's Live tab. Overrides cuelists until cleared. Live is for overriding the cuelists and for testing without changing cues; it **never records**. To keep Live's settings in a cue, copy them from Live and paste them into the cue (§5.4).
 4. **Parked values:** values pinned by an admin (e.g. a fixture parked at 0 while it's under repair).
 5. **Masters:** cuelist masters scale cuelist intensity. Then the **Grand Master** and **Blackout**
    scale all intensity. The virtual dimmer scales emitters where applicable.
@@ -443,11 +441,12 @@ Cue {
 ### 5.2 Cue Modes
 
 - **Blocked (default):** the cue is a complete, self-contained look. It contains exactly what was
-  recorded. When a blocked cue is recorded, Beacon captures a **full snapshot**: every attribute of
-  every fixture contributing to the cuelist's current look, plus the Live values.
+  recorded. When a blocked cue is recorded by the AI assistant (`cue.record`, below), Beacon captures a
+  **full snapshot**: every attribute of every fixture contributing to the cuelist's current look,
+  plus the assistant's own staged values.
   Fixtures in the cuelist but not in this cue follow `unrecordedFixtures` (`release` by default).
 - **Tracking (per-cue toggle):** the cue stores only changes. Its state is the previous cue's state
-  overlaid with this cue's values. A tracking cue records only the Live values.
+  overlaid with this cue's values. A tracking cue records only the staged values.
 - **Resolving cue N:** walk backwards to the nearest blocked cue (or the start of the list, which is
   empty), then apply each tracking cue forward to N. Results are cached and invalidated per cuelist
   on edit.
@@ -500,8 +499,38 @@ Cue {
 - The 2D plan (and later 3D) has a **Live / Preview** toggle. In Preview, selecting a cue in any
   cuelist or cue sheet renders that cue's look. Optionally, Preview can show "this cue as it would
   look merged with what's live now".
-- **Blind editing:** edits target a cue or preset without affecting output. The preview updates in
-  real time. This is the default mode for MCP edits.
+- **Blind editing:** an actor's edits are staged and previewed without affecting output
+  (`GET /preview/programmer`). This is the default mode for MCP edits: the AI assistant builds its
+  look in its own blind workspace and stores it as a cue pending review with `cue.record`, which
+  clears that workspace afterwards unless asked to keep it (`clearProgrammer: false`; MCP
+  `keepProgrammer`). There is no blind target and no commit step. A blind buffer in the UI shows a
+  BLIND banner with **Go live** and **Clear**.
+
+#### Copying and pasting fixture settings
+
+Live never records into a cue or a preset. Settings move between cues and Live by copy and paste:
+
+- **Ctrl+C / Ctrl+V** (rebindable in the Shortcuts dialog as *Copy / Paste fixture settings*) copy the
+  **selected fixtures'** values from the edit target (the one selected cue, or Live) and paste them
+  into the edit target, **merged per attribute** (`cue.pasteValues` for a cue, one undo step;
+  `programmer.setValues` for Live). Everything else in the cue stays, and fixtures not in the clip
+  are untouched. Preset references stay references; effects that touch only the copied fixtures
+  come along (effects aimed at a group do not). Pasting never clears Live.
+- Both toast what happened ("Copied 4 fixtures (18 values) from Cue 3", "Pasted 18 values into Live",
+  or "Nothing to copy: the selected fixtures have no values in Cue 3").
+- **Where the values land.** A clip of one fixture goes onto every selected fixture of the same
+  profile (copy one fixture, select several, paste); otherwise the values go back onto the fixtures they
+  were copied from. Attributes a fixture's profile does not have are skipped.
+- **Scope.** In the cue sheet with cues selected, Ctrl+C / Ctrl+V keep copying and pasting cues (the
+  most recent copy wins: after copying fixtures, Ctrl+V pastes them). Everywhere else (Fixture Controls,
+  the plans, the Live tab, cue contents) they are fixture copy / paste. They never act while typing in a
+  text box, with text selected on the page, in a dialog, or in the 2D plan's Room mode (room objects).
+- **Live tab: Copy.** The Live tab's **Copy** button (and Ctrl+C there with no fixtures selected)
+  copies everything Live holds, values and effects, onto the cue clipboard as a *Live clip*. In the cue
+  sheet, **Paste** merges its values into the selected cues (nothing else on a cue changes), or makes a
+  new cue with just those values when no cue is selected. **Paste Special** offers only Intensity,
+  Color, Position and Beam values and Effects, never fade, trigger, link, mark, mode or name.
+  Toast: "Copied 12 values from Live".
 
 #### Edit target (editing a cue directly)
 
@@ -553,7 +582,7 @@ selection in the Cuelists panel, the way a lighting console edits the cue you ha
   fixture that Live holds with a small **"L"** badge (the same count as the card, shown while a cue is
   the edit target), so the cause is visible where the fixture is.
 - **Not covered by the edit target:** effects (edited in the Effects panel and shown in Fixture Controls),
-  highlight, Clear and Record (they always act on Live, and live in the Cuelists panel's Live tab), and cue timing, trigger and
+  highlight and Clear (they always act on Live; Clear is in the Cuelists panel's Live tab), and cue timing, trigger and
   mode (the Cuelists panel). Applying a preset from the Presets pool follows the target (stored as
   a reference in the cue).
 
@@ -737,9 +766,9 @@ description (used for OpenAPI, MCP and surface binding).
 - **Playback:** `cuelist.go`, `cuelist.back`, `cuelist.jump`, `cuelist.release`, `cuelist.releaseAll`,
   `cuelist.setMaster`, `master.grand.set`, `master.blackout.toggle`, `tempo.tap`, `tempo.set`
 - **Selection & Live values (the `programmer.*` commands):** `selection.set`, `selection.add`, `selection.clear`, `selection.next`,
-  `selection.prev`, `programmer.setAttribute`, `programmer.applyPreset`, `programmer.highlight`,
-  `programmer.clear`, `programmer.setMode` (live/blind), `programmer.setTarget` (blind cue/preset)
-- **Recording:** `cue.record`, `cue.update`, `cue.insert`, `cue.delete`, `cue.move`, `cue.setMode`,
+  `selection.prev`, `programmer.setAttribute`, `programmer.setValues` (merge a whole set of per-fixture values and effects into Live: what pasting into Live does), `programmer.applyPreset`, `programmer.highlight`,
+  `programmer.clear`, `programmer.setMode` (live/blind)
+- **Recording:** `cue.record` (the caller's staged values into a cue; used by the AI assistant, which clears its workspace afterwards unless `clearProgrammer: false`), `cue.update`, `cue.pasteValues` (merge per-fixture values and effects into cues in one undo step: what pasting fixture settings does), `cue.delete`, `cue.move`, `cue.setMode`,
   `cue.setTiming`, `cue.setValues` (set or release attribute values of some fixtures inside one cue; the edit target, §5.4), `cue.paste` (several cues added and/or changed in one undo step), `preset.record`, `preset.recordFromOutput` (selected or all fixtures, chosen value types, before the masters), `preset.update`, `preset.duplicate`, `presetCategory.create` / `.update` / `.reorder` / `.delete` (admin, `show.manage`), `group.record`, `effect.create`, `effect.update`
 - **Patch:** `fixture.add`, `fixture.patch`, `fixture.unpatch`, `fixture.move`, `fixture.update`,
   `fixture.delete`
@@ -928,10 +957,10 @@ when; the change is pushed as `settings` events (`showLock`, `showLockedBy`).
 | **Profile Editor** | Create/edit profiles; live channel test |
 | **2D Plan** | The main panel of the 2D page. Top-down plan of fixture positions; drag to position; background image and scale; lasso selection; Live/Preview toggle (Preview follows the selected cue); shows intensity, color, beam direction and FX animation. It has no value controls: intensity and color are set in Fixture Controls. Room objects (§4.3) are drawn under the fixtures. The **Room** toggle (needs `patch.edit`) opens room edit mode: a palette to draw shapes by dragging and place icons by clicking, select, move, resize (handles), rotate (handle, Shift for 15 degree steps), duplicate, delete, a properties panel, and a right-click menu (rename, duplicate, delete, bring forward / send back, lock). It snaps to the plan grid when the plan has one. In room mode box select picks objects; objects never take fixture selection clicks |
 | **3D Visualizer** | The 3D view of the rig and its output; the main panel of the 3D page. Room objects appear as simple low-poly solids at their height (boxes for risers, cylinders for people, a lattice for trusses, drum kit and piano shapes); their names float above them as billboards (the view's Labels toggle). Editing them is 2D only |
-| **Fixture Controls** | Attribute controls for the selected fixtures (with the "Live holds these fixtures" warning, §5.4): intensity (fader, quick levels and a number box that applies on Enter or when it loses focus), color picker (wheel, RGB, swatches), position pad, beam controls; shows the selection and a small "→ Live" / "→ Cue 5" label. The controls edit the **edit target** (§5.4): Live, or the one selected cue. It has no Prev/Next, Highlight, Deselect, Live/Blind, Fade, Clear or Record buttons: Clear, Record and Update cue are on the Cuelists panel's Live tab. A blind buffer (made by an AI assistant or the API) shows a BLIND banner with the target picker and a **Go live** button. Saved layouts still use the panel id `programmer` |
+| **Fixture Controls** | Attribute controls for the selected fixtures (with the "Live holds these fixtures" warning, §5.4): intensity (fader, quick levels and a number box that applies on Enter or when it loses focus), color picker (wheel, RGB, swatches), position pad, beam controls; shows the selection and a small "→ Live" / "→ Cue 5" label. The controls edit the **edit target** (§5.4): Live, or the one selected cue. It has no Prev/Next, Highlight, Deselect, Live/Blind, Fade, Clear or Record buttons: Clear and Copy are on the Cuelists panel's Live tab. Ctrl+C / Ctrl+V copy and paste the selected fixtures' settings between cues and Live (§5.4). A blind buffer (made by an AI assistant or the API) shows a BLIND banner with **Clear** and **Go live** buttons. Saved layouts still use the panel id `programmer` |
 | **Groups** | Group pool: tap to select |
 | **Presets** | Preset pools, one tab per category (the show's own: defaults plus any an admin adds; an **Other** tab for presets whose category is gone): tap to apply, Record opens the Record preset dialog (source, value types, name, category, slot). Right-click a preset (or press the context-menu key / Shift+F10) for **Update from live output**, **Rename** (F2), **Duplicate** and **Delete** (asks first, shows how many cues use it); each is one undo step, and none is offered without `program.edit`. With `show.manage`, the **+** after the tabs adds a category, and right-clicking a tab offers Edit (name and families), Move left / right and Delete (asks where its presets go) |
-| **Cuelists** | One tab per cuelist plus a **Live** tab (Live shown like a cue, with Clear, Record and Update cue); each tab has its own settings menu and a running dot (two bars while paused). The selected cuelist's cues in a table or a horizontal strip with timing (one Fade time), trigger and mode (blocked/tracking), GO/Back/Pause/Release (played cues solid green, a Back recedes the cue it leaves, Pause freezes the fills); selecting a cue drives Preview. Right-click a cue for Edit… (the cue's Edit dialog, below), Copy, Cut, Paste, Paste Special (choose fade, trigger, link, mark, mode, notes, effects and the intensity/color/position/beam values), Delete, Insert cue before/after and Duplicate; Ctrl+C/X/V work on the selection, between cuelists too, and every change is one undo step (`cue.paste`). Drag a cue (or press Alt+Up/Down, Alt+Left/Right) to reorder it: it is renumbered between its new neighbours (3 and 4 give 3.5), and if no number fits the panel offers to renumber the cuelist first |
+| **Cuelists** | One tab per cuelist plus a **Live** tab (Live shown like a cue, with Clear and Copy: Live never records, copy its values and paste them into a cue, §5.4); each tab has its own settings menu and a running dot (two bars while paused). The selected cuelist's cues in a table or a horizontal strip with timing (one Fade time), trigger and mode (blocked/tracking), GO/Back/Pause/Release (played cues solid green, a Back recedes the cue it leaves, Pause freezes the fills); selecting a cue drives Preview. Right-click a cue for Edit… (the cue's Edit dialog, below), Copy, Cut, Paste, Paste Special (choose fade, trigger, link, mark, mode, notes, effects and the intensity/color/position/beam values), Delete, Insert cue before/after and Duplicate; Ctrl+C/X/V work on the selected cues, between cuelists too, and every change is one undo step (`cue.paste`); a clip copied from Live pastes as a merge of its values (`cue.pasteValues`). Drag a cue (or press Alt+Up/Down, Alt+Left/Right) to reorder it: it is renumbered between its new neighbours (3 and 4 give 3.5), and if no number fits the panel offers to renumber the cuelist first |
 | **Cue Editor** | Per-fixture values in a cue, with tracked/recorded/released coloring |
 | **Cue Edit dialog** | Right-click a cue (Cue Sheet table or strip, the Cuelists tabs of every page) and choose **Edit…**: a modal with every property of the cue in tabs. **General**: number (renumbering; a taken number is refused), name, mode (blocked/tracking), Mark (move in black), notes; read only: the Planning Center item the cue was made from and a pending AI review. **Timing**: the single Fade time and the fade curve (linear/ease/snap; no split timing), trigger (Go, Follow, Wait, Timecode) with its wait seconds or timecode frame (validated for the cuelist's frame rate), link to another cue and its loop count. **Contents**: the fixture values, the same editable table as the Cue Editor panel. **Effects**: the effects the cue runs or stops (remove, stop, resume). General and Timing are staged: **Apply** or **OK** writes only what changed as one `cue.update` (one undo step; an error such as a taken number keeps the dialog open) and **Cancel** discards; Contents and Effects change the cue as you edit, each change undoable. It needs `program.edit` to change anything; without it, or with Show Lock on, the dialog opens read only with a Close button. Double-click on a table cell still edits that cell in place, and on a strip card still opens the Cue Editor |
 | **Effects** | Effect editor with a live waveform/phase preview |
@@ -1148,7 +1177,7 @@ Each milestone ends with something usable. The 3D visualizer is deliberately las
 - **Mark / move-in-black:** pre-positioning fixtures while they are dark so audiences don't see
   them move.
 - **Preset (palette):** a reusable named value set (e.g. "Pulpit Focus", "Warm Blue") referenced by cues.
-- **Live (programmer):** the temporary editing buffer where looks are built before recording; the Live tab of the Cuelists panel. The `programmer.*` commands and the permission keys keep the old name.
+- **Live (programmer):** the manual override layer, for overriding the cuelists and testing without changing cues; the Live tab of the Cuelists panel. It never records: copy its values and paste them into a cue. The `programmer.*` commands and the permission keys keep the old name.
 - **Blind:** editing without affecting live output.
 - **RDM:** Remote Device Management, two-way communication with fixtures over DMX.
 - **Venue:** the rig (patch, positions, groups, focus presets) shared by many shows.

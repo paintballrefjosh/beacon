@@ -18,7 +18,7 @@ import { cueExternalRefSchema } from '../../schemas/external-ref.js';
 import { fixtureValuesPatchSchema } from '../values-patch.js';
 
 // Cue data commands: they edit what a cue stores. Recording a cue from the programmer
-// (`cue.record`, `cue.insert`) is a separate command set. All need `program.edit` and are
+// (`cue.record`) is a separate command set. All need `program.edit` and are
 // undoable. Cue numbers are positive decimals with at most two places ("1", "1.5", "10.25"),
 // stored normalised ("1.50" -> "1.5") and unique per cuelist (CONFLICT).
 
@@ -201,6 +201,33 @@ export const cueSetValues = defineCommand({
   }),
 });
 
+export const cuePasteValues = defineCommand({
+  ...programming,
+  name: 'cue.pasteValues',
+  idempotent: true,
+  title: 'Paste values into cues',
+  description:
+    'Merge a set of per-fixture values (and effects) INTO existing cues, per attribute: what the ' +
+    'UI does when fixture settings copied from a cue or from Live are pasted. `values` is ' +
+    'fixture id -> attribute key -> value (as stored in cues, preset references included); ' +
+    'attributes a fixture does not have are skipped, a color intent wins over older explicit ' +
+    'color channels, and everything else in the cue (other fixtures, timing, trigger, link, ' +
+    'mode...) stays. `effects` are added to the cue (the same effect id replaces). One undo ' +
+    'step for all the cues. CONFLICT when no value can be applied to any cue.',
+  input: z.object({
+    cueIds: z.array(cueIdSchema).min(1).max(1000),
+    values: fixtureValuesSchema,
+    effects: z.array(effectInstanceSchema).max(200).optional(),
+  }),
+  output: z.object({
+    cues: z.array(cueRecordSchema),
+    /** Attribute values written (summed over the cues). */
+    applied: z.number().int().min(0),
+    /** Fixtures that received nothing. */
+    skipped: z.array(fixtureIdSchema),
+  }),
+});
+
 export const cueDelete = defineCommand({
   ...programming,
   name: 'cue.delete',
@@ -328,6 +355,7 @@ export const cueDataCommands = [
   cuePaste,
   cueUpdate,
   cueSetValues,
+  cuePasteValues,
   cueDelete,
   cueMove,
   cueSetMode,

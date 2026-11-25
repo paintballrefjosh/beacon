@@ -224,9 +224,10 @@ describe('recording effects', () => {
 
     // Insert makes a new cue.
     await h.ok('programmer.setEffect', { effect: chase({ targets: { fixtureIds: [ids[0]] } }) });
-    const inserted = await h.ok<{ cue: CueRecord; created: boolean }>('cue.insert', {
+    const inserted = await h.ok<{ cue: CueRecord; created: boolean }>('cue.record', {
       cuelistId: list.id,
       cueNumber: '2',
+      mode: 'insert',
     });
     expect(inserted.created).toBe(true);
     expect(inserted.cue.effects).toHaveLength(1);
@@ -254,83 +255,18 @@ describe('recording effects', () => {
     expect(next.cue.effects.map((e) => e.id)).toEqual([a.effect.id, b.effect.id]);
   });
 
-  it('cue.updateFromProgrammer and programmer.commitBlind merge effects into the cue', async () => {
-    const { h, ids } = await rig();
-    const list = await newCuelist(h);
-    const cue = await h.ok<CueRecord>('cue.create', {
-      cuelistId: list.id,
-      values: { [ids[0] as string]: { Dimmer: { kind: 'raw', value: 0.5 } } },
-    });
-    await select(h, [ids[0] as string]);
-    const a = await h.ok<SetEffectOut>('programmer.setEffect', { effect: chase() });
-    const updated = await h.ok<{ cue: CueRecord }>('cue.updateFromProgrammer', {
-      cueId: cue.id,
-    });
-    expect(updated.cue.effects.map((e) => e.id)).toEqual([a.effect.id]);
-    expect(updated.cue.values[ids[0] as never]).toEqual({ Dimmer: { kind: 'raw', value: 0.5 } });
-
-    await h.ok('programmer.setMode', { mode: 'blind' });
-    await h.ok('programmer.setTarget', {
-      target: { kind: 'cue', cuelistId: list.id, cueId: cue.id },
-    });
-    await select(h, [ids[1] as string]);
-    const b = await h.ok<SetEffectOut>('programmer.setEffect', { effect: pulse() });
-    // The preview shows the cue's effect and the staged one.
-    const preview = (await h.get<StatePreview>('/preview/programmer')).body;
-    expect(preview.effects.map((e) => e.effect.id)).toEqual([a.effect.id, b.effect.id]);
-    await h.ok('programmer.commitBlind', {});
-    expect((await cuesOf(h, list.id))[0]?.effects.map((e) => e.id)).toEqual([
-      a.effect.id,
-      b.effect.id,
-    ]);
-    expect((await programmerOf(h)).effects).toEqual([]);
-  });
-
-  it('preset.recordFromProgrammer makes an FX preset for All or includeEffects', async () => {
-    const { h, ids } = await rig();
-    await select(h, [ids[0] as string, ids[1] as string]);
-    const a = await h.ok<SetEffectOut>('programmer.setEffect', { effect: chase() });
-    await h.ok('programmer.setIntensity', { level: 1 });
-
-    // A Color preset stores no effects by default ...
-    const plain = await h.run('preset.recordFromProgrammer', {
-      category: 'Color',
-      name: 'No FX',
-      clearProgrammer: false,
-    });
-    expect(plain.status).toBe(409); // no color values programmed
-
-    // ... an All preset does.
-    const all = await h.ok<{ preset: Preset }>('preset.recordFromProgrammer', {
-      category: 'All',
-      name: 'Chase look',
-      clearProgrammer: false,
-    });
-    expect(all.preset.effects?.map((e) => e.id)).toEqual([a.effect.id]);
-    expect(all.preset.values.byFixture[ids[0] as never]).toBeDefined();
-
-    // includeEffects stores them in any category, and an effects-only recording is valid.
-    await h.ok('programmer.clear');
-    await select(h, [ids[2] as string]);
-    const b = await h.ok<SetEffectOut>('programmer.setEffect', { effect: pulse() });
-    const fx = await h.ok<{ preset: Preset }>('preset.recordFromProgrammer', {
-      category: 'Beam',
-      name: 'Pulse only',
-      includeEffects: true,
-    });
-    expect(fx.preset.effects?.map((e) => e.id)).toEqual([b.effect.id]);
-  });
-
   it('applying an FX preset starts its effects', async () => {
     const { h, ids, engine } = await rig();
     await select(h, [ids[0] as string]);
     await h.ok('programmer.setEffect', { effect: chase() });
     await h.ok('programmer.setIntensity', { level: 1 });
-    const rec = await h.ok<{ preset: Preset }>('preset.recordFromProgrammer', {
+    // A preset recorded from the output keeps the running effects (includeEffects).
+    const rec = await h.ok<{ preset: Preset }>('preset.recordFromOutput', {
       category: 'All',
       name: 'FX',
+      includeEffects: true,
     });
-    // Recording clears the programmer; its output follows once the new program is loaded.
+    await h.ok('programmer.clear');
     await until(() => engine.programmerEffects.length === 0, 'the programmer effects to clear');
     await select(h, [ids[0] as string]);
     await h.ok('programmer.applyPreset', { presetId: rec.preset.id });

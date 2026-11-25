@@ -4,6 +4,7 @@ import {
   cueDelete,
   cueMove,
   cuePaste,
+  cuePasteValues,
   cueRecordSchema,
   cueRenumber,
   cueSetMode,
@@ -41,7 +42,7 @@ import type {
 } from '@beacon/core';
 import type { z } from 'zod';
 import { deepEqual } from '../undo/doc-json.js';
-import { mergeOver } from '../playback/values.js';
+import { mergeEffectsById, mergeOver } from '../playback/values.js';
 import type { ServerContext } from '../services.js';
 import {
   assertFixturesExist,
@@ -422,6 +423,41 @@ export function registerCueHandlers(registry: CommandRegistry<ServerContext>): v
   });
 
   registry.register(cueSetValues, (input, ctx) => setCueValues(ctx, input));
+
+  registry.register(cuePasteValues, (input, ctx) => {
+    const s = openProgramSession(ctx);
+    const ids = [...new Set(input.cueIds)];
+    const currents = ids.map((id) => requireCue(s, id));
+    let compiled = ctx.services.program.current();
+    if (!compiled?.showId) compiled = ctx.services.program.ensureFresh();
+    if (!compiled?.showId) throw BeaconError.conflict('No show is open. Open a show first.');
+    const { programmer } = ctx.services;
+    const { accepted, count, skipped } = programmer.acceptable(compiled, input.values);
+    const effects = input.effects ?? [];
+    if (count === 0 && effects.length === 0) {
+      throw BeaconError.conflict('None of the fixtures has the attributes being pasted', {
+        fixtureIds: skipped.slice(0, 20),
+      });
+    }
+    assertValuesValid(s, accepted);
+    const lookup = (id: string) => s.program.preset(id);
+    const cues = s.atomic(() =>
+      currents.map((current) => {
+        const values: Record<string, AttributeValues> = {};
+        for (const [id, own] of Object.entries(current.values)) values[id] = { ...own };
+        for (const [fixtureId, own] of Object.entries(
+          accepted as Record<string, AttributeValues>,
+        )) {
+          const profileId = compiled.ctx.fixtures.get(fixtureId)?.profileId;
+          values[fixtureId] = mergeOver(values[fixtureId] ?? {}, own, fixtureId, profileId, lookup);
+        }
+        const merged = mergeEffectsById(current.effects, effects);
+        return s.putCue(cueRecordSchema.parse({ ...current, values, effects: merged }), current);
+      }),
+    );
+    ctx.recorder.summary = `Pasted values into ${plural(cues.length, 'cue')}`;
+    return { cues, applied: count * cues.length, skipped: skipped as FixtureId[] };
+  });
 
   registry.register(cuePaste, (input, ctx) => {
     const s = openProgramSession(ctx);

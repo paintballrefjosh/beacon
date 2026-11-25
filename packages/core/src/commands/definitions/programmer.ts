@@ -16,17 +16,12 @@ import {
 import { colorIntentSchema } from '../../schemas/color.js';
 import { normalizedSchema } from '../../schemas/common.js';
 import { effectInstanceSchema, effectTemplateSchema } from '../../schemas/effect.js';
-import {
-  blindTargetSchema,
-  programmerModeSchema,
-  relativeValueSchema,
-} from '../../protocol/state.js';
+import { programmerModeSchema, relativeValueSchema } from '../../protocol/state.js';
 
 // The programmer (SPEC §5.1, §9.3). Every actor (user, token, surface) has their own buffer:
-// a fixture selection, the programmed values, a mode (`live` or `blind`) and an optional blind
-// target. The engine's live programmer layer is the merge of all buffers in `live` mode (last
-// write wins per fixture and attribute); `blind` buffers never touch the output. MCP actors
-// start in blind mode.
+// a fixture selection, the programmed values and a mode (`live` or `blind`). The engine's live
+// programmer layer is the merge of all buffers in `live` mode (last write wins per fixture and
+// attribute); `blind` buffers never touch the output. MCP actors start in blind mode.
 //
 // All of these need `program.edit`; editing a live buffer additionally needs
 // `programmer.live` and a blind one `programmer.blind` (checked when the command runs, so a
@@ -166,6 +161,33 @@ export const programmerSetAttribute = defineCommand({
   output: programmerEditResultSchema,
 });
 
+export const programmerSetValues = defineCommand({
+  ...programmerCommand,
+  name: 'programmer.setValues',
+  idempotent: true,
+  title: 'Paste values into Live',
+  description:
+    "Merge a whole set of per-fixture values (and effects) into the caller's programmer in one " +
+    'call, per attribute: what the UI does when values copied from a cue or from Live are ' +
+    'pasted into Live. `values` is fixture id -> attribute key -> value (raw, capability, color ' +
+    'intent or preset reference, as stored in cues); attributes a fixture does not have are ' +
+    'skipped, and fixtures not named are untouched. `effects` are added (an effect with the ' +
+    'same id replaces the one the programmer holds). In live mode the values go to the output; ' +
+    'in blind mode they are only staged. `applied` counts the values written, `skipped` the ' +
+    'fixtures that received none.',
+  input: z.object({
+    values: fixtureValuesSchema,
+    effects: z.array(effectInstanceSchema).max(200).optional(),
+  }),
+  output: z.object({
+    /** Attribute values written. */
+    applied: z.number().int().min(0),
+    /** Fixtures that received nothing (unknown, or none of the attributes exist on them). */
+    skipped: z.array(fixtureIdSchema),
+    mode: programmerModeSchema,
+  }),
+});
+
 export const programmerSetIntensity = defineCommand({
   ...programmerCommand,
   name: 'programmer.setIntensity',
@@ -242,7 +264,7 @@ export const programmerSetEffect = defineCommand({
     '(a group and/or fixtures). When `targets` is empty or missing the effect applies to the ' +
     "caller's current selection (CONFLICT when nothing is selected). In live mode it runs on " +
     'the output at once (tempo-mode rates follow the global tempo, see `tempo.set`); in blind ' +
-    'mode it is only staged and previewed. Recording (`cue.record`, `preset.recordFromProgrammer`) ' +
+    'mode it is only staged and previewed. Recording (`cue.record`) ' +
     "stores the programmer's effects. The output is the effect as stored, with its targets " +
     'filled in.',
   input: z.object({ effect: effectTemplateSchema }),
@@ -284,19 +306,6 @@ export const programmerSetMode = defineCommand({
     'switching to blind takes them off the output.',
   input: z.object({ mode: programmerModeSchema }),
   output: z.object({ mode: programmerModeSchema }),
-});
-
-export const programmerSetTarget = defineCommand({
-  ...programmerCommand,
-  name: 'programmer.setTarget',
-  idempotent: true,
-  title: 'Set blind target',
-  description:
-    'Choose what a blind programmer edits: a cue or a preset (`null` clears it). ' +
-    '`programmer.commitBlind` writes the staged values into the target; `GET /preview/programmer` ' +
-    'previews the target with the staged values applied.',
-  input: z.object({ target: blindTargetSchema.nullable() }),
-  output: z.object({ target: blindTargetSchema.nullable() }),
 });
 
 // ---- parked values ----------------------------------------------------------------------
@@ -351,6 +360,7 @@ export const programmerCommands = [
   selectionNext,
   selectionPrev,
   programmerSetAttribute,
+  programmerSetValues,
   programmerSetIntensity,
   programmerSetColor,
   programmerApplyPreset,
@@ -360,7 +370,6 @@ export const programmerCommands = [
   programmerRemoveEffect,
   programmerClearEffects,
   programmerSetMode,
-  programmerSetTarget,
   fixturePark,
   fixtureUnpark,
 ] as const;

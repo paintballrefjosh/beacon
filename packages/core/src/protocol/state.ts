@@ -17,13 +17,6 @@ export const PROGRAMMER_MODES = ['live', 'blind'] as const;
 export const programmerModeSchema = z.enum(PROGRAMMER_MODES);
 export type ProgrammerMode = z.infer<typeof programmerModeSchema>;
 
-/** What a blind programmer edits (`programmer.commitBlind` writes into it). */
-export const blindTargetSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('cue'), cuelistId: cuelistIdSchema, cueId: cueIdSchema }),
-  z.object({ kind: z.literal('preset'), presetId: presetIdSchema }),
-]);
-export type BlindTarget = z.infer<typeof blindTargetSchema>;
-
 /**
  * One actor's programmer buffer (`GET /programmer`, WS topic `programmer`). `values` holds what
  * the actor has programmed (raw/capability/color values and preset references). `stepping` is
@@ -37,7 +30,6 @@ export const programmerBufferSchema = z.object({
   values: fixtureValuesSchema,
   effects: z.array(effectInstanceSchema).default([]),
   mode: programmerModeSchema,
-  target: blindTargetSchema.nullable(),
   highlight: z.boolean(),
 });
 export type ProgrammerBuffer = z.infer<typeof programmerBufferSchema>;

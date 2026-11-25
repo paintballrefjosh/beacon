@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { PanelProps } from '../src/panels/panel-definition.js';
 import { LiveView } from '../src/panels/live-view.js';
 import { programmerPanel } from '../src/panels/programmer.js';
+import { cueClipboard } from '../src/state/cue-clipboard.js';
 import { cueFocus } from '../src/state/cue-focus.js';
 import { fixtureSelection } from '../src/state/selection.js';
 import { FakeProgram, makeCue, makeCuelist, renderProgram } from './program-helpers.js';
@@ -575,48 +576,22 @@ describe('Programmer panel: no console buttons, blind exit', () => {
     expect((await screen.findAllByText('Fixture 2 of 2')).length).toBeGreaterThan(0);
   });
 
-  it('shows a blind banner with a way out when the programmer is blind, plus a target picker and a confirmed commit', async () => {
+  it('shows a blind banner with a way out and Clear, and nothing that records into a cue or preset', async () => {
     const user = userEvent.setup();
     const rig = setup();
-    const cuelist = rig.program.cuelists[0];
-    const cue2 = cuelist?.cues[1];
-    rig.program.on('programmer.commitBlind', () => ({
-      target: { kind: 'cue', cue: cue2 },
-    }));
     rig.program.programmer = {
       ...rig.program.programmer,
       mode: 'blind',
       values: { [rig.par1.id]: { Dimmer: { kind: 'raw', value: 1 } } },
     };
     fixtureSelection.set([rig.par1.id]);
-    const { socket } = renderProgram(<ProgrammerPanel {...panelProps} />, { program: rig.program });
+    renderProgram(<ProgrammerPanel {...panelProps} />, { program: rig.program });
     await screen.findByRole('region', { name: 'Intensity' });
     expect(await screen.findByText('BLIND')).toBeInTheDocument();
-
-    // Pick a cue as the blind target.
-    const bar = screen.getByRole('group', { name: 'Blind target' });
-    await user.selectOptions(within(bar).getByLabelText('Target'), 'cue');
-    await user.selectOptions(await within(bar).findByLabelText('Cue'), cue2?.id ?? '');
-    await waitFor(() => expect(rig.program.callsOf('programmer.setTarget')).toHaveLength(1));
-    expect(rig.program.callsOf('programmer.setTarget')[0]?.input).toEqual({
-      target: { kind: 'cue', cuelistId: cuelist?.id, cueId: cue2?.id },
-    });
-    act(() =>
-      socket.emit('programmer', {
-        ...rig.program.programmer,
-        mode: 'blind',
-        target: { kind: 'cue', cuelistId: cuelist?.id, cueId: cue2?.id },
-      }),
-    );
-    expect(await within(bar).findByText('Cue 2 in Worship Set')).toBeInTheDocument();
-
-    // Commit asks first.
-    await user.click(within(bar).getByRole('button', { name: 'Commit to target' }));
-    const dialog = await screen.findByRole('dialog');
-    expect(dialog).toHaveTextContent('Cue 2 in Worship Set');
-    expect(rig.program.callsOf('programmer.commitBlind')).toHaveLength(0);
-    await user.click(within(dialog).getByRole('button', { name: 'Commit to target' }));
-    await waitFor(() => expect(rig.program.callsOf('programmer.commitBlind')).toHaveLength(1));
+    expect(screen.queryByRole('group', { name: 'Blind target' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Commit/ })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Clear' }));
+    await waitFor(() => expect(rig.program.callsOf('programmer.clear')).toHaveLength(1));
   });
 
   it('leaves blind only when the banner button is pressed', async () => {
@@ -630,169 +605,48 @@ describe('Programmer panel: no console buttons, blind exit', () => {
     await user.click(screen.getByRole('button', { name: 'Go live' }));
     expect(rig.program.callsOf('programmer.setMode').at(-1)?.input).toEqual({ mode: 'live' });
   });
-
-  it('can target a preset while blind', async () => {
-    const user = userEvent.setup();
-    const rig = setup();
-    rig.program.presets = [
-      {
-        id: newId(),
-        number: 1,
-        name: 'Warm',
-        category: 'Color',
-        scope: 'show',
-        values: { byFixture: {}, byProfile: {} },
-      },
-    ];
-    rig.program.programmer = { ...rig.program.programmer, mode: 'blind' };
-    renderProgram(<ProgrammerPanel {...panelProps} />, { program: rig.program });
-    const bar = await screen.findByRole('group', { name: 'Blind target' });
-    await user.selectOptions(within(bar).getByLabelText('Target'), 'preset');
-    await user.selectOptions(
-      await within(bar).findByLabelText('Preset'),
-      rig.program.presets[0]?.id ?? '',
-    );
-    await waitFor(() => expect(rig.program.callsOf('programmer.setTarget')).toHaveLength(1));
-    expect(rig.program.callsOf('programmer.setTarget')[0]?.input).toEqual({
-      target: { kind: 'preset', presetId: rig.program.presets[0]?.id },
-    });
-  });
 });
 
-describe('Live tab: record and update cue (moved out of the panel)', () => {
-  function recordSetup() {
+describe('Live tab: no recording, Copy to the cue clipboard', () => {
+  function liveSetup() {
     const rig = setup();
-    const cuelist = rig.program.cuelists[0];
     rig.program.programmer = {
       ...rig.program.programmer,
       values: { [rig.par1.id]: { Dimmer: { kind: 'raw', value: 1 } } },
     };
-    rig.program.on('cue.record', (input) => ({
-      cue: makeCue(
-        cuelist?.id ?? newId(),
-        typeof input['cueNumber'] === 'string' ? input['cueNumber'] : '3',
-        { name: 'Rec' },
-      ),
-      created: true,
-    }));
     fixtureSelection.set([rig.par1.id]);
-    return { ...rig, cuelist };
+    return rig;
   }
 
-  it('records a cue into the focused cuelist with an automatic number', async () => {
-    const user = userEvent.setup();
-    const rig = recordSetup();
-    cueFocus.focusCuelist(rig.cuelist?.id ?? '');
+  it('has Clear and Copy but no Record or Update cue', async () => {
+    const rig = liveSetup();
     renderProgram(<LiveView />, { program: rig.program });
-    await user.click(await screen.findByRole('button', { name: 'Record…' }));
-    const dialog = await screen.findByRole('dialog');
-    await waitFor(() =>
-      expect(within(dialog).getByLabelText('Cuelist')).toHaveValue(rig.cuelist?.id),
-    );
-    await user.click(within(dialog).getByRole('button', { name: 'Record cue' }));
-    await waitFor(() => expect(rig.program.callsOf('cue.record')).toHaveLength(1));
-    expect(rig.program.callsOf('cue.record')[0]?.input).toEqual({
-      cuelistId: rig.cuelist?.id,
-      mode: 'merge',
-      recordMode: 'blocked',
-      recordAs: 'reference',
-    });
-    expect(await screen.findByText('Recorded cue 3 in Worship Set')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Copy' })).toBeEnabled());
+    expect(screen.getByRole('button', { name: 'Clear' })).toBeEnabled();
+    for (const name of [/^Record/, /^Update cue/]) {
+      expect(screen.queryByRole('button', { name })).toBeNull();
+    }
   });
 
-  it('sends a typed number, mode, type and name', async () => {
-    const user = userEvent.setup();
-    const rig = recordSetup();
-    cueFocus.focusCuelist(rig.cuelist?.id ?? '');
+  it('disables Copy when Live is empty', async () => {
+    const rig = setup();
     renderProgram(<LiveView />, { program: rig.program });
-    await user.click(await screen.findByRole('button', { name: 'Record…' }));
-    const dialog = await screen.findByRole('dialog');
-    await user.type(within(dialog).getByLabelText('Cue number'), '5.5');
-    await user.type(within(dialog).getByLabelText('Name (optional)'), 'Bridge');
-    await user.selectOptions(within(dialog).getByLabelText('Cue type'), 'tracking');
-    await user.selectOptions(within(dialog).getByLabelText('When the cue exists'), 'insert');
-    await user.click(within(dialog).getByRole('button', { name: 'Record cue' }));
-    await waitFor(() => expect(rig.program.callsOf('cue.record')).toHaveLength(1));
-    expect(rig.program.callsOf('cue.record')[0]?.input).toEqual({
-      cuelistId: rig.cuelist?.id,
-      cueNumber: '5.5',
-      mode: 'insert',
-      recordMode: 'tracking',
-      recordAs: 'reference',
-      name: 'Bridge',
-    });
+    expect(await screen.findByRole('button', { name: 'Copy' })).toBeDisabled();
   });
 
-  it('validates the cue number and confirms before overwriting an existing cue', async () => {
+  it('Copy puts the values on the cue clipboard as a Live clip and says so', async () => {
     const user = userEvent.setup();
-    const rig = recordSetup();
-    cueFocus.focusCuelist(rig.cuelist?.id ?? '');
+    const rig = liveSetup();
     renderProgram(<LiveView />, { program: rig.program });
-    await user.click(await screen.findByRole('button', { name: 'Record…' }));
-    const dialog = await screen.findByRole('dialog');
-    const number = within(dialog).getByLabelText('Cue number');
-    await user.type(number, 'abc');
-    expect(within(dialog).getByText(/Use a number above 0/)).toBeInTheDocument();
-    expect(within(dialog).getByRole('button', { name: 'Record cue' })).toBeDisabled();
-    await user.clear(number);
-    await user.type(number, '2');
-    await user.selectOptions(within(dialog).getByLabelText('When the cue exists'), 'replace');
-    await user.click(within(dialog).getByRole('button', { name: 'Record cue' }));
-    // Nothing is sent yet: the dialog asks first.
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent(
-      /Cue 2 in Worship Set already exists. Replace its values/,
-    );
-    expect(rig.program.callsOf('cue.record')).toHaveLength(0);
-    await user.click(within(dialog).getByRole('button', { name: 'Back' }));
-    expect(within(dialog).getByLabelText('Cue number')).toBeInTheDocument();
-    await user.click(within(dialog).getByRole('button', { name: 'Record cue' }));
-    await user.click(await within(dialog).findByRole('button', { name: 'Replace cue 2' }));
-    await waitFor(() => expect(rig.program.callsOf('cue.record')).toHaveLength(1));
-    expect(rig.program.callsOf('cue.record')[0]?.input).toMatchObject({
-      cueNumber: '2',
-      mode: 'replace',
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Copy' })).toBeEnabled());
+    await user.click(screen.getByRole('button', { name: 'Copy' }));
+    expect(await screen.findByText('Copied 1 value from Live')).toBeInTheDocument();
+    const clip = cueClipboard.get('user-admin');
+    expect(clip?.live).toBe(true);
+    expect(clip?.cues[0]?.cue.values[rig.par1.id as never]).toEqual({
+      Dimmer: { kind: 'raw', value: 1 },
     });
-  });
-
-  it('shows a server refusal inside the dialog', async () => {
-    const user = userEvent.setup();
-    const rig = recordSetup();
-    rig.program.on('cue.record', () => {
-      throw new Error('Cue 7 already exists');
-    });
-    cueFocus.focusCuelist(rig.cuelist?.id ?? '');
-    renderProgram(<LiveView />, { program: rig.program });
-    await user.click(await screen.findByRole('button', { name: 'Record…' }));
-    const dialog = await screen.findByRole('dialog');
-    await user.click(within(dialog).getByRole('button', { name: 'Record cue' }));
-    expect(await within(dialog).findByRole('alert')).toBeInTheDocument();
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
-  });
-
-  it('updates the focused cue from the programmer after confirming', async () => {
-    const user = userEvent.setup();
-    const rig = recordSetup();
-    const cue2 = rig.cuelist?.cues[1];
-    rig.program.on('cue.updateFromProgrammer', () => ({ cue: cue2 }));
-    cueFocus.focusCue(rig.cuelist?.id ?? '', cue2?.id ?? null);
-    renderProgram(<LiveView />, { program: rig.program });
-    const update = await screen.findByRole('button', { name: 'Update cue 2' });
-    await waitFor(() => expect(update).toBeEnabled());
-    await user.click(update);
-    const dialog = await screen.findByRole('dialog');
-    expect(rig.program.callsOf('cue.updateFromProgrammer')).toHaveLength(0);
-    await user.click(within(dialog).getByRole('button', { name: 'Update cue' }));
-    await waitFor(() => expect(rig.program.callsOf('cue.updateFromProgrammer')).toHaveLength(1));
-    expect(rig.program.callsOf('cue.updateFromProgrammer')[0]?.input).toEqual({
-      cuelistId: rig.cuelist?.id,
-      cueId: cue2?.id,
-      recordAs: 'reference',
-    });
-  });
-
-  it('leaves Update cue disabled until a cue is focused', async () => {
-    const rig = recordSetup();
-    renderProgram(<LiveView />, { program: rig.program });
-    expect(await screen.findByRole('button', { name: 'Update cue' })).toBeDisabled();
+    // Live keeps its values.
+    expect(rig.program.callsOf('programmer.clear')).toHaveLength(0);
   });
 });

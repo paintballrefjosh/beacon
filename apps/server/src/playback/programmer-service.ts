@@ -11,7 +11,6 @@ import type {
   Actor,
   AttributeValue,
   AttributeValues,
-  BlindTarget,
   EffectInstance,
   FixtureValues,
   Preset,
@@ -45,7 +44,6 @@ interface Buffer {
   /** Write order per effect id, for "last write wins" between actors. */
   effectStamps: Map<string, number>;
   mode: ProgrammerMode;
-  target: BlindTarget | null;
   highlight: boolean;
 }
 
@@ -72,11 +70,11 @@ const DEFER_MAX_MS = 2000;
  * Programmers (SPEC §5.1, §5.4, §9.3).
  *
  * **Design.** Every actor (user session, API token, surface) has its OWN buffer:
- * `{ selection, values, mode: 'live' | 'blind', target, highlight }`. There is one engine
+ * `{ selection, values, mode: 'live' | 'blind', highlight }`. There is one engine
  * programmer layer: the merge of the values of every buffer in `live` mode, where the most
  * recent write wins per fixture and attribute. Buffers in `blind` mode never touch the output:
- * their values are only staged (previewed with `GET /preview/programmer`, recorded with the
- * record commands, written into a blind target with `programmer.commitBlind`). Switching a
+ * their values are only staged (previewed with `GET /preview/programmer`, recorded with
+ * `cue.record`). Switching a
  * buffer to `live` publishes its staged values; switching to `blind` takes them off the output.
  * MCP actors and actors without the `programmer.live` permission start in blind mode.
  *
@@ -149,7 +147,6 @@ export class ProgrammerService {
         effectStamps: new Map(),
         // SPEC §11.4: MCP edits are blind by default.
         mode: actor.via === 'mcp' || !hasPermission(actor, 'programmer.live') ? 'blind' : 'live',
-        target: null,
         highlight: false,
       };
       this.#buffers.set(key, buffer);
@@ -174,10 +171,6 @@ export class ProgrammerService {
 
   mode(actor: Actor): ProgrammerMode {
     return this.#buffer(actor).mode;
-  }
-
-  target(actor: Actor): BlindTarget | null {
-    return this.#buffer(actor).target;
   }
 
   selection(actor: Actor): readonly string[] {
@@ -273,6 +266,55 @@ export class ProgrammerService {
     if (value.kind === 'preset') return true;
     if (value.kind === 'color') return index.colorModel(fixtureId).cells.length > 0;
     return index.slotsForKey(fixtureId, key).length > 0;
+  }
+
+  /**
+   * The part of `values` the rig can take: fixtures that exist, with the attributes each one
+   * has. `skipped` lists the fixtures left with nothing.
+   */
+  acceptable(
+    compiled: CompiledShow,
+    values: Readonly<FixtureValues>,
+  ): { accepted: FixtureValues; count: number; skipped: string[] } {
+    const accepted: Record<string, AttributeValues> = {};
+    const skipped: string[] = [];
+    let count = 0;
+    for (const [fixtureId, own] of Object.entries(values as Record<string, AttributeValues>)) {
+      const kept: AttributeValues = {};
+      if (compiled.ctx.fixtures.has(fixtureId)) {
+        for (const [key, value] of Object.entries(own)) {
+          if (this.hasAttribute(compiled, fixtureId, key, value)) kept[key] = value;
+        }
+      }
+      const n = Object.keys(kept).length;
+      if (n === 0) skipped.push(fixtureId);
+      else {
+        accepted[fixtureId] = kept;
+        count += n;
+      }
+    }
+    return { accepted: accepted as FixtureValues, count, skipped };
+  }
+
+  /** Merge already accepted values (see {@link acceptable}) and effects into the buffer. */
+  setValues(
+    actor: Actor,
+    compiled: CompiledShow,
+    accepted: Readonly<FixtureValues>,
+    effects: readonly EffectInstance[],
+    lookup: (presetId: string) => Preset | undefined,
+  ): void {
+    const b = this.#buffer(actor);
+    for (const [fixtureId, own] of Object.entries(accepted as Record<string, AttributeValues>)) {
+      const profileId = compiled.ctx.fixtures.get(fixtureId)?.profileId;
+      b.values[fixtureId] = mergeOver(b.values[fixtureId] ?? {}, own, fixtureId, profileId, lookup);
+      for (const key of Object.keys(own)) b.stamps.set(stampKey(fixtureId, key), ++this.#stamp);
+    }
+    for (const effect of effects) {
+      b.effects.set(effect.id, structuredClone(effect));
+      b.effectStamps.set(effect.id, ++this.#stamp);
+    }
+    this.#changed(actor, b, false);
   }
 
   /**
@@ -422,7 +464,7 @@ export class ProgrammerService {
   }
 
   /**
-   * Clear the buffer after a recording. The buffer is emptied at once, but the output waits for
+   * Clear the buffer after `cue.record`. The buffer is emptied at once, but the output waits for
    * the program to be recompiled with the new cue (so the look does not flash back to the old
    * cue for a moment); a safety timer releases it if no recompile arrives.
    */
@@ -441,12 +483,6 @@ export class ProgrammerService {
     const b = this.#buffer(actor);
     b.mode = mode;
     this.#changed(actor, b, true);
-  }
-
-  setTarget(actor: Actor, target: BlindTarget | null): void {
-    const b = this.#buffer(actor);
-    b.target = target;
-    this.#changed(actor, b, false);
   }
 
   // ---- output ------------------------------------------------------------------------------
@@ -628,7 +664,6 @@ export class ProgrammerService {
         b.effects.clear();
         b.effectStamps.clear();
         b.highlight = false;
-        b.target = null;
         if (had)
           this.#bus.publish({
             topic: programmerTopic,
@@ -653,7 +688,6 @@ export class ProgrammerService {
       values: structuredClone(b.values),
       effects: structuredClone([...b.effects.values()]),
       mode: b.mode,
-      target: b.target,
       highlight: b.highlight,
     } as ProgrammerBuffer;
   }

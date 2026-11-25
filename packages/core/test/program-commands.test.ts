@@ -61,7 +61,7 @@ describe('programming command definitions', () => {
   });
 
   it('registers the recording commands as program.edit commands', () => {
-    for (const name of ['cue.record', 'cue.insert', 'cue.updateFromProgrammer']) {
+    for (const name of ['cue.record']) {
       expect(byName.get(name)?.permission, name).toBe('program.edit');
     }
   });

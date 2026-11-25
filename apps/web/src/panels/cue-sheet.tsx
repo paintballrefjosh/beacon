@@ -3,6 +3,7 @@ import {
   cueDelete,
   cueMove,
   cuePaste,
+  cuePasteValues,
   cueRenumber,
   cueSetMode,
   cueSetTiming,
@@ -26,12 +27,13 @@ import { useCan, useMe } from '../api/session.js';
 import { useShowLock } from '../api/show-lock.js';
 import { errorMessage } from '../lib/errors.js';
 import { formatSeconds, parseCueNumber, parseSeconds, triggerWait } from '../lib/cue-format.js';
-import { buildPaste, clipFrom, planMove, planStep } from '../lib/cue-clipboard.js';
+import { buildLivePaste, buildPaste, clipFrom, planMove, planStep } from '../lib/cue-clipboard.js';
 import type { PasteParts } from '../lib/cue-clipboard.js';
 import { selectionAfterArrow, selectionAfterClick } from '../lib/patch-rows.js';
 import { useWatchChanges } from '../state/change-watch.js';
 import { cueClipboard, useCueClipboard } from '../state/cue-clipboard.js';
 import { cueFocus, useCueFocus } from '../state/cue-focus.js';
+import { fixtureClipboard } from '../state/fixture-clipboard.js';
 import { editTarget } from '../state/edit-target.js';
 import { Button } from '../ui/button.js';
 import controls from '../ui/controls.module.css';
@@ -46,6 +48,8 @@ import { ClockIcon, ImportIcon, LinkIcon } from '../ui/m8-icons.js';
 import panel from '../ui/panel.module.css';
 import { BackIcon, ListIcon, PauseIcon, PlayIcon, StopIcon } from '../ui/program-icons.js';
 import { TrashIcon } from '../ui/rig-icons.js';
+import { BRIEF_TOAST_MS, useToast } from '../ui/toast.js';
+import { countValues } from '../lib/fixture-clipboard.js';
 import { useCellEditor } from './cell-editor.js';
 import { CueFill } from './cue-fill.js';
 import type { CueFillState } from './cue-fill.js';
@@ -121,6 +125,7 @@ export function CueSheetView(props: CueSheetViewProps) {
   const me = useMe();
   const clip = useCueClipboard(me.actor.id);
   const run = useProgramRun();
+  const toast = useToast();
   const history = useProgramHistory();
   const focus = useCueFocus();
   const cuelistId = props.cuelistId;
@@ -405,6 +410,10 @@ export function CueSheetView(props: CueSheetViewProps) {
 
   // ---- copy, cut, paste, duplicate, insert, move ----------------------------------------
 
+  /** Were fixture settings copied (Ctrl+C on fixtures) after the cues on the clipboard? */
+  const fixtureCopiedLater = () =>
+    fixtureClipboard.copiedAt(me.actor.id) > cueClipboard.copiedAt(me.actor.id);
+
   /** The selected cues in cuelist order. */
   const pickedCues = () => cues.filter((cue) => selection.includes(cue.id));
 
@@ -436,6 +445,39 @@ export function CueSheetView(props: CueSheetViewProps) {
       if (!editable || !clip) return;
       setProblem(null);
       const picked = pickedCues();
+      if (clip.live) {
+        // Values copied from Live: merged into the selected cues, or a new cue when none is.
+        const plan = buildLivePaste({
+          cuelistId,
+          clip,
+          parts,
+          targets: [],
+          selected: picked,
+          afterCueId: picked.at(-1)?.id ?? null,
+        });
+        setPasteSpecial(false);
+        if (!plan) return;
+        const count = countValues(clip.cues[0]?.cue.values ?? {});
+        if (plan.kind === 'merge') {
+          const out = await run(cuePasteValues, plan.input);
+          toast.push({
+            kind: 'success',
+            durationMs: BRIEF_TOAST_MS,
+            message: t('cueMenu.pastedValues', {
+              values: t('live.valueCount', { count: out.applied / plan.input.cueIds.length }),
+              cues: t('cueMenu.cueCount', { count: plan.input.cueIds.length }),
+            }),
+          });
+        } else {
+          selectCreated((await run(cuePaste, plan.input)).created);
+          toast.push({
+            kind: 'success',
+            durationMs: BRIEF_TOAST_MS,
+            message: t('cueMenu.pastedLiveNew', { values: t('live.valueCount', { count }) }),
+          });
+        }
+        return;
+      }
       const input = buildPaste({
         cuelistId,
         clip,
@@ -673,7 +715,8 @@ export function CueSheetView(props: CueSheetViewProps) {
         break;
       case 'c':
       case 'C':
-        if (mod && !event.altKey) {
+        // With no cue selected the key is left to the fixture copy (Ctrl+C on the fixtures).
+        if (mod && !event.altKey && selection.length > 0) {
           event.preventDefault();
           copySelected();
         }
@@ -687,7 +730,8 @@ export function CueSheetView(props: CueSheetViewProps) {
         break;
       case 'v':
       case 'V':
-        if (mod && !event.altKey && editable) {
+        // Fixture settings copied after the cues are pasted by the fixture paste, not here.
+        if (mod && !event.altKey && editable && clip && !fixtureCopiedLater()) {
           event.preventDefault();
           if (event.shiftKey) {
             if (clip) setPasteSpecial(true);
@@ -785,7 +829,7 @@ export function CueSheetView(props: CueSheetViewProps) {
     body = <p className={panel.muted}>{t('common.loading')}</p>;
   } else if (cues.length === 0) {
     body = (
-      <div className={panel.empty}>
+      <div className={panel.empty} tabIndex={0} data-cue-keys="true" onKeyDown={onGridKeyDown}>
         <p>{canEdit ? t('cueSheet.emptyEdit') : t('cueSheet.emptyView')}</p>
         {canEdit ? (
           <div className={styles.emptyActions}>
@@ -830,6 +874,7 @@ export function CueSheetView(props: CueSheetViewProps) {
         ref={attachScroller}
         className={grid.scroller}
         role="grid"
+        data-cue-keys="true"
         aria-label={t('cueSheet.tableLabel')}
         aria-multiselectable="true"
         aria-rowcount={cues.length + 1}
@@ -1266,6 +1311,7 @@ export function CueSheetView(props: CueSheetViewProps) {
             open={pasteSpecial && clip !== null}
             onOpenChange={setPasteSpecial}
             copied={clip?.cues.length ?? 0}
+            live={clip?.live === true}
             targets={selectedCues.length}
             busy={busy}
             onPaste={(parts) => void pasteClip(parts)}

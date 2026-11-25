@@ -5,7 +5,6 @@ import {
   fixturePark,
   parseTopic,
   playbackStateSchema,
-  presetRecordFromProgrammer,
   programmerBufferSchema,
   programmerSetAttribute,
   selectionSet,
@@ -34,7 +33,6 @@ describe('programmer command definitions', () => {
       'programmer.highlight',
       'programmer.clear',
       'programmer.setMode',
-      'programmer.setTarget',
     ];
     for (const name of names) {
       const def = byName.get(name);
@@ -46,13 +44,7 @@ describe('programmer command definitions', () => {
   });
 
   it('recording commands are undoable program.edit show edits', () => {
-    for (const name of [
-      'cue.record',
-      'cue.insert',
-      'cue.updateFromProgrammer',
-      'preset.recordFromProgrammer',
-      'programmer.commitBlind',
-    ]) {
+    for (const name of ['cue.record', 'preset.recordFromOutput']) {
       const def = byName.get(name);
       expect(def?.category, name).toBe('recording');
       expect(def?.permission, name).toBe('program.edit');
@@ -84,10 +76,6 @@ describe('programmer command definitions', () => {
     ).toBe(false);
     const record = cueRecord.input.parse({ cuelistId: UUID });
     expect(record).toMatchObject({ mode: 'merge', recordAs: 'reference' });
-    expect(presetRecordFromProgrammer.input.parse({ category: 'Color' })).toMatchObject({
-      merge: false,
-      global: false,
-    });
   });
 });
 
@@ -99,7 +87,6 @@ describe('state wire schemas', () => {
         stepping: { index: 0, total: 3 },
         values: { [UUID]: { Dimmer: { kind: 'raw', value: 1 } } },
         mode: 'blind',
-        target: { kind: 'preset', presetId: UUID },
         highlight: false,
       }).success,
     ).toBe(true);

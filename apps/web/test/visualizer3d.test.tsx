@@ -122,7 +122,6 @@ const emptyProgrammer = {
   values: {},
   effects: [],
   mode: 'live',
-  target: null,
   highlight: false,
   programEffects: [],
 };
