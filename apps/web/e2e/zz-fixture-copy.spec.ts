@@ -221,6 +221,9 @@ test('Ctrl+C and Ctrl+V move fixture settings between cues and Live, with a toas
   // ---- Live to cue: make Live blue, copy it, paste into cue 3 --------------------------------
   await swatch('Blue').click();
   await expect.poll(async () => isBlue(colorOf(await liveValues(), first))).toBe(true);
+  await expect.poll(async () => isBlue(colorOf(await liveValues(), second))).toBe(true);
+  // As above: let the page hear the new Live values before copying them.
+  await page.waitForTimeout(300);
   await page.keyboard.press('Control+c');
   await expect(page.getByText(/Copied 2 fixtures \(\d+ values\) from Live/)).toBeVisible();
   await cuelistTab(page, 'Worship Set').click();
