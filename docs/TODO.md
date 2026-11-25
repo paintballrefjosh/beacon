@@ -54,11 +54,14 @@ note the version.
 - [ ] **Compliance page**: an admin-only page, usable remotely, with a quick list of everything that
       doesn't meet the guidelines: which cue, preset or live value, which fixture and attribute
       (intensity, color, any other), and what the rule is. Criteria to be worked out.
-- Questions for when we start:
-  - What happens to existing cues and presets that break a new rule: flag them, or clamp them?
-  - Is there a temporary admin override, e.g. for a special event?
-  - Do the masters count? For example, house lights at 100% with the grand master at 50%.
-  - Should changes that hit a limit be logged in the audit log?
+- Decided (2026-11-24):
+  - Each rule has an admin setting: **report** (flag it on the compliance page, allow it) or
+    **restrict** (block or clamp the change).
+  - **Admins are not bound by the limits.**
+  - **Masters are not part of a fixture's limit check.** They get their own limits, like any other
+    value. For example, grand master between 50% and 100%.
+- Still open: logging changes that hit a limit (or that an admin makes outside a limit) in the audit
+  log. Suggested yes.
 
 ## Open questions
 
