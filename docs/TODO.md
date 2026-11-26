@@ -3,6 +3,17 @@
 Action items, roughly in priority order within each section. Check items off as they are released and
 note the version.
 
+## Released in 0.0.5
+
+- [x] Live never records: Record, Update cue and the blind commit are gone, and so is the "Clear
+      Live after recording" setting. Copy from Live, then paste into a cue
+- [x] Ctrl+C / Ctrl+V copy the selected fixtures' settings between cues and Live, with toasts
+- [x] Stage, UPSTAGE and AUDIENCE are editable room objects; Ctrl+C / Ctrl+V / Ctrl+D copy room
+      objects; the Room button glows while editing
+- [x] Lock / unlock the 2D and 3D plans so nothing can be dragged by accident
+- [x] No Live / Preview switch: the plans follow what you edit and say "On stage" or "not on stage"
+- [x] No vertical scrollbar in the Live / cuelist tab strip; a paste blocked by Show Lock says so
+
 ## Released in 0.0.4
 
 - [x] Add Fixtures popup: wider, fields line up, only as tall as it needs, dims the window except
@@ -106,3 +117,9 @@ note the version.
 
 - [ ] Fixture Controls: the Position pad overflows below about 175px panel width
 - [ ] Unit test `shortcuts.test.tsx` (Space runs GO) failed once under full-suite load; passes alone
+- [ ] Unit test `artnet-devices.test.ts` (refuses to program a node…) failed once under full-suite
+      load; passes alone
+- [ ] Right-click Copy / Paste of fixture settings on fixtures (2D plan, fixture lists); Ctrl+C / Ctrl+V
+      work today
+- [ ] 2D toolbar wraps onto two rows at 1366 px wide (the Lock button sits on the second row)
+- [ ] Stage and caption labels are created in English, not in the venue's language
