@@ -210,15 +210,15 @@ viewer gets a "Limits" filter.
 
 1. **Ranges and masters**:
    - intensity and other numeric ranges, and master limits;
-   - report and restrict (clamp);
+   - report and restrict (clamp, with a toast);
    - admin bypass and audit;
-   - the rule editor;
-   - a basic Compliance page (list, Open, CSV);
+   - the rule editor, with "Fix them all now / Leave for later" when a rule is saved;
+   - a basic Compliance page (list, Open, Fix, CSV);
    - limit bands on sliders.
 2. **Colors, capabilities and presets only**:
    - color and capability rules (refuse);
    - presets only, approved presets;
-   - Fix and Accept, and "Fix them all now" when a rule is saved;
+   - Accept (known exceptions), and Fix for colors;
    - badges in the cue sheet and on presets.
 3. **Effects and polish**:
    - effect checking;
