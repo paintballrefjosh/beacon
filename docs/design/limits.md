@@ -1,7 +1,7 @@
 # Limits and compliance: design draft
 
 Status: **approved** (2026-11-26). Nothing here is built yet. Decisions already made are
-marked *Decided*. All questions were answered on 2026-11-26 (see §13). Approved for the build.
+marked _Decided_. All questions were answered on 2026-11-26 (see §13). Approved for the build.
 
 ## 1. What it is for
 
@@ -69,13 +69,13 @@ MasterLimit { id, master: 'grand' | CuelistId, min?: number, max?: number, mode,
 
 A rule checks the **value as programmed**, not the DMX output:
 
-| Value | How it is checked |
-|---|---|
-| `raw` | Directly against a range. |
-| `capability` | Against forbidden capabilities. For a range rule, the capability's DMX range is compared to the range. |
-| `color` | The color intent against allowed/forbidden swatches, using a perceptual distance (ΔE). The tolerance is set in plain words: exact / close / loose. |
-| `preset` (reference) | The preset is resolved for each fixture and its values are checked. If the preset is **approved** and the rule allows approved presets to exceed it, it passes. |
-| Effects | Intensity effects are checked by their lowest and highest point (base ± size). Color chases check every color in the chase. Effects that can't be worked out are reported as "not checked" on the Compliance page, never silently passed. |
+| Value                | How it is checked                                                                                                                                                                                                                         |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `raw`                | Directly against a range.                                                                                                                                                                                                                 |
+| `capability`         | Against forbidden capabilities. For a range rule, the capability's DMX range is compared to the range.                                                                                                                                    |
+| `color`              | The color intent against allowed/forbidden swatches, using a perceptual distance (ΔE). The tolerance is set in plain words: exact / close / loose.                                                                                        |
+| `preset` (reference) | The preset is resolved for each fixture and its values are checked. If the preset is **approved** and the rule allows approved presets to exceed it, it passes.                                                                           |
+| Effects              | Intensity effects are checked by their lowest and highest point (base ± size). Color chases check every color in the chase. Effects that can't be worked out are reported as "not checked" on the Compliance page, never silently passed. |
 
 Masters, Blackout and parked values are not part of a fixture's check (decided). Master rules check
 the master levels themselves.
@@ -87,6 +87,7 @@ service** that every command writing values calls before it saves. This covers t
 MIDI/OSC, remotes, the API and the AI assistant without any of them doing their own checks.
 
 Commands it covers:
+
 - Live: `programmer.setAttribute`, `programmer.setValues` (paste), `programmer.applyPreset`,
   `programmer.highlight` (see Q4).
 - Cues: `cue.setValues`, `cue.pasteValues`, `cue.paste`, `cue.update`, `cue.record`.
@@ -97,19 +98,19 @@ Commands it covers:
 **What "restrict" does** (decided, Q2):
 
 - **Numbers (intensity, pan, zoom …) are clamped, with a toast.** Asking for more than allowed sets
-  the highest allowed value, and a toast says so, e.g. "House lights are limited to 80% (*House lights
-  stay readable*)". The slider shows the allowed band. A paste or preset that was clamped gets one
+  the highest allowed value, and a toast says so, e.g. "House lights are limited to 80% (_House lights
+  stay readable_)". The slider shows the allowed band. A paste or preset that was clamped gets one
   toast for the whole change ("3 values were kept inside limits").
 - **Colors and capabilities are refused.** Beacon can't guess the "nearest allowed color" in a way
-  people would expect. The change is refused with the rule's name and notes, e.g. "*Cross stays warm
-  white*: only Warm White and 3200K are allowed on the Cross".
+  people would expect. The change is refused with the rule's name and notes, e.g. "_Cross stays warm
+  white_: only Warm White and 3200K are allowed on the Cross".
 - **Presets only** refuses a typed or dragged value and says which presets can be used. Copying and
   pasting preset references is allowed.
 - **Playback is never blocked.** GO, Back, Jump and Release always work, even if a cue breaks a rule
   (see §6 for values that were recorded before the rule).
 
-**Admins:** the change goes through unclamped. The UI shows a small warning ("outside the *House
-lights* limit") so it is deliberate, and the audit log records it (decided).
+**Admins:** the change goes through unclamped. The UI shows a small warning ("outside the _House
+lights_ limit") so it is deliberate, and the audit log records it (decided).
 
 **The AI assistant:** a refused or clamped value comes back to it as a clear tool error or note with the
 rule's name, so it can adjust its look rather than retry.
@@ -117,7 +118,7 @@ rule's name, so it can adjust its look rather than retry.
 ## 5. Approved presets
 
 - An admin can mark a preset **Approved** (preset menu → Approve). It shows a small check badge.
-- A rule with *approved presets may exceed* lets approved presets go past it. That covers cases like
+- A rule with _approved presets may exceed_ lets approved presets go past it. That covers cases like
   "intensity 40–80%, except our Full Worship preset which is at 100%".
 - If anyone other than an admin changes an approved preset, it stops being approved. The edit itself
   must then be within the limits, and the Compliance page lists it as "approval removed by edit".
@@ -164,6 +165,7 @@ Adding a rule doesn't change existing cues or presets by itself (decided, Q3):
 ## 8. Audit log
 
 Each limit hit is one audit entry, with:
+
 - **who** (user, token, AI, console), the **command**, **fixture** and **attribute**;
 - the **value asked for** and the **value allowed**;
 - the **rule** and the **outcome**: clamped / refused / reported / admin override.
@@ -231,7 +233,7 @@ viewer gets a "Limits" filter.
 - **Q1. Rules live on the venue.** Every show in the venue follows them.
 - **Q2. Restrict clamps and tells you.** A value past the limit is set to the nearest allowed value
   (e.g. the highest allowed intensity), and a toast says so, e.g. "House lights are limited to 80%
-  (*House lights stay readable*)". A paste or preset that was clamped gets one toast for the whole
+  (_House lights stay readable_)". A paste or preset that was clamped gets one toast for the whole
   change. Colors and capabilities that aren't allowed are refused with a toast (there is no "nearest"
   to set them to).
 - **Q3. Existing values: offer "Fix them all now" or "Leave for later"** when a rule is saved (§6). There's no output clamp.
