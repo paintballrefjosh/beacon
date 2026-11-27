@@ -246,7 +246,7 @@ describe('Groups panel', () => {
       const all = {
         ...makeGroup(4, 'All', [f3.id]),
         members: [{ fixtureId: f3.id }, { groupId: front.id }],
-      } as Group;
+      };
       program.groups = [front, back, gone, all];
       return { program, front, back, gone, all };
     }

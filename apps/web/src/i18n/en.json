@@ -773,6 +773,26 @@
       "toggleHint": "Edit layout: move fixtures and arrange them, place unplaced fixtures, and draw and place risers, trusses, people, chairs and more. Outside this mode the plan only selects, pans and zooms.",
       "blocked": "Turn on Edit layout to move fixtures."
     },
+    "icon": {
+      "menu": {
+        "label": "Group",
+        "select": "Select fixtures",
+        "rename": "Rename…",
+        "color": "Color…",
+        "addSelected": "Add selected fixtures",
+        "removeSelected": "Remove selected fixtures",
+        "removeFromPlan": "Remove from plan",
+        "delete": "Delete group…",
+        "reason": {
+          "noSelection": "Select some fixtures first",
+          "alreadyIn": "The selected fixtures are already in this group",
+          "notIn": "None of the selected fixtures is in this group itself"
+        }
+      },
+      "rename": {
+        "title": "Rename group"
+      }
+    },
     "room": {
       "groups": {
         "select": "Select",
@@ -823,7 +843,7 @@
         "label": "Text label. Click to place it."
       },
       "tip": {
-        "select": "Click an object or a fixture to select it; drag a selected one to move everything selected, or drag empty space to select several. Shift or Ctrl adds to the selection.",
+        "select": "Click an object, a fixture or a group icon to select it; drag a selected one to move everything selected (moving a group icon never moves its fixtures), or drag empty space to select several. Shift or Ctrl adds to the selection.",
         "drag": "Drag on the plan to draw it. Hold Shift to keep the tool; Esc to stop.",
         "place": "Click on the plan to place it. Hold Shift to keep the tool; Esc to stop.",
         "polyline": "Click each corner. Double-click or press Enter to finish; Esc cancels."
@@ -1216,7 +1236,8 @@
     "showOnPlan": "Show on plan",
     "removeFromPlan": "Remove from plan",
     "shownOnPlan": "Group {{name}} is now on the 2D plan",
-    "removedFromPlan": "Group {{name}} removed from the 2D plan"
+    "removedFromPlan": "Group {{name}} removed from the 2D plan",
+    "colorTitle": "Color of group {{name}}"
   },
   "presets": {
     "panelTitle": "Presets",

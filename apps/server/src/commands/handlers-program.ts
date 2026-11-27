@@ -438,7 +438,7 @@ export function registerProgramHandlers(registry: CommandRegistry<ServerContext>
       key: `group.iconMove:${[...ids].sort().join(',')}`,
       windowMs: GROUP_ICON_MOVE_COALESCE_MS,
     };
-    return { groupIds: ids as GroupId[] };
+    return { groupIds: ids };
   });
 
   registry.register(groupIconRemove, (input, ctx) => {

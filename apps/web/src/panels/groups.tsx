@@ -380,6 +380,72 @@ export function RecordGroupDialog(props: {
   );
 }
 
+/** A small dialog to pick the color of one group (the plan's icon menu uses it). */
+export function GroupColorDialog(props: { group: Group | null; onClose: () => void }) {
+  const { t } = useTranslation();
+  const run = useProgramRun();
+  const { group } = props;
+  const [color, setColor] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const groupId = group?.id ?? null;
+  useEffect(() => {
+    if (group) {
+      setColor(group.color ?? null);
+      setError(null);
+    }
+  }, [groupId]);
+
+  const save = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!group) return;
+    if (color === (group.color ?? null)) {
+      props.onClose();
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await run(groupUpdate, { groupId: group.id, color });
+      props.onClose();
+    } catch (e) {
+      setError(errorMessage(t, e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Modal
+      open={group !== null}
+      onOpenChange={(open) => {
+        if (!open) props.onClose();
+      }}
+      title={t('groups.colorTitle', { name: group?.name ?? '' })}
+    >
+      <form className={dialogStyles.form} onSubmit={(event) => void save(event)}>
+        <div>
+          <div className={controls.label}>{t('groups.color')}</div>
+          <ColorField value={color} onChange={setColor} label={t('groups.color')} />
+        </div>
+        {error ? (
+          <div className={controls.errorBanner} role="alert">
+            {error}
+          </div>
+        ) : null}
+        <div className={dialogStyles.footer}>
+          <Button size="touch" onClick={props.onClose}>
+            {t('common.cancel')}
+          </Button>
+          <Button size="touch" variant="primary" type="submit" disabled={busy}>
+            {t('common.save')}
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
 function EditGroupDialog(props: {
   group: Group | null;
   groups: readonly Group[];

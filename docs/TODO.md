@@ -10,8 +10,24 @@ Work through these in order. Items that don't touch the same code can run in par
 1. **Edit layout mode** in the 2D plan (done, 0.0.6).
 2. **Right-click fixture menu**: 2D plan and fixture lists, not 3D (done, 0.0.8).
 3. **Show day** (done, 0.0.7).
-4. **Faster programming** (below): group icons with nesting first, then the rest.
+4. **Faster programming** (below): group icons with nesting (done, not released yet), then the rest.
 5. **Limits and compliance** (below): design approved (docs/design/limits.md); build in three phases.
+
+## Done, not released yet
+
+- [x] **Group icons on the plan, like Vista, with nested groups** (§4.4, §10.2). Groups can contain
+      other groups (ordered members; selecting one selects every fixture inside, depth first, each
+      once; no loops, refused by the server and not offered by the UI; deleting a group removes it
+      from its parents). A group can sit on the 2D plan as an icon (name, color, group glyph): a
+      click selects its fixtures (Shift/Ctrl adds), hover outlines them, icons move only in Edit
+      layout (alone or with fixtures, never moving the fixtures; Delete takes the icon off the
+      plan), and a box select includes them. Placed from the Groups panel (Show on plan) or
+      automatically for a group made from the plan's menu. Right-click an icon: Select fixtures,
+      Rename, Color, Add / Remove selected fixtures, Remove from plan, Delete group. The Groups
+      panel shows the nesting and edits members (add fixtures and groups, reorder with buttons).
+      New commands `group.iconPlace` / `group.iconMove` / `group.iconRemove` (`patch.edit`); old
+      groups are migrated (venue schema 8); MCP `describe_rig`, `find_fixtures`, `create_look` and
+      effects use the resolved order
 
 ## Released in 0.0.9
 
@@ -101,22 +117,6 @@ Nothing left; see Released in 0.0.7.
 
 ## Faster programming
 
-- [ ] **Group icons on the plan, like Vista**: a group is a container of fixtures that is quick to
-      select. The Groups pool panel and `group.record` already exist (§4.4). New:
-  - Each group can be placed on the 2D plan as an icon (its name and color). Moving the icon
-    doesn't move the fixtures. Like fixtures, icons move only in Edit layout.
-  - Click the icon to select the group's fixtures. Shift/Ctrl adds the group to the current
-    selection. A selected group shows which fixtures it contains.
-  - Make a group from the plan: select fixtures, then "Group" (or a shortcut) creates it and drops
-    its icon next to them.
-  - Edit a group from its icon: rename, color, add or remove the selected fixtures, change the
-    order, delete.
-  - Decided (2026-11-26):
-    - **Groups can be nested.** A group can contain other groups. Selecting it selects every
-      fixture inside, with no duplicates. A group can't contain itself, directly or indirectly.
-    - **A group's fixture order is the order the fixtures were selected**, which effects use to
-      spread their phase.
-    - **Group icons go on the 2D plan only.** The 3D view shows the room, not logical objects.
 - [ ] **Selection tools**: ~~select by fixture type, odd/even, first/last half, invert~~ (done: Select
       in the fixture right-click menu); **fan** values (intensity, color, pan) across a selection
 - [ ] **Show carried-over values in cues**: in a cue's contents, show values carried from earlier cues

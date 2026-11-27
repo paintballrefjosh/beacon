@@ -7,7 +7,7 @@ export type GroupLookup = ReadonlyMap<string, GroupLike> | readonly (GroupLike &
 function lookupOf(groups: GroupLookup): ReadonlyMap<string, GroupLike> {
   return groups instanceof Map
     ? (groups as ReadonlyMap<string, GroupLike>)
-    : new Map((groups as readonly (GroupLike & { id: string })[]).map((g) => [g.id as string, g]));
+    : new Map((groups as readonly (GroupLike & { id: string })[]).map((g) => [g.id, g]));
 }
 
 /** The fixture ids a group lists directly, in order (nested groups are not expanded). */

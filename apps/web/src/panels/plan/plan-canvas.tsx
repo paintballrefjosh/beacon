@@ -10,6 +10,10 @@ import type { Vec2 } from '../../lib/plan/geometry.js';
 import { contentBounds } from '../../lib/plan/framing.js';
 import { glyphFor, labelFor } from '../../lib/plan/glyph.js';
 import type { FixtureLookStore } from '../../lib/plan/look-store.js';
+import { IconEditor } from '../../lib/plan/icon-editor.js';
+import type { IconCommands } from '../../lib/plan/icon-editor.js';
+import type { IconsScene, RenderIcon } from '../../lib/plan/icon-render.js';
+import type { PlanIconItem } from '../../lib/plan/icons.js';
 import { RoomEditor } from '../../lib/plan/room-editor.js';
 import type { RoomCommands, RoomTool } from '../../lib/plan/room-editor.js';
 import { MoveSender } from '../../lib/plan/move-sender.js';
@@ -33,6 +37,23 @@ export interface PlanCanvasHandle {
   snapped(point: Vec2, bypass?: boolean): Vec2;
   /** The room object editor (actions for the context menu and the properties panel). */
   room: RoomEditor;
+  /** The group icon editor (removing an icon from the plan, for the context menu). */
+  icons: IconEditor;
+}
+
+/** Group icons on the plan (SPEC §10.2): what to draw and how clicks and edits reach the app. */
+export interface PlanIconsProps {
+  /** The groups that are shown on the plan, in drawing order. */
+  items: readonly PlanIconItem[];
+  /** The icons picked in Edit layout. */
+  selection: readonly string[];
+  onSelect: (ids: string[]) => void;
+  /** Outside Edit layout a click on an icon: select the group's fixtures (`additive`: add). */
+  onActivate: (id: string, additive: boolean) => void;
+  commands: IconCommands;
+  onError: (error: unknown) => void;
+  /** The context menu was asked for at a client point, over an icon. */
+  onContextMenu: (at: { x: number; y: number; id: string }) => void;
 }
 
 /** Room objects on the plan (SPEC §10.2): what to draw and how editing reaches the server. */
@@ -93,6 +114,8 @@ export interface PlanCanvasProps {
   mode?: 'live' | 'preview';
   /** Room objects (set pieces); absent draws none. */
   room?: PlanRoomProps;
+  /** Group icons; absent draws none. */
+  icons?: PlanIconsProps;
   /**
    * The context menu was asked for a fixture at a client point: a right-click on `id`, or (`id`
    * is `null`) the context-menu key / Shift+F10, which opens it for the selection.
@@ -118,6 +141,8 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(
     selectionRef.current = props.selection;
     const roomSelectionRef = useRef<readonly string[]>(props.room?.selection ?? []);
     roomSelectionRef.current = props.room?.selection ?? [];
+    const iconSelectionRef = useRef<readonly string[]>(props.icons?.selection ?? []);
+    iconSelectionRef.current = props.icons?.selection ?? [];
     const [image, setImage] = useState<HTMLImageElement | null>(null);
     const imageRef = useRef<HTMLImageElement | null>(null);
     imageRef.current = image;
@@ -171,6 +196,30 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(
       [],
     );
 
+    const iconEditor = useMemo(
+      () =>
+        new IconEditor({
+          items: () => propsRef.current.icons?.items ?? [],
+          selection: () => iconSelectionRef.current,
+          select: (ids) => {
+            iconSelectionRef.current = ids;
+            propsRef.current.icons?.onSelect(ids);
+            scheduleRef.current();
+          },
+          canEdit: () => propsRef.current.canEdit,
+          view: () => (controllerRef.current as PlanController).view,
+          changed: () => scheduleRef.current(),
+          commands: {
+            move: (moves) => propsRef.current.icons!.commands.move(moves),
+            remove: (ids) => propsRef.current.icons!.commands.remove(ids),
+          },
+          activate: (id, additive) => propsRef.current.icons?.onActivate(id, additive),
+          error: (error) => propsRef.current.icons?.onError(error),
+        }),
+      [],
+    );
+    useEffect(() => () => iconEditor.dispose(), [iconEditor]);
+
     const roomEditor = useMemo(
       () =>
         new RoomEditor({
@@ -198,6 +247,11 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(
             },
             inRect: (rect) => (controllerRef.current as PlanController).fixturesInRect(rect),
           },
+          icons: {
+            selection: () => iconSelectionRef.current,
+            select: (ids) => iconEditor.select(ids),
+            inRect: (rect) => iconEditor.inRect(rect),
+          },
           changed: () => scheduleRef.current(),
           commands: {
             create: (inputs) => propsRef.current.room!.commands.create(inputs),
@@ -211,7 +265,7 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(
           baseName: (type) => propsRef.current.room?.baseName(type) ?? '',
           notify: (event) => propsRef.current.room?.onNotify?.(event),
         }),
-      [],
+      [iconEditor],
     );
     useEffect(() => () => roomEditor.dispose(), [roomEditor]);
 
@@ -219,6 +273,7 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(
       () =>
         new PlanController({
           room: () => roomEditor,
+          icons: () => iconEditor,
           items: () => itemsRef.current,
           selection: () => selectionRef.current,
           select: (ids) => {
@@ -241,16 +296,16 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(
             return true;
           },
         }),
-      [sender, roomEditor],
+      [sender, roomEditor, iconEditor],
     );
     controllerRef.current = controller;
     useEffect(() => () => controller.dispose(), [controller]);
 
     const fit = () => {
-      const { plan, fixtures, room } = propsRef.current;
+      const { plan, fixtures, room, icons } = propsRef.current;
       const rect = contentBounds(
         plan,
-        fixtures.map((f) => f.position),
+        [...fixtures.map((f) => f.position), ...(icons?.items ?? [])],
         room?.objects ?? [],
       );
       controller.setView(fitView(rect, controller.size));
@@ -277,6 +332,7 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(
         controller.toWorld({ x: controller.size.width / 2, y: controller.size.height / 2 }),
       snapped: (point, bypass) => controller.snapped(point, bypass),
       room: roomEditor,
+      icons: iconEditor,
     }));
 
     // Drawing ------------------------------------------------------------------------------
@@ -322,6 +378,35 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(
         }
         (render.selected ? top : base).push(render);
       }
+      // Group icons: in Edit layout the picked ones are selected; otherwise a group whose
+      // fixtures are all selected is. Hovered and selected ones outline their fixtures.
+      let iconScene: IconsScene | undefined;
+      if (current.icons) {
+        const picked = new Set(iconSelectionRef.current);
+        const edit = current.canEdit;
+        const items: RenderIcon[] = iconEditor.effectiveItems().map((item) => {
+          const inLayout = edit && picked.has(item.id);
+          const active =
+            !edit && item.fixtureIds.length > 0 && item.fixtureIds.every((id) => selected.has(id));
+          return {
+            ...item,
+            selected: inLayout || active,
+            hovered: iconEditor.hover === item.id,
+            pickedInLayout: inLayout,
+          };
+        });
+        iconScene = {
+          items,
+          outlines: items
+            .filter((i) => i.selected || i.hovered)
+            .flatMap((i) =>
+              i.fixtureIds.map((fixtureId) => ({
+                fixtureId,
+                color: i.color ?? themeRef.current.accent,
+              })),
+            ),
+        };
+      }
       // The view, for tests and diagnostics: screen x, screen y of the origin, pixels per meter.
       const shown = canvasRef.current;
       if (shown) {
@@ -334,6 +419,7 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(
         view: controller.view,
         plan: current.plan,
         fixtures: [...base, ...top],
+        ...(iconScene ? { icons: iconScene } : {}),
         backgroundImage: imageRef.current,
         lasso: controller.lasso ?? roomEditor.lasso,
         ...(current.room
@@ -369,11 +455,15 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(
               ? 'grab'
               : mode === 'drag'
                 ? 'move'
-                : controller.hover
-                  ? 'pointer'
-                  : current.tool === 'box'
-                    ? 'crosshair'
-                    : 'grab';
+                : iconEditor.hover
+                  ? current.canEdit
+                    ? 'move'
+                    : 'pointer'
+                  : controller.hover
+                    ? 'pointer'
+                    : current.tool === 'box'
+                      ? 'crosshair'
+                      : 'grab';
     };
 
     // Redraw when the live or previewed look of the fixtures changes (no React render involved).
@@ -388,6 +478,7 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(
     useEffect(() => {
       controller.reconcile();
       roomEditor.reconcile();
+      iconEditor.reconcile();
       scheduleRef.current();
     });
 
@@ -580,7 +671,10 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
           onPointerCancel={(event) => controller.pointerCancel(event.pointerId)}
-          onPointerLeave={() => roomEditor.leave()}
+          onPointerLeave={() => {
+            roomEditor.leave();
+            iconEditor.leave();
+          }}
           onContextMenu={(event) => {
             event.preventDefault();
             if (controller.panned) return;
@@ -590,6 +684,16 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(
             const fixture = controller.fixtureAt(p);
             if (fixture !== null) {
               propsRef.current.onFixtureMenu?.({ x: event.clientX, y: event.clientY, id: fixture });
+              return;
+            }
+            // Group icons are drawn over room objects, so an icon under the pointer wins.
+            const icon = controller.iconAt(p);
+            if (icon !== null && propsRef.current.icons) {
+              propsRef.current.icons.onContextMenu({
+                x: event.clientX,
+                y: event.clientY,
+                id: icon,
+              });
               return;
             }
             const room = propsRef.current.room;

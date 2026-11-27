@@ -281,7 +281,7 @@ describe('groups migration (version 8)', () => {
       id: string;
       data: string;
     }[];
-    expect(rows.map((r) => JSON.parse(r.data))).toEqual([
+    expect(rows.map((r) => JSON.parse(r.data) as unknown)).toEqual([
       {
         id: 'g1',
         number: 1,
