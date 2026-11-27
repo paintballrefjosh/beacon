@@ -46,6 +46,8 @@ export async function makeServer(
   const server = createServer({
     dataDir,
     logLevel: 'silent',
+    // A free port, so tests that really listen don't collide when files run in parallel.
+    port: 0,
     ...options,
   });
   prepare?.(server);

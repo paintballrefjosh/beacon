@@ -177,12 +177,10 @@ Nothing left; see Released in 0.0.7.
 
 - [ ] Fixture Controls: the Position pad overflows below about 175px panel width
 - [ ] Unit test `shortcuts.test.tsx` (Space runs GO) failed once under full-suite load; passes alone
-- [ ] Unit test `artnet-devices.test.ts` (refuses to program a node…) failed once under full-suite
-      load; passes alone
 - [ ] Edit layout: moving fixtures together with room objects is two undo steps (`fixture.move` and
       `room.move`). One command that moves both would make it one step
 - [ ] Stage and caption labels are created in English, not in the venue's language
 - [ ] 3D: the stage is hard to see in the dark theme
 - [ ] e2e `zz-m9-visualizer` (3D render matches a cue) failed once under full-suite load; passes alone
-- [ ] Unit test `effects.test.ts` (tempo.set) fails under load with EADDRINUSE on port 8080; it
-      should use a free port
+- [ ] Timing-sensitive server tests (`m6-exit` chase step rate, `propresenter-runtime`) fail now and
+      then under full-suite load; pass alone. (The tempo and Art-Net failures were a fixed port, fixed.)
