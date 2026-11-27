@@ -140,7 +140,6 @@ export function FanDialog(props: FanDialogProps) {
     setFrom(defaults.from);
     setTo(defaults.to);
     // `attributeKey` is the attribute's identity.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [attributeKey]);
 
   const rows = useMemo<FanRow[]>(

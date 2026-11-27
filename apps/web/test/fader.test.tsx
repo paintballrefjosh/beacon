@@ -112,7 +112,7 @@ describe('Fader nudging', () => {
     fireEvent.keyDown(slider, { key: 'ArrowUp' });
     fireEvent.keyDown(slider, { key: 'ArrowUp' });
     fireEvent.keyDown(slider, { key: 'ArrowUp' });
-    expect(onChange.mock.calls.map((c) => c[0])).toEqual([0.51, 0.52, 0.53]);
+    expect(onChange.mock.calls.map((c) => c[0] as number)).toEqual([0.51, 0.52, 0.53]);
   });
 
   it('uses the step it is given', () => {

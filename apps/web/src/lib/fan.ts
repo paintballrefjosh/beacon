@@ -66,7 +66,7 @@ function axisAttribute(
     kind: known ? 'angle' : 'level',
     name: { kind: 'translated', id: axis === 'Pan' ? 'pan' : 'tilt' },
     fixtureIds: [...fixtureIds],
-    ...(known ? { rangesDeg: ranges as number[] } : {}),
+    ...(known ? { rangesDeg: ranges } : {}),
   };
 }
 
@@ -199,7 +199,7 @@ export function fanRows(attribute: FanAttribute, settings: FanSettings): FanRow[
 export function fanFixtureValues(attribute: FanAttribute, rows: readonly FanRow[]): FixtureValues {
   const values: Record<string, Record<string, AttributeValue>> = {};
   for (const row of rows) values[row.fixtureId] = { [attribute.key]: row.value };
-  return values as FixtureValues;
+  return values;
 }
 
 /** Where the dialog starts: a sensible From and To for the attribute. */
