@@ -232,12 +232,17 @@ test('Edit target: a selected cue takes the edits, Live takes the Live values', 
   await canvas.press('Control+a');
   await expect(page.getByText('2 selected').first()).toBeVisible();
 
-  // Nothing selected in the cuelist: the programmer, and the plan stays on Live.
+  // The cuelist tab comes up on its first cue, so that is where edits go (SPEC 5.4) ...
+  await expect(bannerText).toHaveText('→ Cue 1');
+  await expect(plan.first()).toHaveAttribute('data-mode', 'preview');
+  // ... and on the Live tab it is the programmer, and the plan stays on Live.
+  await cuelistTab(page, 'Live').click();
   await expect(bannerText).toHaveText('→ Live');
   await expect(plan.first()).toHaveAttribute('data-mode', 'live');
   expect((await readUniverse(page)).slice(0, 8)).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
   await shots(page, '1-live');
 
+  await cuelistTab(page, 'Worship Set').click();
   // Select cue 3 (not live): the plan previews it and the banner says so.
   await row('3').getByRole('gridcell').first().click();
   await expect(bannerText).toHaveText('→ Cue 3');

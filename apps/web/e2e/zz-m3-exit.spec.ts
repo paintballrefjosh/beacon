@@ -323,6 +323,9 @@ test('M3 exit: program a 10-cue service, run it, preview any cue without output 
   await expect(page.getByLabel('2D plan of the stage')).toBeVisible();
   const readout = page.getByTestId('plan-fixture-state');
   await expect(readout.locator('li')).toHaveCount(20);
+  // The cuelist tab previews its first cue; the output is looked at from the Live tab.
+  await cuelistTab(page, 'Live').click();
+  await expect(page.getByTestId('plan-view-label')).toHaveText('On stage');
 
   // ---- Live: run the service with GO and check the output -----------------------------------
   // Nothing is running yet: every fixture of the plan is dark.
@@ -372,6 +375,8 @@ test('M3 exit: program a 10-cue service, run it, preview any cue without output 
 
   await expect(page.getByTestId('plan-view-label')).toHaveText('On stage');
   await shot(page, 'plan-preview-empty');
+  await cuelistTab(page, 'Service').click();
+  await expect(page.locator('[role="row"][data-number="10"]')).toBeVisible();
 
   const cueRow = (n: string) =>
     page.locator(`[role="row"][data-number="${n}"]`).getByRole('gridcell').first();

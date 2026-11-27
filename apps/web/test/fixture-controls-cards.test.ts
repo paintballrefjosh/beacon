@@ -16,7 +16,7 @@ const css = readFileSync(
 
 /** The declarations of the (one) rule whose selector is exactly `selector`. */
 function declarations(selector: string): Record<string, string> {
-  const escaped = selector.replace(/[.[\]'=>()]/g, '\\$&');
+  const escaped = selector.replace(/[.[\]'=>()*]/g, '\\$&');
   const match = new RegExp(`(?:^|\\})\\s*${escaped}\\s*\\{([^}]*)\\}`, 'm').exec(css);
   if (!match) throw new Error(`no rule for ${selector}`);
   const out: Record<string, string> = {};
@@ -40,8 +40,10 @@ describe('Fixture Controls cards', () => {
   it('keep the header height with and without the badge and the Release button', () => {
     expect(declarations('.sectionHead')['min-height']).toBe('var(--control-h)');
     expect(declarations('.attributeHead')['min-height']).toBe('var(--control-h)');
-    // Nothing wraps onto a second line when the badge and the button appear.
-    expect(declarations('.sectionHead')['flex-wrap']).toBeUndefined();
+    // The badge and the button never leave the card: only a card too narrow for the title, the
+    // badge and the button together (a very narrow panel) lets them wrap onto a second line.
+    expect(declarations('.sectionHead')['flex-wrap']).toBe('wrap');
+    expect(declarations('.sectionHead > *')['flex']).toBe('none');
   });
 
   it('a held attribute only recolors its edge, the edge is always 3 px', () => {

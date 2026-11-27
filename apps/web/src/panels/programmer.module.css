@@ -165,6 +165,7 @@
 /* The header keeps one height with and without the badge and the Release button. */
 .sectionHead {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
   min-height: var(--control-h);
