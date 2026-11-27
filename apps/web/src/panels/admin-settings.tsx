@@ -31,9 +31,31 @@ export interface SettingsDraft {
   host: string;
   port: string;
   startupMode: Settings['startup.mode'];
+  /** Auto-save (SPEC §13): automatic snapshots of the open show. */
+  autosaveEnabled: boolean;
+  autosaveIntervalEnabled: boolean;
+  autosaveIntervalMinutes: string;
+  autosaveOnlyIfChanged: boolean;
+  autosaveChangesEnabled: boolean;
+  autosaveChanges: string;
+  autosaveKeep: string;
+  /** Restore points (SPEC §13): the triggers that were already there, now switchable. */
+  restoreShowLock: boolean;
+  restoreShowLockOnlyIfChanged: boolean;
+  restoreService: boolean;
+  restoreServiceIdleHours: string;
+  restorePco: boolean;
 }
 
-export type SettingsErrorKey = 'backTime' | 'restoreHouseReleaseSec' | 'host' | 'port';
+export type SettingsErrorKey =
+  | 'backTime'
+  | 'restoreHouseReleaseSec'
+  | 'host'
+  | 'port'
+  | 'autosaveIntervalMinutes'
+  | 'autosaveChanges'
+  | 'autosaveKeep'
+  | 'restoreServiceIdleHours';
 
 export type SettingsErrors = Partial<Record<SettingsErrorKey, 'required' | 'range' | 'format'>>;
 
@@ -51,7 +73,33 @@ export function draftFrom(settings: Settings): SettingsDraft {
     host: settings['network.host'],
     port: String(settings['network.port']),
     startupMode: settings['startup.mode'],
+    autosaveEnabled: settings['autosave.enabled'] ?? true,
+    autosaveIntervalEnabled: settings['autosave.intervalEnabled'] ?? true,
+    autosaveIntervalMinutes: String(settings['autosave.intervalMinutes'] ?? 30),
+    autosaveOnlyIfChanged: settings['autosave.onlyIfChanged'] ?? true,
+    autosaveChangesEnabled: settings['autosave.changesEnabled'] ?? false,
+    autosaveChanges: String(settings['autosave.changes'] ?? 50),
+    autosaveKeep: String(settings['autosave.keep'] ?? 48),
+    restoreShowLock: settings['restorePoints.showLock.enabled'] ?? true,
+    restoreShowLockOnlyIfChanged: settings['restorePoints.showLock.onlyIfChanged'] ?? true,
+    restoreService: settings['restorePoints.service.enabled'] ?? true,
+    restoreServiceIdleHours: String(settings['restorePoints.service.idleHours'] ?? 2),
+    restorePco: settings['restorePoints.pco.enabled'] ?? true,
   };
+}
+
+/** Limits of the Auto-save numbers (the server enforces the same). */
+export const AUTOSAVE_LIMITS = {
+  intervalMinutes: { min: 5, max: 1440 },
+  changes: { min: 5, max: 10_000 },
+  keep: { min: 5, max: 500 },
+  idleHours: { min: 1, max: 24 },
+} as const;
+
+function parseWhole(text: string, min: number, max: number): number | 'required' | 'range' {
+  if (text.trim() === '') return 'required';
+  const value = Number(text);
+  return Number.isInteger(value) && value >= min && value <= max ? value : 'range';
 }
 
 const MAX_SECONDS = 3600;
@@ -119,8 +167,94 @@ export function buildSettingsPatch(
 
   if (draft.startupMode !== settings['startup.mode']) patch['startup.mode'] = draft.startupMode;
 
+  // Auto-save. A number whose switch is off is not checked: it keeps its saved value.
+  const bool = (draftValue: boolean, key: AutosaveBooleanKey) => {
+    if (draftValue !== (settings[key] ?? AUTOSAVE_BOOLEAN_DEFAULTS[key])) patch[key] = draftValue;
+  };
+  bool(draft.autosaveEnabled, 'autosave.enabled');
+  bool(draft.autosaveIntervalEnabled, 'autosave.intervalEnabled');
+  bool(draft.autosaveOnlyIfChanged, 'autosave.onlyIfChanged');
+  bool(draft.autosaveChangesEnabled, 'autosave.changesEnabled');
+  bool(draft.restoreShowLock, 'restorePoints.showLock.enabled');
+  bool(draft.restoreShowLockOnlyIfChanged, 'restorePoints.showLock.onlyIfChanged');
+  bool(draft.restoreService, 'restorePoints.service.enabled');
+  bool(draft.restorePco, 'restorePoints.pco.enabled');
+  const whole = (
+    text: string,
+    active: boolean,
+    limits: { min: number; max: number },
+    errorKey: SettingsErrorKey,
+    key: AutosaveNumberKey,
+  ) => {
+    const parsed = parseWhole(text, limits.min, limits.max);
+    if (typeof parsed === 'string') {
+      if (active) errors[errorKey] = parsed;
+    } else if (parsed !== (settings[key] ?? AUTOSAVE_NUMBER_DEFAULTS[key])) {
+      patch[key] = parsed;
+    }
+  };
+  whole(
+    draft.autosaveIntervalMinutes,
+    draft.autosaveEnabled && draft.autosaveIntervalEnabled,
+    AUTOSAVE_LIMITS.intervalMinutes,
+    'autosaveIntervalMinutes',
+    'autosave.intervalMinutes',
+  );
+  whole(
+    draft.autosaveChanges,
+    draft.autosaveEnabled && draft.autosaveChangesEnabled,
+    AUTOSAVE_LIMITS.changes,
+    'autosaveChanges',
+    'autosave.changes',
+  );
+  whole(
+    draft.autosaveKeep,
+    draft.autosaveEnabled,
+    AUTOSAVE_LIMITS.keep,
+    'autosaveKeep',
+    'autosave.keep',
+  );
+  whole(
+    draft.restoreServiceIdleHours,
+    draft.restoreService,
+    AUTOSAVE_LIMITS.idleHours,
+    'restoreServiceIdleHours',
+    'restorePoints.service.idleHours',
+  );
+
   return { patch, errors };
 }
+
+type AutosaveBooleanKey =
+  | 'autosave.enabled'
+  | 'autosave.intervalEnabled'
+  | 'autosave.onlyIfChanged'
+  | 'autosave.changesEnabled'
+  | 'restorePoints.showLock.enabled'
+  | 'restorePoints.showLock.onlyIfChanged'
+  | 'restorePoints.service.enabled'
+  | 'restorePoints.pco.enabled';
+type AutosaveNumberKey =
+  | 'autosave.intervalMinutes'
+  | 'autosave.changes'
+  | 'autosave.keep'
+  | 'restorePoints.service.idleHours';
+const AUTOSAVE_BOOLEAN_DEFAULTS: Record<AutosaveBooleanKey, boolean> = {
+  'autosave.enabled': true,
+  'autosave.intervalEnabled': true,
+  'autosave.onlyIfChanged': true,
+  'autosave.changesEnabled': false,
+  'restorePoints.showLock.enabled': true,
+  'restorePoints.showLock.onlyIfChanged': true,
+  'restorePoints.service.enabled': true,
+  'restorePoints.pco.enabled': true,
+};
+const AUTOSAVE_NUMBER_DEFAULTS: Record<AutosaveNumberKey, number> = {
+  'autosave.intervalMinutes': 30,
+  'autosave.changes': 50,
+  'autosave.keep': 48,
+  'restorePoints.service.idleHours': 2,
+};
 
 function Group(props: { title: string; note?: string; children: ReactNode }) {
   return (
@@ -136,6 +270,7 @@ function Check(props: {
   label: string;
   hint?: string;
   checked: boolean;
+  disabled?: boolean;
   onChange: (checked: boolean) => void;
 }) {
   return (
@@ -144,6 +279,7 @@ function Check(props: {
         <input
           type="checkbox"
           checked={props.checked}
+          disabled={props.disabled === true}
           onChange={(event) => props.onChange(event.target.checked)}
         />
         {props.label}
@@ -303,6 +439,130 @@ function SettingsForm({ settings }: { settings: Settings }) {
           hint={t('admin.settings.createHouseLookHint')}
           checked={draft.createHouseLook}
           onChange={(value) => set('createHouseLook', value)}
+        />
+      </Group>
+
+      <Group title={t('admin.settings.autosave')} note={t('admin.settings.autosaveNote')}>
+        <Check
+          label={t('admin.settings.autosaveEnabled')}
+          checked={draft.autosaveEnabled}
+          onChange={(value) => set('autosaveEnabled', value)}
+        />
+        <Check
+          label={t('admin.settings.autosaveInterval')}
+          checked={draft.autosaveIntervalEnabled}
+          disabled={!draft.autosaveEnabled}
+          onChange={(value) => set('autosaveIntervalEnabled', value)}
+        />
+        <div className={admin.formGrid}>
+          <Field
+            label={t('admin.settings.autosaveIntervalMinutes')}
+            error={errorText('autosaveIntervalMinutes')}
+          >
+            <input
+              className={controls.input}
+              type="number"
+              inputMode="numeric"
+              min={AUTOSAVE_LIMITS.intervalMinutes.min}
+              max={AUTOSAVE_LIMITS.intervalMinutes.max}
+              step={1}
+              disabled={!draft.autosaveEnabled || !draft.autosaveIntervalEnabled}
+              value={draft.autosaveIntervalMinutes}
+              onChange={(event) => set('autosaveIntervalMinutes', event.target.value)}
+            />
+          </Field>
+        </div>
+        <Check
+          label={t('admin.settings.autosaveOnlyIfChanged')}
+          hint={t('admin.settings.autosaveOnlyIfChangedHint')}
+          checked={draft.autosaveOnlyIfChanged}
+          disabled={!draft.autosaveEnabled || !draft.autosaveIntervalEnabled}
+          onChange={(value) => set('autosaveOnlyIfChanged', value)}
+        />
+        <Check
+          label={t('admin.settings.autosaveChangesEnabled')}
+          hint={t('admin.settings.autosaveChangesHint')}
+          checked={draft.autosaveChangesEnabled}
+          disabled={!draft.autosaveEnabled}
+          onChange={(value) => set('autosaveChangesEnabled', value)}
+        />
+        <div className={admin.formGrid}>
+          <Field label={t('admin.settings.autosaveChanges')} error={errorText('autosaveChanges')}>
+            <input
+              className={controls.input}
+              type="number"
+              inputMode="numeric"
+              min={AUTOSAVE_LIMITS.changes.min}
+              max={AUTOSAVE_LIMITS.changes.max}
+              step={1}
+              disabled={!draft.autosaveEnabled || !draft.autosaveChangesEnabled}
+              value={draft.autosaveChanges}
+              onChange={(event) => set('autosaveChanges', event.target.value)}
+            />
+          </Field>
+        </div>
+        <div className={admin.formGrid}>
+          <Field
+            label={t('admin.settings.autosaveKeep')}
+            hint={t('admin.settings.autosaveKeepHint')}
+            error={errorText('autosaveKeep')}
+          >
+            <input
+              className={controls.input}
+              type="number"
+              inputMode="numeric"
+              min={AUTOSAVE_LIMITS.keep.min}
+              max={AUTOSAVE_LIMITS.keep.max}
+              step={1}
+              disabled={!draft.autosaveEnabled}
+              value={draft.autosaveKeep}
+              onChange={(event) => set('autosaveKeep', event.target.value)}
+            />
+          </Field>
+        </div>
+      </Group>
+
+      <Group title={t('admin.settings.restorePoints')} note={t('admin.settings.restorePointsNote')}>
+        <Check
+          label={t('admin.settings.restoreShowLock')}
+          checked={draft.restoreShowLock}
+          onChange={(value) => set('restoreShowLock', value)}
+        />
+        <Check
+          label={t('admin.settings.autosaveOnlyIfChanged')}
+          hint={t('admin.settings.autosaveOnlyIfChangedHint')}
+          checked={draft.restoreShowLockOnlyIfChanged}
+          disabled={!draft.restoreShowLock}
+          onChange={(value) => set('restoreShowLockOnlyIfChanged', value)}
+        />
+        <Check
+          label={t('admin.settings.restoreService')}
+          hint={t('admin.settings.restoreServiceHint')}
+          checked={draft.restoreService}
+          onChange={(value) => set('restoreService', value)}
+        />
+        <div className={admin.formGrid}>
+          <Field
+            label={t('admin.settings.restoreServiceIdleHours')}
+            error={errorText('restoreServiceIdleHours')}
+          >
+            <input
+              className={controls.input}
+              type="number"
+              inputMode="numeric"
+              min={AUTOSAVE_LIMITS.idleHours.min}
+              max={AUTOSAVE_LIMITS.idleHours.max}
+              step={1}
+              disabled={!draft.restoreService}
+              value={draft.restoreServiceIdleHours}
+              onChange={(event) => set('restoreServiceIdleHours', event.target.value)}
+            />
+          </Field>
+        </div>
+        <Check
+          label={t('admin.settings.restorePco')}
+          checked={draft.restorePco}
+          onChange={(value) => set('restorePco', value)}
         />
       </Group>
 

@@ -24,8 +24,14 @@ export function snapshotLabel(t: TFunction, snapshot: Snapshot): string {
     return t('restorePoints.beforeService', { when: formatWeekdayTime(snapshot.createdAt) });
   }
   if (snapshot.reason === 'import') return t('restorePoints.beforeImport');
+  if (snapshot.reason === 'auto') {
+    return t('restorePoints.autoSave', { when: formatWeekdayTime(snapshot.createdAt) });
+  }
   return snapshot.name;
 }
+
+/** More Auto-saves than this and the snapshot list starts with them hidden. */
+export const COLLAPSE_AUTO_SAVES_ABOVE = 10;
 
 /**
  * Restoring a snapshot: `request(snapshot)` opens the confirmation (what is lost, that the show
@@ -127,11 +133,26 @@ export function SnapshotList({
   const { t } = useTranslation();
   const canRestore = useCan()('show.manage');
   const mine = snapshots.filter((snapshot) => snapshot.showId === showId);
+  const autoSaves = mine.filter((snapshot) => snapshot.reason === 'auto').length;
+  // A long run of Auto-saves starts collapsed so the other snapshots stay easy to find.
+  const [showAutoChoice, setShowAutoChoice] = useState<boolean | null>(null);
+  const showAuto = showAutoChoice ?? autoSaves <= COLLAPSE_AUTO_SAVES_ABOVE;
+  const visible = showAuto ? mine : mine.filter((snapshot) => snapshot.reason !== 'auto');
   return (
     <section className={panel.section} aria-labelledby="snapshots-title">
       <h2 id="snapshots-title" className={panel.sectionTitle}>
         {t('shows.snapshots')}
       </h2>
+      {autoSaves > 0 ? (
+        <label className={controls.checkbox}>
+          <input
+            type="checkbox"
+            checked={showAuto}
+            onChange={(event) => setShowAutoChoice(event.target.checked)}
+          />
+          {t('restorePoints.showAutoSaves', { count: autoSaves })}
+        </label>
+      ) : null}
       {mine.length === 0 ? (
         <p className={panel.muted}>{t('shows.noSnapshots')}</p>
       ) : (
@@ -147,7 +168,7 @@ export function SnapshotList({
             </tr>
           </thead>
           <tbody>
-            {mine.map((snapshot) => (
+            {visible.map((snapshot) => (
               <tr key={snapshot.id}>
                 <td>
                   <strong>{snapshotLabel(t, snapshot)}</strong>
@@ -155,9 +176,11 @@ export function SnapshotList({
                 <td>{formatDateTime(snapshot.createdAt)}</td>
                 <td>
                   <span className={controls.badge}>
-                    {snapshot.kind === 'auto'
-                      ? t('restorePoints.kindAuto')
-                      : t('restorePoints.kindManual')}
+                    {snapshot.reason === 'auto'
+                      ? t('restorePoints.kindAutoSave')
+                      : snapshot.kind === 'auto'
+                        ? t('restorePoints.kindAuto')
+                        : t('restorePoints.kindManual')}
                   </span>
                 </td>
                 <td>

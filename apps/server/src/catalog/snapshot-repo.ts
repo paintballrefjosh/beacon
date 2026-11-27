@@ -27,11 +27,20 @@ export interface SnapshotMeta extends Snapshot {
 export class SnapshotRepo {
   readonly #dir: string;
   readonly #now: () => number;
+  readonly #listeners = new Set<(snapshot: Snapshot) => void>();
 
   constructor(dir: string, now: () => number) {
     this.#dir = dir;
     this.#now = now;
     mkdirSync(dir, { recursive: true });
+  }
+
+  /** Called after every snapshot is written (Auto-save resets its counters on any snapshot). */
+  onCreated(listener: (snapshot: Snapshot) => void): () => void {
+    this.#listeners.add(listener);
+    return () => {
+      this.#listeners.delete(listener);
+    };
   }
 
   async create(
@@ -62,6 +71,13 @@ export class SnapshotRepo {
     };
     // meta.json is written last: a snapshot without it is an incomplete copy and is ignored.
     writeFileSync(join(dir, 'meta.json'), JSON.stringify(meta, null, 2));
+    for (const listener of [...this.#listeners]) {
+      try {
+        listener(snapshot);
+      } catch {
+        // A listener never fails the snapshot.
+      }
+    }
     return snapshot;
   }
 

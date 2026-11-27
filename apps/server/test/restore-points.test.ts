@@ -104,6 +104,8 @@ describe('restore point at the start of a service', () => {
 
   it('is taken when Show Lock goes on, by anyone with show.lock, once', async () => {
     const h = await harness();
+    // (Show Lock only takes one when something changed since the last snapshot: the default.)
+    await h.ok('cuelist.create', { name: 'Sunday' });
     await h.ok('show.lock', {}, { cookie: h.operator.cookie });
     expect(await autoOf(h, 'service')).toHaveLength(1);
     // Locking a locked show, or locking again soon after unlocking, adds nothing.

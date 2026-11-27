@@ -1,4 +1,4 @@
-import type { ShowId, Snapshot, SnapshotReason } from '@beacon/core';
+import type { ShowId, Snapshot, SnapshotReason, WritableSettings } from '@beacon/core';
 import type { Catalog } from './catalog.js';
 import type { SnapshotSource } from './snapshot-repo.js';
 
@@ -35,6 +35,15 @@ export const MAX_RESTORE_POINTS = 60;
 /** The reasons this service takes snapshots for (`restore` ones are taken by `snapshot.restore`). */
 export type RestorePointReason = Extract<SnapshotReason, 'service' | 'import'>;
 
+/** Every trigger on: what `RestorePointService` uses without a settings source. */
+export const DEFAULT_RESTORE_POINT_SETTINGS: RestorePointSettings = {
+  'restorePoints.showLock.enabled': true,
+  'restorePoints.showLock.onlyIfChanged': false,
+  'restorePoints.service.enabled': true,
+  'restorePoints.service.idleHours': SERVICE_IDLE_MS / (60 * 60 * 1000),
+  'restorePoints.pco.enabled': true,
+};
+
 /** The venue cuelist number a house look lives in (SPEC §4.1): starting it is not a service. */
 const HOUSE_CUELIST_NUMBER = 1000;
 
@@ -68,12 +77,32 @@ export function snapshotSourceOf(catalog: Catalog, showId: string): SnapshotSour
   };
 }
 
+/** The Admin settings that switch the restore point triggers (Settings, "Restore points"). */
+export type RestorePointSettings = Pick<
+  WritableSettings,
+  | 'restorePoints.showLock.enabled'
+  | 'restorePoints.showLock.onlyIfChanged'
+  | 'restorePoints.service.enabled'
+  | 'restorePoints.service.idleHours'
+  | 'restorePoints.pco.enabled'
+>;
+
 export interface RestorePointOptions {
   catalog: Catalog;
   /** The open show, or null. */
   currentShowId: () => ShowId | null;
   now: () => number;
   logger: { warn: (object: object, message: string) => void };
+  /**
+   * The trigger settings, read when a trigger fires so a change applies at once. Default: every
+   * trigger on, a service starts after 2 hours without playback, Show Lock only if changed.
+   */
+  settings?: () => RestorePointSettings;
+  /**
+   * Whether the open show or its venue was changed since the last snapshot of any kind (Auto-save's
+   * counter). Default: always.
+   */
+  hasChanges?: () => boolean;
   /** Timings (tests). */
   idleMs?: number;
   serviceDedupeMs?: number;
@@ -86,7 +115,9 @@ export class RestorePointService {
   readonly #currentShowId: () => ShowId | null;
   readonly #now: () => number;
   readonly #logger: RestorePointOptions['logger'];
-  readonly #idleMs: number;
+  readonly #idleMs: number | undefined;
+  readonly #settings: () => RestorePointSettings;
+  readonly #hasChanges: () => boolean;
   readonly #dedupeMs: Record<RestorePointReason, number>;
   readonly #max: number;
   /** When each show last saw a GO or jump (this server run). */
@@ -99,7 +130,9 @@ export class RestorePointService {
     this.#currentShowId = options.currentShowId;
     this.#now = options.now;
     this.#logger = options.logger;
-    this.#idleMs = options.idleMs ?? SERVICE_IDLE_MS;
+    this.#idleMs = options.idleMs;
+    this.#settings = options.settings ?? (() => DEFAULT_RESTORE_POINT_SETTINGS);
+    this.#hasChanges = options.hasChanges ?? (() => true);
     this.#dedupeMs = {
       service: options.serviceDedupeMs ?? SERVICE_DEDUPE_MS,
       import: options.importDedupeMs ?? IMPORT_DEDUPE_MS,
@@ -119,17 +152,25 @@ export class RestorePointService {
     const now = this.#now();
     const last = this.#lastGo.get(showId);
     this.#lastGo.set(showId, now);
-    if (last !== undefined && now - last < this.#idleMs) return;
+    const settings = this.#settings();
+    const idleMs = this.#idleMs ?? settings['restorePoints.service.idleHours'] * 60 * 60 * 1000;
+    if (last !== undefined && now - last < idleMs) return;
+    if (!settings['restorePoints.service.enabled']) return;
     void this.take('service');
   }
 
   /** Show Lock went on: the service is about to run, so keep a restore point of how it began. */
   noteShowLock(): void {
+    const settings = this.#settings();
+    if (!settings['restorePoints.showLock.enabled']) return;
+    // "Only if something changed": nothing counted since the last snapshot of any kind.
+    if (settings['restorePoints.showLock.onlyIfChanged'] && !this.#hasChanges()) return;
     void this.take('service');
   }
 
   /** Before a Planning Center plan is loaded or synced into the open show. Waits for the copy. */
   beforeImport(): Promise<Snapshot | null> {
+    if (!this.#settings()['restorePoints.pco.enabled']) return Promise.resolve(null);
     return this.take('import');
   }
 

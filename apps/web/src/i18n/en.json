@@ -567,7 +567,10 @@
   "restorePoints": {
     "beforeService": "Before service · {{when}}",
     "beforeImport": "Before Planning Center import",
+    "autoSave": "Auto-save · {{when}}",
     "kindAuto": "Automatic",
+    "kindAutoSave": "Auto",
+    "showAutoSaves": "Show Auto-saves ({{count}})",
     "kindManual": "Manual",
     "headline": {
       "morning": "Restore to before this morning",
@@ -2392,6 +2395,25 @@
       "venue": "Venue",
       "createHouseLook": "Create a house look for new venues",
       "createHouseLookHint": "Adds a \"House Lights\" preset and cuelist, the target of Restore House Look.",
+      "autosave": "Auto-save",
+      "autosaveNote": "Beacon saves every edit as you make it. Auto-save also keeps older versions of the open show and its venue, so you can go back from the Shows panel.",
+      "autosaveEnabled": "Take automatic snapshots",
+      "autosaveInterval": "Auto-save every few minutes",
+      "autosaveIntervalMinutes": "Every (minutes)",
+      "autosaveOnlyIfChanged": "Only if something changed",
+      "autosaveOnlyIfChangedHint": "Skip the timed Auto-save when nothing has changed since the last snapshot.",
+      "autosaveChangesEnabled": "Auto-save after a number of changes",
+      "autosaveChangesHint": "Any snapshot starts both counts over, so the two never double up.",
+      "autosaveChanges": "After (changes)",
+      "autosaveKeep": "Keep the last (Auto-saves)",
+      "autosaveKeepHint": "Older Auto-saves are deleted. Manual snapshots and restore points are kept.",
+      "restorePoints": "Restore points",
+      "restorePointsNote": "Beacon also saves the show at the moments where a bad change hurts most. These are separate from Auto-save: the Auto-save switch above does not turn them off.",
+      "restoreShowLock": "When Show Lock is turned on",
+      "restoreService": "At the start of a service",
+      "restoreServiceHint": "The first GO or jump of a cuelist after a quiet spell with no playback.",
+      "restoreServiceIdleHours": "Quiet spell before a service starts (hours)",
+      "restorePco": "Before a Planning Center import",
       "server": "Server",
       "serverNote": "Change these only if you know what they do. A wrong address can make the server unreachable.",
       "host": "Listen address",
@@ -2420,6 +2442,26 @@
           "required": "Enter a port.",
           "range": "Use a whole number from 1 to 65535.",
           "format": "Not a valid port."
+        },
+        "autosaveIntervalMinutes": {
+          "required": "Enter the minutes.",
+          "range": "Use a whole number from 5 to 1440.",
+          "format": "Not a valid number."
+        },
+        "autosaveChanges": {
+          "required": "Enter a number of changes.",
+          "range": "Use a whole number from 5 to 10000.",
+          "format": "Not a valid number."
+        },
+        "autosaveKeep": {
+          "required": "Enter a number.",
+          "range": "Use a whole number from 5 to 500.",
+          "format": "Not a valid number."
+        },
+        "restoreServiceIdleHours": {
+          "required": "Enter the hours.",
+          "range": "Use a whole number from 1 to 24.",
+          "format": "Not a valid number."
         }
       },
       "sectionTitle": "General settings",

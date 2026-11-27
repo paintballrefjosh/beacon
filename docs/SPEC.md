@@ -1075,7 +1075,7 @@ A traditional **menu bar** sits next to the Beacon logo in the top bar: text men
 
 | Menu | Items (each is shown only to a role that may use it) |
 |---|---|
-| **Setup** | Output Settings (`output.configure`), Art-Net Devices (`output.configure`; goes to the Patch page and shows the panel), Control Surfaces (`surfaces.configure`; goes to the Consoles page, §10.1, rather than opening the window), ProPresenter Triggers (`program.edit`), Integrations (`surfaces.configure`), General Settings (`system.settings`) |
+| **Setup** | Output Settings (`output.configure`), Art-Net Devices (`output.configure`; goes to the Patch page and shows the panel), Control Surfaces (`surfaces.configure`; goes to the Consoles page, §10.1, rather than opening the window), ProPresenter Triggers (`program.edit`), Integrations (`surfaces.configure`), General Settings (`system.settings`; groups Playback, Venue, Auto-save, Restore points and Server, see §13) |
 | **Admin** | Users, Role Permissions, Audit Log (`users.manage`), API Tokens (`integrations.manage`) |
 | **View** | Theme (dark, dim, light), Phone Remote (`program.edit`) |
 | **Help** | Keyboard Shortcuts, API Documentation (the server's interactive docs at `/api/docs`, opened in a new tab), About Beacon (version, GPL-3.0, credit to the Open Fixture Library) |
@@ -1183,21 +1183,60 @@ Binding {
   automatic backup.
 - **Snapshots:** named manual snapshots and automatic ones. A snapshot copies the show file and its
   venue (made with SQLite's online backup, safe while the show is open) and is kept under
-  `<dataDir>/snapshots/<id>/`. An automatic snapshot has a `reason`: `service`, `import` or `restore`
+  `<dataDir>/snapshots/<id>/`. An automatic snapshot has a `reason`: `service`, `import`, `restore` or `auto`
   (manual ones have none). Listing and creating them needs `show.view` and `program.edit`;
-  **restoring one needs `show.manage` (Admin by default)**. (On show open and hourly-while-editing
-  snapshots are not built yet.)
+  **restoring one needs `show.manage` (Admin by default)**. (A snapshot on show open is not built.)
+- **Auto-save (automatic snapshots).** Beacon writes every edit at once, so nothing is ever
+  "unsaved"; Auto-save keeps older versions of the open show and its venue to go back to. An Admin
+  (`system.settings`) sets it up in **Settings > General settings > Auto-save**; the values are
+  system settings changed with `settings.update`, take effect at once (no restart) and are stored
+  without a migration (a missing value reads as its default).
+
+  | Setting | Meaning | Default | Range |
+  |---|---|---|---|
+  | `autosave.enabled` | Master switch for the Auto-save group | on | |
+  | `autosave.intervalEnabled`, `autosave.intervalMinutes` | Every N minutes | on, 30 | 5-1440 |
+  | `autosave.onlyIfChanged` | Skip the timed one when nothing changed since the last snapshot | on | |
+  | `autosave.changesEnabled`, `autosave.changes` | After N changes | off, 50 | 5-10000 |
+  | `autosave.keep` | Auto-saves kept per show | 48 | 5-500 |
+
+  Both triggers may be on together. **What counts as a change:** each successful command that
+  edited the open show or its venue, counted once per command (a paste of many cues is one).
+  Counting is in one place, a command middleware (`autoSaveMiddleware`): a call counts when the
+  change recorder holds a change in the open show's or its venue's database (every undoable edit:
+  cues, cuelists, presets, groups, effects, fixtures, patch, fixture positions, room objects, the 2D
+  plan, playback setup stored in the show, Planning Center imports, and **undo and redo**), or it is
+  `show.rename`, `venue.rename`, `venue.setHouseLook`, `fixture.park`, `fixture.unpark` or
+  `snapshot.restore` (of the open show or venue), or it published, unpublished, saved or deleted a
+  **published (role) layout**. Not counted: playback (GO, Back, jumps, masters, tempo), Live and
+  Programmer values, selection, personal layouts, reads, sign-in, user and token administration,
+  settings, and calls that fail. The count is in memory per open show and starts at 0 with the server
+  and whenever a show is opened (which also restarts the timer). **Any snapshot of the open show
+  (manual, restore point, safety copy, Auto-save) resets the count and restarts the timer**, so the
+  triggers never double up. A change at the threshold, or the timer, starts the copy in the
+  background (like the restore points): a command never waits for it, only one runs at a time, and a
+  failure is logged and never shown to the editor. Its label is "Auto-save · Thu 10:29 PM" (the web UI
+  shows the time in the viewer's time zone), `kind: auto`, `reason: auto`. **Retention** is
+  separate: after each Auto-save the newest `autosave.keep` Auto-saves of that show are kept and
+  older ones deleted; manual snapshots, service and import restore points and restore safety copies
+  are never touched. Open Shows panels are told of each new automatic snapshot (a `snapshot` create
+  event).
 - **Automatic restore points.** Beacon saves the open show by itself at the moments where a bad
   change hurts most, so one step puts it back. Each is an automatic snapshot with a plain label:
+  Each of these has a checkbox in **Settings > General settings > Restore points** (separate from the
+  Auto-save switch, which does not affect them); the dedupe windows below are unchanged.
   - **Start of a service, "Before service · Sun 9:02 AM"** (`reason: service`; the time is the
     server's, the web UI shows its own in the viewer's time zone). Taken by (a) the **first GO or
-    jump of a cuelist after the show saw no GO or jump for 2 hours** (kept per show; also the first
+    jump of a cuelist after the show saw no GO or jump for N hours** (`restorePoints.service.enabled`,
+    default on; `restorePoints.service.idleHours`, default 2, range 1-24; kept per show; also the first
     one after the server starts; the House cuelist and Back do not count, and neither does Restore
     House Look), and (b) **Show Lock being turned on** (by anyone with `show.lock`; locking a locked
-    show does nothing). It is taken in the background, so a GO is never delayed, and a copy that
+    show does nothing; `restorePoints.showLock.enabled`, default on). With
+    `restorePoints.showLock.onlyIfChanged` (default on) it is taken only if at least one change was
+    counted (see Auto-save) since the last snapshot of any kind. It is taken in the background, so a GO is never delayed, and a copy that
     fails is logged and never fails the GO or the lock.
   - **Before a Planning Center plan load or sync, "Before Planning Center import"** (`reason:
-    import`): taken and waited for just before `pco.importPlan` or a `pco.syncPlan` that has changes
+    import`; `restorePoints.pco.enabled`, default on): taken and waited for just before `pco.importPlan` or a `pco.syncPlan` that has changes
     to apply writes anything. A dry run, and an import that is refused before it changes anything,
     take none.
   - **Before a restore, `Before restoring "<name>"`** (`reason: restore`), as before: restoring takes
@@ -1208,8 +1247,8 @@ Binding {
     holds across a server restart. Requests that arrive together share one snapshot.
   - **Retention.** The newest **60** service and import restore points per show are kept and older
     ones are deleted when a new one is taken (the one just taken is the newest, so it is never
-    pruned). Manual snapshots and the safety copies taken before a restore are never pruned.
-    (There was no retention setting before; it is a constant, not yet configurable.)
+    pruned). Manual snapshots, Auto-saves (own retention) and the safety copies taken before a
+    restore are never pruned here. (This 60 is a constant, not a setting.)
   - **"Restore to before this morning".** The **Shows** panel (§10.2) shows
     the most recent "before service" restore point of the open show at the very top, in a highlighted card:
     "Restore to before this morning" (afternoon or evening by the time it was taken; another day is
@@ -1219,7 +1258,9 @@ Binding {
     Planning Center imports, the undo history) is replaced, that the rig and patch (the venue) are
     not changed, and that the show is saved first so it can be undone. Only a user with
     `show.manage` gets the buttons; others see the restore point and "Only an Admin can restore a
-    restore point". The list names automatic snapshots by why they were taken.
+    restore point". The list names automatic snapshots by why they were taken; Auto-saves carry a
+    small "Auto" tag and can be hidden with "Show Auto-saves (N)" (hidden at first when there are more
+    than 10).
 - **Crash recovery:** because writes are immediate, nothing is lost. On restart the engine restores
   the previous playback state (optional; "resume where I left off" vs "start dark").
 - Most DMX nodes hold the last frame if Beacon stops entirely. The docs will recommend node

@@ -437,6 +437,124 @@ describe('Settings panel', () => {
     });
   });
 
+  it('builds the Auto-save and restore point patch and checks the numbers', () => {
+    const base = SETTINGS as never;
+    const draft = draftFrom(base);
+    // Missing keys read as the defaults.
+    expect(draft).toMatchObject({
+      autosaveEnabled: true,
+      autosaveIntervalEnabled: true,
+      autosaveIntervalMinutes: '30',
+      autosaveOnlyIfChanged: true,
+      autosaveChangesEnabled: false,
+      autosaveChanges: '50',
+      autosaveKeep: '48',
+      restoreShowLock: true,
+      restoreShowLockOnlyIfChanged: true,
+      restoreService: true,
+      restoreServiceIdleHours: '2',
+      restorePco: true,
+    });
+    expect(
+      buildSettingsPatch(
+        {
+          ...draft,
+          autosaveChangesEnabled: true,
+          autosaveChanges: '5',
+          autosaveIntervalMinutes: '1440',
+          autosaveKeep: '500',
+          restoreShowLockOnlyIfChanged: false,
+          restoreServiceIdleHours: '24',
+          restorePco: false,
+        },
+        base,
+      ).patch,
+    ).toEqual({
+      'autosave.changesEnabled': true,
+      'autosave.changes': 5,
+      'autosave.intervalMinutes': 1440,
+      'autosave.keep': 500,
+      'restorePoints.showLock.onlyIfChanged': false,
+      'restorePoints.service.idleHours': 24,
+      'restorePoints.pco.enabled': false,
+    });
+    expect(
+      buildSettingsPatch(
+        {
+          ...draft,
+          autosaveIntervalMinutes: '4',
+          autosaveChangesEnabled: true,
+          autosaveChanges: '10001',
+          autosaveKeep: '',
+          restoreServiceIdleHours: '25',
+        },
+        base,
+      ).errors,
+    ).toEqual({
+      autosaveIntervalMinutes: 'range',
+      autosaveChanges: 'range',
+      autosaveKeep: 'required',
+      restoreServiceIdleHours: 'range',
+    });
+    // A number whose switch is off is not checked, and nothing is saved for it.
+    const off = buildSettingsPatch(
+      {
+        ...draft,
+        autosaveIntervalEnabled: false,
+        autosaveIntervalMinutes: '1',
+        autosaveChanges: 'x',
+        restoreService: false,
+        restoreServiceIdleHours: '',
+      },
+      base,
+    );
+    expect(off.errors).toEqual({});
+    expect(off.patch).toEqual({
+      'autosave.intervalEnabled': false,
+      'restorePoints.service.enabled': false,
+    });
+  });
+
+  it('shows the Auto-save and Restore points groups and reports errors inline', async () => {
+    const p = program();
+    p.on('settings.update', (input) => ({ ...SETTINGS, ...input }));
+    const ui = userEvent.setup();
+    renderProgram(<Settings />, { program: p });
+    const autosave = await screen.findByRole('region', { name: 'Auto-save' });
+    const restore = screen.getByRole('region', { name: 'Restore points' });
+    expect(within(autosave).getByLabelText('Take automatic snapshots')).toBeChecked();
+    expect(within(autosave).getByLabelText('Every (minutes)')).toHaveValue(30);
+    expect(within(autosave).getByLabelText('After (changes)')).toBeDisabled();
+    expect(within(autosave).getByLabelText('Keep the last (Auto-saves)')).toHaveValue(48);
+    expect(within(restore).getByLabelText('When Show Lock is turned on')).toBeChecked();
+    expect(within(restore).getByLabelText('Only if something changed')).toBeChecked();
+    expect(within(restore).getByLabelText('Before a Planning Center import')).toBeChecked();
+
+    // The master switch covers Auto-save only.
+    await ui.click(within(autosave).getByLabelText('Take automatic snapshots'));
+    expect(within(autosave).getByLabelText('Every (minutes)')).toBeDisabled();
+    expect(within(restore).getByLabelText('When Show Lock is turned on')).toBeEnabled();
+    await ui.click(within(autosave).getByLabelText('Take automatic snapshots'));
+
+    await ui.click(within(autosave).getByLabelText('Auto-save after a number of changes'));
+    const changes = within(autosave).getByLabelText('After (changes)');
+    await ui.clear(changes);
+    await ui.type(changes, '3');
+    await ui.click(screen.getByRole('button', { name: 'Save settings' }));
+    expect(screen.getByText('Use a whole number from 5 to 10000.')).toBeInTheDocument();
+    expect(p.callsOf('settings.update')).toHaveLength(0);
+    await ui.clear(changes);
+    await ui.type(changes, '5');
+    await ui.click(within(restore).getByLabelText('At the start of a service'));
+    await ui.click(screen.getByRole('button', { name: 'Save settings' }));
+    await waitFor(() => expect(p.callsOf('settings.update')).toHaveLength(1));
+    expect(p.callsOf('settings.update')[0]?.input).toEqual({
+      'autosave.changesEnabled': true,
+      'autosave.changes': 5,
+      'restorePoints.service.enabled': false,
+    });
+  });
+
   it('loads the settings and sends only what changed with settings.update', async () => {
     const p = program();
     p.on('settings.update', (input) => ({ ...SETTINGS, ...input }));

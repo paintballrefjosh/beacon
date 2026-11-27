@@ -193,3 +193,43 @@ describe('Restore points in the Shows panel', () => {
     expect(screen.queryByRole('button', { name: /^Restore/ })).toBeNull();
   });
 });
+
+describe('Auto-saves in the snapshot list', () => {
+  const autoSave = (hour: number) =>
+    snapshot({
+      name: 'Auto-save · Thu 10:29 PM',
+      kind: 'auto',
+      reason: 'auto',
+      createdAt: today(hour),
+    });
+
+  it('labels them in the viewer time zone, tags them "Auto" and can hide them', async () => {
+    const user = userEvent.setup();
+    const program = setup([
+      autoSave(10),
+      autoSave(9),
+      snapshot({ name: 'Mine', createdAt: today(7) }),
+    ]);
+    renderProgram(<showsPanel.component {...panelProps} />, { program });
+    const list = await screen.findByTestId('snapshot-list');
+    expect(within(list).getAllByText(/^Auto-save · /)).toHaveLength(2);
+    expect(within(list).getAllByText('Auto')).toHaveLength(2);
+    // Not the "before service" restore point: no featured card.
+    expect(screen.queryByTestId('restore-featured')).toBeNull();
+
+    await user.click(screen.getByLabelText('Show Auto-saves (2)'));
+    expect(within(screen.getByTestId('snapshot-list')).queryByText(/^Auto-save · /)).toBeNull();
+    expect(within(screen.getByTestId('snapshot-list')).getByText('Mine')).toBeInTheDocument();
+  });
+
+  it('starts with a long run of Auto-saves hidden', async () => {
+    const program = setup([
+      ...Array.from({ length: 11 }, (_, i) => autoSave(i)),
+      snapshot({ name: 'Mine', createdAt: today(7) }),
+    ]);
+    renderProgram(<showsPanel.component {...panelProps} />, { program });
+    const toggle = await screen.findByLabelText('Show Auto-saves (11)');
+    expect(toggle).not.toBeChecked();
+    expect(within(screen.getByTestId('snapshot-list')).queryByText(/^Auto-save · /)).toBeNull();
+  });
+});
