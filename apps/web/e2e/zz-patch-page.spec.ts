@@ -10,8 +10,8 @@ import { dockTab } from './dock.js';
 /**
  * The panels of the Patch page working together: add fixtures with the Add Fixtures panel (the
  * grid outlines where they will land), see them on the right universe tab of the Patch grid,
- * select one (Fixture Details follows), re-address it by dragging, delete it from the selection
- * bar, and undo. Then the Library's "Use in patch". Screenshots (dark and light, 1366x768) when
+ * select one (Fixture Details follows), re-address it by dragging, delete it from the Fixture Details
+ * footer, and undo. Then the Library's "Use in patch". Screenshots (dark and light, 1366x768) when
  * E2E_SHOTS is set.
  *
  * Own server (FakeEngine) on E2E_PORT + 12.
@@ -245,11 +245,11 @@ test('add fixtures with the panel, then select, re-address, delete and undo on t
   await expect(page.getByTestId('fixture-range')).toHaveText('2.101–2.104');
   await expect(cell(grid, 5)).not.toHaveAttribute('data-fixture', /.+/);
 
-  // Delete it from the selection bar, after a confirmation.
-  const bar = page.getByTestId('patch-selection-bar');
-  await expect(bar).toContainText('1 fixture selected');
+  // There is no selection bar; Delete is in the Fixture Details footer, after a confirmation.
+  await expect(page.getByTestId('patch-selection-bar')).toHaveCount(0);
+  await expect(page.getByRole('toolbar', { name: 'Patch tools' })).toContainText('1 selected');
   await shots(page, '5-moved');
-  await bar.getByRole('button', { name: 'Delete selected' }).click();
+  await page.getByTestId('fixture-details-footer').getByRole('button', { name: 'Delete' }).click();
   const confirm = page.getByRole('dialog');
   await expect(confirm).toContainText('3 LED Par 3');
   await confirm.getByRole('button', { name: 'Delete' }).click();
@@ -339,9 +339,7 @@ test('an operator sees the grid and the details, with no way to edit', async ({ 
   const details = page.getByTestId('fixture-details');
   await expect(details.getByLabel('Name')).toBeDisabled();
   await expect(page.getByTestId('fixture-details-edit')).toHaveCount(0);
-  await expect(
-    page.getByTestId('patch-selection-bar').getByRole('button', { name: 'Delete selected' }),
-  ).toHaveCount(0);
+  await expect(page.getByTestId('fixture-details-footer')).toHaveCount(0);
   await grid.getByRole('button', { name: /^3 LED Par 3/ }).dblclick();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await dockTab(page, 'Add Fixtures').first().click();

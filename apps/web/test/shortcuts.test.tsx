@@ -46,6 +46,18 @@ describe('shortcutFor', () => {
     expect(press({ code: 'Space', key: ' ' })).toBeNull();
     expect(press({ key: 'Escape' })).toBeNull();
   });
+
+  it('is not blocked by a list that sits in a panel, only by a key press inside it', () => {
+    const list = document.body.appendChild(document.createElement('div'));
+    list.setAttribute('role', 'listbox');
+    const option = list.appendChild(document.createElement('div'));
+    option.setAttribute('role', 'option');
+    // Escape on the page (the Patch panel next to the Add Fixtures results) still deselects.
+    expect(press({ key: 'Escape' })).toBe('clearSelection');
+    expect(press({ code: 'Space', key: ' ' })).toBe('go');
+    // Inside the list, the list owns its keys.
+    expect(press({ key: 'Escape' }, option)).toBeNull();
+  });
 });
 
 describe('GlobalShortcuts', () => {

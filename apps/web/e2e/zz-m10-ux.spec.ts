@@ -435,9 +435,8 @@ test('patch: the universe grid', async ({ page }) => {
   await expect(tabs).toHaveCount(2);
   await expect(tabs.first()).toHaveAttribute('aria-selected', 'true');
   await expect(map.getByRole('tabpanel')).toHaveAccessibleName('Universe 1 patch grid');
-  // A selection kept from the previous test replaces the summary with the selection bar: clear it.
-  const clear = map.getByTestId('patch-selection-bar').getByRole('button', { name: 'Clear' });
-  if (await clear.isVisible()) await clear.click();
+  // A selection kept from the previous test: clear it (Escape), though the summary shows anyway.
+  await page.keyboard.press('Escape');
   await expect(page.getByTestId('patch-universe-summary')).toContainText('1 overlapping range');
   await expect(map.getByRole('list', { name: 'Overlapping addresses' })).toContainText(
     '1.003–1.004 is used by 1 Par 1, 7 Spare 7',
@@ -469,7 +468,7 @@ test('patch: the universe grid', async ({ page }) => {
   // Click selects the fixture, and the selection is shared with the list.
   await map.locator('[data-address="15"]').click();
   await expect(par4).toHaveAttribute('aria-pressed', 'true');
-  await expect(map.getByTestId('patch-selection-bar')).toContainText('1 fixture selected');
+  await expect(page.getByRole('toolbar', { name: 'Patch tools' })).toContainText('1 selected');
   await toggle.getByRole('button', { name: 'List' }).click();
   await expect(page.locator('[role="row"][data-number="4"]')).toHaveAttribute(
     'aria-selected',
@@ -498,7 +497,7 @@ test('patch: the universe grid', async ({ page }) => {
   await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true');
   await expect(map.getByRole('button', { name: /^5 Wash 5/ })).toBeVisible();
   await expect(map.locator('[data-conflict="true"]')).toHaveCount(0);
-  if (await clear.isVisible()) await clear.click();
+  await page.keyboard.press('Escape');
   await expect(page.getByTestId('patch-universe-summary')).not.toContainText('overlapping');
   // A universe nobody uses can be shown with the plus tab, and is all free.
   await map.getByRole('button', { name: 'Show another universe' }).click();

@@ -527,26 +527,24 @@ function FixtureDetailsPanel(props: PanelProps) {
             {t('fixtureDetails.clear')}
           </Button>
         ) : null}
-        {canEdit ? (
-          <Button
-            variant="danger"
-            data-testid="fixture-details-delete"
-            onClick={() => {
-              setDeleteError(null);
-              setDeleting(true);
-            }}
-          >
-            {t('fixtureDetails.delete')}
-          </Button>
-        ) : (
-          <span className={styles.readonly}>{t('inspector.readOnly')}</span>
-        )}
+        {canEdit ? null : <span className={styles.readonly}>{t('inspector.readOnly')}</span>}
       </div>
     </header>
   );
 
   const footer = canEdit ? (
     <footer className={styles.footer} data-testid="fixture-details-footer" data-dirty={dirty}>
+      <Button
+        variant="danger"
+        disabled={saving}
+        data-testid="fixture-details-delete"
+        onClick={() => {
+          setDeleteError(null);
+          setDeleting(true);
+        }}
+      >
+        {t('fixtureDetails.delete')}
+      </Button>
       <span className={styles.unsaved} role="status">
         {dirty ? t('fixtureDetails.unsaved') : ''}
       </span>

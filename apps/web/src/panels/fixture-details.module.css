@@ -6,7 +6,7 @@
   gap: var(--space-2);
 }
 
-/* Delete (or "Read only") sits at the top right of the panel. */
+/* "Clear selection" or "Read only" sits at the top right of the panel. */
 .headerActions {
   display: flex;
   align-items: center;
@@ -14,7 +14,7 @@
   margin-left: auto;
 }
 
-/* The panel scrolls; Revert and Save stay at the lower right. */
+/* The panel scrolls; Delete stays at the lower left, Revert and Save at the lower right. */
 .shell {
   display: flex;
   flex-direction: column;
@@ -37,6 +37,7 @@
 .footer {
   display: flex;
   flex: 0 0 auto;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: var(--space-2);
