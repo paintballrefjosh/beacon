@@ -10,10 +10,14 @@ Work through these in order. Items that don't touch the same code can run in par
 1. **Edit layout mode** in the 2D plan (done, 0.0.6).
 2. **Right-click fixture menu**: 2D plan and fixture lists, not 3D (done, 0.0.8).
 3. **Show day** (done, 0.0.7).
-4. **Faster programming** (below): group icons with nesting (done, 0.0.10), fan, nudging, carried values and preset previews (done, not released yet).
+4. **Faster programming** (below): group icons with nesting (done, 0.0.10), fan, nudging, carried values and preset previews (done, 0.0.11).
 5. **Limits and compliance** (below): design approved (docs/design/limits.md); build in three phases.
 
 ## Done, not released yet
+
+_Nothing yet._
+
+## Released in 0.0.11
 
 - [x] **Fan values across a selection** (§5.4): **Fan...** in the fixture right-click menu and in
       the Fixture Controls header (two or more fixtures). Intensity, color, pan, tilt and any other
