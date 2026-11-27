@@ -190,11 +190,11 @@ test('programs a cuelist: create, add cues, edit timing and mode, see tracked va
   await page.getByRole('button', { name: 'Record group' }).click();
   await shot(page, 'groups-record-dialog');
   await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
-  await page.getByRole('button', { name: 'Edit tiles' }).click();
-  await page.getByRole('button', { name: /Movers/ }).click();
+  await page.getByRole('button', { name: /Movers/ }).click({ button: 'right' });
+  await shot(page, 'groups-menu');
+  await page.getByRole('menuitem', { name: /^Edit/ }).click();
   await shot(page, 'groups-edit-dialog');
   await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
-  await page.getByRole('button', { name: 'Edit tiles' }).click();
 
   await addPanel(page, /^Presets/);
   await page.getByRole('tab', { name: /^Color/ }).click();
@@ -203,12 +203,12 @@ test('programs a cuelist: create, add cues, edit timing and mode, see tracked va
   await page.getByRole('tab', { name: /^Intensity/ }).click();
   await shot(page, 'presets-intensity');
   await page.getByRole('tab', { name: /^Color/ }).click();
-  await page.getByRole('button', { name: 'Edit tiles' }).click();
-  await page.getByRole('button', { name: /3 Red Color/ }).click();
+  await page.getByRole('button', { name: /3 Red Color/ }).click({ button: 'right' });
+  await shot(page, 'presets-menu');
+  await page.getByRole('menuitem', { name: /^Edit/ }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
   await shot(page, 'presets-delete-dialog');
   await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
-  await page.getByRole('button', { name: 'Edit tiles' }).click();
 
   // ---- Cuelists: create one -----------------------------------------------------------------
   await addPanel(page, /^Cuelists/);

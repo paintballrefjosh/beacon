@@ -42,7 +42,12 @@ class RecordingContext {
     this.#count('fill');
     this.alphas.push(this.globalAlpha);
   };
-  stroke = () => this.#count('stroke');
+  /** Every stroke with the style and width it was drawn with. */
+  strokes: { style: unknown; width: number }[] = [];
+  stroke = () => {
+    this.#count('stroke');
+    this.strokes.push({ style: this.#stroke, width: this.lineWidth });
+  };
   arc = () => this.#count('arc');
   roundRect = () => this.#count('roundRect');
   measureText = () => ({ width: 10 });
@@ -297,5 +302,94 @@ describe('pale fixtures on the light theme', () => {
     const dark = { ...scene([{ ...fixtureAt('a', 0, 5), ...lookOf(store, 'a') }]) };
     drawPlan(ctx as never, { ...dark, theme: { ...FALLBACK_THEME, fixtureOutline: '#123456' } });
     expect(ctx.strokeStyles).not.toContain('#123456');
+  });
+});
+
+describe('fixture outlines are the same for every color', () => {
+  // A strong-outline color nothing else in the scene uses, so its strokes can be told apart.
+  const dark = { ...FALLBACK_THEME, fixtureOutline: '#abcdef' };
+  const light = {
+    ...FALLBACK_THEME,
+    bg: '#e3e8ec',
+    stage: '#ffffff',
+    fixtureFill: '#d9e0e6',
+    fixtureStroke: '#4a5865',
+    fixtureOutline: '#fedcba',
+  };
+  const colors = {
+    white: { r: 1, g: 1, b: 1 },
+    blue: { r: 0, g: 0, b: 0.6 },
+    red: { r: 0.7, g: 0, b: 0 },
+    amber: { r: 1, g: 0.65, b: 0 },
+    green: { r: 0, g: 0.8, b: 0.2 },
+  };
+
+  /** The strokes a lone lit fixture of `kind` makes, in the given theme. */
+  function outlineStrokes(
+    theme: typeof dark,
+    color: { r: number; g: number; b: number },
+    kind: keyof typeof profileKinds = 'par',
+    selected = false,
+  ) {
+    const store = new FixtureLookStore();
+    store.replaceAll([visual('a', 1, color, kind === 'moving' ? { pan: 0.75, tilt: 0.8 } : {})]);
+    const ctx = new RecordingContext();
+    drawPlan(ctx as never, {
+      ...scene([
+        { ...fixtureAt('a', 0, 5, kind), ...lookOf(store, 'a', kind === 'moving'), selected },
+      ]),
+      theme,
+    });
+    return ctx.strokes.filter(
+      (s) => s.style === theme.fixtureOutline || s.style === theme.fixtureStroke,
+    );
+  }
+
+  for (const [name, theme] of [
+    ['dark', dark],
+    ['light', light],
+  ] as const) {
+    it(`draws every color with a 1.5 px body outline and no ring on the ${name} stage`, () => {
+      for (const [colorName, color] of Object.entries(colors)) {
+        const strokes = outlineStrokes(theme, color);
+        // Only the body: no ring around the halo, no thicker outline.
+        expect(strokes, colorName).toHaveLength(1);
+        expect(strokes[0]?.width, colorName).toBe(1.5);
+      }
+    });
+
+    it(`only the outline color differs between colors on the ${name} stage`, () => {
+      const used = new Set(
+        Object.values(colors).map((color) => outlineStrokes(theme, color)[0]?.style),
+      );
+      // Low-contrast colors get the strong outline, the others the normal one, nothing else.
+      expect([...used].every((s) => s === theme.fixtureOutline || s === theme.fixtureStroke)).toBe(
+        true,
+      );
+      // At least one color is low-contrast on each stage (dark blue / white), so both appear.
+      expect(used.size).toBe(2);
+    });
+
+    it(`gives a moving head's beam the same strokes for every color on the ${name} stage`, () => {
+      const widths = Object.values(colors).map((color) =>
+        outlineStrokes(theme, color, 'moving').map((s) => s.width),
+      );
+      for (const w of widths) expect(w).toEqual(widths[0]);
+    });
+  }
+
+  it('selected fixtures are 2.5 px whatever the color', () => {
+    for (const color of Object.values(colors)) {
+      const store = new FixtureLookStore();
+      store.replaceAll([visual('a', 1, color)]);
+      const ctx = new RecordingContext();
+      drawPlan(ctx as never, {
+        ...scene([{ ...fixtureAt('a', 0, 5), ...lookOf(store, 'a'), selected: true }]),
+        theme: dark,
+      });
+      expect(ctx.strokes.some((s) => s.style === dark.accent && s.width === 2.5)).toBe(true);
+      // The strong outline color is not used on a selected fixture's body.
+      expect(ctx.strokes.some((s) => s.style === dark.fixtureOutline)).toBe(false);
+    }
   });
 });

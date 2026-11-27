@@ -15,7 +15,23 @@ Work through these in order. Items that don't touch the same code can run in par
 
 ## Done, not released yet
 
-_Nothing yet._
+- [x] **Tile menus instead of Edit tiles** (§4.4, §4.6, §10.2): the **Edit tiles** button is gone from
+      the Groups and Presets panels. Right-click a tile (long-press on a touch screen, or the
+      context-menu key / Shift+F10; F2 still opens Edit). Groups: Select fixtures, Edit..., Rename...,
+      Color..., **Duplicate**, Add / Remove selected fixtures, Show on plan / Remove from plan, Delete...;
+      it is the same menu as a group icon on the 2D plan (one shared hook). Presets: **Apply**, Edit...,
+      Update from live output, Duplicate, Delete... New command `group.duplicate` ("<name> copy", next
+      free number, same members and color, off the plan, one undo step). Edit tiles only ever turned a
+      tap into the edit dialog (nothing else, no reordering), so nothing else had to move
+- [x] **A focused cuelist edits its first cue** (§5.4): a cuelist tab that comes to the front with no cue
+      selected selects its first cue, so Fixture Controls says "→ Cue 1" (now an accent pill) and edits go
+      into it. A selected or focused cue is kept, an empty cuelist stays on Live, the Live tab is unchanged
+- [x] **Fixture Controls cards keep their size** (§10.2): the cards always have the same 2 px border; a
+      card with a value only changes the border color. The header and attribute rows keep one height
+      with and without the badge and Release button
+- [x] **One outline for every lit fixture on the 2D plan** (§10.2): no ring around the halo, the body
+      outline is always 1.5 px (2.5 px selected); a low-contrast color only changes the outline color,
+      and every lit beam gets the same edge
 
 ## Released in 0.0.11
 

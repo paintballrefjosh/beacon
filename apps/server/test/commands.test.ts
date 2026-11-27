@@ -74,6 +74,7 @@ const REGISTERED = [
   'input.delete',
   'input.update',
   'group.delete',
+  'group.duplicate',
   'group.record',
   'group.iconPlace',
   'group.iconMove',

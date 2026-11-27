@@ -222,9 +222,10 @@ async function openWorkspace(page: Page): Promise<Locator> {
 const tile = (page: Page, name: string) =>
   page.getByRole('list', { name: 'Groups' }).getByRole('button', { name: new RegExp(name) });
 
-async function editMode(page: Page, on: boolean): Promise<void> {
-  const button = page.getByRole('button', { name: 'Edit tiles', exact: true });
-  if ((await button.getAttribute('aria-pressed')) !== String(on)) await button.click();
+/** Right-click a Groups tile and open its editing dialog. */
+async function editTile(page: Page, name: string): Promise<void> {
+  await tile(page, name).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: /^Edit/ }).click();
 }
 
 test('nest one group in another; tapping the parent selects every fixture, in member order', async ({
@@ -244,15 +245,13 @@ test('nest one group in another; tapping the parent selects every fixture, in me
   await openWorkspace(page);
 
   // Nest Back in Front from the Groups panel's edit dialog.
-  await editMode(page, true);
-  await tile(page, 'Front').click();
+  await editTile(page, 'Front');
   const dialog = page.getByRole('dialog', { name: 'Group Front' });
   await expect(dialog).toBeVisible();
   await dialog.getByLabel('Add a group to this group').selectOption({ label: '1 Back' });
   await expect(dialog.getByTestId('group-members').getByRole('listitem')).toHaveCount(3);
   await dialog.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(dialog).toBeHidden();
-  await editMode(page, false);
 
   await expect(tile(page, 'Front').getByTestId('group-contains')).toHaveText('Contains 1 group');
   // Four fixtures resolved: its own two and the two inside Back.
@@ -286,8 +285,7 @@ test('a group cannot be nested into itself or into its own child', async ({ page
 
   // The panel does not offer the choices: Back's dialog cannot add Front (which contains it).
   await openWorkspace(page);
-  await editMode(page, true);
-  await tile(page, 'Back').click();
+  await editTile(page, 'Back');
   const dialog = page.getByRole('dialog', { name: 'Group Back' });
   await expect(dialog).toBeVisible();
   const add = dialog.getByLabel('Add a group to this group');
@@ -301,14 +299,12 @@ test('Show on plan places an icon; a click on it in normal mode selects the grou
 }) => {
   test.setTimeout(120_000);
   const canvas = await openWorkspace(page);
-  await editMode(page, true);
-  await tile(page, 'Front').click();
+  await editTile(page, 'Front');
   const dialog = page.getByRole('dialog', { name: 'Group Front' });
   await dialog.getByTestId('group-plan-toggle').click();
   await expect(dialog.getByTestId('group-plan-toggle')).toHaveText('Remove from plan');
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(tile(page, 'Front').getByTestId('group-on-plan')).toBeVisible();
-  await editMode(page, false);
 
   const front = await groupNamed('Front');
   expect(front.planIcon).toBeDefined();
@@ -454,7 +450,7 @@ test('the icon menu: select, add selected fixtures, remove from plan, delete the
     'Add selected fixtures',
     'Remove selected fixtures',
     'Remove from plan',
-    'Delete group…',
+    'Delete…',
   ]) {
     await expect(menu.getByRole('menuitem', { name })).toBeVisible();
   }

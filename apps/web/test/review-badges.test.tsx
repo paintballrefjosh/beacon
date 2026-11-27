@@ -90,8 +90,8 @@ describe('Cue Sheet pending AI cues', () => {
       cuelistId: program.cuelists[0]?.id,
       cueIds: [cue5?.id],
     });
-    // Pressing a button does not select the row.
-    expect(cueFocus.get().cueId).toBeNull();
+    // Pressing a button does not select the row (the first cue is the tab's default).
+    expect(cueFocus.get().cueId).not.toBe(cue5?.id);
 
     await user.click(await within(row('6')).findByRole('button', { name: 'Reject Cue 6' }));
     await waitFor(() => expect(program.callsOf('cue.reject')).toHaveLength(1));

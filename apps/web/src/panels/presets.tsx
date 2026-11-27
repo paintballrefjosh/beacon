@@ -9,7 +9,7 @@ import {
 } from '@beacon/core';
 import type { Preset, PresetCategory, PresetFamily } from '@beacon/core';
 import { useEffect, useMemo, useState } from 'react';
-import type { FormEvent, KeyboardEvent, MouseEvent } from 'react';
+import type { FormEvent, KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HistoryButtons, useProgramHistory } from '../api/history.js';
 import {
@@ -18,6 +18,7 @@ import {
   usePresets,
   useProgramRun,
 } from '../api/program.js';
+import { useEditTarget } from '../api/edit-target.js';
 import { useFixtures, useProfiles } from '../api/rig.js';
 import { useCan } from '../api/session.js';
 import { parsePoolNumber } from '../lib/cue-format.js';
@@ -30,7 +31,9 @@ import {
 } from '../lib/preset-categories.js';
 import { countPresetReferences } from '../lib/preset-refs.js';
 import { presetPreview, splitSwatchBackground } from '../lib/preset-preview.js';
+import type { PresetPreview } from '../lib/preset-preview.js';
 import { useWatchChanges } from '../state/change-watch.js';
+import { useFixtureSelection } from '../state/selection.js';
 import { Button } from '../ui/button.js';
 import { ContextMenu } from '../ui/context-menu.js';
 import type { ContextMenuItem } from '../ui/context-menu.js';
@@ -38,6 +41,7 @@ import controls from '../ui/controls.module.css';
 import { Modal } from '../ui/dialog.js';
 import dialogStyles from '../ui/dialog.module.css';
 import { Field } from '../ui/field.js';
+import { useLongPress } from '../ui/long-press.js';
 import panel from '../ui/panel.module.css';
 import { PresetIcon } from '../ui/program-icons.js';
 import { useToast } from '../ui/toast.js';
@@ -70,6 +74,64 @@ function anchorOf(element: HTMLElement): { x: number; y: number } {
   return { x: rect.left + 12, y: rect.bottom - 8 };
 }
 
+interface PresetTileProps {
+  preset: Preset;
+  preview: PresetPreview | undefined;
+  picked: boolean;
+  canEdit: boolean;
+  onSelect: () => void;
+  onMenu: (x: number, y: number) => void;
+  onEdit: () => void;
+}
+
+/** One tile of the pool: a tap applies or picks it, a right-click or long press opens its menu. */
+function PresetTile(props: PresetTileProps) {
+  const { t } = useTranslation();
+  const { preset, preview, canEdit } = props;
+  const longPress = useLongPress(props.onMenu);
+  return (
+    <button
+      type="button"
+      className={`${styles.tile} ${styles.presetTile} ${props.picked ? styles.active : ''}`}
+      aria-pressed={props.picked}
+      aria-haspopup={canEdit ? 'menu' : undefined}
+      data-number={preset.number}
+      data-scope={preset.scope}
+      onClick={props.onSelect}
+      onContextMenu={(event) => {
+        if (!canEdit) return;
+        event.preventDefault();
+        props.onMenu(event.clientX, event.clientY);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === 'F2' && canEdit) {
+          event.preventDefault();
+          props.onEdit();
+        } else if (opensMenu(event) && canEdit) {
+          event.preventDefault();
+          const at = anchorOf(event.currentTarget);
+          props.onMenu(at.x, at.y);
+        }
+      }}
+      {...longPress}
+    >
+      <span
+        className={styles.bar}
+        style={
+          preview && preview.colors.length > 0
+            ? { background: splitSwatchBackground(preview.colors) }
+            : undefined
+        }
+        aria-hidden="true"
+      />
+      <span className={styles.number}>{preset.number}</span>
+      <span className={styles.name}>{preset.name}</span>
+      {preview ? <PresetPreviewView preview={preview} /> : null}
+      <span className={styles.scope}>{t(`presets.scope.${preset.scope}`)}</span>
+    </button>
+  );
+}
+
 /** Presets pool: tiles per category (SPEC §4.6, §10.2). */
 function PresetsPanel() {
   const { t } = useTranslation();
@@ -84,8 +146,9 @@ function PresetsPanel() {
   const run = useProgramRun();
   const toast = useToast();
   const actions = usePresetActions();
+  const target = useEditTarget();
+  const selection = useFixtureSelection();
   const [tab, setTab] = useState<string | null>(null);
-  const [editMode, setEditMode] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);
   const [dialog, setDialog] = useState<DialogState>(null);
   const [menu, setMenu] = useState<MenuState>(null);
@@ -131,9 +194,7 @@ function PresetsPanel() {
   const pickedPreset = tiles.find((p) => p.id === picked) ?? null;
 
   const onTile = (preset: Preset) => {
-    if (editMode && canEdit) {
-      setDialog({ kind: 'edit', preset });
-    } else if (actions.apply) {
+    if (actions.apply) {
       void actions.apply(preset);
     } else {
       setPicked((id) => (id === preset.id ? null : preset.id));
@@ -164,34 +225,55 @@ function PresetsPanel() {
     }
   };
 
-  const presetMenu = (preset: Preset): ContextMenuItem[] => [
-    {
-      id: 'update',
-      label: t('presets.menu.update'),
-      disabled: !actions.record,
-      onSelect: () => setDialog({ kind: 'update', preset }),
-    },
-    {
-      id: 'rename',
-      label: t('presets.menu.rename'),
-      shortcut: 'F2',
-      disabled: !canEdit,
-      onSelect: () => setDialog({ kind: 'edit', preset }),
-    },
-    {
-      id: 'duplicate',
-      label: t('presets.menu.duplicate'),
-      disabled: !canEdit,
-      onSelect: () => void duplicate(preset),
-    },
-    {
-      id: 'delete',
-      label: t('presets.menu.delete'),
-      separatorBefore: true,
-      disabled: !canEdit,
-      onSelect: () => setDialog({ kind: 'delete', preset }),
-    },
-  ];
+  /** Why Apply cannot run right now (a tooltip on the disabled item), if it cannot. */
+  const applyReason = (): string | undefined => {
+    if (!actions.apply) return reason;
+    if (selection.length === 0) return t('presets.selectFirst');
+    if (target.blocked === 'locked') return t('editTarget.locked');
+    if (target.blocked === 'selectOne') return t('editTarget.many');
+    return undefined;
+  };
+
+  const presetMenu = (preset: Preset): ContextMenuItem[] => {
+    const why = applyReason();
+    return [
+      {
+        id: 'apply',
+        label: t('presets.menu.apply'),
+        disabled: why !== undefined,
+        ...(why !== undefined ? { title: why } : {}),
+        onSelect: () => void actions.apply?.(preset),
+      },
+      {
+        id: 'edit',
+        label: t('presets.menu.edit'),
+        shortcut: 'F2',
+        separatorBefore: true,
+        disabled: !canEdit,
+        onSelect: () => setDialog({ kind: 'edit', preset }),
+      },
+      {
+        id: 'update',
+        label: t('presets.menu.update'),
+        disabled: !actions.record,
+        ...(reason ? { title: reason } : {}),
+        onSelect: () => setDialog({ kind: 'update', preset }),
+      },
+      {
+        id: 'duplicate',
+        label: t('presets.menu.duplicate'),
+        disabled: !canEdit,
+        onSelect: () => void duplicate(preset),
+      },
+      {
+        id: 'delete',
+        label: t('presets.menu.delete'),
+        separatorBefore: true,
+        disabled: !canEdit,
+        onSelect: () => setDialog({ kind: 'delete', preset }),
+      },
+    ];
+  };
 
   const categoryMenu = (category: PresetCategory): ContextMenuItem[] => {
     const at = categories.findIndex((c) => c.id === category.id);
@@ -223,12 +305,6 @@ function PresetsPanel() {
     ];
   };
 
-  const openPresetMenu = (preset: Preset, event: MouseEvent) => {
-    if (!canEdit) return;
-    event.preventDefault();
-    setMenu({ x: event.clientX, y: event.clientY, kind: 'preset', preset });
-  };
-
   let body;
   if (presets.isError) {
     body = (
@@ -251,47 +327,18 @@ function PresetsPanel() {
         role="tabpanel"
         aria-label={t('presets.poolLabel', { category: currentName })}
       >
-        {tiles.map((preset) => {
-          const preview = previews.get(preset.id);
-          const isPicked = preset.id === picked;
-          return (
-            <button
-              key={preset.id}
-              type="button"
-              className={`${styles.tile} ${styles.presetTile} ${isPicked ? styles.active : ''} ${editMode ? styles.editing : ''}`}
-              aria-pressed={editMode ? undefined : isPicked}
-              aria-haspopup={canEdit ? 'menu' : undefined}
-              data-number={preset.number}
-              data-scope={preset.scope}
-              title={editMode ? t('presets.editTile', { name: preset.name }) : undefined}
-              onClick={() => onTile(preset)}
-              onContextMenu={(event) => openPresetMenu(preset, event)}
-              onKeyDown={(event) => {
-                if (event.key === 'F2' && canEdit) {
-                  event.preventDefault();
-                  setDialog({ kind: 'edit', preset });
-                } else if (opensMenu(event) && canEdit) {
-                  event.preventDefault();
-                  setMenu({ ...anchorOf(event.currentTarget), kind: 'preset', preset });
-                }
-              }}
-            >
-              <span
-                className={styles.bar}
-                style={
-                  preview && preview.colors.length > 0
-                    ? { background: splitSwatchBackground(preview.colors) }
-                    : undefined
-                }
-                aria-hidden="true"
-              />
-              <span className={styles.number}>{preset.number}</span>
-              <span className={styles.name}>{preset.name}</span>
-              {preview ? <PresetPreviewView preview={preview} /> : null}
-              <span className={styles.scope}>{t(`presets.scope.${preset.scope}`)}</span>
-            </button>
-          );
-        })}
+        {tiles.map((preset) => (
+          <PresetTile
+            key={preset.id}
+            preset={preset}
+            preview={previews.get(preset.id)}
+            picked={preset.id === picked}
+            canEdit={canEdit}
+            onSelect={() => onTile(preset)}
+            onMenu={(x, y) => canEdit && setMenu({ x, y, kind: 'preset', preset })}
+            onEdit={() => setDialog({ kind: 'edit', preset })}
+          />
+        ))}
       </div>
     );
   }
@@ -325,14 +372,6 @@ function PresetsPanel() {
         </span>
         {canEdit ? (
           <>
-            <Button
-              size="touch"
-              aria-pressed={editMode}
-              className={editMode ? styles.active : ''}
-              onClick={() => setEditMode((on) => !on)}
-            >
-              {t('presets.editMode')}
-            </Button>
             <span className={styles.divider} aria-hidden="true" />
             <HistoryButtons history={history} />
           </>
@@ -395,7 +434,7 @@ function PresetsPanel() {
           </button>
         ) : null}
       </div>
-      {canEdit && editMode ? <p className={styles.hint}>{t('presets.editHint')}</p> : null}
+      {canEdit ? <p className={styles.hint}>{t('presets.hint')}</p> : null}
       {body}
       {actions.dialog}
 

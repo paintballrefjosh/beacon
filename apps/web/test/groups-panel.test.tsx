@@ -1,11 +1,12 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BeaconError } from '@beacon/core';
 import type { Group } from '@beacon/core';
 import { groupsPanel } from '../src/panels/groups.js';
 import type { PanelProps } from '../src/panels/panel-definition.js';
 import { fixtureSelection } from '../src/state/selection.js';
+import { LONG_PRESS_MS } from '../src/ui/long-press.js';
 import { FakeProgram, makeGroup, renderProgram } from './program-helpers.js';
 import { makeFixture, makeProfile } from './rig-helpers.js';
 
@@ -30,6 +31,14 @@ function setup() {
 }
 
 const tile = (name: RegExp) => screen.getByRole('button', { name });
+
+type User = ReturnType<typeof userEvent.setup>;
+
+/** Right-click a tile and pick an item of its menu. */
+async function openMenuItem(user: User, name: RegExp, item: string): Promise<void> {
+  await user.pointer({ keys: '[MouseRight]', target: tile(name) });
+  await user.click(await screen.findByRole('menuitem', { name: new RegExp('^' + item) }));
+}
 
 beforeEach(() => fixtureSelection.clear());
 
@@ -132,9 +141,8 @@ describe('Groups panel', () => {
     const program = setup();
     renderProgram(<GroupsPanel {...panelProps} />, { program });
     await screen.findByRole('button', { name: /Front/ });
-    await user.click(screen.getByRole('button', { name: 'Edit tiles' }));
-    await user.click(tile(/Front/));
-    // Edit mode does not change the selection.
+    await openMenuItem(user, /Front/, 'Edit…');
+    // Editing does not change the selection.
     expect(fixtureSelection.get()).toEqual([]);
     const dialog = await screen.findByRole('dialog');
     const name = within(dialog).getByLabelText('Name');
@@ -162,8 +170,7 @@ describe('Groups panel', () => {
     });
     renderProgram(<GroupsPanel {...panelProps} />, { program });
     await screen.findByRole('button', { name: /Front/ });
-    await user.click(screen.getByRole('button', { name: 'Edit tiles' }));
-    await user.click(tile(/Front/));
+    await openMenuItem(user, /Front/, 'Edit…');
     const dialog = await screen.findByRole('dialog');
     const number = within(dialog).getByLabelText('Number');
     await user.clear(number);
@@ -178,8 +185,7 @@ describe('Groups panel', () => {
     const program = setup();
     renderProgram(<GroupsPanel {...panelProps} />, { program });
     await screen.findByRole('button', { name: /Front/ });
-    await user.click(screen.getByRole('button', { name: 'Edit tiles' }));
-    await user.click(tile(/Front/));
+    await openMenuItem(user, /Front/, 'Edit…');
     const dialog = await screen.findByRole('dialog');
     const number = within(dialog).getByLabelText('Number');
     await user.clear(number);
@@ -193,8 +199,7 @@ describe('Groups panel', () => {
     const program = setup();
     renderProgram(<GroupsPanel {...panelProps} />, { program });
     await screen.findByRole('button', { name: /Front/ });
-    await user.click(screen.getByRole('button', { name: 'Edit tiles' }));
-    await user.click(tile(/Gone/));
+    await openMenuItem(user, /Gone/, 'Edit…');
     await user.click(
       within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }),
     );
@@ -206,6 +211,147 @@ describe('Groups panel', () => {
     expect(program.callsOf('group.delete')[0]?.input).toEqual({ groupId: program.groups[2]?.id });
   });
 
+  it('has no Edit tiles button: the tile menu holds edit, duplicate, delete and the rest', async () => {
+    const user = userEvent.setup();
+    renderProgram(<GroupsPanel {...panelProps} />, { program: setup() });
+    await screen.findByRole('button', { name: /Front/ });
+    expect(screen.queryByRole('button', { name: 'Edit tiles' })).not.toBeInTheDocument();
+    await user.pointer({ keys: '[MouseRight]', target: tile(/Front/) });
+    const menu = await screen.findByRole('menu', { name: 'Group Front' });
+    expect(
+      within(menu)
+        .getAllByRole('menuitem')
+        .map((i) => i.textContent),
+    ).toEqual([
+      'Select fixtures',
+      'Edit…F2',
+      'Rename…',
+      'Color…',
+      'Duplicate',
+      'Add selected fixtures',
+      'Remove selected fixtures',
+      'Show on plan',
+      'Delete…',
+    ]);
+    // Nothing is selected: adding and removing say why.
+    const add = within(menu).getByRole('menuitem', { name: 'Add selected fixtures' });
+    expect(add).toHaveAttribute('aria-disabled', 'true');
+    expect(add).toHaveAttribute('title', 'Select some fixtures first');
+    // Right-clicking does not select the group's fixtures.
+    expect(fixtureSelection.get()).toEqual([]);
+  });
+
+  it('Select fixtures in the menu selects the group, like a tap', async () => {
+    const user = userEvent.setup();
+    renderProgram(<GroupsPanel {...panelProps} />, { program: setup() });
+    await screen.findByRole('button', { name: /Front/ });
+    await openMenuItem(user, /Front/, 'Select fixtures');
+    expect(fixtureSelection.get()).toEqual([f2.id, f1.id]);
+  });
+
+  it('opens the edit dialog with F2 and the menu with Shift+F10', async () => {
+    const user = userEvent.setup();
+    renderProgram(<GroupsPanel {...panelProps} />, { program: setup() });
+    await screen.findByRole('button', { name: /Front/ });
+    tile(/Front/).focus();
+    await user.keyboard('{F2}');
+    expect(await screen.findByRole('dialog', { name: 'Group Front' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    tile(/Back/).focus();
+    await user.keyboard('{Shift>}{F10}{/Shift}');
+    expect(await screen.findByRole('menu', { name: 'Group Back' })).toBeInTheDocument();
+  });
+
+  it('Duplicate sends group.duplicate and says what the copy is called', async () => {
+    const user = userEvent.setup();
+    const program = setup();
+    program.on('group.duplicate', () => makeGroup(4, 'Front copy', [f2.id, f1.id]));
+    renderProgram(<GroupsPanel {...panelProps} />, { program });
+    await screen.findByRole('button', { name: /Front/ });
+    await openMenuItem(user, /Front/, 'Duplicate');
+    await waitFor(() => expect(program.callsOf('group.duplicate')).toHaveLength(1));
+    expect(program.callsOf('group.duplicate')[0]?.input).toEqual({
+      groupId: program.groups[0]?.id,
+    });
+    expect(await screen.findByText('Duplicated as Front copy')).toBeInTheDocument();
+  });
+
+  it('Delete… in the menu asks first, then sends group.delete', async () => {
+    const user = userEvent.setup();
+    const program = setup();
+    renderProgram(<GroupsPanel {...panelProps} />, { program });
+    await screen.findByRole('button', { name: /Front/ });
+    await openMenuItem(user, /Gone/, 'Delete…');
+    const confirm = await screen.findByRole('dialog');
+    expect(confirm).toHaveTextContent('Delete group Gone?');
+    expect(program.callsOf('group.delete')).toHaveLength(0);
+    await user.click(within(confirm).getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(program.callsOf('group.delete')).toHaveLength(1));
+    expect(program.callsOf('group.delete')[0]?.input).toEqual({ groupId: program.groups[2]?.id });
+  });
+
+  it('Add selected fixtures puts the selection into the group', async () => {
+    const user = userEvent.setup();
+    const program = setup();
+    renderProgram(<GroupsPanel {...panelProps} />, { program });
+    await screen.findByRole('button', { name: /Back/ });
+    fixtureSelection.set([f1.id]);
+    await openMenuItem(user, /Back/, 'Add selected fixtures');
+    await waitFor(() => expect(program.callsOf('group.update')).toHaveLength(1));
+    expect(program.callsOf('group.update')[0]?.input).toEqual({
+      groupId: program.groups[1]?.id,
+      members: [{ fixtureId: f3.id }, { fixtureId: f1.id }],
+    });
+  });
+
+  it('a long press on a tile opens the menu and does not select the group', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      renderProgram(<GroupsPanel {...panelProps} />, { program: setup() });
+      const front = await screen.findByRole('button', { name: /Front/ });
+      fireEvent.pointerDown(front, {
+        pointerType: 'touch',
+        isPrimary: true,
+        clientX: 5,
+        clientY: 5,
+      });
+      act(() => {
+        vi.advanceTimersByTime(LONG_PRESS_MS + 10);
+      });
+      expect(await screen.findByRole('menu', { name: 'Group Front' })).toBeInTheDocument();
+      fireEvent.pointerUp(front, { pointerType: 'touch' });
+      fireEvent.click(front);
+      expect(fixtureSelection.get()).toEqual([]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a short touch, or one that drifts, is just a tap', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      renderProgram(<GroupsPanel {...panelProps} />, { program: setup() });
+      const front = await screen.findByRole('button', { name: /Front/ });
+      fireEvent.pointerDown(front, {
+        pointerType: 'touch',
+        isPrimary: true,
+        clientX: 5,
+        clientY: 5,
+      });
+      fireEvent.pointerMove(front, { pointerType: 'touch', clientX: 60, clientY: 5 });
+      act(() => {
+        vi.advanceTimersByTime(LONG_PRESS_MS + 10);
+      });
+      expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+      fireEvent.pointerUp(front, { pointerType: 'touch' });
+      fireEvent.click(front);
+      expect(fixtureSelection.get()).toEqual([f2.id, f1.id]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('is a plain selection pool for someone who cannot edit', async () => {
     const user = userEvent.setup();
     renderProgram(<GroupsPanel {...panelProps} />, { program: setup(), role: 'operator' });
@@ -213,6 +359,14 @@ describe('Groups panel', () => {
     expect(fixtureSelection.get()).toEqual([f3.id]);
     expect(screen.queryByRole('button', { name: 'Record group' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Edit tiles' })).not.toBeInTheDocument();
+    // The right-click menu offers selecting only.
+    await user.pointer({ keys: '[MouseRight]', target: tile(/Back/) });
+    const menu = await screen.findByRole('menu');
+    expect(
+      within(menu)
+        .getAllByRole('menuitem')
+        .map((i) => i.textContent),
+    ).toEqual(['Select fixtures']);
   });
 
   it('shows an empty state', async () => {
@@ -279,8 +433,7 @@ describe('Groups panel', () => {
       const { program, back, all } = nested();
       renderProgram(<GroupsPanel {...panelProps} />, { program });
       await screen.findByRole('button', { name: /All/ });
-      await user.click(screen.getByRole('button', { name: 'Edit tiles' }));
-      await user.click(tile(/All/));
+      await openMenuItem(user, /All/, 'Edit…');
       const dialog = await screen.findByRole('dialog');
       const members = within(dialog).getByTestId('group-members');
       expect(within(members).getAllByRole('listitem')).toHaveLength(2);
@@ -306,9 +459,8 @@ describe('Groups panel', () => {
       const { program } = nested();
       renderProgram(<GroupsPanel {...panelProps} />, { program });
       await screen.findByRole('button', { name: /Front/ });
-      await user.click(screen.getByRole('button', { name: 'Edit tiles' }));
       // Front lives inside All: All cannot be added to Front, and Front is not offered to itself.
-      await user.click(tile(/Front/));
+      await openMenuItem(user, /Front/, 'Edit…');
       const dialog = await screen.findByRole('dialog');
       const options = within(
         within(dialog).getByRole('combobox', { name: 'Add a group to this group' }),
@@ -324,8 +476,7 @@ describe('Groups panel', () => {
       renderProgram(<GroupsPanel {...panelProps} />, { program });
       await screen.findByRole('button', { name: /Back/ });
       fixtureSelection.set([f3.id, f1.id]);
-      await user.click(screen.getByRole('button', { name: 'Edit tiles' }));
-      await user.click(tile(/Back/));
+      await openMenuItem(user, /Back/, 'Edit…');
       const dialog = await screen.findByRole('dialog');
       await user.click(within(dialog).getByRole('button', { name: 'Add 1 selected fixture' }));
       await user.click(within(dialog).getByRole('button', { name: 'Save' }));
@@ -341,8 +492,7 @@ describe('Groups panel', () => {
       const { program, all } = nested();
       renderProgram(<GroupsPanel {...panelProps} />, { program });
       await screen.findByRole('button', { name: /All/ });
-      await user.click(screen.getByRole('button', { name: 'Edit tiles' }));
-      await user.click(tile(/All/));
+      await openMenuItem(user, /All/, 'Edit…');
       const dialog = await screen.findByRole('dialog');
       await user.click(
         within(dialog).getByRole('button', { name: 'Remove 1 Front from this group' }),
@@ -372,8 +522,7 @@ describe('Groups panel', () => {
       }));
       renderProgram(<GroupsPanel {...panelProps} />, { program });
       await screen.findByRole('button', { name: /Front/ });
-      await user.click(screen.getByRole('button', { name: 'Edit tiles' }));
-      await user.click(tile(/Front/));
+      await openMenuItem(user, /Front/, 'Edit…');
       const dialog = await screen.findByRole('dialog');
       await user.click(within(dialog).getByRole('button', { name: 'Show on plan' }));
       await waitFor(() => expect(program.callsOf('group.iconPlace')).toHaveLength(1));
@@ -391,8 +540,7 @@ describe('Groups panel', () => {
       program.groups = [{ ...program.groups[0], planIcon: { x: 1, y: 2 } } as Group];
       renderProgram(<GroupsPanel {...panelProps} />, { program });
       expect(await screen.findByRole('button', { name: /Front/ })).toHaveTextContent('On plan');
-      await user.click(screen.getByRole('button', { name: 'Edit tiles' }));
-      await user.click(tile(/Front/));
+      await openMenuItem(user, /Front/, 'Edit…');
       const dialog = await screen.findByRole('dialog');
       await user.click(within(dialog).getByRole('button', { name: 'Remove from plan' }));
       await waitFor(() => expect(program.callsOf('group.iconRemove')).toHaveLength(1));
@@ -405,8 +553,7 @@ describe('Groups panel', () => {
       const user = userEvent.setup();
       renderProgram(<GroupsPanel {...panelProps} />, { program: setup(), role: 'programmer' });
       await screen.findByRole('button', { name: /Front/ });
-      await user.click(screen.getByRole('button', { name: 'Edit tiles' }));
-      await user.click(tile(/Front/));
+      await openMenuItem(user, /Front/, 'Edit…');
       const dialog = await screen.findByRole('dialog');
       expect(
         within(dialog).queryByRole('button', { name: 'Show on plan' }),

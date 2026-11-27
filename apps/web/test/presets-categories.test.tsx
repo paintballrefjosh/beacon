@@ -83,7 +83,7 @@ describe('Presets panel: recording from the live output', () => {
 describe('Presets panel: right-click menu', () => {
   beforeEach(() => fixtureSelection.clear());
 
-  it('offers Update, Rename, Duplicate and Delete on a preset', async () => {
+  it('offers Apply, Edit, Update, Duplicate and Delete on a preset', async () => {
     const user = userEvent.setup();
     const program = setup();
     program.on('preset.duplicate', () => makePreset('Color', 3, 'Warm copy'));
@@ -95,7 +95,7 @@ describe('Presets panel: right-click menu', () => {
       within(menu)
         .getAllByRole('menuitem')
         .map((item) => item.textContent),
-    ).toEqual(['Update from live output…', 'Rename…F2', 'Duplicate', 'Delete…']);
+    ).toEqual(['Apply', 'Edit…F2', 'Update from live output…', 'Duplicate', 'Delete…']);
     await user.click(within(menu).getByRole('menuitem', { name: 'Duplicate' }));
     await waitFor(() => expect(program.callsOf('preset.duplicate')).toHaveLength(1));
     expect(program.callsOf('preset.duplicate')[0]?.input).toEqual({
@@ -147,14 +147,14 @@ describe('Presets panel: right-click menu', () => {
     await waitFor(() => expect(program.callsOf('preset.delete')).toHaveLength(1));
   });
 
-  it('opens from the context-menu key and renames', async () => {
+  it('opens from the context-menu key and edits', async () => {
     const user = userEvent.setup();
     const program = setup();
     renderProgram(<PresetsPanel {...panelProps} />, { program });
     await user.click(await screen.findByRole('tab', { name: /^Color/ }));
     screen.getByRole('button', { name: /Warm/ }).focus();
     await user.keyboard('{ContextMenu}');
-    await user.click(await screen.findByRole('menuitem', { name: /Rename/ }));
+    await user.click(await screen.findByRole('menuitem', { name: /^Edit/ }));
     expect(await screen.findByRole('dialog', { name: 'Preset Warm' })).toBeInTheDocument();
   });
 

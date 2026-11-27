@@ -92,6 +92,18 @@ export const groupDelete = defineCommand({
   output: z.object({ groupId: groupIdSchema, deleted: z.literal(true) }),
 });
 
+export const groupDuplicate = defineCommand({
+  ...programming,
+  name: 'group.duplicate',
+  title: 'Duplicate group',
+  description:
+    'Copy a group (same members, in the same order, and color) into the lowest free group ' +
+    'number. The copy is named "<name> copy" unless `name` is given and is not shown on the 2D ' +
+    'plan, whatever the original does.',
+  input: z.object({ groupId: groupIdSchema, name: nameSchema.optional() }),
+  output: groupSchema,
+});
+
 export const groupRecord = defineCommand({
   ...programming,
   name: 'group.record',
@@ -176,6 +188,7 @@ export const groupCommands = [
   groupCreate,
   groupUpdate,
   groupDelete,
+  groupDuplicate,
   groupRecord,
   groupIconPlace,
   groupIconMove,

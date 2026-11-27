@@ -773,26 +773,6 @@
       "toggleHint": "Edit layout: move fixtures and arrange them, place unplaced fixtures, and draw and place risers, trusses, people, chairs and more. Outside this mode the plan only selects, pans and zooms.",
       "blocked": "Turn on Edit layout to move fixtures."
     },
-    "icon": {
-      "menu": {
-        "label": "Group",
-        "select": "Select fixtures",
-        "rename": "Rename…",
-        "color": "Color…",
-        "addSelected": "Add selected fixtures",
-        "removeSelected": "Remove selected fixtures",
-        "removeFromPlan": "Remove from plan",
-        "delete": "Delete group…",
-        "reason": {
-          "noSelection": "Select some fixtures first",
-          "alreadyIn": "The selected fixtures are already in this group",
-          "notIn": "None of the selected fixtures is in this group itself"
-        }
-      },
-      "rename": {
-        "title": "Rename group"
-      }
-    },
     "room": {
       "groups": {
         "select": "Select",
@@ -1180,16 +1160,13 @@
     "poolLabel": "Groups",
     "record": "Record group",
     "recordNeedsSelection": "Select some fixtures first",
-    "editMode": "Edit tiles",
-    "hint": "Tap a group to select its fixtures. Shift-tap adds them to the selection.",
-    "editHint": "Edit mode: tap a group to rename, renumber or recolor it, change what it contains (fixtures and other groups), show it on the plan, or delete it.",
+    "hint": "Tap a group to select its fixtures. Shift-tap adds them to the selection. Right-click a group (or press and hold on a touch screen) to edit, duplicate or delete it.",
     "summary": "{{selected}} fixtures selected",
     "emptyEdit": "No groups yet. Select some fixtures, then press Record group.",
     "emptyView": "There are no groups in this show's venue yet.",
     "fixtureCount_one": "{{count}} fixture",
     "fixtureCount_other": "{{count}} fixtures",
     "tapTitle": "Tap to select this group's fixtures (Shift-tap adds to the selection)",
-    "editTile": "Edit {{name}}",
     "recordTitle": "Record group",
     "recordMessage_one": "Record the {{count}} selected fixture as a group.",
     "recordMessage_other": "Record the {{count}} selected fixtures as a group.",
@@ -1237,7 +1214,27 @@
     "removeFromPlan": "Remove from plan",
     "shownOnPlan": "Group {{name}} is now on the 2D plan",
     "removedFromPlan": "Group {{name}} removed from the 2D plan",
-    "colorTitle": "Color of group {{name}}"
+    "colorTitle": "Color of group {{name}}",
+    "duplicated": "Duplicated as {{name}}",
+    "menu": {
+      "label": "Group {{name}}",
+      "select": "Select fixtures",
+      "edit": "Edit…",
+      "rename": "Rename…",
+      "renameTitle": "Rename group",
+      "color": "Color…",
+      "duplicate": "Duplicate",
+      "addSelected": "Add selected fixtures",
+      "removeSelected": "Remove selected fixtures",
+      "showOnPlan": "Show on plan",
+      "removeFromPlan": "Remove from plan",
+      "delete": "Delete…",
+      "reason": {
+        "noSelection": "Select some fixtures first",
+        "alreadyIn": "The selected fixtures are already in this group",
+        "notIn": "None of the selected fixtures is in this group itself"
+      }
+    }
   },
   "presets": {
     "panelTitle": "Presets",
@@ -1262,9 +1259,7 @@
     "needsProgrammer": "Applying and recording presets needs permission to edit fixture values.",
     "apply": "Apply",
     "record": "Record",
-    "editMode": "Edit tiles",
-    "editHint": "Edit mode: tap a preset to rename, renumber or delete it.",
-    "editTile": "Edit {{name}}",
+    "hint": "Tap a preset to apply it or pick it. Right-click a preset (or press and hold on a touch screen) to edit, update, duplicate or delete it.",
     "summary_one": "{{count}} preset",
     "summary_other": "{{count}} presets",
     "editTitle": "Preset {{name}}",
@@ -1294,8 +1289,9 @@
     "addCategory": "Add category",
     "duplicated": "Duplicated as {{name}}.",
     "menu": {
+      "apply": "Apply",
+      "edit": "Edit…",
       "update": "Update from live output…",
-      "rename": "Rename…",
       "duplicate": "Duplicate",
       "delete": "Delete…",
       "editCategory": "Edit category…",

@@ -107,6 +107,20 @@
   white-space: nowrap;
 }
 
+/* Edits go into a cue, not to Live: say so loudly enough that nobody edits the wrong thing. */
+.editsTo[data-kind='cue'] {
+  padding: var(--space-1) var(--space-3);
+  background: var(--accent-soft);
+  border-radius: 999px;
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.editsTo[data-kind='cue'][data-cue-live='true'] {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
 .selectionNames {
   color: var(--text-muted);
   font-size: var(--text-sm);
@@ -137,21 +151,35 @@
   gap: var(--space-3);
   padding: var(--space-3);
   background: var(--bg-raised);
-  border: 1px solid var(--border-strong);
+  /* The border is always there and always this wide: only its color says "has a value", so a
+     card never changes size or shape when a value is set or released. */
+  border: 2px solid var(--border-strong);
   border-radius: var(--radius-md);
 }
 
-/* Values the programmer holds: the console-style "active" highlight. */
+/* Values the programmer holds: the console-style "active" highlight (color only). */
 .sectionActive {
   border-color: var(--accent);
-  box-shadow: inset 4px 0 0 var(--accent);
 }
 
+/* The header keeps one height with and without the badge and the Release button. */
 .sectionHead {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
+  min-height: var(--control-h);
+}
+
+.sectionHead > * {
+  flex: none;
+}
+
+.sectionHead > .sectionTitle {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .sectionTitle {
@@ -164,6 +192,7 @@
 }
 
 .activeBadge {
+  white-space: nowrap;
   padding: 0 var(--space-2);
   background: var(--accent-soft);
   border-radius: 999px;
@@ -321,6 +350,8 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  /* The release button only exists while a value is held: keep the row's height the same. */
+  min-height: var(--control-h);
 }
 
 .attributeName {
