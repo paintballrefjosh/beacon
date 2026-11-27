@@ -109,15 +109,20 @@ describe('TransportSink', () => {
     );
     transport.packetsSent = 7;
     for (let i = 0; i < 7; i++) sink.frameEnd();
-    const expected = {
-      kind: 'output-stats',
-      index: 4,
-      protocol: 'sacn',
-      packetsSent: 7,
-      errors: 1,
-      lastError: 'boom',
-    };
-    expect(messages).toEqual([expected, expected]);
+    expect(messages).toHaveLength(2);
+    for (const message of messages) {
+      expect(message).toMatchObject({
+        kind: 'output-stats',
+        index: 4,
+        protocol: 'sacn',
+        packetsSent: 7,
+        errors: 1,
+        lastError: 'boom',
+      });
+      expect(Math.abs(message.at - Date.now())).toBeLessThan(5000);
+    }
+    // `frames` counts the frames the sink has seen: with `at` it gives frames per second.
+    expect(messages.map((m) => m.frames)).toEqual([3, 6]);
   });
 });
 

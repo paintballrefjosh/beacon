@@ -1,7 +1,10 @@
+import { flattenOutputStatus } from '@beacon/core';
 import type {
   CuelistRuntimeState,
   EnttecOutputStatus,
   OutputConfig,
+  OutputKind,
+  OutputStatus,
   PlaybackProgram,
   ProgramCue,
   ProgramCuelist,
@@ -105,6 +108,11 @@ export class FakeEngine implements EngineFacade {
    * `sendSinkCommand`; it may call `emitSinkMessage` (synchronously or later).
    */
   sinkCommandHandler: ((payload: unknown) => void) | undefined;
+  /**
+   * Overrides for `outputStatus()` by kind (for tests and demos): the fake engine sends nothing,
+   * so by default it reports every configured kind as sending at the configured frame rate.
+   */
+  readonly outputOverrides = new Map<OutputKind, Partial<OutputStatus>>();
   /** Connection states by Enttec output id (default: connected). */
   readonly enttecOverrides = new Map<string, Partial<EnttecOutputStatus>>();
   readonly #sinkListeners = new Set<(payload: unknown) => void>();
@@ -165,6 +173,45 @@ export class FakeEngine implements EngineFacade {
       error: null,
       ...this.enttecOverrides.get(plan.id),
     }));
+  }
+
+  outputStatus(): OutputStatus[] {
+    const config = this.appliedConfigs[this.appliedConfigs.length - 1];
+    if (!config) return [];
+    const plan = planOutputs(config);
+    const frames = config.frameRateHz;
+    const network = (kind: 'artnet' | 'sacn'): OutputStatus | null => {
+      const transports = plan.transports.filter((transport) => transport.protocol === kind);
+      if (transports.length === 0) return null;
+      const routes = transports.reduce((sum, transport) => sum + transport.routes.length, 0);
+      return {
+        kind,
+        count: transports.length,
+        state: 'sending',
+        fps: frames,
+        pps: frames * routes,
+        error: null,
+      };
+    };
+    const widgets = this.enttecStatus();
+    const usb: OutputStatus | null =
+      widgets.length === 0
+        ? null
+        : {
+            kind: 'usb',
+            count: widgets.length,
+            ...(widgets.every((widget) => widget.connected)
+              ? { state: 'sending' as const, error: null }
+              : {
+                  state: 'error' as const,
+                  error: widgets.find((widget) => widget.error)?.error ?? 'Not connected',
+                }),
+            fps: null,
+            pps: null,
+          };
+    return [usb, network('artnet'), network('sacn')]
+      .filter((status): status is OutputStatus => status !== null)
+      .map((status) => ({ ...status, ...this.outputOverrides.get(status.kind) }));
   }
 
   sendSinkCommand(payload: unknown): void {
@@ -275,6 +322,7 @@ export class FakeEngine implements EngineFacade {
       blackout: this.#blackout,
       channelOverrides: overrides,
       changes: this.#changes,
+      ...flattenOutputStatus(this.outputStatus()),
     };
   }
 

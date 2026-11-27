@@ -58,7 +58,7 @@ Work through these in order. Items that don't touch the same code can run in par
 
 - [x] **Simple Operator view**: a locked page with one cuelist, a big GO, Back, a "next cue" preview,
       and Blackout / Restore, so a volunteer can run a service without seeing setup controls
-- [ ] **Output status always visible**: a small live indicator per output (DMX, Art-Net, sACN) showing
+- [x] **Output status always visible**: a small live indicator per output (DMX, Art-Net, sACN) showing
       it is sending
 - [ ] **Automatic restore points**: save the show automatically before each service or Planning Center
       plan load, with "Restore to before this morning"

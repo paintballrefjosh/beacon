@@ -679,6 +679,28 @@ EffectInstance {
   - **USB DMX:** Enttec DMX USB Pro / Pro Mk2 (and protocol-compatible DMXking ultraDMX).
 - A network interface can be selected per protocol. Keep-alive resend is supported for static universes.
 - **Output monitor panel:** live channel values per universe, with highlighting of the fixture that owns each channel.
+- **Output status (status bar).** The status bar at the bottom of the window shows a small
+  indicator for each configured kind of output, in the order **USB DMX, Art-Net, sACN** (a kind with no
+  output configured is not shown; with none at all the bar falls back to one "Output running" item).
+  An indicator is a dot, the name and a state in words, so color is never the only signal:
+  **sending** (a green dot that blinks once a second, no blink with reduced motion; Art-Net and sACN
+  add the frame rate, "44 fps"; USB just says "Sending"), **idle** (grey dot: configured but nothing
+  goes out, the engine is stopped or starting, or no universe is routed to it) and **error** (red dot,
+  "Error", the tooltip carries the reason). It reads on the dark, dim and light themes.
+  - *Measuring.* The network sinks (in the engine worker) report cumulative `packetsSent`, `errors`
+    and `frames` with a timestamp about once a second (`output-stats`). The server keeps the latest two
+    reports per transport and derives frames and packets per second from the difference. An output is
+    `sending` when packets went out in the latest interval and its error counter did not grow, `error`
+    when the counter grew (the text is the latest failure) or when the engine could not start, and
+    `idle` otherwise, including when its reports stop for 3.5 s. A USB widget is `sending` while the
+    engine runs and the widget is connected, `error` (with the reason) when it is not.
+  - *Pushed.* The status is added to the existing `engine.stats` topic (about 1 Hz, plain scalars) as
+    `output<Kind><Field>` keys (`outputArtnetState`, `outputArtnetFps`, `outputSacnCount`, ...; kinds
+    `usb`, `artnet`, `sacn`; fields `count`, `state`, `fps`, `pps`, `error`), so no new topic or poll
+    exists and `GET /status` carries it too. `@beacon/core` has the key names and the reader.
+  - *Click.* With `output.configure` an indicator opens Setup > Output Settings; with only
+    `show.view` it opens the Output Monitor panel; for a user whose layout an Admin locked (§10.3) it
+    is a plain readout.
 
 #### 8.1.1 Art-Net devices
 Beacon keeps a live list of the Art-Net nodes on the network, shows which universe feeds each output

@@ -1,8 +1,9 @@
-import { BeaconError } from '@beacon/core';
+import { BeaconError, flattenOutputStatus } from '@beacon/core';
 import type {
   CuelistRuntimeState,
   EnttecOutputStatus,
   OutputConfig,
+  OutputStatus,
   PlaybackProgram,
   ProgramEffect,
   SlotValues,
@@ -23,6 +24,8 @@ import type {
   SlotSnapshot,
 } from './facade.js';
 import { outputUniverseCount, planOutputs } from './output-plan.js';
+import { transportStatus, usbStatus } from './output-status.js';
+import type { TransportReading } from './output-status.js';
 import type { OutputStatsMessage, TaggedEnttecMessage } from './sinks.js';
 
 /**
@@ -48,8 +51,8 @@ export interface RealEngineOptions {
 interface Running {
   host: EngineHost;
   universeCount: number;
-  /** Latest `output-stats` per transport index, reported by this host's sinks. */
-  outputs: Map<number, OutputStatsMessage>;
+  /** The two latest `output-stats` per transport index, reported by this host's sinks. */
+  outputs: Map<number, TransportReading>;
   /** Program version of this host's current slot buffer (from its `slotBuffer` event). */
   slotVersion: number;
   /** Latest `enttec-status` per Enttec output id, reported by this host's sinks. */
@@ -445,7 +448,8 @@ export class RealEngine implements EngineFacade {
     let packetsSent = 0;
     let sendErrors = 0;
     let lastSendError: string | null = null;
-    for (const o of running?.outputs.values() ?? []) {
+    for (const { cur: o } of running?.outputs.values() ?? []) {
+      if (!o) continue;
       packetsSent += o.packetsSent;
       sendErrors += o.errors;
       lastSendError = o.lastError ?? lastSendError;
@@ -475,7 +479,36 @@ export class RealEngine implements EngineFacade {
       sendErrors,
       lastSendError,
       ...enttecStats(this.enttecStatus()),
+      ...flattenOutputStatus(this.outputStatus()),
     };
+  }
+
+  /**
+   * What each kind of configured output is doing (SPEC §8.1): Art-Net and sACN from the sinks'
+   * reports (rates need the latest two), USB from the widgets' connection state. Kinds that are
+   * not configured are left out.
+   */
+  outputStatus(): OutputStatus[] {
+    const config = this.#config;
+    if (!config) return [];
+    const running = this.#running;
+    const plan = planOutputs(config, { universeCount: this.#universeCount() });
+    const context = {
+      running: running?.host.stats().running ?? false,
+      startError: this.#startError,
+      now: Date.now(),
+    };
+    const readings = (protocol: 'artnet' | 'sacn'): TransportReading[] =>
+      plan.transports.flatMap((transport, index) =>
+        transport.protocol === protocol ? [running?.outputs.get(index) ?? {}] : [],
+      );
+    const count = (protocol: 'artnet' | 'sacn'): number =>
+      plan.transports.filter((transport) => transport.protocol === protocol).length;
+    return [
+      usbStatus(this.enttecStatus(), context),
+      transportStatus('artnet', count('artnet'), readings('artnet'), context),
+      transportStatus('sacn', count('sacn'), readings('sacn'), context),
+    ].filter((status): status is OutputStatus => status !== null);
   }
 
   // ---- internals ---------------------------------------------------------------------------
@@ -571,7 +604,7 @@ export class RealEngine implements EngineFacade {
       host.setInput(mirror.sourceId, mirror.universe, mirror.data, mirror.opts);
     }
 
-    const outputs = new Map<number, OutputStatsMessage>();
+    const outputs = new Map<number, TransportReading>();
     const running: Running = {
       host,
       universeCount,
@@ -613,8 +646,9 @@ export class RealEngine implements EngineFacade {
         this.#emit({ type: 'restart', restarts, reason, downMs });
       }),
       host.on('sink', ({ payload }) => {
-        if (isOutputStats(payload)) outputs.set(payload.index, payload);
-        else if (isEnttecStatus(payload)) running.enttec.set(payload.outputId, payload);
+        if (isOutputStats(payload)) {
+          outputs.set(payload.index, { prev: outputs.get(payload.index)?.cur, cur: payload });
+        } else if (isEnttecStatus(payload)) running.enttec.set(payload.outputId, payload);
         for (const listener of [...this.#sinkListeners]) {
           try {
             listener(payload);

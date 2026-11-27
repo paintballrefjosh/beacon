@@ -577,6 +577,25 @@
       "off": "Output stopped",
       "unknown": "Output unknown"
     },
+    "outputs": {
+      "group": "Outputs",
+      "kind": {
+        "usb": "USB DMX",
+        "artnet": "Art-Net",
+        "sacn": "sACN"
+      },
+      "state": {
+        "sending": "Sending",
+        "idle": "Idle",
+        "error": "Error"
+      },
+      "fps": "{{fps}} fps",
+      "detailSending": "{{name}}: sending, {{fps}} frames per second, {{pps}} packets per second.",
+      "detailError": "{{name}}: error. {{error}}",
+      "detailState": "{{name}}: {{state}}.",
+      "openSettings": "Click to open the output settings.",
+      "openMonitor": "Click to open the output monitor."
+    },
     "engineUnknown": "Engine: waiting for data",
     "fps": "{{fps}} Hz",
     "jitter": "jitter {{ms}} ms",

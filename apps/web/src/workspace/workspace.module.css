@@ -285,6 +285,82 @@ span.bad {
   color: var(--danger);
 }
 
+/* ---- output indicators (Art-Net, sACN, USB) ------------------------------------------------ */
+
+.outputIndicator {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 22px;
+  padding: 0 var(--space-2);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font: inherit;
+  white-space: nowrap;
+}
+
+button.outputIndicator {
+  cursor: pointer;
+}
+
+button.outputIndicator:hover {
+  background: var(--bg-raised);
+  border-color: var(--border-strong);
+}
+
+button.outputIndicator:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.outputDot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--text-faint);
+}
+
+.outputDot[data-state='sending'] {
+  background: var(--ok);
+  animation: output-blink 1s ease-in-out infinite;
+}
+
+.outputDot[data-state='error'] {
+  background: var(--danger);
+}
+
+.outputName {
+  font-weight: 600;
+}
+
+.outputState {
+  color: var(--text-muted);
+}
+
+.outputState[data-state='error'] {
+  color: var(--danger);
+  font-weight: 700;
+}
+
+@keyframes output-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .outputDot[data-state='sending'] {
+    animation: none;
+  }
+}
+
 /* ---- panels ------------------------------------------------------------------------------- */
 
 .panelFrame {
