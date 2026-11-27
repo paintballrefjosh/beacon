@@ -56,7 +56,7 @@ Work through these in order. Items that don't touch the same code can run in par
 
 ## Show day
 
-- [ ] **Simple Operator view**: a locked page with one cuelist, a big GO, Back, a "next cue" preview,
+- [x] **Simple Operator view**: a locked page with one cuelist, a big GO, Back, a "next cue" preview,
       and Blackout / Restore, so a volunteer can run a service without seeing setup controls
 - [ ] **Output status always visible**: a small live indicator per output (DMX, Art-Net, sACN) showing
       it is sending

@@ -2163,6 +2163,8 @@
     "next": "Next",
     "nowLabel": "Current cue",
     "nextLabel": "Next cue",
+    "nextLook_one": "Next look: {{count}} color",
+    "nextLook_other": "Next look: {{count}} colors",
     "idle": "Not running. Press GO to start.",
     "status": {
       "idle": "Not running",

@@ -987,13 +987,20 @@ when; the change is pushed as `settings` events (`showLock`, `showLockedBy`).
 | **Timecode** | Timecode sources, triggers and the running clock |
 | **Shows** | Shows and venues: open, create, duplicate, delete |
 | **Control Surfaces** | MIDI/OSC devices with their connection status, templates, mappings and MIDI learn; the main panel of the Consoles page (§12). Needs `surfaces.configure` |
-| **Service (Operator)** | Large GO/Back, current/next cue names and notes, masters, blackout, house-light buttons, Show Lock |
+| **Service (Operator)** | Large GO/Back, the current cue (number, name, notes, fade progress) and the next cue (number, name, notes and a small look preview: a swatch for each distinct color the next cue records), masters, blackout, Restore House Look, Release All, Show Lock. Now and Next sit side by side on a wide panel, so the cue to come is in view with GO on a 1024 x 768 tablet |
 
 ### 10.3 Operator ("Sunday") Mode
 - A pre-built role layout using the **Service** panel, which is the **Custom** page of an Operator (an
   Operator starts on Custom; Consoles is hidden because they cannot configure surfaces). Where an Admin
-  locks the layout (§10.1) the Operator sees that one page only, with no page switcher. No editing
-  controls are visible.
+  locks the layout (§10.1) the Operator sees that one page only, with no page switcher, no Setup or
+  Admin menu, no Add panel and no Layout menu. No editing controls are visible, and the server
+  refuses every edit anyway (`program.edit` and the rest are not in the Operator role, §2.1). This
+  **simple Operator view** is how a volunteer runs a service: Admin > Users > "Lock this user's
+  layout" on an Operator account. The page holds one service cuelist (the lowest-numbered one that is
+  not House; a picker appears only when the show has several, and the choice is remembered in the
+  browser), a big GO and Back (at least 120 px tall), Blackout (tap again to restore), Restore House
+  Look (hold) and Release All (asks first). Space is GO and the other shortcuts keep working. Every
+  control is at least 56 px tall.
 - A panic action, **"Restore House Look"**, releases all cuelists and fires a configured house cue.
 - Confirmation prompts for destructive playback actions (Release All) are configurable.
 

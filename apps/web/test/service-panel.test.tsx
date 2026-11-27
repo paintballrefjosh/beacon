@@ -1,4 +1,4 @@
-import type { CuelistWithCues } from '@beacon/core';
+import type { CueRecord, CuelistWithCues } from '@beacon/core';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -19,7 +19,15 @@ function setup() {
     (id) => [
       makeCue(id, '1', { name: 'Welcome' }),
       makeCue(id, '2', { name: 'Song One', notes: 'Pastor walks on at the second chorus' }),
-      makeCue(id, '3', { name: 'Song Two' }),
+      makeCue(id, '3', {
+        name: 'Song Two',
+        notes: 'Haze on, band moves forward',
+        values: {
+          f1: { ColorRGB: { kind: 'color', color: { r: 1, g: 0, b: 0, whiteBoost: false } } },
+          f2: { ColorRGB: { kind: 'color', color: { r: 1, g: 0, b: 0, whiteBoost: false } } },
+          f3: { ColorRGB: { kind: 'color', color: { r: 0, g: 0, b: 1, whiteBoost: false } } },
+        } as CueRecord['values'],
+      }),
       makeCue(id, '4', { name: 'Message' }),
       makeCue(id, '5', { name: 'Closing' }),
     ],
@@ -114,6 +122,14 @@ describe('Service panel', () => {
     const next = document.querySelector('[data-role="next"]') as HTMLElement;
     expect(next).toHaveTextContent('3');
     expect(next).toHaveTextContent('Song Two');
+    // The next cue's notes and a small look preview: one swatch per distinct color.
+    expect(screen.getByText('Haze on, band moves forward')).toBeInTheDocument();
+    const look = screen.getByRole('list', { name: 'Next look: 2 colors' });
+    expect(
+      within(look)
+        .getAllByRole('listitem')
+        .map((li) => li.getAttribute('data-color')),
+    ).toEqual(['#ff0000', '#0000ff']);
     const strip = screen.getByRole('list', { name: 'Cues around the current one' });
     // previous 1, current, next 3
     expect(
