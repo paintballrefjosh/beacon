@@ -39,7 +39,10 @@ export type { ShortcutAction } from './shortcut-registry.js';
 
 const EDITABLE = 'input, textarea, select, [contenteditable=""], [contenteditable="true"]';
 const WIDGETS = 'button, a[href], [role="button"], [role="slider"], [role="application"], summary';
-const OVERLAYS = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]';
+const OVERLAYS = '[role="dialog"], [role="alertdialog"], [role="menu"]';
+// A listbox is often just a list inside a panel (the Add Fixtures results, the cue strip), so it
+// only takes the keys of a press that happens inside it, not every key on the page.
+const LISTBOX = '[role="listbox"]';
 
 /** Keys a focused widget uses itself: a shortcut on them must not steal the key from it. */
 const WIDGET_KEYS = new Set([
@@ -62,7 +65,7 @@ const WIDGET_KEYS = new Set([
 export function shortcutsAllowed(event: KeyboardEvent, bindingKeys: readonly string[]): boolean {
   if (event.defaultPrevented || event.repeat) return false;
   const target = event.target instanceof Element ? event.target : null;
-  if (target?.closest(EDITABLE)) return false;
+  if (target?.closest(EDITABLE) || target?.closest(LISTBOX)) return false;
   if ((target?.ownerDocument ?? document).querySelector(OVERLAYS)) return false;
   const usesWidgetKey = bindingKeys.some((key) => WIDGET_KEYS.has(key));
   if (usesWidgetKey && target?.closest(WIDGETS)) return false;

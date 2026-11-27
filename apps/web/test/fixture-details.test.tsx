@@ -241,16 +241,19 @@ describe('Fixture Details', () => {
       expect(address).toHaveValue('5.001');
     });
 
-    it('deletes from the top right, after a confirmation', async () => {
+    it('deletes from the bottom bar, after a confirmation', async () => {
       const user = userEvent.setup();
       const r = rig(front1, front2);
       renderSignedIn(<FixtureDetails {...panelProps} />, { rig: r });
       select(front1);
       const del = await screen.findByTestId('fixture-details-delete');
-      // In the header with the title, not in the footer with Save.
-      expect(del.closest('header')).toBe(
-        screen.getByRole('heading', { level: 2 }).closest('header'),
-      );
+      // In the footer with Revert and Save (on the left of them), not in the header.
+      const footer = screen.getByTestId('fixture-details-footer');
+      expect(footer).toContainElement(del);
+      expect(screen.getByRole('heading', { level: 2 }).closest('header')).not.toContainElement(del);
+      expect(del).toHaveClass(/danger/);
+      const order = [...footer.querySelectorAll('button')].map((b) => b.textContent);
+      expect(order).toEqual(['Delete', 'Revert', 'Save']);
       await user.click(del);
       const dialog = await screen.findByRole('dialog');
       expect(r.callsOf('fixture.delete')).toHaveLength(0);

@@ -42,7 +42,6 @@ function rowsFor(): PatchRow[] {
 interface HarnessProps {
   canEdit?: boolean;
   onEditRow?: (row: PatchRow) => void;
-  onReaddress?: () => void;
   onDeleteSelected?: () => void;
   onMove?: (row: PatchRow, universe: number, address: number) => Promise<string | null>;
   onDropPayload?: (
@@ -68,7 +67,6 @@ function Harness(props: HarnessProps) {
       }}
       canEdit={props.canEdit ?? true}
       {...(props.onEditRow ? { onEditRow: props.onEditRow } : {})}
-      {...(props.onReaddress ? { onReaddress: props.onReaddress } : {})}
       {...(props.onDeleteSelected ? { onDeleteSelected: props.onDeleteSelected } : {})}
       {...(props.onMove ? { onMove: props.onMove } : {})}
       {...(props.onDropPayload ? { onDropPayload: props.onDropPayload } : {})}
@@ -189,7 +187,7 @@ describe('PatchGrid: tabs and cells', () => {
   });
 });
 
-describe('PatchGrid: hover, selection and the selection bar', () => {
+describe('PatchGrid: hover and selection', () => {
   it('outlines every cell of a fixture while any one of them is hovered', async () => {
     const user = userEvent.setup();
     const { container } = render(<Harness />);
@@ -238,40 +236,32 @@ describe('PatchGrid: hover, selection and the selection bar', () => {
     expect(seen.at(-1)).toEqual([id(2), id(3)]);
   });
 
-  it('shows the selection bar with Re-address, Delete selected and Clear', async () => {
+  it('has no selection bar: the status line keeps the universe summary while fixtures are selected', async () => {
     const user = userEvent.setup();
-    const onReaddress = vi.fn();
-    const onDeleteSelected = vi.fn();
-    const { container } = render(
-      <Harness onReaddress={onReaddress} onDeleteSelected={onDeleteSelected} />,
-    );
-    const bar = screen.getByTestId('patch-selection-bar');
-    expect(within(bar).queryByRole('button', { name: 'Delete selected' })).toBeNull();
+    const { container } = render(<Harness onDeleteSelected={vi.fn()} />);
     await user.click(cell(container, 1));
     await user.keyboard('{Control>}');
     await user.click(cell(container, 10));
     await user.keyboard('{/Control}');
-    expect(within(bar).getByText('2 fixtures selected')).toBeInTheDocument();
-    await user.click(within(bar).getByRole('button', { name: 'Re-address…' }));
-    expect(onReaddress).toHaveBeenCalledTimes(1);
-    await user.click(within(bar).getByRole('button', { name: 'Delete selected' }));
-    expect(onDeleteSelected).toHaveBeenCalledTimes(1);
-    await user.click(within(bar).getByRole('button', { name: 'Clear' }));
-    expect(within(bar).queryByText(/selected/)).toBeNull();
-    expect(container.querySelectorAll('[data-selected]')).toHaveLength(0);
+    expect(container.querySelectorAll('[data-selected]').length).toBeGreaterThan(0);
+    const status = screen.getByTestId('patch-status-row');
+    expect(within(status).getByTestId('patch-universe-summary')).toBeInTheDocument();
+    expect(within(status).queryByRole('button')).toBeNull();
+    expect(screen.queryByText(/fixtures selected/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Delete selected' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Re-address…' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Clear' })).toBeNull();
   });
 
-  it('offers no editing in the selection bar to people who cannot edit', async () => {
+  it('Escape on a focused fixture clears the selection', async () => {
     const user = userEvent.setup();
-    const { container } = render(
-      <Harness canEdit={false} onReaddress={vi.fn()} onDeleteSelected={vi.fn()} />,
-    );
-    await user.click(cell(container, 1));
-    const bar = screen.getByTestId('patch-selection-bar');
-    expect(within(bar).getByText('1 fixture selected')).toBeInTheDocument();
-    expect(within(bar).queryByRole('button', { name: 'Re-address…' })).toBeNull();
-    expect(within(bar).queryByRole('button', { name: 'Delete selected' })).toBeNull();
-    expect(within(bar).getByRole('button', { name: 'Clear' })).toBeInTheDocument();
+    const seen: string[][] = [];
+    const { container } = render(<Harness onSelect={(ids) => seen.push(ids)} />);
+    await user.click(cell(container, 10));
+    expect(seen.at(-1)).toHaveLength(1);
+    fixtureButton(/^3 Back/).focus();
+    await user.keyboard('{Escape}');
+    expect(seen.at(-1)).toEqual([]);
   });
 
   it('clears the selection when a free address is clicked', async () => {

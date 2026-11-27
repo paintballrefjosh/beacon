@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next';
 import { useFixtures, useHistory, usePatchMap, useProfiles } from '../api/rig.js';
 import { useCan } from '../api/session.js';
 import { useRigRun } from '../api/use-rig-run.js';
+import { useBlankClick } from '../lib/blank-click.js';
 import { errorMessage } from '../lib/errors.js';
 import { buildRows } from '../lib/patch-rows.js';
 import type { PatchRow } from '../lib/patch-rows.js';
@@ -137,6 +138,11 @@ function PatchPanel() {
       toast.push({ kind: 'success', message: t('patch.deleted', { count: ids.length }) });
     });
 
+  // A click on blank space (the panel's padding, the empty part of the list or the grid) deselects.
+  const blankClick = useBlankClick(() => {
+    if (fixtureSelection.get().length > 0) fixtureSelection.clear();
+  });
+
   const doHistory = (kind: 'undo' | 'redo') =>
     guarded(async () => {
       const out = await run(kind === 'undo' ? undoCommand : redoCommand, { steps: 1 });
@@ -208,7 +214,6 @@ function PatchPanel() {
           onSelectionChange={(ids) => fixtureSelection.set(ids)}
           canEdit={canEdit}
           onEditRow={(row) => setEditId(row.id)}
-          onReaddress={() => setDialog('patch')}
           onDeleteSelected={() => setDialog('delete')}
           onMove={moveFixture}
           onDropPayload={dropPayload}
@@ -228,7 +233,13 @@ function PatchPanel() {
   }
 
   return (
-    <div className={`${panel.root} ${styles.root}`} onKeyDown={onKeyDown}>
+    <div
+      className={`${panel.root} ${styles.root}`}
+      data-blank=""
+      data-testid="patch-panel"
+      onKeyDown={onKeyDown}
+      {...blankClick}
+    >
       <div className={panel.toolbar} role="toolbar" aria-label={t('patch.toolbar')}>
         {canEdit && !noShow ? (
           <>

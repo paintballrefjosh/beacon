@@ -3970,12 +3970,6 @@
     "unpatchedChip": "Not patched ({{count}})",
     "unpatchedList": "Fixtures that are not patched",
     "unpatchedHint": "Drag one onto an address to patch it there.",
-    "selectionBar": "Selection",
-    "selected_one": "{{count}} fixture selected",
-    "selected_other": "{{count}} fixtures selected",
-    "readdress": "Re-address…",
-    "deleteSelected": "Delete selected",
-    "clear": "Clear",
     "hintEdit": "Click a fixture to select it (Ctrl or Shift for several), double-click or press Enter to edit, Delete to remove, or drag it to a new start address. Click a free address to prefill Add fixtures.",
     "hintView": "Click a fixture to select it; its details show in the Fixture Details panel. Only an administrator can change the patch."
   },

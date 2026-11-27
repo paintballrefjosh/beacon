@@ -73,7 +73,7 @@ describe('Patch page: the grid inside the Patch panel', () => {
     );
   });
 
-  it('deletes the selection from the selection bar after confirming, and undoes it', async () => {
+  it('deletes the selection from the toolbar after confirming, and undoes it', async () => {
     const user = userEvent.setup();
     const r = rig();
     r.history = { undo: [{ id: 'h1', summary: 'Delete fixtures', at: 'now' }], redo: [] };
@@ -83,8 +83,10 @@ describe('Patch page: the grid inside the Patch panel', () => {
     await user.keyboard('{Control>}');
     await user.click(cell(container, 10));
     await user.keyboard('{/Control}');
-    const bar = screen.getByTestId('patch-selection-bar');
-    await user.click(within(bar).getByRole('button', { name: 'Delete selected' }));
+    expect(screen.queryByTestId('patch-selection-bar')).toBeNull();
+    const toolbar = screen.getByRole('toolbar', { name: 'Patch tools' });
+    expect(toolbar).toHaveTextContent('2 selected');
+    await user.click(within(toolbar).getByRole('button', { name: 'Delete' }));
     const dialog = await screen.findByRole('dialog');
     expect(r.callsOf('fixture.delete')).toHaveLength(0);
     await user.click(within(dialog).getByRole('button', { name: 'Delete' }));
@@ -108,14 +110,14 @@ describe('Patch page: the grid inside the Patch panel', () => {
     expect(r.callsOf('fixture.delete')).toHaveLength(0);
   });
 
-  it('Re-address… opens the sequential patch dialog for the selection', async () => {
+  it('Patch selected… (the toolbar) opens the sequential patch dialog for the selection', async () => {
     const user = userEvent.setup();
     const { container } = renderSignedIn(<PatchPanel {...panelProps} />, { rig: rig() });
     await screen.findByTestId('patch-grid');
     await user.click(cell(container, 1));
     await user.click(
-      within(screen.getByTestId('patch-selection-bar')).getByRole('button', {
-        name: 'Re-address…',
+      within(screen.getByRole('toolbar', { name: 'Patch tools' })).getByRole('button', {
+        name: 'Patch selected…',
       }),
     );
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
@@ -207,8 +209,8 @@ describe('Patch page: the grid inside the Patch panel', () => {
     });
     await screen.findByTestId('patch-grid');
     await user.click(cell(container, 1));
-    const bar = screen.getByTestId('patch-selection-bar');
-    expect(within(bar).queryByRole('button', { name: 'Delete selected' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Patch selected…' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Add fixtures' })).toBeNull();
     await user.dblClick(cell(container, 1));
     expect(screen.queryByRole('dialog')).toBeNull();

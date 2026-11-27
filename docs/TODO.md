@@ -15,7 +15,18 @@ Work through these in order. Items that don't touch the same code can run in par
 
 ## Done, not released yet
 
-_Nothing yet._
+- [x] **Patch page: selecting and deselecting** (§10.2): the selection bar of the Patch grid
+      ("N fixtures selected, Re-address, Delete selected, Clear") is gone; the universe summary and
+      legend stay in place. Nothing was lost: the count is in the Patch toolbar and the Fixture
+      Details title, re-addressing several fixtures is the toolbar's **Patch selected...**, Delete is
+      the toolbar button, the Delete key and Fixture Details, and Clear is Esc, a click on blank
+      space or Fixture Details' **Clear selection**. **Delete** in Fixture Details moved from the
+      header to the bottom bar, lower left (danger button), same confirmation and `patch.edit`
+      gating. **Esc** clears the selection on the Patch page (also when an Add Fixtures results
+      list is on screen: a `role="listbox"` no longer blocks global shortcuts for key presses
+      outside it). A **click on blank space** (panel padding, grid gaps and margins, the empty
+      part of the list) clears it; controls, headings, scrollbars, modifier clicks and the end of a
+      drag do not
 
 ## Released in 0.0.11
 

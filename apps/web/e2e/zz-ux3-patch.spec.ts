@@ -15,7 +15,7 @@ import { dockTab } from './dock.js';
  *     names and the red overlap field work while it is open.
  *  B. The Library: the details card follows the result list however few results there are (1, 5,
  *     50); the modes are a dropdown with the channel count; one Patch fixture button.
- *  C. Fixture Details: Delete at the top right, no Edit button, staged edits applied by Save as
+ *  C. Fixture Details: Delete at the bottom left (Revert and Save at the right), no Edit button, staged edits applied by Save as
  *     ONE undo step, inline validation, and Apply / Discard / Cancel when leaving with edits.
  * Screenshots (dark and light, `ux3-` prefix) when E2E_SHOTS is set.
  *
@@ -334,7 +334,7 @@ test('A: a double-click on a free address opens the popup there, and the toolbar
   await shots(page, 'patch-page');
 });
 
-test('C: Fixture Details: Delete top right, no Edit button, staged edits saved as one undo step', async ({
+test('C: Fixture Details: Delete bottom left, no Edit button, staged edits saved as one undo step', async ({
   page,
 }) => {
   await signIn(page);
@@ -344,12 +344,12 @@ test('C: Fixture Details: Delete top right, no Edit button, staged edits saved a
   await expect(details.getByRole('heading', { level: 2 })).toContainText('Mover 1');
   await expect(details.getByRole('button', { name: /^Edit/ })).toHaveCount(0);
 
-  // Delete is in the header, at the right.
+  // Delete is in the bottom bar, on the left, on the opposite side from Save.
   const del = details.getByTestId('fixture-details-delete');
-  const detailsBox = await box(details);
   const delBox = await box(del);
-  expect(delBox.x + delBox.width).toBeGreaterThan(detailsBox.x + detailsBox.width - 60);
-  expect(delBox.y).toBeLessThan(detailsBox.y + 80);
+  const saveBox = await box(details.getByTestId('fixture-details-save'));
+  expect(delBox.x + delBox.width).toBeLessThan(saveBox.x);
+  expect(Math.abs(delBox.y - saveBox.y)).toBeLessThan(8);
 
   const save = details.getByTestId('fixture-details-save');
   await expect(save).toBeDisabled();

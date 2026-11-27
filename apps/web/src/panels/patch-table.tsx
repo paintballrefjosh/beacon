@@ -380,6 +380,7 @@ export function PatchTable(props: PatchTableProps) {
       <div
         ref={scroller}
         className={styles.scroller}
+        data-blank=""
         role="grid"
         aria-label={t('patch.tableLabel')}
         aria-multiselectable="true"
@@ -388,7 +389,11 @@ export function PatchTable(props: PatchTableProps) {
         onKeyDown={onGridKeyDown}
         onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
       >
-        <div className={styles.grid} data-actions={showEditColumn ? 'true' : undefined}>
+        <div
+          className={styles.grid}
+          data-blank=""
+          data-actions={showEditColumn ? 'true' : undefined}
+        >
           <div className={`${styles.row} ${styles.head}`} role="row" aria-rowindex={1}>
             <div role="columnheader">{t('patch.column.number')}</div>
             <div role="columnheader">{t('patch.column.name')}</div>
@@ -407,7 +412,7 @@ export function PatchTable(props: PatchTableProps) {
               </div>
             ) : null}
           </div>
-          <div style={{ height: padTop }} aria-hidden="true" />
+          <div style={{ height: padTop }} data-blank="" aria-hidden="true" />
           {visible.map((item, offset) => {
             if (item.kind === 'header') {
               return (
@@ -557,7 +562,7 @@ export function PatchTable(props: PatchTableProps) {
               </div>
             );
           })}
-          <div style={{ height: padBottom }} aria-hidden="true" />
+          <div style={{ height: padBottom }} data-blank="" aria-hidden="true" />
         </div>
       </div>
       {fixtureMenu.menu}

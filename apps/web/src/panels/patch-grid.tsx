@@ -45,9 +45,7 @@ export interface PatchGridProps {
   canEdit: boolean;
   /** Open the edit dialog for a fixture (double-click, Enter). */
   onEditRow?: (row: PatchRow) => void;
-  /** The selection bar's Re-address… */
-  onReaddress?: () => void;
-  /** Delete the selection (the Delete key and the bar's button); the caller confirms. */
+  /** Delete the selection (the Delete key); the caller confirms. */
   onDeleteSelected?: () => void;
   /**
    * Move a fixture to a new start address in the universe on screen. Resolves to a refusal
@@ -214,7 +212,6 @@ export function PatchGrid(props: PatchGridProps) {
     onSelectionChange,
     canEdit,
     onEditRow,
-    onReaddress,
     onDeleteSelected,
     onMove,
     onDropPayload,
@@ -758,9 +755,14 @@ export function PatchGrid(props: PatchGridProps) {
   const gridStyle = { '--min-cell': `${MIN_CELL}px` } as CSSProperties;
 
   return (
-    <div className={styles.root} data-testid="patch-grid">
-      <div className={styles.bar}>
-        <div role="tablist" aria-label={t('patchGrid.tabsLabel')} className={styles.tabs}>
+    <div className={styles.root} data-testid="patch-grid" data-blank="">
+      <div className={styles.bar} data-blank="">
+        <div
+          role="tablist"
+          aria-label={t('patchGrid.tabsLabel')}
+          className={styles.tabs}
+          data-blank=""
+        >
           {tabs.map((n, index) => {
             const info = perUniverse.get(n);
             return (
@@ -893,12 +895,7 @@ export function PatchGrid(props: PatchGridProps) {
         </div>
       ) : null}
 
-      <div
-        className={`${styles.statusRow} ${selection.length > 0 ? styles.statusSelected : ''}`}
-        role={selection.length > 0 ? 'region' : undefined}
-        aria-label={selection.length > 0 ? t('patchGrid.selectionBar') : undefined}
-        data-testid="patch-selection-bar"
-      >
+      <div className={styles.statusRow} data-testid="patch-status-row" data-blank="">
         {dropStatus ? (
           <span
             className={`${styles.dropStatus} ${dropStatus.ok ? styles.dropFits : styles.dropNoFit}`}
@@ -909,26 +906,6 @@ export function PatchGrid(props: PatchGridProps) {
             {dropStatus.ok ? null : <WarningIcon size={14} />}
             {dropStatus.text}
           </span>
-        ) : selection.length > 0 ? (
-          <>
-            <span className={styles.selectionCount} aria-live="polite">
-              {t('patchGrid.selected', { count: selection.length })}
-            </span>
-            <span className={styles.spacer} />
-            {canEdit && onReaddress ? (
-              <Button disabled={busy} onClick={onReaddress}>
-                {t('patchGrid.readdress')}
-              </Button>
-            ) : null}
-            {canEdit && onDeleteSelected ? (
-              <Button variant="danger" disabled={busy} onClick={onDeleteSelected}>
-                {t('patchGrid.deleteSelected')}
-              </Button>
-            ) : null}
-            <Button variant="ghost" onClick={() => onSelectionChange([])}>
-              {t('patchGrid.clear')}
-            </Button>
-          </>
         ) : (
           <>
             <span
@@ -967,7 +944,7 @@ export function PatchGrid(props: PatchGridProps) {
         )}
       </div>
 
-      <div className={styles.scroll}>
+      <div className={styles.scroll} data-blank="">
         <div
           ref={gridRef}
           id="patch-grid-panel"
@@ -975,6 +952,7 @@ export function PatchGrid(props: PatchGridProps) {
           aria-label={t('patchGrid.gridLabel', { n: universe })}
           className={styles.grid}
           style={gridStyle}
+          data-blank=""
           data-universe={universe}
           onKeyDown={onKeyDown}
           onClick={onClick}
