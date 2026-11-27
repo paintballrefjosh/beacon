@@ -13,7 +13,7 @@ Work through these in order. Items that don't touch the same code can run in par
 4. **Faster programming** (below): group icons with nesting first, then the rest.
 5. **Limits and compliance** (below): design approved (docs/design/limits.md); build in three phases.
 
-## Released in 0.0.8
+## Released in 0.0.9
 
 - [x] **Auto-save** (automatic snapshots), set up in Settings > General settings > Auto-save: on/off
       (default on), every N minutes (default 30, only if something changed), after N changes
@@ -24,6 +24,9 @@ Work through these in order. Items that don't touch the same code can run in par
 - [x] The restore point triggers are options in the new Settings > Restore points group: when Show
       Lock is turned on (now only if something changed, by default), at the start of a service (hours
       of quiet adjustable, default 2) and before a Planning Center import
+
+## Released in 0.0.8
+
 - [x] Right-click menu for selected fixtures (2D plan, Patch grid and list, Unplaced drawer, Fixture
       Details chips; Shift+F10 / context-menu key too): Copy settings, Paste, Paste special, Release,
       Home (All / Intensity / Color / Position / Beam), Highlight, Create group, Add to / Remove from
