@@ -54,6 +54,18 @@ note the version.
 
 ## Faster programming
 
+- [ ] **Group icons on the plan, like Vista**: a group is a container of fixtures that is quick to
+      select. The Groups pool panel and `group.record` already exist (§4.4). New:
+  - Each group can be placed on the 2D plan as an icon (its name and color). Moving the icon
+    doesn't move the fixtures. Like fixtures, icons move only in Edit layout.
+  - Click the icon to select the group's fixtures. Shift/Ctrl adds the group to the current
+    selection. A selected group shows which fixtures it contains.
+  - Make a group from the plan: select fixtures, then "Group" (or a shortcut) creates it and drops
+    its icon next to them.
+  - Edit a group from its icon: rename, color, add or remove the selected fixtures, change the
+    order, delete.
+  - Check Vista's behavior before designing (nested groups? does the order follow the selection
+    order? group icons in 3D?).
 - [ ] **Selection tools**: select by fixture type, odd/even, first/last half, invert; **fan** values
       (intensity, color, pan) across a selection
 - [ ] **Show carried-over values in cues**: in a cue's contents, show values carried from earlier cues
