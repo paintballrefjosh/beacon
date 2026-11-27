@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Fader } from '../src/ui/fader.js';
 
@@ -79,6 +79,111 @@ describe('Fader thumb at the ends', () => {
     render(<Fader value={0.5} label="Master" disabled onChange={onChange} />);
     const slider = layout();
     press(slider, 'pointerdown', 100, 10);
+    expect(onChange).not.toHaveBeenCalled();
+  });
+});
+
+const wheel = (init: WheelEventInit) =>
+  new WheelEvent('wheel', { bubbles: true, cancelable: true, ...init });
+
+describe('Fader nudging', () => {
+  it('arrow keys move one step; Shift is a tenth of a step and Ctrl ten steps', () => {
+    const onChange = vi.fn();
+    const onCommit = vi.fn();
+    render(<Fader value={0.5} label="Level" onChange={onChange} onCommit={onCommit} />);
+    const slider = screen.getByRole('slider');
+    fireEvent.keyDown(slider, { key: 'ArrowUp' });
+    expect(onChange).toHaveBeenLastCalledWith(0.51);
+    fireEvent.keyDown(slider, { key: 'ArrowDown' });
+    expect(onChange).toHaveBeenLastCalledWith(0.5);
+    fireEvent.keyDown(slider, { key: 'ArrowRight', shiftKey: true });
+    expect(onChange).toHaveBeenLastCalledWith(0.501);
+    fireEvent.keyDown(slider, { key: 'ArrowUp', ctrlKey: true });
+    expect(onChange).toHaveBeenLastCalledWith(0.601);
+    fireEvent.keyDown(slider, { key: 'ArrowDown', ctrlKey: true });
+    expect(onChange).toHaveBeenLastCalledWith(0.501);
+    expect(onCommit).toHaveBeenCalledTimes(5);
+  });
+
+  it('keeps counting from the last nudge when keys arrive before a re-render', () => {
+    const onChange = vi.fn();
+    render(<Fader value={0.5} label="Level" onChange={onChange} />);
+    const slider = screen.getByRole('slider');
+    fireEvent.keyDown(slider, { key: 'ArrowUp' });
+    fireEvent.keyDown(slider, { key: 'ArrowUp' });
+    fireEvent.keyDown(slider, { key: 'ArrowUp' });
+    expect(onChange.mock.calls.map((c) => c[0] as number)).toEqual([0.51, 0.52, 0.53]);
+  });
+
+  it('uses the step it is given', () => {
+    const onChange = vi.fn();
+    render(<Fader value={0.5} step={0.05} label="Level" onChange={onChange} />);
+    fireEvent.keyDown(screen.getByRole('slider'), { key: 'ArrowUp' });
+    expect(onChange).toHaveBeenLastCalledWith(0.55);
+  });
+
+  it('reports a fine value to assistive technology', () => {
+    render(<Fader value={0.501} label="Level" onChange={() => undefined} />);
+    expect(screen.getByRole('slider')).toHaveAttribute('aria-valuenow', '50.1');
+  });
+
+  it('the wheel nudges a focused fader and does not scroll the page', () => {
+    const onChange = vi.fn();
+    const onCommit = vi.fn();
+    vi.useFakeTimers();
+    try {
+      render(<Fader value={0.5} label="Level" onChange={onChange} onCommit={onCommit} />);
+      const slider = screen.getByRole('slider');
+      act(() => slider.focus());
+      const up = wheel({ deltaY: -100 });
+      slider.dispatchEvent(up);
+      expect(up.defaultPrevented).toBe(true);
+      expect(onChange).toHaveBeenLastCalledWith(0.51);
+      slider.dispatchEvent(wheel({ deltaY: 100 }));
+      expect(onChange).toHaveBeenLastCalledWith(0.5);
+      // Shift (browsers send it sideways) is fine, Ctrl is coarse.
+      slider.dispatchEvent(wheel({ deltaX: -100, shiftKey: true }));
+      expect(onChange).toHaveBeenLastCalledWith(0.501);
+      slider.dispatchEvent(wheel({ deltaY: -100, ctrlKey: true }));
+      expect(onChange).toHaveBeenLastCalledWith(0.601);
+      // The burst ends after a short pause: one commit with the last value.
+      expect(onCommit).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(200);
+      expect(onCommit).toHaveBeenCalledTimes(1);
+      expect(onCommit).toHaveBeenLastCalledWith(0.601);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('leaves the wheel to the page when the fader does not have focus', () => {
+    const onChange = vi.fn();
+    render(<Fader value={0.5} label="Level" onChange={onChange} />);
+    const slider = screen.getByRole('slider');
+    const event = wheel({ deltaY: -100 });
+    slider.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
+    expect(onChange).not.toHaveBeenCalled();
+    // After it loses focus again, the page scrolls as usual.
+    act(() => slider.focus());
+    act(() => slider.blur());
+    const later = wheel({ deltaY: -100 });
+    slider.dispatchEvent(later);
+    expect(later.defaultPrevented).toBe(false);
+  });
+
+  it('ignores the wheel when wheel is off or the fader is disabled', () => {
+    const onChange = vi.fn();
+    const { rerender } = render(
+      <Fader value={0.5} label="Level" wheel={false} onChange={onChange} />,
+    );
+    const slider = screen.getByRole('slider');
+    act(() => slider.focus());
+    const event = wheel({ deltaY: -100 });
+    slider.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
+    rerender(<Fader value={0.5} label="Level" disabled onChange={onChange} />);
+    slider.dispatchEvent(wheel({ deltaY: -100 }));
     expect(onChange).not.toHaveBeenCalled();
   });
 });

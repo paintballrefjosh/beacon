@@ -15,7 +15,18 @@ Work through these in order. Items that don't touch the same code can run in par
 
 ## Done, not released yet
 
-_Nothing yet._
+- [x] **Fan values across a selection** (§5.4): **Fan...** in the fixture right-click menu and in
+      the Fixture Controls header (two or more fixtures). Intensity, color, pan, tilt and any other
+      continuous attribute the selection shares; shapes Linear, From center, To center, in
+      selection order; From and To as percent, degrees from center for pan and tilt (when the
+      profiles state their travel) or two colors blended in linear light; a per-fixture preview;
+      Apply is one `programmer.setValues` in Live or one `cue.pasteValues` (one undo step) in a cue,
+      with the usual permission and Show Lock rules. Pure maths in `@beacon/core`
+      (`program/fan.ts`)
+- [x] **Mouse wheel and arrow keys on Fixture Controls** (§5.4): the arrow keys and, while a fader
+      has focus, the mouse wheel nudge it by 1 %; Shift is fine (0.1 %), Ctrl coarse (10 %). The
+      pan/tilt pad's arrow keys move one degree of the profile's travel. A fader only under the
+      pointer leaves the wheel to the page. A burst of nudges in a cue is one undo step
 
 ## Released in 0.0.10
 
@@ -121,13 +132,14 @@ Nothing left; see Released in 0.0.7.
 
 ## Faster programming
 
-- [ ] **Selection tools**: ~~select by fixture type, odd/even, first/last half, invert~~ (done: Select
-      in the fixture right-click menu); **fan** values (intensity, color, pan) across a selection
+- [x] **Selection tools**: ~~select by fixture type, odd/even, first/last half, invert~~ (done: Select
+      in the fixture right-click menu); ~~**fan** values (intensity, color, pan) across a selection~~
+      (done, not released yet: Fan...)
 - [ ] **Show carried-over values in cues**: in a cue's contents, show values carried from earlier cues
       dimmer than the values the cue sets itself, like Vista
 - [ ] **Previews on preset buttons**: color swatch, pan/tilt dot, intensity bar
-- [ ] **Mouse wheel and arrow keys on Fixture Controls**: scroll to nudge a value; Shift for fine
-      steps, Ctrl for coarse
+- [x] **Mouse wheel and arrow keys on Fixture Controls**: ~~scroll to nudge a value; Shift for fine
+      steps, Ctrl for coarse~~ (done, not released yet)
 
 ## Setup and confidence
 

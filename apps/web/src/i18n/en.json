@@ -1802,6 +1802,10 @@
     "intensityFader": "Intensity",
     "intensityInput": "Intensity in percent",
     "intensityInputHint": "Type a level from 0 to 100 and press Enter",
+    "fan": "Fan…",
+    "fanHint": "Spread a value across the selected fixtures, in selection order",
+    "fanNeedTwo": "Select at least two fixtures to fan",
+    "nudgeHint": "Click, then use the mouse wheel or the arrow keys: 1 step each, Shift for fine, Ctrl for coarse",
     "quickLevels": "Quick intensity levels",
     "levelFull": "Intensity full",
     "levelPercent": "Intensity {{n}} percent",
@@ -4112,6 +4116,7 @@
       "position": "Position",
       "beam": "Beam"
     },
+    "fan": "Fan…",
     "highlight": "Highlight",
     "highlightOff": "Stop highlight",
     "createGroup": "Create group…",
@@ -4149,5 +4154,45 @@
     "nothingToHome": "Nothing to set: the selected fixtures have no channels of that kind.",
     "addedToGroup": "Added {{fixtures}} to {{group}}",
     "removedFromGroup": "Removed {{fixtures}} from {{group}}"
+  },
+  "fan": {
+    "title": "Fan",
+    "description_one": "Spread a value across the selected fixture, in selection order, and write it to {{to}}.",
+    "description_other": "Spread a value across the {{count}} selected fixtures, in selection order, and write it to {{to}}.",
+    "attributeLabel": "Attribute",
+    "attribute": {
+      "intensity": "Intensity",
+      "pan": "Pan",
+      "tilt": "Tilt",
+      "color": "Color"
+    },
+    "fixturesOf_one": "{{count}} fixture",
+    "fixturesOf_other": "{{count}} fixtures",
+    "shapeLabel": "Shape",
+    "shape": {
+      "linear": "Linear",
+      "fromCenter": "From center",
+      "toCenter": "To center"
+    },
+    "shapeHint": {
+      "linear": "The first fixture gets From and the last gets To, in even steps",
+      "fromCenter": "The middle gets From and both ends get To, mirrored",
+      "toCenter": "Both ends get From and the middle gets To, mirrored"
+    },
+    "from": "From",
+    "to": "To",
+    "fromValue": "From value ({{unit}})",
+    "toValue": "To value ({{unit}})",
+    "fromColor": "From color",
+    "toColor": "To color",
+    "range": "Use a value from {{min}} to {{max}} {{unit}}.",
+    "angleNote": "Degrees from the center of travel (0° is straight ahead). Every fixture gets the same angle, however far its head can turn; a fixture that cannot reach it stops at its end.",
+    "percentTravelNote": "Percent of each fixture's travel (50% is the center). Add the head's travel range to its profile to fan in degrees.",
+    "percentNote": "Percent of the channel's range.",
+    "colorNote": "Colors are blended in linear light, the way two lamps mix, so the middle of red to blue is a bright magenta.",
+    "preview": "Preview",
+    "nothing": "The selected fixtures share nothing that can be fanned. Fan needs two or more fixtures with the same intensity, color or position control.",
+    "apply": "Apply",
+    "applied": "Fanned {{what}} across {{fixtures}} in {{to}}"
   }
 }

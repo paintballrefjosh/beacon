@@ -650,3 +650,101 @@ describe('Live tab: no recording, Copy to the cue clipboard', () => {
     expect(rig.program.callsOf('programmer.clear')).toHaveLength(0);
   });
 });
+
+describe('Programmer panel: mouse wheel, arrow keys and Fan', () => {
+  const wheel = (init: WheelEventInit) =>
+    new WheelEvent('wheel', { bubbles: true, cancelable: true, ...init });
+
+  it('arrow keys nudge the intensity of every selected fixture by 1 %, Shift 0.1 %, Ctrl 10 %', async () => {
+    const rig = setup();
+    fixtureSelection.set([rig.par1.id, rig.par2.id]);
+    renderProgram(<ProgrammerPanel {...panelProps} />, { program: rig.program });
+    const fader = await screen.findByRole('slider', { name: 'Intensity' });
+    fader.focus();
+    fireEvent.keyDown(fader, { key: 'ArrowUp' });
+    fireEvent.keyDown(fader, { key: 'ArrowUp', shiftKey: true });
+    fireEvent.keyDown(fader, { key: 'ArrowUp', ctrlKey: true });
+    await waitFor(() => expect(rig.program.callsOf('programmer.setIntensity')).toHaveLength(3));
+    const levels = rig.program.callsOf('programmer.setIntensity').map((c) => c.input['level']);
+    expect(levels).toEqual([0.01, 0.011, 0.111]);
+    expect(rig.program.callsOf('programmer.setIntensity')[0]?.input['fixtureIds']).toEqual([
+      rig.par1.id,
+      rig.par2.id,
+    ]);
+    expect(fader).toHaveAttribute('aria-valuenow', '11.1');
+  });
+
+  it('the wheel nudges only the focused fader and leaves page scrolling alone otherwise', async () => {
+    const rig = setup();
+    fixtureSelection.set([rig.par1.id]);
+    renderProgram(<ProgrammerPanel {...panelProps} />, { program: rig.program });
+    const fader = await screen.findByRole('slider', { name: 'Intensity' });
+    const passing = wheel({ deltaY: -100 });
+    fader.dispatchEvent(passing);
+    expect(passing.defaultPrevented).toBe(false);
+    expect(rig.program.callsOf('programmer.setIntensity')).toHaveLength(0);
+    act(() => fader.focus());
+    const nudge = wheel({ deltaY: -100 });
+    fader.dispatchEvent(nudge);
+    expect(nudge.defaultPrevented).toBe(true);
+    await waitFor(() => expect(rig.program.callsOf('programmer.setIntensity')).toHaveLength(1));
+    expect(rig.program.callsOf('programmer.setIntensity')[0]?.input['level']).toBe(0.01);
+  });
+
+  it('arrow keys on the pad nudge pan and tilt by a degree of the profiles travel', async () => {
+    const rig = setup();
+    const heads = fixtureProfileSchema.parse({
+      id: newId<FixtureProfileId>(),
+      manufacturer: 'Acme',
+      model: 'Head',
+      shortName: 'Head',
+      source: 'user',
+      physical: { panRangeDeg: 540, tiltRangeDeg: 270 },
+      modes: [
+        {
+          id: newId<FixtureModeId>(),
+          name: 'Std',
+          footprint: 2,
+          channels: [
+            { offset: 0, attribute: 'Pan' },
+            { offset: 1, attribute: 'Tilt' },
+          ],
+        },
+      ],
+    });
+    rig.program.rig.profiles = [heads];
+    const head = makeFixture(heads, 1);
+    rig.program.rig.fixtures = [head];
+    fixtureSelection.set([head.id]);
+    renderProgram(<ProgrammerPanel {...panelProps} />, { program: rig.program });
+    const pad = await screen.findByRole('application', { name: 'Pan and tilt pad' });
+    pad.focus();
+    // Pan right and tilt up by one degree each.
+    fireEvent.keyDown(pad, { key: 'ArrowRight' });
+    fireEvent.keyDown(pad, { key: 'ArrowUp' });
+    // Each nudge sends both axes.
+    await waitFor(() => expect(rig.program.callsOf('programmer.setAttribute')).toHaveLength(4));
+    const set = (attribute: string) =>
+      rig.program
+        .callsOf('programmer.setAttribute')
+        .filter((c) => c.input['attribute'] === attribute)
+        .at(-1)?.input['value'] as { value: number };
+    expect(set('Pan').value).toBeCloseTo(0.5 + 1 / 540, 4);
+    expect(set('Tilt').value).toBeCloseTo(0.5 + 1 / 270, 4);
+  });
+
+  it('the Fan button needs two fixtures, then opens the Fan dialog for the selection', async () => {
+    const user = userEvent.setup();
+    const rig = setup();
+    fixtureSelection.set([rig.par1.id]);
+    renderProgram(<ProgrammerPanel {...panelProps} />, { program: rig.program });
+    const fan = await screen.findByRole('button', { name: 'Fan…' });
+    expect(fan).toBeDisabled();
+    act(() => fixtureSelection.add([rig.par2.id]));
+    await waitFor(() => expect(fan).toBeEnabled());
+    await user.click(fan);
+    const dialog = await screen.findByRole('dialog', { name: 'Fan' });
+    await user.click(within(dialog).getByRole('button', { name: 'Apply' }));
+    await waitFor(() => expect(rig.program.callsOf('programmer.setValues')).toHaveLength(1));
+  });
+});

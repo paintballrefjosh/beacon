@@ -1,6 +1,6 @@
 import { programmerClear, programmerSetMode } from '@beacon/core';
 import type { ProgrammerMode } from '@beacon/core';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEditTarget } from '../api/edit-target.js';
 import { useLiveCommand } from '../api/live-command.js';
@@ -23,6 +23,7 @@ import { PositionSection } from './programmer/position.js';
 import { SectionFrame } from './programmer/section.js';
 import type { SectionProps } from './programmer/section.js';
 import styles from './programmer.module.css';
+import { FanDialog } from './fan-dialog.js';
 import { definePanel } from './panel-definition.js';
 
 const NAMES_SHOWN = 4;
@@ -49,6 +50,7 @@ function ProgrammerPanel() {
   const target = useEditTarget();
   const editingCue = target.kind !== 'live';
 
+  const [fanOpen, setFanOpen] = useState(false);
   const [mode, setModeShown] = useOptimisticValue<ProgrammerMode>(buffer?.mode ?? 'live');
 
   const fixtureById = useMemo(
@@ -167,6 +169,14 @@ function ProgrammerPanel() {
             </span>
           ) : null}
         </div>
+        <Button
+          size="touch"
+          disabled={selection.length < 2 || !target.editable}
+          title={selection.length < 2 ? t('programmer.fanNeedTwo') : t('programmer.fanHint')}
+          onClick={() => setFanOpen(true)}
+        >
+          {t('programmer.fan')}
+        </Button>
         <span
           className={styles.editsTo}
           data-testid="edits-to"
@@ -211,7 +221,9 @@ function ProgrammerPanel() {
         )}
       </div>
 
+      <p className={styles.shortcuts}>{t('programmer.nudgeHint')}</p>
       <p className={styles.shortcuts}>{t('shortcuts.help')}</p>
+      {fanOpen ? <FanDialog open onOpenChange={setFanOpen} fixtureIds={selection} /> : null}
     </div>
   );
 }
