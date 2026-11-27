@@ -1,7 +1,7 @@
 # Limits and compliance: design draft
 
-Status: **draft for approval** (2026-11-26). Nothing here is built yet. Decisions already made are
-marked *Decided*. Q1, Q2 and Q4–Q9 were answered on 2026-11-26 (see §13); Q3 is still open.
+Status: **approved** (2026-11-26). Nothing here is built yet. Decisions already made are
+marked *Decided*. All questions were answered on 2026-11-26 (see §13). Approved for the build.
 
 ## 1. What it is for
 
@@ -125,14 +125,15 @@ rule's name, so it can adjust its look rather than retry.
 
 ## 6. Values that were there before the rule
 
-Adding a rule doesn't change existing cues or presets. Recommended (Q3):
+Adding a rule doesn't change existing cues or presets by itself (decided, Q3):
 
-- Existing values that break a **restrict** rule are listed on the Compliance page with a **Fix** button
-  (admin): clamp these values, or replace a color with a chosen allowed one. A fix is one undo step.
-- Until they are fixed, they still play as recorded. The other option is to also clamp them on output
-  (an engine layer just before the masters). That guarantees the room never goes past the rule, but
-  then the cue sheet and the stage disagree. This could be offered per rule as "Hard limit (also clamp
-  output)", off by default.
+- When an admin saves a new or changed **restrict** rule, the rule editor counts the existing values
+  that break it ("12 cue and preset values break this rule") and offers:
+  - **Fix them all now**, which clamps them in one undo step;
+  - **Leave for later**, after which they play as recorded and stay on the Compliance page, each with a
+    **Fix** button.
+- Beacon never clamps on output behind the cue sheet's back, so the cue sheet and the stage always
+  agree.
 
 ## 7. Compliance page
 
@@ -217,7 +218,7 @@ viewer gets a "Limits" filter.
 2. **Colors, capabilities and presets only**:
    - color and capability rules (refuse);
    - presets only, approved presets;
-   - Fix and Accept;
+   - Fix and Accept, and "Fix them all now" when a rule is saved;
    - badges in the cue sheet and on presets.
 3. **Effects and polish**:
    - effect checking;
@@ -225,7 +226,7 @@ viewer gets a "Limits" filter.
    - the compliance badge;
    - "never these colors" rules.
 
-## 13. Decisions (2026-11-26) and the remaining question
+## 13. Decisions (2026-11-26)
 
 - **Q1. Rules live on the venue.** Every show in the venue follows them.
 - **Q2. Restrict clamps and tells you.** A value past the limit is set to the nearest allowed value
@@ -233,7 +234,7 @@ viewer gets a "Limits" filter.
   (*House lights stay readable*)". A paste or preset that was clamped gets one toast for the whole
   change. Colors and capabilities that aren't allowed are refused with a toast (there is no "nearest"
   to set them to).
-- **Q3. Open.** See below.
+- **Q3. Existing values: offer "Fix them all now" or "Leave for later"** when a rule is saved (§6). There's no output clamp.
 - **Q4. Highlight is an option on each rule:** "Highlight obeys this rule" (default on).
 - **Q5. Colors: "only these colors" in v1.** "Never these colors" can come later.
 - **Q6. Only the Admin role is exempt.** Anyone else given `limits.manage` still is bound.
@@ -241,13 +242,3 @@ viewer gets a "Limits" filter.
   set values outside the limits while the show is unlocked. The `during` field is dropped.
 - **Q8. Blackout is its own setting on a master limit,** allowed by default.
 - **Q9. Operators see the rule's name and notes** when a limit stops a change.
-
-**Q3 (open): values recorded before a rule existed.** For example, Cue 5 was recorded last month
-with the house lights at 100%. Today an admin adds the rule "house lights 40–80%". What happens when
-someone presses GO on Cue 5 on Sunday?
-- **A.** Cue 5 plays as recorded (100%). The Compliance page lists it with a Fix button.
-- **B.** Beacon holds the house lights at 80% on stage even though Cue 5 says 100%.
-- **Recommended:** when an admin saves a new rule, the rule editor says "12 existing values break this
-  rule" and offers **Fix them all now** (one undo step) or **Leave for later** (they then play as
-  recorded and stay on the Compliance page). This keeps the stage and the cue sheet in agreement, so
-  option B isn't needed.

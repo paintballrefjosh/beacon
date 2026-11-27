@@ -97,7 +97,7 @@ Work through these in order. Items that don't touch the same code can run in par
       (follows the browser multi-window testing)
 - [ ] **Tablet and phone remote page**: big touch targets for GO and a few presets
 
-## Guardrails and compliance (design draft: docs/design/limits.md)
+## Guardrails and compliance (design approved: docs/design/limits.md)
 
 - [ ] **Limits (guardrails)**: an admin sets allowed ranges per fixture, group or tag and per
       attribute, e.g. house lights intensity 40–80%, or allowed colors. Manual changes (Fixture
