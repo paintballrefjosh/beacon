@@ -127,7 +127,8 @@ const describeRig = defineTool({
       types.set(e.typeName, t);
     }
     const groups = rig.groups.map((g) => {
-      const members = rig.fixtures.filter((e) => g.fixtureIds.includes(e.fixture.id));
+      const ids = new Set(rig.groupFixtures.get(g.id) ?? []);
+      const members = rig.fixtures.filter((e) => ids.has(e.fixture.id));
       return { group: g, members };
     });
 

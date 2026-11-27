@@ -2,6 +2,8 @@ import type { PlanBackground, VenuePlan } from '@beacon/core';
 import { facing, niceScaleLength, visibleWorld, worldToScreen } from './geometry.js';
 import type { Rect, Vec2, View } from './geometry.js';
 import type { Glyph } from './glyph.js';
+import { drawGroupIcons, drawIconOutlines } from './icon-render.js';
+import type { IconsScene } from './icon-render.js';
 import { LabelCuller } from './hit-test.js';
 import { drawRoomHandles, drawRoomObjects, drawStageDecks } from './room-render.js';
 import type { RoomScene } from './room-render.js';
@@ -10,6 +12,8 @@ import type { Beam, FixtureLook } from './visual.js';
 /** Colors the canvas needs, read from the CSS design tokens so themes apply. */
 export interface PlanTheme {
   bg: string;
+  /** The raised surface (group icons). */
+  raised: string;
   stage: string;
   stageStroke: string;
   grid: string;
@@ -30,6 +34,7 @@ export interface PlanTheme {
 
 export const FALLBACK_THEME: PlanTheme = {
   bg: '#0b0e11',
+  raised: '#222a33',
   stage: '#161b21',
   stageStroke: '#3d4a58',
   grid: '#1d242c',
@@ -55,6 +60,7 @@ export function readTheme(element: Element): PlanTheme {
   };
   return {
     bg: get('--bg-sunken', FALLBACK_THEME.bg),
+    raised: get('--bg-raised', FALLBACK_THEME.raised),
     stage: get('--bg-surface', FALLBACK_THEME.stage),
     stageStroke: get('--border-strong', FALLBACK_THEME.stageStroke),
     grid: get('--border', FALLBACK_THEME.grid),
@@ -154,6 +160,8 @@ export interface Scene {
   labels: boolean;
   /** Room objects (set pieces) drawn under the fixtures; absent draws none. */
   room?: RoomScene;
+  /** Group icons, drawn over the room objects and under the fixtures; absent draws none. */
+  icons?: IconsScene;
   /** Translated texts drawn on the canvas. */
   captions: { meters: (value: string) => string };
 }
@@ -513,6 +521,8 @@ export function drawPlan(ctx: CanvasRenderingContext2D, scene: Scene): void {
     drawRoomObjects(ctx, { width, height, view, theme }, scene.room, culler);
   }
 
+  if (scene.icons) drawGroupIcons(ctx, { width, height, view, theme }, scene.icons);
+
   const margin = 60;
   const extents = new Map<string, number>();
   const visible: RenderFixture[] = [];
@@ -524,6 +534,19 @@ export function drawPlan(ctx: CanvasRenderingContext2D, scene: Scene): void {
   for (const fixture of visible) drawGlow(ctx, scene, fixture);
   for (const fixture of visible) extents.set(fixture.id, drawGlyph(ctx, scene, fixture));
   for (const fixture of visible) if (fixture.liveHeld) drawLiveMark(ctx, scene, fixture);
+  if (scene.icons) {
+    drawIconOutlines(
+      ctx,
+      { width, height, view, theme },
+      scene.icons,
+      visible.map((f) => ({
+        id: f.id,
+        x: f.x,
+        y: f.y,
+        radius: glyphRadiusPx(f.glyph, view.scale),
+      })),
+    );
+  }
 
   if (scene.labels && view.scale >= LABEL_MIN_SCALE) {
     ctx.font = `600 11px ${theme.font}`;
@@ -552,12 +575,16 @@ export function drawPlan(ctx: CanvasRenderingContext2D, scene: Scene): void {
 
   // Handles belong to a lone selection: a fixture and an object selected together have none.
   const selected = scene.fixtures.filter((f) => f.selected);
-  if (scene.room && selected.length === 0) {
+  const iconsPicked = scene.icons?.items.some((i) => i.selected && i.pickedInLayout) ?? false;
+  if (scene.room && selected.length === 0 && !iconsPicked) {
     drawRoomHandles(ctx, { width, height, view, theme }, scene.room);
   }
 
   // Rotation handle for a single selected fixture.
-  const only = selected.length === 1 && !(scene.room?.selected.size ?? 0) ? selected[0] : undefined;
+  const only =
+    selected.length === 1 && !(scene.room?.selected.size ?? 0) && !iconsPicked
+      ? selected[0]
+      : undefined;
   if (only) {
     const c = worldToScreen(view, only);
     const h = rotationHandle(view, only);

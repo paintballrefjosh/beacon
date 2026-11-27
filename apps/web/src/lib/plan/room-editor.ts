@@ -75,6 +75,16 @@ export interface RoomHost {
     /** Ids of the fixtures whose centre lies in a rectangle of screen pixels. */
     inRect(rect: Rect): string[];
   };
+  /**
+   * The group icons on the plan (Edit layout): a box select takes the icons it touches, and
+   * selecting an object on its own clears the icon selection.
+   */
+  icons?: {
+    selection(): readonly string[];
+    select(ids: string[]): void;
+    /** Ids of the icons that touch a rectangle of screen pixels. */
+    inRect(rect: Rect): string[];
+  };
   /** Something visible changed: schedule a redraw. */
   changed(): void;
   commands: RoomCommands;
@@ -122,6 +132,8 @@ type Gesture =
       base: readonly string[];
       /** The fixtures selected when the box started (kept when the box adds). */
       baseFixtures: readonly string[];
+      /** The icons selected when the box started (kept when the box adds). */
+      baseIcons?: readonly string[];
       /** A click (no drag) selects this object instead of clearing the selection. */
       pick?: string;
     };
@@ -301,7 +313,9 @@ export class RoomEditor {
     const selected = this.#selected();
     const only = selected.length === 1 ? (selected[0] as RoomObject) : undefined;
     // Handles are for a lone object: with a fixture selected as well they stay away.
-    if (!only || only.locked || (this.#host.fixtures?.selection().length ?? 0) > 0) return false;
+    const others =
+      (this.#host.fixtures?.selection().length ?? 0) + (this.#host.icons?.selection().length ?? 0);
+    if (!only || only.locked || others > 0) return false;
     const view = this.#host.view();
     const slop = e.touch ? 16 : HANDLE_PX + 2;
     // The rotation handle first: it sits outside the object.
@@ -345,6 +359,7 @@ export class RoomEditor {
         additive: e.ctrl || e.shift,
         base: this.#host.selection(),
         baseFixtures: this.#host.fixtures?.selection() ?? [],
+        baseIcons: this.#host.icons?.selection() ?? [],
       };
       return true;
     }
@@ -374,7 +389,13 @@ export class RoomEditor {
     } else if (!selected) {
       this.#host.select([hit.id]);
       this.#host.fixtures?.select([]);
-    } else if (selection.length + (this.#host.fixtures?.selection().length ?? 0) > 1) {
+      this.#host.icons?.select([]);
+    } else if (
+      selection.length +
+        (this.#host.fixtures?.selection().length ?? 0) +
+        (this.#host.icons?.selection().length ?? 0) >
+      1
+    ) {
       collapseTo = hit.id;
     }
     const chosen = new Set(this.#host.selection());
@@ -544,12 +565,20 @@ export class RoomEditor {
           const enclosed = fixtures.inRect(rect);
           fixtures.select(g.additive ? [...new Set([...g.baseFixtures, ...enclosed])] : enclosed);
         }
+        // So are the group icons the box touches.
+        const icons = this.#host.icons;
+        if (icons) {
+          const touched = icons.inRect(rect);
+          icons.select(g.additive ? [...new Set([...(g.baseIcons ?? []), ...touched])] : touched);
+        }
       } else if (g.pick) {
         this.#host.select([g.pick]);
         this.#host.fixtures?.select([]);
+        this.#host.icons?.select([]);
       } else if (!g.additive) {
         this.#host.select([]);
         this.#host.fixtures?.select([]);
+        this.#host.icons?.select([]);
       }
       this.#host.changed();
       return;

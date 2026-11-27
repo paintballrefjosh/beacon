@@ -15,6 +15,8 @@ import { applyLasso, hitTest, lassoSelect, rectFromCorners } from './hit-test.js
 import type { HitItem } from './hit-test.js';
 import type { MoveEntry, MoveSender } from './move-sender.js';
 import { glyphRadiusPx, rotationHandle } from './render.js';
+import type { IconEditor } from './icon-editor.js';
+import { groupIdOf, iconKey, isIconKey } from './icons.js';
 import type { RoomEditor, RoomPointerInput } from './room-editor.js';
 
 /** A fixture as the controller sees it. */
@@ -50,6 +52,8 @@ export interface ControllerHost {
   calibrating?(): boolean;
   /** The room object editor (room edit mode); it sees presses before and after the fixtures. */
   room?(): RoomEditor | null;
+  /** The group icons: clicked and (in Edit layout) moved with the fixtures and room objects. */
+  icons?(): IconEditor | null;
 }
 
 export interface PointerInput {
@@ -79,11 +83,15 @@ type Mode =
       base: readonly string[];
       /** The press began on this fixture: a click (no drag) selects or toggles it. */
       pick?: { id: string; toggle: boolean };
+      /** The press began on this group icon: a click (no drag) selects the group's fixtures. */
+      pickIcon?: { id: string; additive: boolean };
     }
   | {
       kind: 'drag';
       start: Vec2;
+      /** A fixture id, or an icon key (`icon:<groupId>`) when an icon is being dragged. */
       anchor: string;
+      /** The selected fixtures and, under icon keys, the selected group icons. */
       origin: PlanPoint[];
       moved: boolean;
       collapseTo: string | null;
@@ -173,6 +181,7 @@ export class PlanController {
     // A lone fixture has the handle; with a room object selected too, neither has one.
     const room = this.#host.room?.();
     if (room?.active && room.selectedCount > 0) return null;
+    if ((this.#host.icons?.()?.selectedCount ?? 0) > 0) return null;
     const item = this.effectiveItems().find((i) => i.id === id);
     if (!item) return null;
     const h = rotationHandle(this.view, item);
@@ -278,8 +287,16 @@ export class PlanController {
       return;
     }
 
+    // Group icons are drawn over the room objects and under the fixtures.
+    const icons = this.#host.icons?.() ?? null;
+    const icon = icons?.hit(point, touch) ?? null;
+    if (icons && icon) {
+      this.#pressIcon(icons, icon, e, point, settings.canEdit);
+      return;
+    }
+
     if (room?.active && room.claim(point, roomInput)) {
-      // Dragging a room object also moves the selected fixtures, by the same offset.
+      // Dragging a room object also moves the selected fixtures and icons, by the same offset.
       const fixtures = room.moving && settings.canEdit ? this.#selectedPoints() : [];
       this.#mode = { kind: 'room', fixtures, moved: false };
       return;
@@ -305,12 +322,72 @@ export class PlanController {
     };
   }
 
-  /** The selected fixtures at their current (optimistic) positions. */
+  /**
+   * The selected fixtures at their current (optimistic) positions, and (Edit layout) the
+   * selected group icons under their icon keys: everything that moves together.
+   */
   #selectedPoints(): PlanPoint[] {
     const current = new Set(this.#host.selection());
-    return this.effectiveItems()
+    const fixtures = this.effectiveItems()
       .filter((item) => current.has(item.id))
       .map((item) => ({ id: item.id, x: item.x, y: item.y }));
+    return [...fixtures, ...this.#selectedIconPoints()];
+  }
+
+  #selectedIconPoints(): PlanPoint[] {
+    const icons = this.#host.icons?.();
+    if (!icons?.active) return [];
+    const chosen = new Set(icons.selection());
+    return icons
+      .effectiveItems()
+      .filter((item) => chosen.has(item.id))
+      .map((item) => ({ id: iconKey(item.id), x: item.x, y: item.y }));
+  }
+
+  #pressIcon(icons: IconEditor, id: string, e: PointerInput, point: Vec2, canEdit: boolean): void {
+    const room = this.#host.room?.() ?? null;
+    if (!canEdit) {
+      // Outside Edit layout an icon only selects: a click selects the group's fixtures, and a
+      // drag from it draws a selection box.
+      this.#mode = {
+        kind: 'lasso',
+        start: point,
+        current: point,
+        additive: e.ctrl || e.shift,
+        base: this.#host.selection(),
+        pickIcon: { id, additive: e.shift || e.ctrl },
+      };
+      return;
+    }
+    const selection = icons.selection();
+    const selected = selection.includes(id);
+    let collapseTo: string | null = null;
+    if (e.shift || e.ctrl) {
+      // Toggle membership; a deselected icon cannot start a drag.
+      icons.select(selected ? selection.filter((x) => x !== id) : [...selection, id]);
+      if (selected) {
+        this.#mode = { kind: 'idle' };
+        return;
+      }
+    } else if (!selected) {
+      icons.select([id]);
+      this.#host.select([]);
+      room?.deselect();
+    } else if (
+      selection.length + this.#host.selection().length + (room?.active ? room.selectedCount : 0) >
+      1
+    ) {
+      collapseTo = iconKey(id);
+    }
+    this.#mode = {
+      kind: 'drag',
+      start: { x: e.x, y: e.y },
+      anchor: iconKey(id),
+      origin: this.#selectedPoints(),
+      moved: false,
+      collapseTo,
+      follow: room?.active ? room.startFollow() : false,
+    };
   }
 
   #pressFixture(id: string, e: PointerInput, point: Vec2, canEdit: boolean): void {
@@ -342,7 +419,13 @@ export class PlanController {
     } else if (!selected) {
       this.#host.select([id]);
       room?.deselect();
-    } else if (selection.length + (room?.active ? room.selectedCount : 0) > 1) {
+      this.#host.icons?.()?.deselect();
+    } else if (
+      selection.length +
+        (room?.active ? room.selectedCount : 0) +
+        (this.#host.icons?.()?.selectedCount ?? 0) >
+      1
+    ) {
       collapseTo = id;
     }
     const origin = this.#selectedPoints();
@@ -363,6 +446,7 @@ export class PlanController {
     if (!previous) {
       this.#updateHover(point, e.pointerType === 'touch');
       this.#host.room?.()?.hoverAt(point, e.pointerType === 'touch');
+      this.#host.icons?.()?.hoverAt(point, e.pointerType === 'touch');
       return;
     }
     this.#pointers.set(e.id, point);
@@ -502,6 +586,7 @@ export class PlanController {
           else if (mode.clearOnClick) {
             if (this.#host.selection().length > 0) this.#host.select([]);
             this.#host.room?.()?.deselect();
+            this.#host.icons?.()?.deselect();
           }
         }
         return;
@@ -511,8 +596,19 @@ export class PlanController {
         this.lasso = null;
         const enclosed = lassoSelect(this.#hitItems(false), rect);
         const moved = rect.maxX - rect.minX > 2 || rect.maxY - rect.minY > 2;
-        if (moved) this.#host.select(applyLasso(mode.base, enclosed, mode.additive));
-        else if (mode.pick) {
+        if (moved) {
+          this.#host.select(applyLasso(mode.base, enclosed, mode.additive));
+          // Edit layout: the box takes the icons it touches as well.
+          const icons = this.#host.icons?.();
+          if (icons?.active) {
+            const touched = icons.inRect(rect);
+            icons.select(
+              applyLasso(mode.additive ? icons.selection() : [], touched, mode.additive),
+            );
+          }
+        } else if (mode.pickIcon) {
+          this.#host.icons?.()?.activate(mode.pickIcon.id, mode.pickIcon.additive);
+        } else if (mode.pick) {
           const { id, toggle } = mode.pick;
           const next = !toggle
             ? [id]
@@ -520,7 +616,10 @@ export class PlanController {
               ? mode.base.filter((x) => x !== id)
               : [...mode.base, id];
           this.#host.select(next);
-        } else if (!mode.additive) this.#host.select([]);
+        } else if (!mode.additive) {
+          this.#host.select([]);
+          this.#host.icons?.()?.deselect();
+        }
         this.#host.changed();
         return;
       }
@@ -529,7 +628,14 @@ export class PlanController {
         if (!mode.moved) {
           room?.cancelGesture();
           if (mode.collapseTo) {
-            this.#host.select([mode.collapseTo]);
+            const icons = this.#host.icons?.();
+            if (isIconKey(mode.collapseTo)) {
+              icons?.select([groupIdOf(mode.collapseTo)]);
+              this.#host.select([]);
+            } else {
+              this.#host.select([mode.collapseTo]);
+              icons?.deselect();
+            }
             room?.deselect();
           }
           return;
@@ -575,7 +681,10 @@ export class PlanController {
   // ---- committing edits -----------------------------------------------------------------
 
   /** Show positions optimistically and queue them for sending. */
-  #applyPositions(points: readonly PlanPoint[], flushNow: boolean): void {
+  #applyPositions(all: readonly PlanPoint[], flushNow: boolean): void {
+    const icons = this.#host.icons?.();
+    const points = all.filter((p) => !isIconKey(p.id));
+    for (const p of all) if (isIconKey(p.id)) icons?.set(groupIdOf(p.id), p.x, p.y);
     const items = new Map(this.#host.items().map((i) => [i.id, i]));
     const moves: MoveEntry[] = [];
     for (const p of points) {
@@ -583,13 +692,21 @@ export class PlanController {
       this.overlay.set(p.id, { x: p.x, y: p.y, yaw: base?.yaw ?? 0 });
       moves.push({ id: p.id, position: { x: p.x, y: p.y } });
     }
-    this.#host.sender.push(moves);
+    if (moves.length > 0) this.#host.sender.push(moves);
     this.#host.changed();
-    if (flushNow) void this.#commit(points.map((p) => p.id));
+    if (flushNow) void this.#commit(all.map((p) => p.id));
   }
 
   /** Send the final state of `ids` and let their overlays settle. */
-  async #commit(ids: readonly string[]): Promise<void> {
+  async #commit(all: readonly string[]): Promise<void> {
+    // Icons go in their own command (`group.iconMove`), one per gesture.
+    const iconIds = all.filter(isIconKey).map(groupIdOf);
+    const icons = iconIds.length > 0 ? this.#host.icons?.()?.commit(iconIds) : undefined;
+    const ids = all.filter((id) => !isIconKey(id));
+    if (ids.length === 0) {
+      await icons;
+      return;
+    }
     // The final state is always sent, so a drop whose throttled updates were skipped still
     // lands. The server ignores a move that changes nothing (no undo entry, no event).
     const base = new Map(this.#host.items().map((i) => [i.id, i]));
@@ -604,7 +721,7 @@ export class PlanController {
     }
     if (moves.length > 0) this.#host.sender.push(moves);
     this.#armSettle();
-    await this.#host.sender.flush();
+    await Promise.all([this.#host.sender.flush(), icons]);
   }
 
   #armSettle(): void {
@@ -655,18 +772,26 @@ export class PlanController {
     const key = e.key;
 
     const room = this.#host.room?.() ?? null;
+    const icons = this.#host.icons?.() ?? null;
+    const iconCount = icons?.active ? icons.selectedCount : 0;
     const ctrlA = e.ctrl && key.toLowerCase() === 'a';
     const moveKey = !e.ctrl && (key in ARROWS || key === 'r' || key === 'R');
+    if (icons && iconCount > 0 && (key === 'Delete' || key === 'Backspace') && !e.ctrl) {
+      // Take the selected icons off the plan (the groups stay); selected room objects go too.
+      void icons.remove();
+      if (!(room?.active && room.selectedCount > 0)) return true;
+    }
     if (room?.active) {
       if (ctrlA) {
-        // Select all: every fixture and every room object.
+        // Select all: every fixture, every room object and every group icon.
         this.#host.select(this.#host.items().map((i) => i.id));
         room.selectAll();
+        if (icons?.active) icons.selectAll();
         return true;
       }
-      if (moveKey && settings.canEdit && selection.length > 0) {
-        // Fixtures and room objects selected together move together: the fixtures here, the
-        // room objects in the room editor (a no-op when none are selected).
+      if (moveKey && settings.canEdit && (selection.length > 0 || iconCount > 0)) {
+        // Fixtures, icons and room objects selected together move together: the fixtures and
+        // icons here, the room objects in the room editor (a no-op when none are selected).
         this.#moveKey(e, selection);
         room.key(e);
         return true;
@@ -676,15 +801,18 @@ export class PlanController {
 
     if (ctrlA) {
       this.#host.select(this.#host.items().map((i) => i.id));
+      if (icons?.active) icons.selectAll();
       return true;
     }
     if (key === 'Escape') {
-      if (this.#mode.kind === 'idle') this.#host.select([]);
-      else this.#cancelGesture(false);
+      if (this.#mode.kind === 'idle') {
+        this.#host.select([]);
+        icons?.deselect();
+      } else this.#cancelGesture(false);
       this.#host.changed();
       return true;
     }
-    if (selection.length === 0) return false;
+    if (selection.length === 0 && iconCount === 0) return false;
     if (!settings.canEdit) {
       // Nudging and turning are Edit layout actions: say so, once in a while, and do nothing.
       if (moveKey) this.#host.blocked?.();
@@ -708,6 +836,8 @@ export class PlanController {
       const items = this.effectiveItems()
         .filter((i) => chosen.has(i.id))
         .map((i) => ({ id: i.id, x: i.x, y: i.y }));
+      // Selected group icons nudge with them.
+      items.push(...this.#selectedIconPoints());
       void this.commitPositions(nudge(items, dir.x * step, dir.y * step));
       return true;
     }
@@ -715,6 +845,7 @@ export class PlanController {
       const delta = e.shift ? -ROTATE_STEP_DEG : ROTATE_STEP_DEG;
       const chosen = new Set(selection);
       const rotated = this.effectiveItems().filter((i) => chosen.has(i.id));
+      if (rotated.length === 0) return false;
       for (const item of rotated) {
         this.overlay.set(item.id, { x: item.x, y: item.y, yaw: rotateYaw(item.yaw, delta) });
       }
@@ -731,6 +862,11 @@ export class PlanController {
   /** The fixture under a point in canvas pixels, if any (a right-click, the context menu). */
   fixtureAt(point: Vec2, touch = false): string | null {
     return hitTest(this.#hitItems(touch), point);
+  }
+
+  /** The group icon under a point in canvas pixels, if any (a right-click, the context menu). */
+  iconAt(point: Vec2, touch = false): string | null {
+    return this.#host.icons?.()?.hit(point, touch) ?? null;
   }
 
   /** Where a fixture is in canvas pixels, `null` when the plan does not show it. */

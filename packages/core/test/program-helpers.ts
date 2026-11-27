@@ -129,8 +129,16 @@ export function preset(
   };
 }
 
-export function group(n: number, fixtureIds: FixtureId[]): Group {
-  return { id: tid<GroupId>('group', n), number: n, name: `Group ${n}`, fixtureIds };
+export function group(n: number, fixtureIds: FixtureId[], nested: GroupId[] = []): Group {
+  return {
+    id: tid<GroupId>('group', n),
+    number: n,
+    name: `Group ${n}`,
+    members: [
+      ...fixtureIds.map((fixtureId) => ({ fixtureId })),
+      ...nested.map((groupId) => ({ groupId })),
+    ],
+  };
 }
 
 export function cue(

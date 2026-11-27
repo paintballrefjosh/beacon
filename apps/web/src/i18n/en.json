@@ -773,6 +773,26 @@
       "toggleHint": "Edit layout: move fixtures and arrange them, place unplaced fixtures, and draw and place risers, trusses, people, chairs and more. Outside this mode the plan only selects, pans and zooms.",
       "blocked": "Turn on Edit layout to move fixtures."
     },
+    "icon": {
+      "menu": {
+        "label": "Group",
+        "select": "Select fixtures",
+        "rename": "Rename…",
+        "color": "Color…",
+        "addSelected": "Add selected fixtures",
+        "removeSelected": "Remove selected fixtures",
+        "removeFromPlan": "Remove from plan",
+        "delete": "Delete group…",
+        "reason": {
+          "noSelection": "Select some fixtures first",
+          "alreadyIn": "The selected fixtures are already in this group",
+          "notIn": "None of the selected fixtures is in this group itself"
+        }
+      },
+      "rename": {
+        "title": "Rename group"
+      }
+    },
     "room": {
       "groups": {
         "select": "Select",
@@ -823,7 +843,7 @@
         "label": "Text label. Click to place it."
       },
       "tip": {
-        "select": "Click an object or a fixture to select it; drag a selected one to move everything selected, or drag empty space to select several. Shift or Ctrl adds to the selection.",
+        "select": "Click an object, a fixture or a group icon to select it; drag a selected one to move everything selected (moving a group icon never moves its fixtures), or drag empty space to select several. Shift or Ctrl adds to the selection.",
         "drag": "Drag on the plan to draw it. Hold Shift to keep the tool; Esc to stop.",
         "place": "Click on the plan to place it. Hold Shift to keep the tool; Esc to stop.",
         "polyline": "Click each corner. Double-click or press Enter to finish; Esc cancels."
@@ -1162,7 +1182,7 @@
     "recordNeedsSelection": "Select some fixtures first",
     "editMode": "Edit tiles",
     "hint": "Tap a group to select its fixtures. Shift-tap adds them to the selection.",
-    "editHint": "Edit mode: tap a group to rename, renumber, recolor or delete it.",
+    "editHint": "Edit mode: tap a group to rename, renumber or recolor it, change what it contains (fixtures and other groups), show it on the plan, or delete it.",
     "summary": "{{selected}} fixtures selected",
     "emptyEdit": "No groups yet. Select some fixtures, then press Record group.",
     "emptyView": "There are no groups in this show's venue yet.",
@@ -1192,7 +1212,32 @@
     "delete": "Delete",
     "deleteTitle": "Delete group {{name}}?",
     "deleteMessage": "The fixtures are not affected. You can undo this.",
-    "deleted": "Deleted group {{name}}"
+    "deleted": "Deleted group {{name}}",
+    "containsGroups_one": "Contains {{count}} group",
+    "containsGroups_other": "Contains {{count}} groups",
+    "onPlan": "On plan",
+    "members": "Members",
+    "membersTitle_one": "Members ({{count}})",
+    "membersTitle_other": "Members ({{count}})",
+    "membersHint": "Selecting this group selects its fixtures and the fixtures of its groups, in this order, each once.",
+    "membersEmpty": "This group is empty. Add the selected fixtures or another group.",
+    "memberGroup": "Group",
+    "missingFixture": "(fixture no longer exists)",
+    "missingGroup": "(group no longer exists)",
+    "moveUp": "Move {{name}} up",
+    "moveDown": "Move {{name}} down",
+    "removeMember": "Remove {{name}} from this group",
+    "addGroup": "Add a group to this group",
+    "addGroupPlaceholder": "Add a group…",
+    "groupOption": "{{number}} {{name}}",
+    "noGroupsToAdd": "No other group can be added: each is already in this group, or contains it.",
+    "addSelected_one": "Add {{count}} selected fixture",
+    "addSelected_other": "Add {{count}} selected fixtures",
+    "showOnPlan": "Show on plan",
+    "removeFromPlan": "Remove from plan",
+    "shownOnPlan": "Group {{name}} is now on the 2D plan",
+    "removedFromPlan": "Group {{name}} removed from the 2D plan",
+    "colorTitle": "Color of group {{name}}"
   },
   "presets": {
     "panelTitle": "Presets",

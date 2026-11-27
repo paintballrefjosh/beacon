@@ -127,7 +127,12 @@ const programmerSchema = z.object({
   values,
 });
 const groupsSchema = z.array(
-  z.object({ id: z.string(), name: z.string(), fixtureIds: z.array(z.string()) }),
+  z.object({
+    id: z.string(),
+    name: z.string(),
+    members: z.array(z.object({ fixtureId: z.string().optional() })),
+    planIcon: z.object({ x: z.number(), y: z.number() }).optional(),
+  }),
 );
 
 interface Rig {
@@ -464,12 +469,9 @@ test('Create group from a box selection keeps the left-to-right order; Select, O
   await dialog.getByRole('button', { name: 'Record', exact: true }).click();
   await expect(page.getByText('Recorded group Stage left to right')).toBeVisible();
   const groups = await rig.admin.request('GET', '/groups', { schema: groupsSchema });
-  expect(groups.find((g) => g.name === 'Stage left to right')?.fixtureIds).toEqual([
-    rig.f2,
-    rig.f4,
-    rig.f3,
-    rig.f1,
-  ]);
+  expect(
+    groups.find((g) => g.name === 'Stage left to right')?.members.map((m) => m.fixtureId),
+  ).toEqual([rig.f2, rig.f4, rig.f3, rig.f1]);
 
   // Select, Odd: the 1st and 3rd of that order (fixtures 2 and 3).
   await rightClickFixture(page, canvas, 1);

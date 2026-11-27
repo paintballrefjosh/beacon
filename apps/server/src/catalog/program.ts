@@ -3,7 +3,7 @@ import {
   cueRecordSchema,
   cuelistRecordSchema,
   effectTemplateSchema,
-  groupSchema,
+  storedGroupSchema,
   presetCategorySchema,
   presetSchema,
 } from '@beacon/core';
@@ -63,20 +63,20 @@ export class ProgramReader {
 
   groups(): Group[] {
     return (this.venueDb.prepare('SELECT data FROM groups ORDER BY number').all() as DataRow[]).map(
-      (row) => groupSchema.parse(JSON.parse(row.data)),
+      (row) => storedGroupSchema.parse(JSON.parse(row.data)),
     );
   }
 
   group(id: string): Group | undefined {
     const row = this.venueDb.prepare('SELECT data FROM groups WHERE id = ?').get(id) as
       DataRow | undefined;
-    return row ? groupSchema.parse(JSON.parse(row.data)) : undefined;
+    return row ? storedGroupSchema.parse(JSON.parse(row.data)) : undefined;
   }
 
   groupByNumber(number: number): Group | undefined {
     const row = this.venueDb.prepare('SELECT data FROM groups WHERE number = ?').get(number) as
       DataRow | undefined;
-    return row ? groupSchema.parse(JSON.parse(row.data)) : undefined;
+    return row ? storedGroupSchema.parse(JSON.parse(row.data)) : undefined;
   }
 
   // ---- preset categories -----------------------------------------------------------------

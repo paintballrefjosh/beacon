@@ -157,13 +157,15 @@ function labelClusters(
   const covered = new Set<string>();
   const out: { label: string; group: string | null; numbers: number[] }[] = [];
   const numberOf = new Map(members.map((m) => [m.fixture.id as string, m.fixture.number]));
+  const idsOf = (g: { id: string }): string[] => rig.groupFixtures.get(g.id) ?? [];
   const candidates = rig.groups
-    .filter((g) => g.fixtureIds.length > 0 && g.fixtureIds.every((id) => inCluster.has(id)))
-    .sort((a, b) => b.fixtureIds.length - a.fixtureIds.length);
+    .filter((g) => idsOf(g).length > 0 && idsOf(g).every((id) => inCluster.has(id)))
+    .sort((a, b) => idsOf(b).length - idsOf(a).length);
   for (const g of candidates) {
-    if (g.fixtureIds.every((id) => covered.has(id))) continue;
-    const numbers = g.fixtureIds.map((id) => numberOf.get(id) as number);
-    for (const id of g.fixtureIds) covered.add(id);
+    const ids = idsOf(g);
+    if (ids.every((id) => covered.has(id))) continue;
+    const numbers = ids.map((id) => numberOf.get(id) as number);
+    for (const id of ids) covered.add(id);
     out.push({ label: `${g.name} (${rangeText(numbers)})`, group: g.name, numbers });
   }
   const rest = members.filter((m) => !covered.has(m.fixture.id as string));

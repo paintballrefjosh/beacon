@@ -3,6 +3,7 @@ import type {
   AttributeValues,
   CueRecord,
   FixtureValues,
+  Group,
   Preset,
   ShowId,
   VenueId,
@@ -214,11 +215,13 @@ export function removeFixturesFromProgramming(
 ): RemovedFromProgramming {
   const removed: RemovedFromProgramming = { groups: 0, presets: 0, cues: 0 };
 
-  const groups = s.program.groups().filter((g) => g.fixtureIds.some((id) => fixtureIds.has(id)));
+  const holds = (m: Group['members'][number]): boolean =>
+    'fixtureId' in m && fixtureIds.has(m.fixtureId);
+  const groups = s.program.groups().filter((g) => g.members.some(holds));
   s.venueWriter.putMany(
     'groups',
     groups.map((g) => ({
-      after: { ...g, fixtureIds: g.fixtureIds.filter((id) => !fixtureIds.has(id)) },
+      after: { ...g, members: g.members.filter((m) => !holds(m)) },
       before: g,
     })),
   );

@@ -1,4 +1,4 @@
-import { BeaconError, stageArea, venuePlanSchema } from '@beacon/core';
+import { BeaconError, resolveGroupFixtures, stageArea, venuePlanSchema } from '@beacon/core';
 import type {
   Fixture,
   FixtureMode,
@@ -118,6 +118,8 @@ export interface RigModel {
   plan: StageBox;
   fixtures: FixtureEntry[];
   groups: Group[];
+  /** Each group's fixture ids with nested groups expanded (group id -> fixture ids, in order). */
+  groupFixtures: Map<string, string[]>;
   presets: Preset[];
   /** The show's preset categories (their names label presets: "Worship Looks 3"). */
   presetCategories: PresetCategory[];
@@ -189,6 +191,9 @@ export function loadRig(services: Services): RigModel {
   );
   const profiles = new Map(rig.profiles().map((p) => [p.id as string, p]));
   const groups = program.groups();
+  const groupFixtures = new Map(
+    groups.map((g) => [g.id as string, resolveGroupFixtures(g.id, groups)] as const),
+  );
   const fixtures: FixtureEntry[] = rig.fixtures().map((fixture) => {
     const profile = profiles.get(fixture.profileId);
     if (!profile) throw new Error(`fixture ${fixture.number} has no profile`);
@@ -199,7 +204,7 @@ export function loadRig(services: Services): RigModel {
       profile,
       mode,
       capabilities: capabilitiesOf(mode),
-      groups: groups.filter((g) => g.fixtureIds.includes(fixture.id)),
+      groups: groups.filter((g) => groupFixtures.get(g.id)?.includes(fixture.id)),
       zone,
       where: describeZone(zone),
       typeName: `${profile.manufacturer} ${profile.model}${mode ? ` (${mode.name})` : ''}`,
@@ -211,6 +216,7 @@ export function loadRig(services: Services): RigModel {
     plan,
     fixtures,
     groups,
+    groupFixtures,
     presets: program.presets(),
     presetCategories: program.presetCategories(),
   };
@@ -289,7 +295,9 @@ export function resolveTargets(rig: RigModel, targets: readonly string[]): Resol
     // A group by exact name beats a fixture by number only when the target is not numeric.
     const group = rig.groups.find((g) => norm(g.name) === t);
     if (group) {
-      const hit = group.fixtureIds.map((id) => byId.get(id)).filter((e) => e !== undefined);
+      const hit = (rig.groupFixtures.get(group.id) ?? [])
+        .map((id) => byId.get(id))
+        .filter((e) => e !== undefined);
       add(hit);
       labels.push(
         `${group.name} (${rangeText(hit.map((e) => e.fixture.number)) || 'no fixtures'})`,
@@ -301,7 +309,9 @@ export function resolveTargets(rig: RigModel, targets: readonly string[]): Resol
       const g = rig.groups.find((x) => x.number === Number(groupNumber[1]));
       if (!g) problems.push(`no group ${groupNumber[1]}`);
       else {
-        const hit = g.fixtureIds.map((id) => byId.get(id)).filter((e) => e !== undefined);
+        const hit = (rig.groupFixtures.get(g.id) ?? [])
+          .map((id) => byId.get(id))
+          .filter((e) => e !== undefined);
         add(hit);
         labels.push(`${g.name} (${rangeText(hit.map((e) => e.fixture.number))})`);
       }
@@ -331,7 +341,9 @@ export function resolveTargets(rig: RigModel, targets: readonly string[]): Resol
     }
     const groupById = rig.groups.find((g) => g.id === raw.trim());
     if (groupById) {
-      const hit = groupById.fixtureIds.map((id) => byId.get(id)).filter((e) => e !== undefined);
+      const hit = (rig.groupFixtures.get(groupById.id) ?? [])
+        .map((id) => byId.get(id))
+        .filter((e) => e !== undefined);
       add(hit);
       labels.push(`${groupById.name} (${rangeText(hit.map((e) => e.fixture.number))})`);
       continue;

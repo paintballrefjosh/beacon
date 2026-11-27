@@ -337,7 +337,7 @@ describe('stage migration (version 7)', () => {
     old.db.close();
 
     const upgraded = open(path, VENUE_MIGRATIONS.length, dir);
-    expect(upgraded.migration).toMatchObject({ from: 6, to: 7 });
+    expect(upgraded.migration).toMatchObject({ from: 6, to: VENUE_MIGRATIONS.length });
     const [stage, upstage, audience] = objectsOf(upgraded.db);
     expect(stage).toMatchObject({
       type: 'stage',
@@ -360,7 +360,10 @@ describe('stage migration (version 7)', () => {
     upgraded.db.prepare('DELETE FROM room_objects').run();
     upgraded.db.close();
     const again = open(path, VENUE_MIGRATIONS.length, dir);
-    expect(again.migration).toMatchObject({ from: 7, to: 7 });
+    expect(again.migration).toMatchObject({
+      from: VENUE_MIGRATIONS.length,
+      to: VENUE_MIGRATIONS.length,
+    });
     expect(objectsOf(again.db)).toEqual([]);
     again.db.close();
   });

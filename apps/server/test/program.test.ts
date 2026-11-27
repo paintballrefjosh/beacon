@@ -62,6 +62,9 @@ async function roundTrip(h: Harness, mutate: () => Promise<unknown>) {
   expect(await state(h)).toEqual(after);
 }
 
+const fixtureMembers = (...ids: (string | undefined)[]) =>
+  ids.map((fixtureId) => ({ fixtureId: fixtureId as string }));
+
 describe('groups', () => {
   it('creates groups with automatic numbers, ordered fixtures and a color', async () => {
     const { h, ids } = await rig();
@@ -71,9 +74,9 @@ describe('groups', () => {
       color: '#ff8800',
     });
     expect(a).toMatchObject({ number: 1, name: 'Front', color: '#ff8800' });
-    expect(a.fixtureIds).toEqual([ids[2], ids[0]]);
+    expect(a.members).toEqual(fixtureMembers(ids[2], ids[0]));
     const b = await h.ok<Group>('group.create', {});
-    expect(b).toMatchObject({ number: 2, name: 'Group 2', fixtureIds: [] });
+    expect(b).toMatchObject({ number: 2, name: 'Group 2', members: [] });
     const c = await h.ok<Group>('group.create', { number: 10, name: 'Back' });
     expect(c.number).toBe(10);
     expect((await h.get<Group[]>('/groups')).body.map((g) => g.number)).toEqual([1, 2, 10]);
@@ -101,7 +104,11 @@ describe('groups', () => {
       color: null,
       fixtureIds: [ids[1], ids[0]],
     });
-    expect(updated).toMatchObject({ name: 'Alpha', number: 5, fixtureIds: [ids[1], ids[0]] });
+    expect(updated).toMatchObject({
+      name: 'Alpha',
+      number: 5,
+      members: fixtureMembers(ids[1], ids[0]),
+    });
     expect(updated.color).toBeUndefined();
     expect((await h.run('group.update', { groupId: b.id, number: 5 })).status).toBe(409);
     expect((await h.run('group.update', { groupId: crypto.randomUUID() })).status).toBe(404);
@@ -123,14 +130,17 @@ describe('groups', () => {
     });
     expect(byNumber.created).toBe(false);
     expect(byNumber.group).toMatchObject({ id: first.group.id, name: 'Wash', color: '#00ff00' });
-    expect(byNumber.group.fixtureIds).toEqual([ids[2]]);
+    expect(byNumber.group.members).toEqual(fixtureMembers(ids[2]));
 
     const byId = await h.ok<{ group: Group; created: boolean }>('group.record', {
       groupId: first.group.id,
       fixtureIds: [ids[1], ids[0]],
       name: 'Renamed',
     });
-    expect(byId.group).toMatchObject({ name: 'Renamed', fixtureIds: [ids[1], ids[0]] });
+    expect(byId.group).toMatchObject({
+      name: 'Renamed',
+      members: fixtureMembers(ids[1], ids[0]),
+    });
 
     const fresh = await h.ok<{ group: Group; created: boolean }>('group.record', {
       number: 7,
@@ -896,7 +906,7 @@ describe('fixture.delete keeps the programming consistent', () => {
     await h.ok('fixture.delete', { ids: [f0, f1] });
     const after = await state(h);
     expect(after.fixtures.map((f) => f.id)).toEqual([f2]);
-    expect(after.groups.map((g) => g.fixtureIds)).toEqual([[f2], [f2]]);
+    expect(after.groups.map((g) => g.members)).toEqual([fixtureMembers(f2), fixtureMembers(f2)]);
     expect(
       after.presets.filter((p) => p.name !== 'House Lights').map((p) => p.values.byFixture),
     ).toEqual([{}, {}]);

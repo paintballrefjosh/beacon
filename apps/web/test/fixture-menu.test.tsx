@@ -441,7 +441,7 @@ describe('groups', () => {
     ];
     rig.program.on('group.update', (input) => ({
       ...rig.program.groups.find((g) => g.id === input['groupId']),
-      fixtureIds: input['fixtureIds'],
+      members: input['members'],
     }));
   }
 
@@ -458,7 +458,7 @@ describe('groups', () => {
     await waitFor(() => expect(rig.program.callsOf('group.update')).toHaveLength(1));
     expect(rig.program.callsOf('group.update')[0]?.input).toEqual({
       groupId: rig.program.groups[0]?.id,
-      fixtureIds: [a, rig.fixtures[1]?.id, c],
+      members: [a, rig.fixtures[1]?.id, c].map((fixtureId) => ({ fixtureId })),
     });
     expect(await screen.findByText('Added 1 fixture to Front')).toBeVisible();
   });
@@ -477,8 +477,43 @@ describe('groups', () => {
     await waitFor(() => expect(rig.program.callsOf('group.update')).toHaveLength(1));
     expect(rig.program.callsOf('group.update')[0]?.input).toEqual({
       groupId: rig.program.groups[1]?.id,
-      fixtureIds: [],
+      members: [],
     });
+  });
+
+  it("with nested groups the menu acts on a group's own fixtures only", async () => {
+    const user = userEvent.setup();
+    const rig = setup();
+    withGroups(rig);
+    const [a, b, c] = rig.fixtures.map((f) => f.id);
+    const front = rig.program.groups[0];
+    // "Wide" holds fixture c directly and the group Front (fixtures a and b).
+    rig.program.groups = [
+      ...rig.program.groups,
+      {
+        ...makeGroup(4, 'Wide', [c] as never),
+        members: [{ fixtureId: c }, { groupId: front?.id }],
+      } as never,
+    ];
+    mount(rig);
+    // Fixture a is only inside Front, which is inside Wide: Wide does not list it itself.
+    fixtureSelection.set([a ?? '']);
+    fireEvent.contextMenu(await screen.findByTestId('row-1'));
+    await user.click(await item('Remove from group'));
+    expect(await item('1 · Front')).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: '4 · Wide' })).not.toBeInTheDocument();
+    await user.keyboard('{Escape}{Escape}');
+    // Adding a to Wide appends it as a fixture member after the group, keeping the group.
+    fixtureSelection.set([a ?? '']);
+    fireEvent.contextMenu(await screen.findByTestId('row-1'));
+    await user.click(await item('Add to group'));
+    await user.click(await item('4 · Wide'));
+    await waitFor(() => expect(rig.program.callsOf('group.update')).toHaveLength(1));
+    expect(rig.program.callsOf('group.update')[0]?.input).toEqual({
+      groupId: rig.program.groups[3]?.id,
+      members: [{ fixtureId: c }, { groupId: front?.id }, { fixtureId: a }],
+    });
+    expect(b).toBeDefined();
   });
 
   it('Create group opens the Record group dialog for the selection', async () => {
