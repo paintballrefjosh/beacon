@@ -265,6 +265,8 @@ test('M9 exit: the 3D room render matches a programmed cue in Live and Preview',
   await split(page, 'Looks', '3D Visualizer', 'right');
   await page.getByRole('tab', { name: '3D Visualizer' }).click();
 
+  // A cuelist tab previews its first cue, so look at the output from the Live tab first.
+  await cuelistTab(page, 'Live').click();
   const root = page.getByTestId('visualizer3d');
   await expect(root).toHaveAttribute('data-ready', 'true');
   await expect(page.getByTestId('visualizer3d-summary')).toHaveText('8 fixtures, 0 on');
@@ -274,6 +276,9 @@ test('M9 exit: the 3D room render matches a programmed cue in Live and Preview',
   // Focus the cuelist so the Cue Sheet (and Preview) know which cues exist.
   await cuelistTab(page, 'Looks').click();
   await expect(page.locator('[role="row"][data-number="2"]')).toBeVisible();
+  // The cuelist tab shows its first cue; the Live section looks at the output.
+  await cuelistTab(page, 'Live').click();
+  await expect(page.getByTestId('viz-view-label')).toHaveText('On stage');
 
   // ---- Live: GO cue 1 -----------------------------------------------------------------------
   await client.rawCommand('cuelist.go', { cuelistId: list.id });
@@ -322,6 +327,7 @@ test('M9 exit: the 3D room render matches a programmed cue in Live and Preview',
   expect(isNear(live[MOVER_BASE + 1] ?? 0, Math.round((0.5 + 30 / 270) * 255), 1)).toBe(true);
 
   // ---- Preview: focus cue 2 without GO --------------------------------------------------------
+  await cuelistTab(page, 'Looks').click();
   await page.locator('[role="row"][data-number="2"]').getByRole('gridcell').first().click();
   await expect(page.getByTestId('viz-view-label')).toHaveText(
     'Cue 2 Blue half · Looks — not on stage',
@@ -337,10 +343,10 @@ test('M9 exit: the 3D room render matches a programmed cue in Live and Preview',
   }
   await expect.poll(async () => (await fixtureNo(page, 7)).beamAngleDeg).toBeCloseTo(40, 0);
   for (const n of MOVERS) {
-    const f = await fixtureNo(page, n);
-    expect(f.panDeg).toBeCloseTo(0, 0);
-    expect(f.tiltDeg).toBeCloseTo(0, 0);
-    expect(f.visible).toBe(true);
+    // The heads ease toward the previewed aim, so wait for them to settle.
+    await expect.poll(async () => (await fixtureNo(page, n)).panDeg).toBeCloseTo(0, 0);
+    await expect.poll(async () => (await fixtureNo(page, n)).tiltDeg).toBeCloseTo(0, 0);
+    expect((await fixtureNo(page, n)).visible).toBe(true);
   }
   const blueSpot = await sample(page, 1);
   expect(blueSpot).not.toBeNull();

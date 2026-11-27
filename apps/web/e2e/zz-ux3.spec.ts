@@ -413,7 +413,8 @@ test('Fixture Controls warns while Live holds the selected fixtures, and release
   await split(page, 'Worship Set', '2D Plan', 'right');
   await split(page, 'Fixture Controls', 'Worship Set', 'bottom');
   await dockTab(page, '2D Plan').first().click();
-  await cuelistTab(page, 'Worship Set').click();
+  // A cuelist tab edits its first cue, so start on the Live tab.
+  await cuelistTab(page, 'Live').click();
 
   // The two placed fixtures (the LED Par dropped from the Library has no place on the plan yet).
   const fixtures = (await admin.request('GET', '/fixtures', { schema: idList })).slice(0, 2);
@@ -440,6 +441,7 @@ test('Fixture Controls warns while Live holds the selected fixtures, and release
   await expect(page.getByTestId('edits-to')).toHaveText('→ Live');
 
   // Select cue 3: the plan previews it, Fixture Controls warns, the marks stay.
+  await cuelistTab(page, 'Worship Set').click();
   await row('3').getByRole('gridcell').first().click();
   await expect(page.getByTestId('edits-to')).toHaveText('→ Cue 3');
   await expect(card).toBeVisible();
@@ -482,7 +484,8 @@ test('the warning card does not animate when the person prefers reduced motion',
   await split(page, 'Worship Set', '2D Plan', 'right');
   await split(page, 'Fixture Controls', 'Worship Set', 'bottom');
   await dockTab(page, '2D Plan').first().click();
-  await cuelistTab(page, 'Worship Set').click();
+  // Hold the fixtures in Live first, then go to the cuelist.
+  await cuelistTab(page, 'Live').click();
   const plan = page.getByLabel('2D plan of the stage');
   await plan.click({ position: { x: 5, y: 5 } });
   await plan.press('Control+a');
@@ -490,6 +493,7 @@ test('the warning card does not animate when the person prefers reduced motion',
     .getByRole('region', { name: 'Intensity' })
     .getByRole('button', { name: 'Intensity 25 percent' })
     .click();
+  await cuelistTab(page, 'Worship Set').click();
   await page.locator('[role="row"][data-number="3"]').getByRole('gridcell').first().click();
   const card = page.getByTestId('live-holds-card');
   await expect(card).toBeVisible();

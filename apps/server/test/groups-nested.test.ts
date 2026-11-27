@@ -166,6 +166,47 @@ describe('nested groups', () => {
   });
 });
 
+describe('duplicating a group', () => {
+  it('copies members and color to the next free number, off the plan, in one undo step', async () => {
+    const { h, ids, child, parent } = await nested();
+    await h.ok('group.update', { groupId: parent.id, color: '#336699' });
+    await h.ok('group.iconPlace', { groupId: parent.id, x: 2, y: 3 });
+    const before = await groups(h);
+    const copy = await h.ok<Group>('group.duplicate', { groupId: parent.id });
+    expect(copy.id).not.toBe(parent.id);
+    expect(copy.name).toBe('Parent copy');
+    expect(copy.number).toBe(Math.max(...before.map((g) => g.number)) + 1);
+    expect(copy.color).toBe('#336699');
+    expect(copy.members).toEqual([
+      { fixtureId: ids[0] },
+      { groupId: child.id },
+      { fixtureId: ids[1] },
+    ]);
+    expect(copy.planIcon).toBeUndefined();
+    // The original keeps its icon.
+    expect((await groups(h)).find((g) => g.id === parent.id)?.planIcon).toEqual({ x: 2, y: 3 });
+    await h.ok('undo');
+    expect(await groups(h)).toEqual(before);
+    await h.ok('redo');
+    expect((await groups(h)).find((g) => g.id === copy.id)?.name).toBe('Parent copy');
+  });
+
+  it('takes a name, fills a gap in the numbers, and refuses unknown groups and missing rights', async () => {
+    const { h, child, parent } = await nested();
+    const named = await h.ok<Group>('group.duplicate', { groupId: child.id, name: 'Wash' });
+    expect(named.name).toBe('Wash');
+    await h.ok('group.update', { groupId: named.id, number: 7 });
+    // The lowest free number is used again.
+    const next = await h.ok<Group>('group.duplicate', { groupId: parent.id });
+    expect(next.number).toBe(3);
+    expect((await h.run('group.duplicate', { groupId: crypto.randomUUID() })).status).toBe(404);
+    const op = { cookie: h.operator.cookie };
+    expect((await h.run('group.duplicate', { groupId: parent.id }, op)).status).toBe(403);
+    const prog = { cookie: h.programmer.cookie };
+    expect((await h.run('group.duplicate', { groupId: parent.id }, prog)).status).toBe(200);
+  });
+});
+
 describe('group icons on the plan', () => {
   it('places, moves and removes an icon, each undoable', async () => {
     const { h, parent } = await nested();

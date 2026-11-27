@@ -266,6 +266,8 @@ test('Fan intensity from the right-click menu follows the box-select order, in L
 }) => {
   test.setTimeout(120_000);
   const canvas = await openWorkspace(page);
+  // A cuelist tab edits its first cue; this test is about Live.
+  await cuelistTab(page, 'Live').click();
   await boxSelectAll(page, canvas);
   await rightClickFixture(page, canvas, 1);
   await menuItem(page, /^Fan/).click();
@@ -301,6 +303,7 @@ test('Fan intensity from the right-click menu follows the box-select order, in L
 test('Fan pan in degrees and color, from the Fixture Controls button', async ({ page }) => {
   test.setTimeout(120_000);
   const canvas = await openWorkspace(page);
+  await cuelistTab(page, 'Live').click();
   await boxSelectAll(page, canvas);
   const fixtureControls = page.getByRole('button', { name: 'Fan…' });
   await fixtureControls.click();
@@ -375,6 +378,7 @@ test('the arrow keys and the wheel nudge a focused fader; Shift is fine, Ctrl is
 }) => {
   test.setTimeout(120_000);
   const canvas = await openWorkspace(page);
+  await cuelistTab(page, 'Live').click();
   await boxSelectAll(page, canvas);
   await expect(page.getByTestId('edits-to')).toHaveText('→ Live');
   const fader = page.getByRole('slider', { name: 'Intensity' });

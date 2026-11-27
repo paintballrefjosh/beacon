@@ -393,7 +393,8 @@ describe('column help', () => {
     await user.click(
       within(screen.getByRole('columnheader', { name: 'Fade' })).getByRole('button'),
     );
-    expect(screen.getByText('3 cues, 0 selected')).toBeInTheDocument();
+    // Only the first cue is selected (the tab's default), nothing else is.
+    expect(screen.getByText('3 cues, 1 selected')).toBeInTheDocument();
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   });
 });

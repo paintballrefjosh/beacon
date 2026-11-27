@@ -33,7 +33,7 @@ import { flushSelectionSync } from '../state/selection-sync.js';
 import { ContextMenu } from '../ui/context-menu.js';
 import type { ContextMenuItem } from '../ui/context-menu.js';
 import { BRIEF_TOAST_MS, useToast } from '../ui/toast.js';
-import { RecordGroupDialog } from './groups.js';
+import { RecordGroupDialog } from './group-dialogs.js';
 import { useOpenPanel } from './open-panel.js';
 import { FanDialog } from './fan-dialog.js';
 import { PasteSpecialDialog } from './paste-special-dialog.js';

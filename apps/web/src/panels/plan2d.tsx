@@ -1,10 +1,8 @@
 import {
   BeaconError,
   fixtureMove,
-  groupDelete,
   groupIconMove,
   groupIconRemove,
-  groupUpdate,
   roomCreate,
   roomDelete,
   roomMove,
@@ -31,7 +29,7 @@ import {
 } from '../api/rig-queries.js';
 import { useHistory } from '../api/rig.js';
 import { useGroupIcons } from '../api/group-icons.js';
-import { useGroups, useProgramAction, useProgramRun } from '../api/program.js';
+import { useGroups } from '../api/program.js';
 import { usePlanLooks } from '../api/plan-looks.js';
 import { useLiveHeldIds } from '../api/live-holds.js';
 import { useCan, useClient } from '../api/session.js';
@@ -46,7 +44,7 @@ import { isUnplaced } from '../lib/plan/glyph.js';
 import type { MoveEntry } from '../lib/plan/move-sender.js';
 import { applyMovesToFixtures, rigKeys } from '../lib/rig-cache.js';
 import { queryKeys } from '../lib/changes.js';
-import { groupFixtures, holdsFixture, withFixtures, withoutFixtures } from '../lib/groups.js';
+import { groupFixtures } from '../lib/groups.js';
 import type { PlanIconItem } from '../lib/plan/icons.js';
 import { stageArea } from '../lib/plan/framing.js';
 import { roomClipboard } from '../state/room-clipboard.js';
@@ -55,7 +53,7 @@ import { fixtureSelection, useFixtureSelection } from '../state/selection.js';
 import { Button } from '../ui/button.js';
 import { ContextMenu } from '../ui/context-menu.js';
 import type { ContextMenuItem } from '../ui/context-menu.js';
-import { ConfirmDialog, PromptDialog } from '../ui/dialog.js';
+import { PromptDialog } from '../ui/dialog.js';
 import { LiveHeldChip } from '../ui/live-held-chip.js';
 import { useToast } from '../ui/toast.js';
 import panel from '../ui/panel.module.css';
@@ -81,7 +79,7 @@ import { RoomPalette } from './plan/room-palette.js';
 import { RoomPanel } from './plan/room-panel.js';
 import { UnplacedDrawer } from './plan/unplaced-drawer.js';
 import { useFixtureMenu } from './fixture-menu.js';
-import { GroupColorDialog } from './groups.js';
+import { useGroupMenu } from './group-menu.js';
 import { definePanel } from './panel-definition.js';
 import styles from './plan2d.module.css';
 
@@ -126,10 +124,6 @@ function Plan2dPanel() {
   // Group icons: picked in Edit layout, the menu of one, and the dialogs it opens.
   const [iconSelection, setIconSelection] = useState<string[]>([]);
   const [iconMenu, setIconMenu] = useState<{ x: number; y: number; id: string } | null>(null);
-  const [iconDialog, setIconDialog] = useState<{
-    kind: 'rename' | 'color' | 'delete';
-    group: Group;
-  } | null>(null);
   const layoutActive = layoutMode && hasEdit;
   // Losing the right to edit leaves Edit layout.
   useEffect(() => {
@@ -223,8 +217,6 @@ function Plan2dPanel() {
 
   // ---- group icons ---------------------------------------------------------------------------
   const groupsQuery = useGroups();
-  const runProgram = useProgramRun();
-  const programAction = useProgramAction();
   const groupList = useMemo<readonly Group[]>(
     () => (Array.isArray(groupsQuery.data) ? groupsQuery.data : []),
     [groupsQuery.data],
@@ -291,6 +283,11 @@ function Plan2dPanel() {
     [queryClient, t, toast],
   );
   /** Select a group's fixtures (Shift or Ctrl adds them to the selection). */
+  // The menu of a group icon is the Groups panel's tile menu (one list, one set of dialogs).
+  const groupMenu = useGroupMenu({
+    onRemovedFromPlan: (id) => setIconSelection((current) => current.filter((x) => x !== id)),
+  });
+  const iconMenuGroup = iconMenu ? groupList.find((g) => g.id === iconMenu.id) : undefined;
   const selectGroup = useCallback(
     (id: string, additive: boolean) => {
       const group = groupList.find((g) => g.id === id);
@@ -483,119 +480,6 @@ function Plan2dPanel() {
         onSelect: () => void editor.setLocked(ids, !locked),
       },
     ];
-  };
-
-  /** The right-click menu of a group icon (SPEC §10.2). */
-  const iconMenuItems = (id: string): ContextMenuItem[] => {
-    const group = groupList.find((g) => g.id === id);
-    if (!group) return [];
-    const editGroups = can('program.edit');
-    const chosen = [...selection];
-    const addable = chosen.filter((f) => !holdsFixture(group, f));
-    const removable = chosen.filter((f) => holdsFixture(group, f));
-    const fixturesText = (n: number): string => t('fixtureClip.fixtureCount', { count: n });
-    const items: ContextMenuItem[] = [
-      {
-        id: 'select',
-        label: t('plan.icon.menu.select'),
-        onSelect: () => selectGroup(group.id, false),
-      },
-    ];
-    if (editGroups) {
-      items.push(
-        {
-          id: 'rename',
-          label: t('plan.icon.menu.rename'),
-          separatorBefore: true,
-          onSelect: () => setIconDialog({ kind: 'rename', group }),
-        },
-        {
-          id: 'color',
-          label: t('plan.icon.menu.color'),
-          onSelect: () => setIconDialog({ kind: 'color', group }),
-        },
-        {
-          id: 'add',
-          label: t('plan.icon.menu.addSelected'),
-          separatorBefore: true,
-          ...(addable.length === 0
-            ? {
-                disabled: true,
-                title: t(
-                  chosen.length === 0
-                    ? 'plan.icon.menu.reason.noSelection'
-                    : 'plan.icon.menu.reason.alreadyIn',
-                ),
-              }
-            : {}),
-          onSelect: () => {
-            void programAction(groupUpdate, {
-              groupId: group.id,
-              members: withFixtures(group, addable),
-            }).then((out) => {
-              if (out) {
-                toast.push({
-                  kind: 'success',
-                  message: t('fixtureMenu.addedToGroup', {
-                    fixtures: fixturesText(addable.length),
-                    group: group.name,
-                  }),
-                });
-              }
-            });
-          },
-        },
-        {
-          id: 'remove',
-          label: t('plan.icon.menu.removeSelected'),
-          ...(removable.length === 0
-            ? {
-                disabled: true,
-                title: t(
-                  chosen.length === 0
-                    ? 'plan.icon.menu.reason.noSelection'
-                    : 'plan.icon.menu.reason.notIn',
-                ),
-              }
-            : {}),
-          onSelect: () => {
-            void programAction(groupUpdate, {
-              groupId: group.id,
-              members: withoutFixtures(group, new Set(removable)),
-            }).then((out) => {
-              if (out) {
-                toast.push({
-                  kind: 'success',
-                  message: t('fixtureMenu.removedFromGroup', {
-                    fixtures: fixturesText(removable.length),
-                    group: group.name,
-                  }),
-                });
-              }
-            });
-          },
-        },
-      );
-    }
-    if (hasEdit) {
-      items.push({
-        id: 'plan',
-        label: t('plan.icon.menu.removeFromPlan'),
-        separatorBefore: true,
-        onSelect: () => {
-          setIconSelection((current) => current.filter((x) => x !== group.id));
-          groupIcons.remove([group.id]).catch(onIconError);
-        },
-      });
-    }
-    if (editGroups) {
-      items.push({
-        id: 'delete',
-        label: t('plan.icon.menu.delete'),
-        onSelect: () => setIconDialog({ kind: 'delete', group }),
-      });
-    }
-    return items;
   };
 
   const applyPlan = useCallback(
@@ -1022,54 +906,12 @@ function Plan2dPanel() {
         <ContextMenu
           x={iconMenu.x}
           y={iconMenu.y}
-          label={t('plan.icon.menu.label')}
-          items={iconMenuItems(iconMenu.id)}
+          label={t('groups.menu.label', { name: iconMenuGroup?.name ?? '' })}
+          items={iconMenuGroup ? groupMenu.itemsFor(iconMenuGroup) : []}
           onClose={() => setIconMenu(null)}
         />
       ) : null}
-      <PromptDialog
-        open={iconDialog?.kind === 'rename'}
-        onOpenChange={(open) => {
-          if (!open) setIconDialog(null);
-        }}
-        title={t('plan.icon.rename.title')}
-        label={t('groups.name')}
-        initialValue={iconDialog?.group.name ?? ''}
-        confirmLabel={t('plan.icon.menu.rename')}
-        onSubmit={(name) => {
-          const group = iconDialog?.group;
-          setIconDialog(null);
-          if (group && name.trim() !== '' && name.trim() !== group.name) {
-            void programAction(groupUpdate, { groupId: group.id, name: name.trim() });
-          }
-        }}
-      />
-      <GroupColorDialog
-        group={iconDialog?.kind === 'color' ? iconDialog.group : null}
-        onClose={() => setIconDialog(null)}
-      />
-      <ConfirmDialog
-        open={iconDialog?.kind === 'delete'}
-        onOpenChange={(open) => {
-          if (!open) setIconDialog(null);
-        }}
-        title={t('groups.deleteTitle', { name: iconDialog?.group.name ?? '' })}
-        message={t('groups.deleteMessage')}
-        confirmLabel={t('groups.delete')}
-        danger
-        onConfirm={() => {
-          const group = iconDialog?.group;
-          setIconDialog(null);
-          if (!group) return;
-          runProgram(groupDelete, { groupId: group.id })
-            .then(() =>
-              toast.push({ kind: 'success', message: t('groups.deleted', { name: group.name }) }),
-            )
-            .catch((error: unknown) =>
-              toast.push({ kind: 'error', message: errorMessage(t, error) }),
-            );
-        }}
-      />
+      {groupMenu.dialogs}
       <PromptDialog
         open={renaming !== null}
         onOpenChange={(open) => {

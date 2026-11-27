@@ -1,6 +1,7 @@
 import { fixtureProfileSchema, newId, venuePlanSchema } from '@beacon/core';
 import type { FixtureModeId, FixtureProfileId } from '@beacon/core';
 import { act, fireEvent, renderHook, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   cueEditFromProgrammerCall,
@@ -305,10 +306,13 @@ const programmerCalls = (program: FakeProgram) =>
   program.calls.filter((c) => c.name.startsWith('programmer.'));
 
 describe('editing the selected cue from the Programmer', () => {
-  it('without a cue selected the controls edit the programmer, as before', async () => {
+  it('on the Live tab the controls edit the programmer, as before', async () => {
+    const user = userEvent.setup();
     const { program, f1, ui } = setup();
     renderProgram(ui, { program });
     await screen.findByRole('grid', { name: 'Cues' });
+    await user.click(screen.getByRole('tab', { name: /Live/ }));
+    await waitFor(() => expect(screen.queryByRole('grid', { name: 'Cues' })).toBeNull());
     act(() => fixtureSelection.set([f1.id]));
     expect(new Set(bannerTexts())).toEqual(new Set(['Live']));
     expect(screen.queryByTestId('edit-target-back')).not.toBeInTheDocument();
@@ -318,6 +322,47 @@ describe('editing the selected cue from the Programmer', () => {
     expect(cueCalls(program)).toHaveLength(0);
     // The plan shows the stage: nothing else is being shown.
     expect(planView()).toHaveAttribute('data-state', 'stage');
+  });
+
+  it('a cuelist tab with no cue selected selects its first cue and edits go into it', async () => {
+    const { program, f1, ui } = setup();
+    renderProgram(ui, { program });
+    await screen.findByRole('grid', { name: 'Cues' });
+    act(() => fixtureSelection.set([f1.id]));
+    await waitFor(() =>
+      expect(new Set(bannerTexts())).toEqual(new Set(['Editing Cue 1 · Worship Set (not live)'])),
+    );
+    expect(screen.getByTestId('edits-to')).toHaveTextContent('→ Cue 1');
+    expect(screen.getByTestId('edits-to')).toHaveAttribute('data-kind', 'cue');
+    expect(row('1')).toHaveAttribute('aria-selected', 'true');
+    await screen.findByRole('region', { name: 'Color' });
+    fireEvent.click(swatch('Red'));
+    await waitFor(() => expect(cueCalls(program)).toHaveLength(1));
+    expect(cueCalls(program)[0]?.input['cueId']).toBe(program.cuelists[0]?.cues[0]?.id);
+    expect(program.callsOf('programmer.setColor')).toHaveLength(0);
+  });
+
+  it('keeps a cue that is already focused, and leaves an empty cuelist on Live', async () => {
+    const { program, f1, ui } = setup();
+    const list = program.cuelists[0];
+    cueFocus.focusCue(list?.id ?? '', list?.cues[1]?.id ?? '');
+    const first = renderProgram(ui, { program });
+    await screen.findByRole('grid', { name: 'Cues' });
+    act(() => fixtureSelection.set([f1.id]));
+    await waitFor(() =>
+      expect(new Set(bannerTexts())).toEqual(new Set(['Editing Cue 5 · Worship Set (not live)'])),
+    );
+    first.unmount();
+
+    editTarget.reset();
+    cueFocus.clear();
+    const empty = setup();
+    empty.program.cuelists = [makeCuelist(1, 'Empty', () => [])];
+    renderProgram(empty.ui, { program: empty.program });
+    fireEvent.click(await screen.findByRole('tab', { name: /Empty/ }));
+    await screen.findByText('This cuelist has no cues yet.');
+    act(() => fixtureSelection.set([empty.f1.id]));
+    expect(new Set(bannerTexts())).toEqual(new Set(['Live']));
   });
 
   it('a selected cue takes the edits, the plan previews it and the programmer stays untouched', async () => {
@@ -533,8 +578,9 @@ describe('the Live-is-holding warning in Fixture Controls', () => {
     renderProgram(ui, { program });
     await screen.findByRole('grid', { name: 'Cues' });
     act(() => fixtureSelection.set([f1.id, f2.id]));
-    // Editing Live itself: nothing to warn about.
-    expect(screen.queryByTestId('live-holds-card')).not.toBeInTheDocument();
+    // The tab opens on its first cue: Live holds both fixtures, so the card is already there,
+    // and it names that cue until another one is picked.
+    expect(await screen.findByTestId('live-holds-card')).toHaveTextContent('Changes to Cue 1');
     fireEvent.click(row('5'));
     const card = await screen.findByTestId('live-holds-card');
     expect(card).toHaveTextContent(

@@ -1,11 +1,12 @@
 import { newId } from '@beacon/core';
 import type { FixtureId } from '@beacon/core';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PanelProps } from '../src/panels/panel-definition.js';
 import { presetsPanel } from '../src/panels/presets.js';
 import { fixtureSelection } from '../src/state/selection.js';
+import { LONG_PRESS_MS } from '../src/ui/long-press.js';
 import { FakeProgram, makeCue, makeCuelist, makePreset, renderProgram } from './program-helpers.js';
 
 const PresetsPanel = presetsPanel.component;
@@ -32,6 +33,12 @@ function setup() {
     }),
   ];
   return program;
+}
+
+/** Right-click a preset tile and pick Edit… from its menu. */
+async function editTile(user: ReturnType<typeof userEvent.setup>, name: RegExp): Promise<void> {
+  await user.pointer({ keys: '[MouseRight]', target: screen.getByRole('button', { name }) });
+  await user.click(await screen.findByRole('menuitem', { name: /^Edit…/ }));
 }
 
 describe('Presets panel', () => {
@@ -169,13 +176,12 @@ describe('Presets panel', () => {
     expect(apply).toBeDisabled();
   });
 
-  it('renames and renumbers a preset in edit mode', async () => {
+  it('renames and renumbers a preset from its menu', async () => {
     const user = userEvent.setup();
     const program = setup();
     renderProgram(<PresetsPanel {...panelProps} />, { program });
     await user.click(await screen.findByRole('tab', { name: /^Color/ }));
-    await user.click(screen.getByRole('button', { name: 'Edit tiles' }));
-    await user.click(screen.getByRole('button', { name: /Warm/ }));
+    await editTile(user, /Warm/);
     const dialog = await screen.findByRole('dialog');
     expect(dialog).toHaveTextContent('Color preset, stored in the Show.');
     const name = within(dialog).getByLabelText('Name');
@@ -213,8 +219,7 @@ describe('Presets panel', () => {
     }));
     renderProgram(<PresetsPanel {...panelProps} />, { program });
     await user.click(await screen.findByRole('tab', { name: /^Color/ }));
-    await user.click(screen.getByRole('button', { name: 'Edit tiles' }));
-    await user.click(screen.getByRole('button', { name: /Warm/ }));
+    await editTile(user, /Warm/);
     await user.click(
       within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }),
     );
@@ -244,8 +249,7 @@ describe('Presets panel', () => {
     }));
     renderProgram(<PresetsPanel {...panelProps} />, { program });
     await user.click(await screen.findByRole('tab', { name: /^Color/ }));
-    await user.click(screen.getByRole('button', { name: 'Edit tiles' }));
-    await user.click(screen.getByRole('button', { name: /Blue/ }));
+    await editTile(user, /Blue/);
     await user.click(
       within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }),
     );
@@ -263,9 +267,70 @@ describe('Presets panel', () => {
     ).toBeInTheDocument();
   });
 
-  it('hides editing from someone who cannot program', async () => {
+  it('has no Edit tiles button, and no menu for someone who cannot program', async () => {
+    const user = userEvent.setup();
     renderProgram(<PresetsPanel {...panelProps} />, { program: setup(), role: 'operator' });
+    await user.click(await screen.findByRole('tab', { name: /^Color/ }));
+    expect(screen.queryByRole('button', { name: 'Edit tiles' })).not.toBeInTheDocument();
+    await user.pointer({
+      keys: '[MouseRight]',
+      target: screen.getByRole('button', { name: /Warm/ }),
+    });
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+
+  it('has no Edit tiles button for someone who can program either', async () => {
+    renderProgram(<PresetsPanel {...panelProps} />, { program: setup() });
     await screen.findByRole('tab', { name: /^Color/ });
     expect(screen.queryByRole('button', { name: 'Edit tiles' })).not.toBeInTheDocument();
+  });
+
+  it('Apply in the tile menu says why it cannot run, then applies the preset', async () => {
+    const user = userEvent.setup();
+    const program = setup();
+    renderProgram(<PresetsPanel {...panelProps} />, { program });
+    await screen.findByRole('button', { name: /Full/ });
+    const full = screen.getByRole('button', { name: /Full/ });
+    await user.pointer({ keys: '[MouseRight]', target: full });
+    let apply = await screen.findByRole('menuitem', { name: 'Apply' });
+    // No fixtures are selected.
+    expect(apply).toHaveAttribute('aria-disabled', 'true');
+    expect(apply).toHaveAttribute('title', 'Select fixtures first, then apply the preset.');
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
+
+    fixtureSelection.set([f]);
+    await user.pointer({ keys: '[MouseRight]', target: full });
+    apply = await screen.findByRole('menuitem', { name: 'Apply' });
+    await waitFor(() => expect(apply).not.toHaveAttribute('aria-disabled'));
+    await user.click(apply);
+    await waitFor(() => expect(program.callsOf('programmer.applyPreset')).toHaveLength(1));
+    expect(program.callsOf('programmer.applyPreset')[0]?.input).toEqual({
+      presetId: program.presets[0]?.id,
+      fixtureIds: [f],
+    });
+  });
+
+  it('a long press on a tile opens the menu and does not apply or pick it', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      renderProgram(<PresetsPanel {...panelProps} />, { program: setup() });
+      const full = await screen.findByRole('button', { name: /Full/ });
+      fireEvent.pointerDown(full, {
+        pointerType: 'touch',
+        isPrimary: true,
+        clientX: 4,
+        clientY: 4,
+      });
+      act(() => {
+        vi.advanceTimersByTime(LONG_PRESS_MS + 10);
+      });
+      expect(await screen.findByRole('menu', { name: 'Preset Full' })).toBeInTheDocument();
+      fireEvent.pointerUp(full, { pointerType: 'touch' });
+      fireEvent.click(full);
+      expect(full).toHaveAttribute('aria-pressed', 'false');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

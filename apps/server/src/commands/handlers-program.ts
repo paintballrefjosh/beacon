@@ -8,6 +8,7 @@ import {
   effectUpdate,
   groupCreate,
   groupDelete,
+  groupDuplicate,
   groupIconMove,
   groupIconPlace,
   groupIconRemove,
@@ -371,6 +372,23 @@ export function registerProgramHandlers(registry: CommandRegistry<ServerContext>
     });
     ctx.recorder.summary = `Deleted ${groupLabel(group)}`;
     return { groupId: group.id, deleted: true as const };
+  });
+
+  registry.register(groupDuplicate, (input, ctx) => {
+    const s = openProgramSession(ctx);
+    const source = requireGroup(s, input.groupId);
+    const number = lowestFreeNumber(s.program.groups().map((g) => g.number));
+    // The copy is a new group: no plan icon, same members and color.
+    const { planIcon: _icon, ...rest } = structuredClone(source);
+    const copy = groupSchema.parse({
+      ...rest,
+      id: newId<GroupId>(),
+      number,
+      name: input.name ?? `${source.name} copy`.slice(0, 200),
+    });
+    s.atomic(() => s.venueWriter.put('groups', copy, null));
+    ctx.recorder.summary = `Duplicated ${groupLabel(source)} as ${groupLabel(copy)}`;
+    return copy;
   });
 
   registry.register(groupRecord, (input, ctx) => {

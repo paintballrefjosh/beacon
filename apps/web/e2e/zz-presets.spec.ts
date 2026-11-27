@@ -10,7 +10,7 @@ import { z } from 'zod';
 /**
  * Presets: recording from the live output (selected or all fixtures, with the value types
  * ticked), the grand master not scaling what is recorded, the right-click menu on a preset
- * (Update, Rename, Duplicate, Delete) and the custom categories (add, record into, delete and
+ * (Apply, Edit, Update, Duplicate, Delete) and the custom categories (add, record into, delete and
  * move). Screenshots (dark and light, 1366x768) when E2E_SHOTS is set.
  *
  * Own server with the real engine on E2E_PORT + 13.
@@ -288,8 +288,9 @@ test('Presets: record from the live output, the right-click menu and custom cate
   await tile.click({ button: 'right' });
   const menu = page.getByRole('menu', { name: 'Preset Live full' });
   await expect(menu.getByRole('menuitem')).toHaveText([
+    'Apply',
+    'Edit…F2',
     'Update from live output…',
-    'Rename…F2',
     'Duplicate',
     'Delete…',
   ]);
@@ -302,10 +303,10 @@ test('Presets: record from the live output, the right-click menu and custom cate
   expect(copy.values).toEqual(liveFull.values);
   expect(copy.number).not.toBe(liveFull.number);
 
-  // Rename from the keyboard (Shift+F10 opens the same menu).
+  // Edit (rename) from the keyboard (Shift+F10 opens the same menu).
   await page.getByRole('button', { name: /Live full copy/ }).focus();
   await page.keyboard.press('Shift+F10');
-  await page.getByRole('menuitem', { name: /Rename/ }).click();
+  await page.getByRole('menuitem', { name: /^Edit/ }).click();
   await dialog().getByLabel('Name', { exact: true }).fill('Renamed');
   await dialog().getByRole('button', { name: 'Save' }).click();
   await expect(page.getByRole('button', { name: /Renamed/ })).toBeVisible();

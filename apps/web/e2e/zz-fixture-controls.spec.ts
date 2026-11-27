@@ -158,6 +158,8 @@ test('Fixture Controls: no console buttons or banner, typed intensity, no horizo
   for (const name of ['Prev', 'Next', 'Highlight', 'Deselect', 'Blind']) {
     await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0);
   }
+  // The 2D page may open on a cuelist tab, which edits its first cue: edit Live here.
+  await page.getByRole('tab', { name: /^Live/ }).click();
   await expect(page.getByTestId('edits-to')).toHaveText('→ Live');
   // The plan says what it shows: the stage, as nothing else is being edited.
   await expect(page.getByTestId('plan-view-label')).toHaveText('On stage');

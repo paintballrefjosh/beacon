@@ -217,6 +217,19 @@ export function CueSheetView(props: CueSheetViewProps) {
     });
   }, [focus.cueId, cueById]);
 
+  // A cuelist tab that comes to the front with no cue selected selects its first cue, so the
+  // edit target is that cue ("→ Cue 1") and not Live (SPEC §5.4). It runs once per visit: later
+  // changes to the selection are the user's, and a cue already focused elsewhere is kept.
+  const defaulted = useRef(false);
+  useEffect(() => {
+    if (defaulted.current || !cuelist.data) return;
+    defaulted.current = true;
+    const first = cuelist.data.cues[0];
+    if (!first || selection.length > 0) return;
+    if (focus.cuelistId === cuelistId && focus.cueId && cueById.has(focus.cueId)) return;
+    selectRows([first.id]);
+  }, [cuelist.data]);
+
   // The selected rows are the edit target of the value controls (2D Plan, Programmer, ...):
   // exactly one cue means edits go into it. Leaving the tab hands the target back.
   useEffect(() => {

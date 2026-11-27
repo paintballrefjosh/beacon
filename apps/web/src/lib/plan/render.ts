@@ -313,13 +313,8 @@ function drawGlow(ctx: CanvasRenderingContext2D, scene: Scene, fixture: RenderFi
   ctx.globalAlpha = 0.55 * look.glow;
   traceBody(ctx, c, fixture, radius, view.scale, radius * 0.9 * look.glow + 2);
   ctx.fill();
-  if (isPaleOnStage(scene, look)) {
-    // A pale halo vanishes on a pale stage: ring it so the lit area still reads.
-    ctx.globalAlpha = 0.5;
-    ctx.strokeStyle = scene.theme.fixtureOutline;
-    ctx.lineWidth = 1;
-    ctx.stroke();
-  }
+  // No ring, whatever the color: the halo is only the glow, and the body's own outline (in the
+  // contrast color for a low-contrast color) is what keeps the fixture readable.
   ctx.restore();
 }
 
@@ -331,15 +326,16 @@ function drawBeam(
   beam: Beam,
   look: FixtureLook,
   stroke: string,
-  outline: string | null,
+  outline: string,
 ): void {
   const f = facing(beam.angleDeg);
   const length = radius * (1.15 + 2.6 * beam.reach);
   const tip = { x: c.x + f.x * length, y: c.y - f.y * length };
   ctx.save();
   ctx.lineCap = 'round';
-  if (look.alpha > 0 && outline) {
-    // Dark underlay: a pale beam on a pale stage still shows its edges.
+  if (look.alpha > 0) {
+    // The body's outline color (strong for a low-contrast color), on every lit beam alike, so a
+    // beam never looks different only because of its color.
     ctx.strokeStyle = outline;
     ctx.lineWidth = Math.max(2.5, radius * 0.55) + 3;
     ctx.beginPath();
@@ -365,7 +361,7 @@ function drawBeam(
   ctx.beginPath();
   ctx.arc(tip.x, tip.y, Math.max(2, radius * 0.2), 0, Math.PI * 2);
   ctx.fill();
-  if (look.alpha > 0 && outline) {
+  if (look.alpha > 0) {
     ctx.strokeStyle = outline;
     ctx.lineWidth = 1.5;
     ctx.stroke();
@@ -382,8 +378,12 @@ function drawGlyph(ctx: CanvasRenderingContext2D, scene: Scene, fixture: RenderF
   const lit = look !== undefined && look.alpha > 0;
   const pale = isPaleOnStage(scene, look);
   ctx.fillStyle = theme.fixtureFill;
-  ctx.strokeStyle = selected ? theme.accent : pale ? theme.fixtureOutline : theme.fixtureStroke;
-  ctx.lineWidth = selected ? 2.5 : pale ? 2 : 1.5;
+  // One outline for every fixture: the width never depends on the color (1.5 px, 2.5 px when
+  // selected). A color too close to the stage's only changes the outline's color, to the strong
+  // text color, so the fixture still reads.
+  const outline = selected ? theme.accent : pale ? theme.fixtureOutline : theme.fixtureStroke;
+  ctx.strokeStyle = outline;
+  ctx.lineWidth = selected ? 2.5 : 1.5;
 
   if (selected) {
     ctx.save();
@@ -438,7 +438,15 @@ function drawGlyph(ctx: CanvasRenderingContext2D, scene: Scene, fixture: RenderF
   const mark = selected ? theme.accent : theme.fixtureStroke;
   if (glyph.kind === 'moving') {
     if (look && fixture.beam) {
-      drawBeam(ctx, c, radius, fixture.beam, look, mark, pale ? theme.fixtureOutline : null);
+      drawBeam(
+        ctx,
+        c,
+        radius,
+        fixture.beam,
+        look,
+        mark,
+        pale ? theme.fixtureOutline : theme.fixtureStroke,
+      );
       ctx.fillStyle = mark;
       ctx.beginPath();
       ctx.arc(c.x, c.y, Math.max(1.5, radius * 0.22), 0, Math.PI * 2);

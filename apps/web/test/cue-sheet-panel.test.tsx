@@ -51,7 +51,9 @@ describe('Cue Sheet panel', () => {
     expect(screen.getByRole('combobox', { name: 'Trigger of cue 3' })).toHaveValue('follow');
     expect(cellOf('3', 'wait')).toHaveTextContent('4 s');
     expect(cellOf('1', 'wait')).toHaveTextContent('—');
-    expect(screen.getByText('3 cues, 0 selected')).toBeInTheDocument();
+    // The first cue is selected when the tab opens with nothing selected (SPEC §5.4).
+    expect(screen.getByText('3 cues, 1 selected')).toBeInTheDocument();
+    expect(row('1')).toHaveAttribute('aria-selected', 'true');
   });
 
   it('follows the cuelist focused in the Cuelists panel', async () => {
@@ -197,7 +199,7 @@ describe('Cue Sheet panel', () => {
     program.on('cue.create', () => created);
     renderProgram(<CueSheetPanel {...panelProps} />, { program });
     await screen.findByRole('grid', { name: 'Cues' });
-    expect(screen.getByRole('button', { name: 'Insert after' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Insert after' })).toBeEnabled();
 
     await user.click(screen.getByRole('button', { name: 'Add cue' }));
     await waitFor(() => expect(program.callsOf('cue.create')).toHaveLength(1));
