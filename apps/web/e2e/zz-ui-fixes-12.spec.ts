@@ -260,7 +260,9 @@ test.describe('tile menus', () => {
     await closeAllPanels(page);
     await addPanel(page, /^Groups/);
     const tile = (name: string) =>
-      page.getByRole('list', { name: 'Groups' }).getByRole('button', { name: new RegExp(name) });
+      page
+        .getByRole('list', { name: 'Groups' })
+        .getByRole('button', { name: new RegExp(`^(\\d+ )?${name} \\d+ fixtures?`) });
     await expect(tile('Front')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Edit tiles' })).toHaveCount(0);
 
@@ -347,7 +349,9 @@ test.describe('tile menus', () => {
     await split(page, 'Groups', '2D Plan', 'right');
     await dockTab(page, '2D Plan').first().click();
     const tile = (name: string) =>
-      page.getByRole('list', { name: 'Groups' }).getByRole('button', { name: new RegExp(name) });
+      page
+        .getByRole('list', { name: 'Groups' })
+        .getByRole('button', { name: new RegExp(`^(\\d+ )?${name} \\d+ fixtures?`) });
     await tile('Back').click({ button: 'right' });
     await page.getByRole('menuitem', { name: 'Show on plan' }).click();
     await expect(tile('Back').getByTestId('group-on-plan')).toBeVisible();
@@ -506,8 +510,11 @@ test('Fixture Controls: cards keep their size, shape and border width when a val
   page,
 }) => {
   test.setTimeout(120_000);
-  await signIn(page, '2d');
-  await page.setViewportSize({ width: 1366, height: 1000 });
+  await signIn(page);
+  await page.setViewportSize({ width: 1366, height: 1100 });
+  await closeAllPanels(page);
+  await addPanel(page, /^Fixture Controls/);
+  await expect(page.getByTestId('edits-to')).toHaveText('→ Live');
   // The moving head alone has every section: intensity, color, position and beam.
   await rig.admin.rawCommand('selection.set', { fixtureIds: [rig.mover] });
   await expect(page.getByText('1 fixture selected')).toBeVisible();
@@ -565,44 +572,59 @@ test('Fixture Controls: cards keep their size, shape and border width when a val
 
 // ---- 4. Plan outlines ---------------------------------------------------------------------------
 
-test('2D plan: lit fixtures of any color have the same outline (screenshots)', async ({ page }) => {
-  test.setTimeout(120_000);
-  await signIn(page, '2d');
-  await page.setViewportSize({ width: 1366, height: 768 });
-  // White, deep blue, red, amber, green: pale and not, on the dark and the light stage.
-  const colors = [
-    { r: 1, g: 1, b: 1 },
-    { r: 0, g: 0, b: 0.3 },
-    { r: 0.5, g: 0, b: 0 },
-    { r: 1, g: 0.5, b: 0 },
-    { r: 0, g: 0.8, b: 0.1 },
-  ];
-  for (const [i, color] of colors.entries()) {
-    const id = rig.pars[i] as string;
-    await rig.admin.rawCommand('programmer.setIntensity', { fixtureIds: [id], level: 1 });
-    await rig.admin.rawCommand('programmer.setColor', {
-      fixtureIds: [id],
-      color: { ...color, whiteBoost: false },
+test.describe('plan outlines', () => {
+  test.use({ deviceScaleFactor: 2 });
+
+  test('2D plan: lit fixtures of any color have the same outline (screenshots)', async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    // The look is a cue on the output (not Live), so no "Live holds this" marks are drawn.
+    const look = (await rig.admin.rawCommand('cuelist.create', { name: 'Outlines' })) as {
+      id: string;
+    };
+    // White, deep blue, red, amber, green: pale and not, on the dark and the light stage.
+    const colors = [
+      { r: 1, g: 1, b: 1 },
+      { r: 0, g: 0, b: 0.3 },
+      { r: 0.5, g: 0, b: 0 },
+      { r: 1, g: 0.5, b: 0 },
+      { r: 0, g: 0.8, b: 0.1 },
+    ];
+    const color = (c: { r: number; g: number; b: number }) => ({
+      kind: 'color',
+      color: { ...c, whiteBoost: false },
     });
-  }
-  await rig.admin.rawCommand('programmer.setIntensity', { fixtureIds: [rig.mover], level: 1 });
-  await rig.admin.rawCommand('programmer.setColor', {
-    fixtureIds: [rig.mover],
-    color: { r: 0, g: 0, b: 0.3, whiteBoost: false },
+    const values: Record<string, Record<string, unknown>> = {};
+    for (const [i, c] of colors.entries()) {
+      values[rig.pars[i] as string] = { Dimmer: raw(1), Color: color(c) };
+    }
+    values[rig.mover] = {
+      Dimmer: raw(1),
+      Color: color({ r: 0, g: 0, b: 0.3 }),
+      Tilt: raw(0.8),
+    };
+    await rig.admin.rawCommand('cue.create', { cuelistId: look.id, number: '1', values });
+    await rig.admin.rawCommand('cuelist.go', { cuelistId: look.id });
+
+    await signIn(page);
+    await closeAllPanels(page);
+    await addPanel(page, /^2D Plan/);
+    const canvas = page.getByTestId('plan-canvas');
+    await expect(canvas).toHaveAttribute('data-view', /.+/);
+    await expect(page.getByTestId('plan-view-label')).toHaveText('On stage');
+    // Zoom in on the row of fixtures (the wheel zooms around the pointer).
+    const box = await canvas.boundingBox();
+    if (!box) throw new Error('no canvas');
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height * 0.55);
+    for (let i = 0; i < 6; i++) await page.mouse.wheel(0, -300);
+    await page.waitForTimeout(1500);
+    await shots(page, 'plan-outlines', canvas);
+    // Selected too: all six.
+    await rig.admin.rawCommand('selection.set', { fixtureIds: [...rig.pars, rig.mover] });
+    await page.waitForTimeout(600);
+    await shots(page, 'plan-outlines-selected', canvas);
+    await rig.admin.rawCommand('selection.clear', {});
+    await rig.admin.rawCommand('cuelist.release', { cuelistId: look.id });
   });
-  await rig.admin.rawCommand('programmer.setAttribute', {
-    fixtureIds: [rig.mover],
-    attribute: 'Tilt',
-    value: raw(0.8),
-  });
-  const canvas = page.getByTestId('plan-canvas');
-  await expect(canvas).toHaveAttribute('data-view', /.+/);
-  await page.waitForTimeout(1200);
-  await shots(page, 'plan-outlines', canvas);
-  // Selected too: a box select of the whole row.
-  await rig.admin.rawCommand('selection.set', { fixtureIds: [...rig.pars, rig.mover] });
-  await page.waitForTimeout(500);
-  await shots(page, 'plan-outlines-selected', canvas);
-  await rig.admin.rawCommand('selection.clear', {});
-  await rig.admin.rawCommand('programmer.clear', {});
 });
