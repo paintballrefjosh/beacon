@@ -14,7 +14,9 @@ Work through these in order. Items that don't touch the same code can run in par
 4. **Faster programming** (below): group icons with nesting first, then the rest.
 5. **Limits and compliance** (below): first a written design for approval, then the build.
 
-## Done, not released yet
+## Released in 0.0.6
+
+- [x] The Edit layout button pulses so it's easy to see
 
 - [x] 2D plan: one **Edit layout** mode replaces Room mode and the plan lock. Outside it the plan only
       selects (a drag from a fixture draws a selection box); inside it fixtures and room objects are
@@ -161,3 +163,4 @@ Work through these in order. Items that don't touch the same code can run in par
 - [ ] Edit layout: moving fixtures together with room objects is two undo steps (`fixture.move` and
       `room.move`). One command that moves both would make it one step
 - [ ] Stage and caption labels are created in English, not in the venue's language
+- [ ] 3D: the stage is hard to see in the dark theme
