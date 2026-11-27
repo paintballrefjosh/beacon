@@ -40,9 +40,7 @@ import type { MoveEntry } from '../lib/plan/move-sender.js';
 import { applyMovesToFixtures, rigKeys } from '../lib/rig-cache.js';
 import { queryKeys } from '../lib/changes.js';
 import { stageArea } from '../lib/plan/framing.js';
-import { lockHintDue, planLock, usePlanLocked } from '../state/plan-lock.js';
 import { roomClipboard } from '../state/room-clipboard.js';
-import { LockIcon, UnlockIcon } from '../ui/icons.js';
 import { labelWidth } from '../lib/plan/room-geometry.js';
 import { fixtureSelection, useFixtureSelection } from '../state/selection.js';
 import { Button } from '../ui/button.js';
@@ -58,6 +56,7 @@ import {
   GearIcon,
   HandIcon,
   PlanIcon,
+  UnplacedIcon,
   ZoomInIcon,
   ZoomOutIcon,
 } from './plan/icons.js';
@@ -76,6 +75,8 @@ import { definePanel } from './panel-definition.js';
 import styles from './plan2d.module.css';
 
 const NO_OBJECTS: readonly RoomObject[] = [];
+/** How long the "turn on Edit layout" hint stays quiet after it was shown (ms). */
+const LAYOUT_HINT_COOLDOWN_MS = 4000;
 
 /** The 2D Plan: top-down positions of every fixture (SPEC §10.2). */
 function Plan2dPanel() {
@@ -85,16 +86,13 @@ function Plan2dPanel() {
   const toast = useToast();
   const can = useCan();
   const hasEdit = can('patch.edit');
-  // The plan lock (one per window) freezes everything that moves; selecting and viewing stay.
-  const locked = usePlanLocked() && hasEdit;
-  const canEdit = hasEdit && !locked;
   const plan = usePlan();
   const fixtures = useFixtures();
   const profiles = useProfiles();
   const selection = useFixtureSelection();
   const canvas = useRef<PlanCanvasHandle>(null);
   const [tool, setTool] = useState<PlanTool>('box');
-  const [drawerOpen, setDrawerOpen] = useState(true);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [sceneOpen, setSceneOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -103,21 +101,31 @@ function Plan2dPanel() {
   /** Fixtures dropped from the drawer this session count as placed even at exactly (0, 0, 0). */
   const [placedHere, setPlacedHere] = useState<ReadonlySet<string>>(new Set());
 
-  // Room objects (set pieces): drawn under the fixtures; Room edit mode changes them, so normal
-  // use cannot move furniture by accident.
+  // Edit layout is the one mode that moves things: fixtures and room objects (set pieces) are
+  // selected, dragged, drawn and arranged only in it, so normal use during a service cannot
+  // move anything by accident. Outside it the plan only selects, pans and zooms.
   const roomQuery = useRoomObjects();
   const roomObjects = roomQuery.data ?? NO_OBJECTS;
-  const [roomMode, setRoomMode] = useState(false);
+  const [layoutMode, setLayoutMode] = useState(false);
   const [roomTool, setRoomTool] = useState<RoomTool>('select');
   const [roomSelection, setRoomSelection] = useState<string[]>([]);
   const [focusName, setFocusName] = useState(0);
   const [menu, setMenu] = useState<{ x: number; y: number; id: string } | null>(null);
   const [renaming, setRenaming] = useState<RoomObject | null>(null);
-  const roomActive = roomMode && canEdit;
-  // Locking the plan leaves Room mode: the lock stops all edits, and entering it is disabled.
+  const layoutActive = layoutMode && hasEdit;
+  // Losing the right to edit leaves Edit layout.
   useEffect(() => {
-    if (locked) setRoomMode(false);
-  }, [locked]);
+    if (!hasEdit) setLayoutMode(false);
+  }, [hasEdit]);
+  // Moving fixtures outside Edit layout is refused; say why, but at most once in a while.
+  const lastHint = useRef(-Infinity);
+  const onBlocked = useCallback(() => {
+    if (!hasEdit) return;
+    const now = Date.now();
+    if (now - lastHint.current < LAYOUT_HINT_COOLDOWN_MS) return;
+    lastHint.current = now;
+    toast.push({ kind: 'info', message: t('plan.layout.blocked') });
+  }, [hasEdit, t, toast]);
 
   // What the plan shows follows what you are editing (SPEC §5.4): the output for the Live tab,
   // a cue's look for a selected cue, the blind values on top of the output when blind.
@@ -220,8 +228,10 @@ function Plan2dPanel() {
     }
   }, [roomQuery.data]);
 
-  const toggleRoomMode = () => {
-    setRoomMode((on) => !on);
+  const toggleLayoutMode = () => {
+    // The drawer opens with the mode when fixtures are waiting to be placed.
+    if (!layoutMode) setDrawerOpen(unplaced.length > 0);
+    setLayoutMode((on) => !on);
     setRoomTool('select');
     setRoomSelection([]);
     setMenu(null);
@@ -246,7 +256,7 @@ function Plan2dPanel() {
           : t('plan.room.nothingToDo'),
       });
       await Promise.all(
-        [rigKeys.room, queryKeys.history].map((key) =>
+        [rigKeys.room, rigKeys.fixtures, queryKeys.history].map((key) =>
           queryClient.invalidateQueries({ queryKey: key }),
         ),
       );
@@ -256,7 +266,7 @@ function Plan2dPanel() {
   const onRoomKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     const target = event.target;
     if (
-      !roomActive ||
+      !layoutActive ||
       target instanceof HTMLInputElement ||
       target instanceof HTMLTextAreaElement ||
       target instanceof HTMLSelectElement
@@ -467,12 +477,17 @@ function Plan2dPanel() {
     <div
       className={styles.root}
       data-mode={previewing ? 'preview' : 'live'}
-      data-room-active={roomActive ? 'true' : undefined}
+      data-layout-active={layoutActive ? 'true' : undefined}
       onKeyDown={onRoomKeyDown}
     >
       <div className={styles.header}>
         <PlanViewLabel view={planView} testId="plan-view-label" />
         <LiveHeldChip count={liveHeldHere} testId="plan-live-held" />
+        {selection.length > 0 && !layoutActive ? (
+          <span className={styles.count} data-testid="plan-selected-count">
+            {t('plan.selected', { count: selection.length })}
+          </span>
+        ) : null}
         <span className={styles.spacer} />
         <div className={styles.segmented} role="group" aria-label={t('plan.tool.label')}>
           <button
@@ -498,6 +513,7 @@ function Plan2dPanel() {
         </div>
         <Button
           variant="ghost"
+          className={styles.compact}
           aria-label={t('plan.zoomOut')}
           title={t('plan.zoomOut')}
           onClick={() => canvas.current?.zoomBy(1 / 1.4)}
@@ -506,6 +522,7 @@ function Plan2dPanel() {
         </Button>
         <Button
           variant="ghost"
+          className={styles.compact}
           aria-label={t('plan.zoomIn')}
           title={t('plan.zoomIn')}
           onClick={() => canvas.current?.zoomBy(1.4)}
@@ -514,50 +531,43 @@ function Plan2dPanel() {
         </Button>
         <Button
           variant="ghost"
+          className={styles.compact}
           aria-label={t('plan.fit')}
           title={t('plan.fit')}
           onClick={() => canvas.current?.fit()}
         >
           <FitIcon />
         </Button>
-        <Button
-          variant="ghost"
-          aria-pressed={drawerOpen && !roomActive}
-          disabled={roomActive}
-          onClick={() => setDrawerOpen((open) => !open)}
-        >
-          {t('plan.unplaced.toggle', { count: unplaced.length })}
-        </Button>
+        {layoutActive && unplaced.length > 0 ? (
+          <Button
+            variant="ghost"
+            className={styles.compact}
+            aria-pressed={drawerOpen}
+            aria-label={t('plan.unplaced.toggle', { count: unplaced.length })}
+            title={t('plan.unplaced.toggle', { count: unplaced.length })}
+            onClick={() => setDrawerOpen((open) => !open)}
+          >
+            <UnplacedIcon />
+            {unplaced.length}
+          </Button>
+        ) : null}
         {hasEdit ? (
           <Button
             variant="ghost"
-            className={styles.roomToggle}
-            aria-pressed={roomMode && !locked}
-            disabled={locked}
-            title={locked ? t('plan.lock.roomBlocked') : t('plan.room.toggleHint')}
-            data-testid="plan-room-toggle"
-            onClick={toggleRoomMode}
+            className={styles.layoutToggle}
+            aria-pressed={layoutActive}
+            title={t('plan.layout.toggleHint')}
+            data-testid="plan-layout-toggle"
+            onClick={toggleLayoutMode}
           >
             <RoomIcon />
-            {t('plan.room.toggle')}
+            {t('plan.layout.toggle')}
           </Button>
         ) : null}
         {hasEdit ? (
           <Button
             variant="ghost"
-            aria-pressed={locked}
-            className={styles.lockToggle}
-            title={locked ? t('plan.lock.hintLocked') : t('plan.lock.hint')}
-            data-testid="plan-lock-toggle"
-            onClick={() => planLock.toggle()}
-          >
-            {locked ? <LockIcon /> : <UnlockIcon />}
-            {locked ? t('plan.lock.locked') : t('plan.lock.unlocked')}
-          </Button>
-        ) : null}
-        {hasEdit ? (
-          <Button
-            variant="ghost"
+            className={styles.compact}
             aria-label={t('plan.settings.open')}
             title={t('plan.settings.open')}
             onClick={() => setSettingsOpen(true)}
@@ -567,13 +577,15 @@ function Plan2dPanel() {
         ) : null}
       </div>
 
-      <PlanToolbar
-        points={selectedPoints}
-        canEdit={canEdit}
-        onApply={(points) => void canvas.current?.commitPositions(points)}
-      />
+      {layoutActive ? (
+        <PlanToolbar
+          points={selectedPoints}
+          canEdit
+          onApply={(points) => void canvas.current?.commitPositions(points)}
+        />
+      ) : null}
 
-      {roomActive ? (
+      {layoutActive ? (
         <RoomPalette
           tool={roomTool}
           onTool={(next) => {
@@ -597,7 +609,7 @@ function Plan2dPanel() {
       ) : null}
 
       <div
-        className={`${styles.body} ${previewing ? styles.bodyPreview : ''} ${roomActive ? styles.bodyRoom : ''}`}
+        className={`${styles.body} ${previewing ? styles.bodyPreview : ''} ${layoutActive ? styles.bodyLayout : ''}`}
       >
         <PlanCanvas
           ref={canvas}
@@ -609,18 +621,14 @@ function Plan2dPanel() {
           fixtures={placed}
           profiles={profilesById}
           selection={selection}
-          onSelect={(ids) => {
-            fixtureSelection.set(ids);
-            if (ids.length > 0) setRoomSelection([]);
-          }}
+          onSelect={(ids) => fixtureSelection.set(ids)}
           room={{
             objects: roomObjects,
-            active: roomActive,
+            active: layoutActive,
             tool: roomTool,
             selection: roomSelection,
             onSelect: (ids) => {
               setRoomSelection(ids);
-              if (ids.length > 0) fixtureSelection.clear();
               setMenu(null);
             },
             commands: roomCommands,
@@ -644,16 +652,15 @@ function Plan2dPanel() {
                 setMenu(null);
                 return;
               }
-              if (!roomSelection.includes(id)) setRoomSelection([id]);
-              fixtureSelection.clear();
+              if (!roomSelection.includes(id)) {
+                setRoomSelection([id]);
+                fixtureSelection.clear();
+              }
               setMenu({ x, y, id });
             },
           }}
-          canEdit={canEdit}
-          locked={locked}
-          onLocked={() => {
-            if (lockHintDue()) toast.push({ kind: 'info', message: t('plan.lock.blocked') });
-          }}
+          canEdit={layoutActive}
+          onBlocked={onBlocked}
           tool={tool}
           send={send}
           onSendError={onSendError}
@@ -673,7 +680,7 @@ function Plan2dPanel() {
               : null
           }
         />
-        {roomActive && canvas.current ? (
+        {layoutActive && canvas.current ? (
           <RoomPanel
             selected={selectedRoom}
             total={roomObjects.length}
@@ -682,11 +689,11 @@ function Plan2dPanel() {
             focusName={focusName}
           />
         ) : null}
-        {drawerOpen && !roomActive ? (
+        {drawerOpen && layoutActive && unplaced.length > 0 ? (
           <UnplacedDrawer
             fixtures={unplaced}
             selection={selection}
-            canEdit={canEdit}
+            canEdit
             onToggleSelect={(id) => fixtureSelection.toggle(id)}
             onDrop={dropFromDrawer}
             onPlaceAll={placeAll}

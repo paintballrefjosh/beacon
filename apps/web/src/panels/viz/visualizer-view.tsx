@@ -345,7 +345,6 @@ export function VisualizerView({ panelId = 'default', rendererFactory }: Visuali
     >
       <VizToolbar
         view={planView}
-        canLock={canEdit}
         labels={prefs.labels}
         onLabels={(labels) => updatePrefs({ labels })}
         beams={prefs.beams}

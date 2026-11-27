@@ -128,7 +128,11 @@ export function PlanToolbar({ points, canEdit, onApply }: PlanToolbarProps) {
         <ArrangeIcon />
         {t('plan.arrange.title')}
       </Button>
-      {count > 0 ? <span className={styles.count}>{t('plan.selected', { count })}</span> : null}
+      {count > 0 ? (
+        <span className={styles.count} data-testid="plan-selected-count">
+          {t('plan.selected', { count })}
+        </span>
+      ) : null}
 
       {arrangeOpen && enabled ? (
         <form

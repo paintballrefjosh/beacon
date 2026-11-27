@@ -550,11 +550,14 @@ export function drawPlan(ctx: CanvasRenderingContext2D, scene: Scene): void {
     }
   }
 
-  if (scene.room) drawRoomHandles(ctx, { width, height, view, theme }, scene.room);
+  // Handles belong to a lone selection: a fixture and an object selected together have none.
+  const selected = scene.fixtures.filter((f) => f.selected);
+  if (scene.room && selected.length === 0) {
+    drawRoomHandles(ctx, { width, height, view, theme }, scene.room);
+  }
 
   // Rotation handle for a single selected fixture.
-  const selected = scene.fixtures.filter((f) => f.selected);
-  const only = selected.length === 1 ? selected[0] : undefined;
+  const only = selected.length === 1 && !(scene.room?.selected.size ?? 0) ? selected[0] : undefined;
   if (only) {
     const c = worldToScreen(view, only);
     const h = rotationHandle(view, only);

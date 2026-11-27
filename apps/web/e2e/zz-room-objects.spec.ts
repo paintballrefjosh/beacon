@@ -198,7 +198,7 @@ async function openPlan(page: Page, viz = false): Promise<Locator> {
   return canvas;
 }
 
-test('Room mode: place, name, move, rotate and undo; 3D shows them; fixtures stay on top', async ({
+test('Edit layout: place, name, move, rotate and undo; 3D shows them; fixtures stay on top', async ({
   page,
 }) => {
   test.setTimeout(180_000);
@@ -220,7 +220,7 @@ test('Room mode: place, name, move, rotate and undo; 3D shows them; fixtures sta
 
   await signIn(page, 'Admin', '1234');
   const canvas = await openPlan(page, true);
-  const toggle = page.getByTestId('plan-room-toggle');
+  const toggle = page.getByTestId('plan-layout-toggle');
   await expect(toggle).toBeVisible();
   await expect(page.getByTestId('room-palette')).toHaveCount(0);
   await toggle.click();
@@ -343,7 +343,7 @@ test('Room mode: place, name, move, rotate and undo; 3D shows them; fixtures sta
   await page.getByTestId('plan-canvas-wrap').press('Control+z');
   await expect.poll(async () => (await listRoom(admin)).length).toBe(4);
 
-  // Fixtures stay on top: with Room mode off a click on a PAR over the riser selects the PAR.
+  // Fixtures stay on top: with Edit layout off a click on a PAR over the riser selects the PAR.
   await toggle.click();
   await expect(page.getByTestId('room-palette')).toHaveCount(0);
   at = await screenOf(canvas);
@@ -355,10 +355,13 @@ test('Room mode: place, name, move, rotate and undo; 3D shows them; fixtures sta
   const bare = at(2.5, 5.5);
   await page.mouse.click(bare.x, bare.y);
   expect(JSON.stringify(await listRoom(admin))).toBe(before);
-  // Back in Room mode a click on the PAR still selects the fixture's own handle or the object
-  // beneath, never both: the room selection is cleared when a fixture is picked.
+  // Back in Edit layout a click on the PAR selects the fixture alone (the room selection is
+  // cleared), and the room panel stays for the next object.
   await toggle.click();
-  await page.mouse.click(par.x, par.y);
+  at = await screenOf(canvas);
+  const parNow = at(-1, 4.5);
+  await page.mouse.click(parNow.x, parNow.y);
+  await expect(page.getByText('1 selected').first()).toBeVisible();
   await expect(page.getByTestId('room-panel')).toBeVisible();
 });
 
@@ -385,8 +388,8 @@ test('a read-only user sees room objects in the plan but cannot change them', as
 
   await signIn(page, 'Sarah', '2468');
   const canvas = await openPlan(page);
-  // No Room button: the plan shows the objects but there is nothing to edit them with.
-  await expect(page.getByTestId('plan-room-toggle')).toHaveCount(0);
+  // No Edit layout button: the plan shows the objects but there is nothing to edit them with.
+  await expect(page.getByTestId('plan-layout-toggle')).toHaveCount(0);
   await expect(page.getByTestId('room-palette')).toHaveCount(0);
   const at = await screenOf(canvas);
   const p = at(0, 4.5);
@@ -505,7 +508,7 @@ test('worship stage screenshots', async ({ page }) => {
 
   await signIn(page, 'Admin', '1234');
   const canvas = await openPlan(page);
-  await page.getByTestId('plan-room-toggle').click();
+  await page.getByTestId('plan-layout-toggle').click();
   await expect(page.getByTestId('room-palette')).toBeVisible();
   await expect.poll(async () => (await listRoom(admin)).length).toBe(12);
   await page.waitForTimeout(600);
@@ -519,7 +522,7 @@ test('worship stage screenshots', async ({ page }) => {
     await page.waitForTimeout(400);
     await shot(page, `${theme.toLowerCase()}-2d-edit`);
   }
-  await page.getByTestId('plan-room-toggle').click();
+  await page.getByTestId('plan-layout-toggle').click();
   for (const theme of ['Dark', 'Light'] as const) {
     await setTheme(page, theme);
     await page.waitForTimeout(400);

@@ -65,6 +65,16 @@ export interface RoomHost {
     panTool: boolean;
   };
   view(): View;
+  /**
+   * The fixtures on the plan, for edits that span both kinds (Edit layout): a box select picks
+   * fixtures as well, and selecting an object on its own clears the fixture selection.
+   */
+  fixtures?: {
+    selection(): readonly string[];
+    select(ids: string[]): void;
+    /** Ids of the fixtures whose centre lies in a rectangle of screen pixels. */
+    inRect(rect: Rect): string[];
+  };
   /** Something visible changed: schedule a redraw. */
   changed(): void;
   commands: RoomCommands;
@@ -100,6 +110,8 @@ type Gesture =
       moved: boolean;
       collapseTo: string | null;
     }
+  /** The selected objects ride along while the controller drags fixtures. */
+  | { kind: 'follow'; origin: Map<string, RoomObject>; moved: boolean }
   | { kind: 'resize'; origin: RoomObject; handle: ResizeHandle; moved: boolean }
   | { kind: 'vertex'; origin: RoomObject; index: number; moved: boolean }
   | { kind: 'rotate'; origin: RoomObject; moved: boolean }
@@ -108,6 +120,8 @@ type Gesture =
       start: Vec2;
       additive: boolean;
       base: readonly string[];
+      /** The fixtures selected when the box started (kept when the box adds). */
+      baseFixtures: readonly string[];
       /** A click (no drag) selects this object instead of clearing the selection. */
       pick?: string;
     };
@@ -140,6 +154,11 @@ export class RoomEditor {
   pointer: Vec2 | null = null;
   /** Rubber band in screen pixels while box selecting. */
   lasso: Rect | null = null;
+  /**
+   * How far (meters) the object being dragged is from where it was picked up, snapped. The
+   * controller moves any selected fixtures by the same amount, so both kinds move as one.
+   */
+  delta: Vec2 | null = null;
   #gesture: Gesture = { kind: 'none' };
   #settleTimer: ReturnType<typeof setTimeout> | undefined;
   #lastClick = { at: 0, x: 0, y: 0 };
@@ -157,8 +176,71 @@ export class RoomEditor {
     return this.#host.settings().active;
   }
 
+  /** An object is being dragged (a press on a selected or unselected object). */
+  get moving(): boolean {
+    return this.#gesture.kind === 'move';
+  }
+
   get busy(): boolean {
     return this.#gesture.kind !== 'none';
+  }
+
+  /** How many objects are selected. */
+  get selectedCount(): number {
+    return this.#host.selection().length;
+  }
+
+  /** Clear the object selection (a fixture was selected on its own). */
+  deselect(): void {
+    if (this.#host.selection().length > 0) this.#host.select([]);
+  }
+
+  /** Select every object. */
+  selectAll(): void {
+    this.#host.select(this.effectiveObjects().map((o) => o.id));
+  }
+
+  /**
+   * Start moving the selected, unlocked objects together with fixtures the controller drags.
+   * Returns false when nothing would move.
+   */
+  startFollow(): boolean {
+    if (!this.active) return false;
+    const chosen = new Set(this.#host.selection());
+    const origin = new Map(
+      this.effectiveObjects()
+        .filter((o) => chosen.has(o.id) && !o.locked)
+        .map((o) => [o.id, o]),
+    );
+    if (origin.size === 0) return false;
+    this.#gesture = { kind: 'follow', origin, moved: false };
+    return true;
+  }
+
+  /** The dragged fixtures moved by (`dx`, `dy`) meters: the followers move the same way. */
+  follow(dx: number, dy: number): void {
+    const g = this.#gesture;
+    if (g.kind !== 'follow') return;
+    this.#gesture = { ...g, moved: true };
+    for (const o of g.origin.values()) this.#set({ ...o, x: o.x + dx, y: o.y + dy });
+    this.#host.changed();
+  }
+
+  /** The fixture drag ended: send where the followers ended up (one `room.move`). */
+  async endFollow(): Promise<void> {
+    const g = this.#gesture;
+    if (g.kind !== 'follow') return;
+    this.#gesture = { kind: 'none' };
+    if (!g.moved) return;
+    const moves: RoomMove[] = [];
+    for (const o of g.origin.values()) {
+      const now = this.overlay.get(o.id);
+      if (now) moves.push({ id: o.id, x: round(now.x), y: round(now.y) });
+    }
+    await this.#send(
+      moves.map((m) => m.id),
+      () => this.#host.commands.move(moves),
+    );
   }
 
   /** The objects at their effective state (overlay over server), in drawing order. */
@@ -218,7 +300,8 @@ export class RoomEditor {
     }
     const selected = this.#selected();
     const only = selected.length === 1 ? (selected[0] as RoomObject) : undefined;
-    if (!only || only.locked) return false;
+    // Handles are for a lone object: with a fixture selected as well they stay away.
+    if (!only || only.locked || (this.#host.fixtures?.selection().length ?? 0) > 0) return false;
     const view = this.#host.view();
     const slop = e.touch ? 16 : HANDLE_PX + 2;
     // The rotation handle first: it sits outside the object.
@@ -256,7 +339,13 @@ export class RoomEditor {
     const hit = hitTopmost(this.effectiveObjects(), this.#world(p), this.#hitHalfM(e.touch));
     if (!hit) {
       if (panTool && !e.shift) return false;
-      this.#gesture = { kind: 'lasso', start: p, additive: e.ctrl, base: this.#host.selection() };
+      this.#gesture = {
+        kind: 'lasso',
+        start: p,
+        additive: e.ctrl || e.shift,
+        base: this.#host.selection(),
+        baseFixtures: this.#host.fixtures?.selection() ?? [],
+      };
       return true;
     }
     const selection = this.#host.selection();
@@ -264,7 +353,14 @@ export class RoomEditor {
     // A stage deck is the floor under everything: pressing on an unselected one and dragging
     // box-selects what is on it; a click selects the deck, and then a drag moves it.
     if (hit.type === 'stage' && !selected && !e.shift && !e.ctrl) {
-      this.#gesture = { kind: 'lasso', start: p, additive: false, base: selection, pick: hit.id };
+      this.#gesture = {
+        kind: 'lasso',
+        start: p,
+        additive: false,
+        base: selection,
+        baseFixtures: [],
+        pick: hit.id,
+      };
       return true;
     }
     let collapseTo: string | null = null;
@@ -277,7 +373,8 @@ export class RoomEditor {
       }
     } else if (!selected) {
       this.#host.select([hit.id]);
-    } else if (selection.length > 1) {
+      this.#host.fixtures?.select([]);
+    } else if (selection.length + (this.#host.fixtures?.selection().length ?? 0) > 1) {
       collapseTo = hit.id;
     }
     const chosen = new Set(this.#host.selection());
@@ -286,6 +383,7 @@ export class RoomEditor {
         .filter((o) => chosen.has(o.id) && !o.locked)
         .map((o) => [o.id, o]),
     );
+    this.delta = null;
     this.#gesture =
       origin.size === 0
         ? { kind: 'none' }
@@ -332,6 +430,7 @@ export class RoomEditor {
         dx = snapped.x - anchor.x;
         dy = snapped.y - anchor.y;
         this.#gesture = { ...g, moved: true };
+        this.delta = { x: dx, y: dy };
         for (const o of g.origin.values()) this.#set({ ...o, x: o.x + dx, y: o.y + dy });
         this.#host.changed();
         return;
@@ -439,8 +538,19 @@ export class RoomEditor {
         });
         const next = g.additive ? [...new Set([...g.base, ...inside])] : inside;
         this.#host.select(next);
-      } else if (g.pick) this.#host.select([g.pick]);
-      else if (!g.additive) this.#host.select([]);
+        // Fixtures inside the box are selected too.
+        const fixtures = this.#host.fixtures;
+        if (fixtures) {
+          const enclosed = fixtures.inRect(rect);
+          fixtures.select(g.additive ? [...new Set([...g.baseFixtures, ...enclosed])] : enclosed);
+        }
+      } else if (g.pick) {
+        this.#host.select([g.pick]);
+        this.#host.fixtures?.select([]);
+      } else if (!g.additive) {
+        this.#host.select([]);
+        this.#host.fixtures?.select([]);
+      }
       this.#host.changed();
       return;
     }
@@ -451,7 +561,10 @@ export class RoomEditor {
         return;
       case 'move': {
         if (!g.moved) {
-          if (g.collapseTo) this.#host.select([g.collapseTo]);
+          if (g.collapseTo) {
+            this.#host.select([g.collapseTo]);
+            this.#host.fixtures?.select([]);
+          }
           return;
         }
         const moves: RoomMove[] = [];
@@ -517,7 +630,9 @@ export class RoomEditor {
     this.lasso = null;
     if (g.kind === 'draw') this.draft = null;
     // An interrupted edit is dropped; nothing was sent yet.
-    if (g.kind === 'move') for (const id of g.origin.keys()) this.overlay.delete(id);
+    if (g.kind === 'move' || g.kind === 'follow') {
+      for (const id of g.origin.keys()) this.overlay.delete(id);
+    }
     if (g.kind === 'resize' || g.kind === 'vertex' || g.kind === 'rotate') {
       this.overlay.delete(g.origin.id);
     }
@@ -671,8 +786,13 @@ export class RoomEditor {
       else if (tool !== 'select') {
         this.draft = null;
         this.#host.leaveTool();
-      } else if (this.#host.selection().length > 0) this.#host.select([]);
-      else return false;
+      } else if (
+        this.#host.selection().length > 0 ||
+        (this.#host.fixtures?.selection().length ?? 0) > 0
+      ) {
+        this.#host.select([]);
+        this.#host.fixtures?.select([]);
+      } else return false;
       this.#host.changed();
       return true;
     }
@@ -681,16 +801,18 @@ export class RoomEditor {
       return true;
     }
     if (e.ctrl && key.toLowerCase() === 'a') {
-      this.#host.select(this.effectiveObjects().map((o) => o.id));
+      this.selectAll();
       return true;
     }
-    // Copy and paste of room objects (Room mode only: outside it the keys are not ours).
+    // Copy and paste of room objects (Edit layout only: outside it the keys are not ours). With
+    // only fixtures selected the keys are left to the fixture copy and paste.
+    const selected = this.#selected();
     if (e.ctrl && key.toLowerCase() === 'v') {
       if (!roomClipboard.get()) return false;
+      if (selected.length === 0 && (this.#host.fixtures?.selection().length ?? 0) > 0) return false;
       void this.paste();
       return true;
     }
-    const selected = this.#selected();
     if (selected.length === 0) return false;
     if (e.ctrl && key.toLowerCase() === 'c') {
       this.copy(selected.map((o) => o.id));

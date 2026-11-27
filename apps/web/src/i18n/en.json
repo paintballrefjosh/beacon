@@ -725,17 +725,12 @@
       "pan": "Pan and select (drag empty space to pan, Shift-drag to box select)",
       "box": "Box select (drag empty space to select). To pan: hold Space and drag, drag with the middle mouse button, or drag with two fingers. Scroll to zoom."
     },
-    "lock": {
-      "locked": "Locked",
-      "unlocked": "Unlocked",
-      "hint": "Lock the plan: nothing can be dragged, nudged or edited until you unlock it.",
-      "hintLocked": "The plan is locked. Click to unlock it.",
-      "roomBlocked": "Unlock the plan to edit the room",
-      "blocked": "The plan is locked. Unlock it to move things."
+    "layout": {
+      "toggle": "Edit layout",
+      "toggleHint": "Edit layout: move fixtures and arrange them, place unplaced fixtures, and draw and place risers, trusses, people, chairs and more. Outside this mode the plan only selects, pans and zooms.",
+      "blocked": "Turn on Edit layout to move fixtures."
     },
     "room": {
-      "toggle": "Room",
-      "toggleHint": "Edit the room: draw and place risers, trusses, people, chairs and more. Fixtures stay on top and keep their own selection.",
       "groups": {
         "select": "Select",
         "shapes": "Shapes",
@@ -746,7 +741,7 @@
       "tools": {
         "select": "Select",
         "stage": "Default view area and grid",
-        "stageHint": "The area the plan shows when the room has no objects and no fixtures are placed. The stage itself is a room object: edit it in Room mode.",
+        "stageHint": "The area the plan shows when the room has no objects and no fixtures are placed. The stage itself is a room object: edit it in Edit layout.",
         "rectangle": "Rectangle",
         "ellipse": "Ellipse",
         "line": "Line",
@@ -785,7 +780,7 @@
         "label": "Text label. Click to place it."
       },
       "tip": {
-        "select": "Click an object to select it; drag to move it, or drag empty space to select several. Fixtures are not selected in room mode.",
+        "select": "Click an object or a fixture to select it; drag a selected one to move everything selected, or drag empty space to select several. Shift or Ctrl adds to the selection.",
         "drag": "Drag on the plan to draw it. Hold Shift to keep the tool; Esc to stop.",
         "place": "Click on the plan to place it. Hold Shift to keep the tool; Esc to stop.",
         "polyline": "Click each corner. Double-click or press Enter to finish; Esc cancels."
@@ -900,7 +895,7 @@
       "description": "Default view area, grid, labels and the floor-plan image. Coordinates are in meters from the downstage centre.",
       "save": "Save",
       "stage": "Default view area and grid",
-      "stageHint": "The area the plan shows when the room has no objects and no fixtures are placed. The stage itself is a room object: edit it in Room mode.",
+      "stageHint": "The area the plan shows when the room has no objects and no fixtures are placed. The stage itself is a room object: edit it in Edit layout.",
       "width": "Width (m)",
       "depth": "Depth (m)",
       "grid": "Grid (m)",

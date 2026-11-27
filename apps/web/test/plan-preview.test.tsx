@@ -264,7 +264,6 @@ describe('Plan2d follows the edit target', () => {
   it('fetches the cue state, not merged with live, and refetches on a new selection', async () => {
     const { stateCalls, command } = setup();
     await screen.findByLabelText('2D plan of the stage');
-    await screen.findByLabelText('Unplaced fixtures');
 
     act(() => editTarget.setCues(list.id, [cue5?.id ?? '']));
     await waitFor(() => expect(row(front.id)).toHaveAttribute('data-intensity', '1'));
@@ -333,7 +332,6 @@ describe('Plan2d follows the edit target', () => {
   it('shows blind edits over the output and refreshes when the programmer changes', async () => {
     const { stateCalls, socket, command } = setup({ blind: true });
     await screen.findByLabelText('2D plan of the stage');
-    await screen.findByLabelText('Unplaced fixtures');
     await waitFor(() =>
       expect(screen.getByTestId('plan-view-label')).toHaveAttribute('data-state', 'blind'),
     );
@@ -363,7 +361,6 @@ describe('Plan2d follows the edit target', () => {
   it('keeps selection working while a cue is shown and returns to the live stream', async () => {
     const { socket } = setup();
     const canvas = await screen.findByLabelText('2D plan of the stage');
-    await screen.findByLabelText('Unplaced fixtures');
     act(() => editTarget.setCues(list.id, [cue5?.id ?? '']));
     await waitFor(() =>
       expect(screen.getByTestId('plan-view-label')).toHaveAttribute('data-state', 'cue'),
