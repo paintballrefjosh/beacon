@@ -255,6 +255,16 @@ describe('administration commands in the registry', () => {
   });
 });
 
+/**
+ * Short numeric PINs can turn up by chance inside ids, timestamps and durations, so blank those out
+ * before looking for a leaked secret.
+ */
+const withoutIds = (text: string): string =>
+  text
+    .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, '<id>')
+    .replace(/\d{4}-\d{2}-\d{2}T[\d:.]+Z/g, '<time>')
+    .replace(/"(duration_ms|durationMs|at|seq|rev|version)":\d+/g, '"$1":0');
+
 describe('secrets never reach the audit log or change events', () => {
   it('redacts PINs, passwords and token secrets', async () => {
     const { server, admin, run, events } = await setup();
@@ -281,7 +291,9 @@ describe('secrets never reach the audit log or change events', () => {
       password: 'pw-secret-9',
     });
 
-    const dump = JSON.stringify(server.services.system.db.prepare('SELECT * FROM audit_log').all());
+    const dump = withoutIds(
+      JSON.stringify(server.services.system.db.prepare('SELECT * FROM audit_log').all()),
+    );
     for (const secret of [
       '7421',
       'pw-secret-9',
@@ -311,7 +323,7 @@ describe('secrets never reach the audit log or change events', () => {
       input: { pin: '[redacted]', password: '[redacted]' },
     });
 
-    const wire = JSON.stringify([events, seen]);
+    const wire = withoutIds(JSON.stringify([events, seen]));
     for (const secret of [
       '7421',
       'pw-secret-9',
