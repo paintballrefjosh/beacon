@@ -3,6 +3,17 @@
 Action items, roughly in priority order within each section. Check items off as they are released and
 note the version.
 
+## Build queue (agreed 2026-11-26)
+
+Work through these in order. Items that don't touch the same code can run in parallel.
+
+1. **Edit layout mode** in the 2D plan (in progress).
+2. **Right-click fixture menu**: 2D plan and fixture lists, not 3D. Starts after Edit layout,
+   because both change the plan's mouse handling.
+3. **Show day** (below), in parallel with 1 and 2. Started 2026-11-26.
+4. **Faster programming** (below): group icons with nesting first, then the rest.
+5. **Limits and compliance** (below): first a written design for approval, then the build.
+
 ## Released in 0.0.5
 
 - [x] Live never records: Record, Update cue and the blind commit are gone, and so is the "Clear
