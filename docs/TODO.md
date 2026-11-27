@@ -7,17 +7,24 @@ note the version.
 
 Work through these in order. Items that don't touch the same code can run in parallel.
 
-1. **Edit layout mode** in the 2D plan (done).
-2. **Right-click fixture menu**: 2D plan and fixture lists, not 3D. Starts after Edit layout,
-   because both change the plan's mouse handling.
-3. **Show day** (below), in parallel with 1 and 2. Started 2026-11-26.
+1. **Edit layout mode** in the 2D plan (done, 0.0.6).
+2. **Right-click fixture menu**: 2D plan and fixture lists, not 3D (in progress).
+3. **Show day** (done, 0.0.7).
 4. **Faster programming** (below): group icons with nesting first, then the rest.
-5. **Limits and compliance** (below): first a written design for approval, then the build.
+5. **Limits and compliance** (below): design approved (docs/design/limits.md); build in three phases.
+
+## Released in 0.0.7
+
+- [x] **Simple Operator view**: a locked page with one cuelist, a big GO, Back, a "next cue" preview,
+      and Blackout / Restore, so a volunteer can run a service without seeing setup controls
+- [x] **Output status always visible**: a small live indicator per output (DMX, Art-Net, sACN) showing
+      it is sending
+- [x] **Automatic restore points**: save the show automatically before each service or Planning Center
+      plan load, with "Restore to before this morning"
 
 ## Released in 0.0.6
 
 - [x] The Edit layout button pulses so it's easy to see
-
 - [x] 2D plan: one **Edit layout** mode replaces Room mode and the plan lock. Outside it the plan only
       selects (a drag from a fixture draws a selection box); inside it fixtures and room objects are
       selected, box-selected (the box now picks fixtures too) and moved together, and the Unplaced
@@ -68,12 +75,7 @@ Work through these in order. Items that don't touch the same code can run in par
 
 ## Show day
 
-- [x] **Simple Operator view**: a locked page with one cuelist, a big GO, Back, a "next cue" preview,
-      and Blackout / Restore, so a volunteer can run a service without seeing setup controls
-- [x] **Output status always visible**: a small live indicator per output (DMX, Art-Net, sACN) showing
-      it is sending
-- [x] **Automatic restore points**: save the show automatically before each service or Planning Center
-      plan load, with "Restore to before this morning"
+Nothing left; see Released in 0.0.7.
 
 ## Faster programming
 

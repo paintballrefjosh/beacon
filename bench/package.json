@@ -1,6 +1,6 @@
 {
   "name": "@beacon/bench",
-  "version": "0.0.6",
+  "version": "0.0.7",
   "private": true,
   "description": "Beacon benchmarks: engine frame time and jitter at 16/64/256/512 universes with real sACN output (SPEC §5.6).",
   "license": "GPL-3.0-only",
