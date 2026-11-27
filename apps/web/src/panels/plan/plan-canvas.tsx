@@ -39,7 +39,7 @@ export interface PlanCanvasHandle {
 export interface PlanRoomProps {
   /** The objects, in drawing order. */
   objects: readonly RoomObject[];
-  /** Room edit mode: objects can be selected, drawn and changed. */
+  /** Edit layout: objects can be selected, drawn and changed, together with the fixtures. */
   active: boolean;
   tool: RoomTool;
   selection: readonly string[];
@@ -65,11 +65,13 @@ export interface PlanCanvasProps {
   profiles: ReadonlyMap<string, FixtureProfile>;
   selection: readonly string[];
   onSelect: (ids: string[]) => void;
+  /**
+   * Edit layout is on: fixtures can be dragged, nudged and turned. Off, the plan only selects
+   * (a drag, even from a fixture, draws a selection box).
+   */
   canEdit: boolean;
-  /** The plan lock is on: fixtures show the "not allowed" cursor and a press raises `onLocked`. */
-  locked?: boolean;
-  /** The user pressed a fixture while the plan is locked (show a hint). */
-  onLocked?: () => void;
+  /** A key or action tried to move fixtures outside Edit layout and was refused (show a hint). */
+  onBlocked?: () => void;
   tool: PlanTool;
   /** Sends a `fixture.move` batch. */
   send: MoveSend;
@@ -182,6 +184,15 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(
             panTool: propsRef.current.tool === 'pan',
           }),
           view: () => (controllerRef.current as PlanController).view,
+          fixtures: {
+            selection: () => selectionRef.current,
+            select: (ids) => {
+              selectionRef.current = ids;
+              propsRef.current.onSelect(ids);
+              scheduleRef.current();
+            },
+            inRect: (rect) => (controllerRef.current as PlanController).fixturesInRect(rect),
+          },
           changed: () => scheduleRef.current(),
           commands: {
             create: (inputs) => propsRef.current.room!.commands.create(inputs),
@@ -218,6 +229,7 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(
           }),
           sender,
           changed: () => scheduleRef.current(),
+          blocked: () => propsRef.current.onBlocked?.(),
           calibrating: () => propsRef.current.calibration !== null,
           pick: (point) => {
             propsRef.current.calibration?.onPick(point);
@@ -344,21 +356,19 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(
       const roomCursor = roomEditor.cursor();
       canvas.style.cursor = current.calibration
         ? 'crosshair'
-        : current.locked && controller.hover && mode === 'idle'
-          ? 'not-allowed'
-          : roomCursor
-            ? roomCursor
-            : mode === 'pan'
-              ? 'grabbing'
-              : mode === 'idle' && spaceRef.current
-                ? 'grab'
-                : mode === 'drag'
-                  ? 'move'
-                  : controller.hover
-                    ? 'pointer'
-                    : current.tool === 'box'
-                      ? 'crosshair'
-                      : 'grab';
+        : roomCursor
+          ? roomCursor
+          : mode === 'pan'
+            ? 'grabbing'
+            : mode === 'idle' && spaceRef.current
+              ? 'grab'
+              : mode === 'drag'
+                ? 'move'
+                : controller.hover
+                  ? 'pointer'
+                  : current.tool === 'box'
+                    ? 'crosshair'
+                    : 'grab';
     };
 
     // Redraw when the live or previewed look of the fixtures changes (no React render involved).
@@ -459,7 +469,6 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(
 
     const onPointerDown = (event: ReactPointerEvent<HTMLCanvasElement>) => {
       wrapRef.current?.focus({ preventScroll: true });
-      if (propsRef.current.locked && controller.hover) propsRef.current.onLocked?.();
       event.currentTarget.setPointerCapture?.(event.pointerId);
       const p = local(event);
       controller.pointerDown({
@@ -519,8 +528,9 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(
       });
       if (used) {
         event.preventDefault();
-        // Room mode owns Ctrl+C / V / D while the plan has focus: the fixture and cue copy
-        // shortcuts (app-wide) must not run as well.
+        // When Edit layout used Ctrl+C / V / D for room objects, the fixture and cue copy
+        // shortcuts (app-wide) must not run as well. With no room object selected the key is
+        // not used here and falls through to them.
         if ((event.ctrlKey || event.metaKey) && 'cvd'.includes(event.key.toLowerCase())) {
           event.stopPropagation();
           event.nativeEvent.stopImmediatePropagation();

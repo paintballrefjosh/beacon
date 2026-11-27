@@ -86,11 +86,11 @@ export function shortcutFor(
 
 /**
  * Fixture copy and paste leaves the key alone when text is selected on the page (the browser's
- * own copy), and inside the plan's Room mode, which uses the same keys for room objects.
+ * own copy). The plan's Edit layout uses the same keys for room objects, but it takes them
+ * first (and stops them) only when room objects are selected, so they never get here.
  */
 function fixtureShortcutLeftAlone(event: KeyboardEvent): boolean {
   const target = event.target instanceof Element ? event.target : null;
-  if (target?.closest('[data-room-active="true"]')) return true;
   if (event.key.toLowerCase() === 'c') {
     const selected = (target?.ownerDocument ?? document).getSelection?.()?.toString() ?? '';
     if (selected.length > 0) return true;

@@ -178,13 +178,20 @@ describe('Ctrl+C / Ctrl+V of fixture settings', () => {
     expect(fixtureClipboard.get('user-admin')).toBeNull();
   });
 
-  it('skips Room mode of the plan', async () => {
+  it('copies from the plan in Edit layout when no room objects took the key', async () => {
     const rig = setup();
-    mount(rig, <div data-room-active="true" data-testid="room" tabIndex={0} />);
-    const room = await screen.findByTestId('room');
+    mount(
+      rig,
+      <>
+        <Probe />
+        <div data-layout-active="true" data-testid="layout" tabIndex={0} />
+      </>,
+    );
+    const layout = await screen.findByTestId('layout');
     fixtureSelection.set([rig.par1.id]);
-    key(ctrl('c'), room);
-    expect(fixtureClipboard.get('user-admin')).toBeNull();
+    await screen.findByText('Live holds 2');
+    key(ctrl('c'), layout);
+    expect(fixtureClipboard.get('user-admin')).not.toBeNull();
   });
 
   it('pastes into the selected cue with cue.pasteValues, merged', async () => {

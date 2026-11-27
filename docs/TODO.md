@@ -3,6 +3,16 @@
 Action items, roughly in priority order within each section. Check items off as they are released and
 note the version.
 
+## Done, not released yet
+
+- [x] 2D plan: one **Edit layout** mode replaces Room mode and the plan lock. Outside it the plan only
+      selects (a drag from a fixture draws a selection box); inside it fixtures and room objects are
+      selected, box-selected (the box now picks fixtures too) and moved together, and the Unplaced
+      drawer and the arrange tools are there. The 2D and 3D lock buttons are gone
+- [x] 2D toolbar fits one row at 1366 px with the plan at half the screen: removing Lock was not enough,
+      so the icon buttons are narrower, the selected count moved to the arrange row in Edit layout,
+      and the Unplaced button is an icon with a count that only shows when fixtures are waiting
+
 ## Released in 0.0.5
 
 - [x] Live never records: Record, Update cue and the blind commit are gone, and so is the "Clear
@@ -121,5 +131,6 @@ note the version.
       load; passes alone
 - [ ] Right-click Copy / Paste of fixture settings on fixtures (2D plan, fixture lists); Ctrl+C / Ctrl+V
       work today
-- [ ] 2D toolbar wraps onto two rows at 1366 px wide (the Lock button sits on the second row)
+- [ ] Edit layout: moving fixtures together with room objects is two undo steps (`fixture.move` and
+      `room.move`). One command that moves both would make it one step
 - [ ] Stage and caption labels are created in English, not in the venue's language

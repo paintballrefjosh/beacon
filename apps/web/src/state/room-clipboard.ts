@@ -1,9 +1,9 @@
 import type { RoomObjectInput } from '@beacon/core';
 
 /**
- * The room objects copied in the 2D plan's Room mode. Like the cue clipboard it lives in the
+ * The room objects copied in the 2D plan's Edit layout. Like the cue clipboard it lives in the
  * browser tab (not on the server and not in the system clipboard). It is separate from the
- * fixture and cue clipboards: Ctrl+C / Ctrl+V reach it only while the plan is in Room mode.
+ * fixture and cue clipboards: Ctrl+C / Ctrl+V reach it only while the plan is in Edit layout and room objects are selected.
  */
 export interface RoomClip {
   /** The copied objects with everything but their id, order and lock, in drawing order. */

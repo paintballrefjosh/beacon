@@ -35,10 +35,16 @@ export interface ControllerHost {
   items(): readonly PlanItem[];
   selection(): readonly string[];
   select(ids: string[]): void;
+  /**
+   * `canEdit` is true only in Edit layout (and for people allowed to edit the patch): outside
+   * it nothing here moves, and a drag that starts on a fixture draws a selection box.
+   */
   settings(): { gridM: number; snap: boolean; canEdit: boolean; tool: PlanTool };
   sender: Pick<MoveSender, 'push' | 'flush' | 'cancel'>;
   /** Something visible changed: schedule a redraw. */
   changed(): void;
+  /** Something tried to move fixtures outside Edit layout (a key, a toolbar action): refused. */
+  blocked?(): void;
   /** While picking calibration points: return true to swallow a click at this plan point. */
   pick?(point: Vec2): boolean;
   calibrating?(): boolean;
@@ -65,7 +71,15 @@ type Mode =
   | { kind: 'idle' }
   | { kind: 'pan'; last: Vec2; moved: boolean; start: Vec2; clearOnClick: boolean }
   | { kind: 'pinch'; lastMid: Vec2; lastDist: number }
-  | { kind: 'lasso'; start: Vec2; current: Vec2; additive: boolean; base: readonly string[] }
+  | {
+      kind: 'lasso';
+      start: Vec2;
+      current: Vec2;
+      additive: boolean;
+      base: readonly string[];
+      /** The press began on this fixture: a click (no drag) selects or toggles it. */
+      pick?: { id: string; toggle: boolean };
+    }
   | {
       kind: 'drag';
       start: Vec2;
@@ -73,9 +87,12 @@ type Mode =
       origin: PlanPoint[];
       moved: boolean;
       collapseTo: string | null;
+      /** Selected room objects ride along (Edit layout). */
+      follow: boolean;
     }
   | { kind: 'rotate'; id: string; moved: boolean; start: number }
-  | { kind: 'room' };
+  /** A room object gesture; `fixtures` are selected fixtures that move by the same offset. */
+  | { kind: 'room'; fixtures: PlanPoint[]; moved: boolean };
 
 /** Pixels a pointer must travel before a press becomes a drag. */
 const DRAG_THRESHOLD_PX = 4;
@@ -86,6 +103,12 @@ const TOUCH_HIT_PX = 24;
 const SETTLE_MS = 2500;
 const ROTATE_STEP_DEG = 15;
 const FINE_NUDGE_M = 0.1;
+const ARROWS: Record<string, Vec2> = {
+  ArrowLeft: { x: -1, y: 0 },
+  ArrowRight: { x: 1, y: 0 },
+  ArrowUp: { x: 0, y: 1 },
+  ArrowDown: { x: 0, y: -1 },
+};
 
 /**
  * The 2D plan's interaction logic, free of React and the DOM: pan, zoom, pinch, selection,
@@ -147,6 +170,9 @@ export class PlanController {
     const selection = this.#host.selection();
     const id = selection.length === 1 ? selection[0] : undefined;
     if (!id) return null;
+    // A lone fixture has the handle; with a room object selected too, neither has one.
+    const room = this.#host.room?.();
+    if (room?.active && room.selectedCount > 0) return null;
     const item = this.effectiveItems().find((i) => i.id === id);
     if (!item) return null;
     const h = rotationHandle(this.view, item);
@@ -227,7 +253,7 @@ export class PlanController {
       touch,
     };
     if (room?.active && room.capture(point, roomInput)) {
-      this.#mode = { kind: 'room' };
+      this.#mode = { kind: 'room', fixtures: [], moved: false };
       return;
     }
 
@@ -246,7 +272,9 @@ export class PlanController {
     }
 
     if (room?.active && room.claim(point, roomInput)) {
-      this.#mode = { kind: 'room' };
+      // Dragging a room object also moves the selected fixtures, by the same offset.
+      const fixtures = room.moving && settings.canEdit ? this.#selectedPoints() : [];
+      this.#mode = { kind: 'room', fixtures, moved: false };
       return;
     }
 
@@ -256,7 +284,7 @@ export class PlanController {
         kind: 'lasso',
         start: point,
         current: point,
-        additive: e.ctrl,
+        additive: e.ctrl || e.shift,
         base: this.#host.selection(),
       };
       return;
@@ -270,8 +298,30 @@ export class PlanController {
     };
   }
 
-  #pressFixture(id: string, e: PointerInput, _point: Vec2, canEdit: boolean): void {
+  /** The selected fixtures at their current (optimistic) positions. */
+  #selectedPoints(): PlanPoint[] {
+    const current = new Set(this.#host.selection());
+    return this.effectiveItems()
+      .filter((item) => current.has(item.id))
+      .map((item) => ({ id: item.id, x: item.x, y: item.y }));
+  }
+
+  #pressFixture(id: string, e: PointerInput, point: Vec2, canEdit: boolean): void {
     const selection = this.#host.selection();
+    const room = this.#host.room?.() ?? null;
+    if (!canEdit) {
+      // Outside Edit layout the plan only selects: a click on a fixture selects it, and a drag
+      // from it draws a selection box like a drag on empty space.
+      this.#mode = {
+        kind: 'lasso',
+        start: point,
+        current: point,
+        additive: e.ctrl || e.shift,
+        base: selection,
+        pick: { id, toggle: e.shift || e.ctrl },
+      };
+      return;
+    }
     const selected = selection.includes(id);
     let collapseTo: string | null = null;
     if (e.shift || e.ctrl) {
@@ -284,17 +334,11 @@ export class PlanController {
       }
     } else if (!selected) {
       this.#host.select([id]);
-    } else if (selection.length > 1) {
+      room?.deselect();
+    } else if (selection.length + (room?.active ? room.selectedCount : 0) > 1) {
       collapseTo = id;
     }
-    if (!canEdit) {
-      this.#mode = { kind: 'idle' };
-      return;
-    }
-    const current = new Set(this.#host.selection());
-    const origin = this.effectiveItems()
-      .filter((item) => current.has(item.id))
-      .map((item) => ({ id: item.id, x: item.x, y: item.y }));
+    const origin = this.#selectedPoints();
     this.#mode = {
       kind: 'drag',
       start: { x: e.x, y: e.y },
@@ -302,6 +346,7 @@ export class PlanController {
       origin,
       moved: false,
       collapseTo,
+      follow: room?.active ? room.startFollow() : false,
     };
   }
 
@@ -319,7 +364,8 @@ export class PlanController {
 
     switch (mode.kind) {
       case 'room': {
-        this.#host.room?.()?.move(point, {
+        const room = this.#host.room?.();
+        room?.move(point, {
           x: e.x,
           y: e.y,
           shift: e.shift,
@@ -327,6 +373,12 @@ export class PlanController {
           alt: e.alt,
           touch: e.pointerType === 'touch',
         });
+        // The selected fixtures follow the dragged object by the same offset.
+        const delta = room?.delta;
+        if (mode.fixtures.length > 0 && delta) {
+          this.#mode = { ...mode, moved: true };
+          this.#applyPositions(nudge(mode.fixtures, delta.x, delta.y), false);
+        }
         return;
       }
       case 'pinch': {
@@ -369,6 +421,12 @@ export class PlanController {
         });
         this.#mode = { ...mode, moved: true };
         this.#applyPositions(positions, false);
+        // Selected room objects move by the same offset the anchor fixture moved.
+        const anchor = mode.origin.find((o) => o.id === mode.anchor) ?? mode.origin[0];
+        const now = positions.find((p) => p.id === anchor?.id);
+        if (mode.follow && anchor && now) {
+          this.#host.room?.()?.follow(now.x - anchor.x, now.y - anchor.y);
+        }
         return;
       }
       case 'rotate': {
@@ -411,7 +469,8 @@ export class PlanController {
     this.#mode = { kind: 'idle' };
     switch (mode.kind) {
       case 'room': {
-        await this.#host.room?.()?.up(
+        const fixtures = mode.moved && mode.fixtures.length > 0 ? mode.fixtures : [];
+        const ending = this.#host.room?.()?.up(
           { x: e.x, y: e.y },
           {
             x: e.x,
@@ -422,6 +481,10 @@ export class PlanController {
             touch: false,
           },
         );
+        await Promise.all([
+          ending,
+          fixtures.length > 0 ? this.#commit(fixtures.map((f) => f.id)) : undefined,
+        ]);
         return;
       }
       case 'pan': {
@@ -429,7 +492,10 @@ export class PlanController {
         if (!mode.moved) {
           const point = { x: e.x, y: e.y };
           if (this.#host.calibrating?.()) this.#host.pick?.(screenToWorld(this.view, point));
-          else if (mode.clearOnClick && this.#host.selection().length > 0) this.#host.select([]);
+          else if (mode.clearOnClick) {
+            if (this.#host.selection().length > 0) this.#host.select([]);
+            this.#host.room?.()?.deselect();
+          }
         }
         return;
       }
@@ -439,16 +505,33 @@ export class PlanController {
         const enclosed = lassoSelect(this.#hitItems(false), rect);
         const moved = rect.maxX - rect.minX > 2 || rect.maxY - rect.minY > 2;
         if (moved) this.#host.select(applyLasso(mode.base, enclosed, mode.additive));
-        else if (!mode.additive) this.#host.select([]);
+        else if (mode.pick) {
+          const { id, toggle } = mode.pick;
+          const next = !toggle
+            ? [id]
+            : mode.base.includes(id)
+              ? mode.base.filter((x) => x !== id)
+              : [...mode.base, id];
+          this.#host.select(next);
+        } else if (!mode.additive) this.#host.select([]);
         this.#host.changed();
         return;
       }
       case 'drag': {
+        const room = this.#host.room?.();
         if (!mode.moved) {
-          if (mode.collapseTo) this.#host.select([mode.collapseTo]);
+          room?.cancelGesture();
+          if (mode.collapseTo) {
+            this.#host.select([mode.collapseTo]);
+            room?.deselect();
+          }
           return;
         }
-        await this.#commit(mode.origin.map((o) => o.id));
+        // The fixtures and the room objects they carried are two commands, sent together.
+        await Promise.all([
+          this.#commit(mode.origin.map((o) => o.id)),
+          mode.follow ? room?.endFollow() : undefined,
+        ]);
         return;
       }
       case 'rotate': {
@@ -465,6 +548,11 @@ export class PlanController {
     const mode = this.#mode;
     this.lasso = null;
     if (mode.kind === 'room') this.#host.room?.()?.cancelGesture();
+    if (mode.kind === 'drag' && mode.follow) {
+      // Interrupted: the fixtures keep what was already sent, and the followers go there too.
+      if (mode.moved) void this.#host.room?.()?.endFollow();
+      else this.#host.room?.()?.cancelGesture();
+    }
     if ((mode.kind === 'drag' && mode.moved) || (mode.kind === 'rotate' && mode.moved)) {
       if (sendFinal)
         void this.#commit(mode.kind === 'drag' ? mode.origin.map((o) => o.id) : [mode.id]);
@@ -543,6 +631,10 @@ export class PlanController {
   /** Move fixtures to explicit positions (toolbar actions, dropping from the drawer). */
   commitPositions(points: readonly PlanPoint[]): Promise<void> {
     if (points.length === 0) return Promise.resolve();
+    if (!this.#host.settings().canEdit) {
+      this.#host.blocked?.();
+      return Promise.resolve();
+    }
     this.#applyPositions(points, false);
     return this.#commit(points.map((p) => p.id));
   }
@@ -556,9 +648,26 @@ export class PlanController {
     const key = e.key;
 
     const room = this.#host.room?.() ?? null;
-    if (room?.active && room.key(e)) return true;
+    const ctrlA = e.ctrl && key.toLowerCase() === 'a';
+    const moveKey = !e.ctrl && (key in ARROWS || key === 'r' || key === 'R');
+    if (room?.active) {
+      if (ctrlA) {
+        // Select all: every fixture and every room object.
+        this.#host.select(this.#host.items().map((i) => i.id));
+        room.selectAll();
+        return true;
+      }
+      if (moveKey && settings.canEdit && selection.length > 0) {
+        // Fixtures and room objects selected together move together: the fixtures here, the
+        // room objects in the room editor (a no-op when none are selected).
+        this.#moveKey(e, selection);
+        room.key(e);
+        return true;
+      }
+      if (room.key(e)) return true;
+    }
 
-    if (e.ctrl && key.toLowerCase() === 'a') {
+    if (ctrlA) {
       this.#host.select(this.#host.items().map((i) => i.id));
       return true;
     }
@@ -568,15 +677,24 @@ export class PlanController {
       this.#host.changed();
       return true;
     }
-    if (!settings.canEdit || selection.length === 0) return false;
+    if (selection.length === 0) return false;
+    if (!settings.canEdit) {
+      // Nudging and turning are Edit layout actions: say so, once in a while, and do nothing.
+      if (moveKey) this.#host.blocked?.();
+      return false;
+    }
+    return this.#moveKey(e, selection);
+  }
 
-    const arrows: Record<string, Vec2> = {
-      ArrowLeft: { x: -1, y: 0 },
-      ArrowRight: { x: 1, y: 0 },
-      ArrowUp: { x: 0, y: 1 },
-      ArrowDown: { x: 0, y: -1 },
-    };
-    const dir = arrows[key];
+  /** Arrow keys nudge the selected fixtures; R turns them. Returns true when the key was used. */
+  #moveKey(
+    e: { key: string; shift: boolean; ctrl: boolean },
+    selection: readonly string[],
+  ): boolean {
+    if (e.ctrl) return false;
+    const settings = this.#host.settings();
+    const key = e.key;
+    const dir = ARROWS[key];
     if (dir) {
       const step = e.shift ? FINE_NUDGE_M : settings.gridM > 0 ? settings.gridM : FINE_NUDGE_M;
       const chosen = new Set(selection);
@@ -601,6 +719,11 @@ export class PlanController {
       return true;
     }
     return false;
+  }
+
+  /** Ids of the fixtures whose centre lies in a rectangle of screen pixels. */
+  fixturesInRect(rect: Rect): string[] {
+    return lassoSelect(this.#hitItems(false), rect);
   }
 
   /** Snap a world point to the grid when snapping is on. */

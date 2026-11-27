@@ -17,6 +17,17 @@
   border-bottom: 1px solid var(--border);
 }
 
+.count {
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  white-space: nowrap;
+}
+
+/* The icon buttons stay narrow so the header fits one row when the plan is half a screen wide. */
+.header .compact {
+  padding: 0 var(--space-2);
+}
+
 .spacer {
   flex: 1;
 }
@@ -61,29 +72,23 @@ span + .segment {
   box-shadow: inset 0 0 0 2px var(--info);
 }
 
-/* Room editing is a mode: its button stays filled and breathes, and the canvas gets a rim. */
-.bodyRoom {
+/* Edit layout is a mode: its button stays filled and breathes, and the canvas gets a rim. */
+.bodyLayout {
   box-shadow: inset 0 0 0 3px var(--accent);
 }
 
-.lockToggle[aria-pressed='true'] {
-  background: var(--accent-soft);
-  border-color: var(--accent);
-  color: var(--text);
-}
-
-.roomToggle[aria-pressed='true'] {
+.layoutToggle[aria-pressed='true'] {
   background: var(--accent);
   border-color: var(--accent);
   color: var(--accent-contrast);
   font-weight: 700;
   position: relative;
-  animation: room-pulse 1.4s ease-out infinite;
+  animation: layout-pulse 1.4s ease-out infinite;
 }
 
 /* A solid accent ring that grows out of the button and fades, like a sonar ping, while the
    button itself brightens and dims: visible at a glance on every theme. */
-@keyframes room-pulse {
+@keyframes layout-pulse {
   0% {
     box-shadow:
       0 0 0 0 color-mix(in srgb, var(--accent) 85%, transparent),
@@ -105,7 +110,7 @@ span + .segment {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .roomToggle[aria-pressed='true'] {
+  .layoutToggle[aria-pressed='true'] {
     animation: none;
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 60%, transparent);
   }

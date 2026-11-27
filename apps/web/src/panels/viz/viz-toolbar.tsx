@@ -3,16 +3,12 @@ import type { PlanView } from '../../api/plan-looks.js';
 import { CAMERA_PRESETS } from '../../lib/viz/camera.js';
 import type { CameraPreset } from '../../lib/viz/camera.js';
 import type { VizQuality } from '../../lib/viz/prefs.js';
-import { planLock, usePlanLocked } from '../../state/plan-lock.js';
-import { LockIcon, UnlockIcon } from '../../ui/icons.js';
 import { PlanViewLabel } from '../plan/plan-view-label.js';
 import styles from '../visualizer3d.module.css';
 
 export interface VizToolbarProps {
   /** What the view shows (the stage, a cue, blind edits) and its label. */
   view: PlanView;
-  /** Show the plan lock toggle (people who can edit the patch). */
-  canLock: boolean;
   labels: boolean;
   onLabels: (on: boolean) => void;
   beams: boolean;
@@ -34,28 +30,14 @@ export interface VizToolbarProps {
   disabled: boolean;
 }
 
-/** What the view shows, the plan lock, display toggles, camera presets and quality. */
+/** What the view shows, display toggles, camera presets and quality. */
 export function VizToolbar(props: VizToolbarProps) {
   const { t } = useTranslation();
   const { disabled } = props;
-  const locked = usePlanLocked();
   return (
     <div className={styles.header}>
       <PlanViewLabel view={props.view} testId="viz-view-label" />
       <span className={styles.spacer} />
-      {props.canLock ? (
-        <button
-          type="button"
-          className={`${styles.segment} ${styles.toggle}`}
-          aria-pressed={locked}
-          title={locked ? t('plan.lock.hintLocked') : t('plan.lock.hint')}
-          data-testid="viz-lock-toggle"
-          onClick={() => planLock.toggle()}
-        >
-          {locked ? <LockIcon size={16} /> : <UnlockIcon size={16} />}
-          {locked ? t('plan.lock.locked') : t('plan.lock.unlocked')}
-        </button>
-      ) : null}
       <span className={styles.summary} data-testid="visualizer3d-summary" id="visualizer3d-summary">
         {props.summary}
       </span>

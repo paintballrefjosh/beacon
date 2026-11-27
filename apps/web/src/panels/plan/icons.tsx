@@ -30,6 +30,13 @@ export const PlanIcon = makeIcon(
     <circle cx="12" cy="15" r="1.6" />
   </>,
 );
+/** A dashed fixture slot: fixtures waiting to be placed. */
+export const UnplacedIcon = makeIcon(
+  <>
+    <rect x="4" y="4" width="16" height="16" rx="2" strokeDasharray="3 3" />
+    <path d="M12 9v6M9 12h6" />
+  </>,
+);
 export const InspectorIcon = makeIcon(
   <>
     <rect x="4" y="3" width="16" height="18" rx="2" />

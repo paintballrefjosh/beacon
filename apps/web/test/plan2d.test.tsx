@@ -115,15 +115,26 @@ describe('Plan2d panel', () => {
     expect(plan2dPanel.permission).toBe('show.view');
   });
 
-  it('renders the canvas, the view label and the unplaced drawer', async () => {
+  it('renders the canvas and the view label; the unplaced drawer waits for Edit layout', async () => {
     setup();
     expect(await screen.findByLabelText('2D plan of the stage')).toBeInTheDocument();
     expect(screen.getByTestId('plan-view-label')).toHaveTextContent('On stage');
     // There is no Live / Preview switch any more: the view follows what is edited.
     expect(screen.queryByRole('button', { name: 'Preview' })).toBeNull();
-    // Only the fixture at exactly (0, 0, 0) is unplaced.
+    // The plan has no lock any more, and no drawer outside Edit layout.
+    expect(screen.queryByTestId('plan-lock-toggle')).toBeNull();
+    expect(screen.queryByLabelText('Unplaced fixtures')).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Unplaced/ })).toBeNull();
+    fireEvent.click(await screen.findByTestId('plan-layout-toggle'));
+    // Only the fixture at exactly (0, 0, 0) is unplaced; the drawer opens as there is one.
     expect(await screen.findByLabelText('Unplaced fixtures')).toHaveTextContent('Loose');
     expect(screen.getByLabelText('Unplaced fixtures')).not.toHaveTextContent('Front L');
+    // It can be closed and opened again from its button.
+    const toggle = screen.getByRole('button', { name: 'Unplaced (1)' });
+    fireEvent.click(toggle);
+    expect(screen.queryByLabelText('Unplaced fixtures')).toBeNull();
+    fireEvent.click(toggle);
+    expect(screen.getByLabelText('Unplaced fixtures')).toBeInTheDocument();
   });
 
   it('starts on Box select, listed first, and the tool can be changed', async () => {
@@ -152,8 +163,6 @@ describe('Plan2d panel', () => {
   it('Ctrl+A selects every placed fixture into the shared selection', async () => {
     setup();
     const canvas = await screen.findByLabelText('2D plan of the stage');
-    // Wait for the fixture list to arrive so there is something to select.
-    await screen.findByLabelText('Unplaced fixtures');
     fireEvent.keyDown(canvas, { key: 'a', ctrlKey: true });
     await waitFor(() => expect(fixtureSelection.get()).toEqual([placed.id, placedB.id]));
     expect(await screen.findByText('2 selected')).toBeInTheDocument();
@@ -163,33 +172,51 @@ describe('Plan2d panel', () => {
 
   it('follows a selection made elsewhere, such as the patch', async () => {
     setup();
-    await screen.findByLabelText('Unplaced fixtures');
+    await screen.findByLabelText('2D plan of the stage');
     act(() => fixtureSelection.set([placed.id]));
     expect(await screen.findByText('1 selected')).toBeInTheDocument();
   });
 
-  it('gives roles without patch.edit no settings and no arrange tools', async () => {
+  it('gives roles without patch.edit no settings, no Edit layout and no arrange tools', async () => {
     setup('operator');
     await screen.findByLabelText('2D plan of the stage');
     expect(screen.queryByRole('button', { name: 'Plan settings' })).not.toBeInTheDocument();
     act(() => fixtureSelection.set([placed.id, placedB.id]));
     expect(await screen.findByText('2 selected')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Align left' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Align left' })).not.toBeInTheDocument();
   });
 
-  it('lets an editor use the arrange tools once two fixtures are selected', async () => {
+  it('hides the arrange tools outside Edit layout and enables them there for two fixtures', async () => {
     setup('admin');
     await screen.findByLabelText('2D plan of the stage');
     expect(await screen.findByRole('button', { name: 'Plan settings' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Align left' })).toBeDisabled();
     act(() => fixtureSelection.set([placed.id, placedB.id]));
+    expect(await screen.findByText('2 selected')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Align left' })).not.toBeInTheDocument();
+    const toggle = screen.getByTestId('plan-layout-toggle');
+    fireEvent.click(toggle);
     await waitFor(() => expect(screen.getByRole('button', { name: 'Align left' })).toBeEnabled());
+    // Selecting one fixture leaves them off.
+    act(() => fixtureSelection.set([placed.id]));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Align left' })).toBeDisabled());
+    fireEvent.click(toggle);
+    expect(screen.queryByRole('button', { name: 'Align left' })).not.toBeInTheDocument();
   });
 
-  it('has a Room mode for editors: a palette of tools and a properties panel', async () => {
+  it('says to turn on Edit layout when a nudge key is refused, at most once in a while', async () => {
+    setup('admin');
+    const canvas = await screen.findByLabelText('2D plan of the stage');
+    act(() => fixtureSelection.set([placed.id]));
+    fireEvent.keyDown(canvas, { key: 'ArrowRight' });
+    fireEvent.keyDown(canvas, { key: 'ArrowRight' });
+    expect(await screen.findAllByText('Turn on Edit layout to move fixtures.')).toHaveLength(1);
+  });
+
+  it('has Edit layout for editors: a palette of tools and a properties panel', async () => {
     setup('admin');
     await screen.findByLabelText('2D plan of the stage');
-    const toggle = await screen.findByTestId('plan-room-toggle');
+    const toggle = await screen.findByTestId('plan-layout-toggle');
+    expect(toggle).toHaveTextContent('Edit layout');
     expect(screen.queryByTestId('room-palette')).not.toBeInTheDocument();
     fireEvent.click(toggle);
     expect(screen.getByTestId('room-palette')).toBeInTheDocument();
@@ -207,9 +234,9 @@ describe('Plan2d panel', () => {
     expect(screen.queryByTestId('room-palette')).not.toBeInTheDocument();
   });
 
-  it('gives read-only roles no Room mode', async () => {
+  it('gives read-only roles no Edit layout', async () => {
     setup('operator');
     await screen.findByLabelText('2D plan of the stage');
-    expect(screen.queryByTestId('plan-room-toggle')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('plan-layout-toggle')).not.toBeInTheDocument();
   });
 });

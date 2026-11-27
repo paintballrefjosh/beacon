@@ -10,8 +10,9 @@ import { cuelistTab, dockTab } from './dock.js';
 
 /**
  * The stage, UPSTAGE and AUDIENCE are ordinary room objects: select, move, resize and delete
- * them in Room mode, undo, and see the 3D view follow. Also Ctrl+C / Ctrl+V / Ctrl+D of room
- * objects, the plan lock (2D and 3D) and what the view label says while a cue is shown.
+ * them in Edit layout, undo, and see the 3D view follow. Also Ctrl+C / Ctrl+V / Ctrl+D of room
+ * objects, Edit layout as the one mode that moves fixtures and room objects (and the plan lock
+ * being gone), and what the view label says while a cue is shown.
  *
  * Own server with the real engine (WebGL) on E2E_PORT + 15. With E2E_SHOTS set the 2D and 3D
  * views and the new controls are photographed at 1366x768 in dark and light.
@@ -249,7 +250,7 @@ test('the stage and its captions can be selected, moved, resized and deleted; un
   await expect.poll(viz).toMatchObject({ objects: 3 });
   await shots(page, '2d-default');
 
-  const toggle = page.getByTestId('plan-room-toggle');
+  const toggle = page.getByTestId('plan-layout-toggle');
   await expect(toggle).toHaveAttribute('aria-pressed', 'false');
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
@@ -307,7 +308,7 @@ test('the stage and its captions can be selected, moved, resized and deleted; un
     .toBeCloseTo(stage.x, 0);
   expect(moved.x).not.toBeCloseTo(stage.x, 0);
 
-  // The Room button is highlighted and pulses while Room mode is on.
+  // The Edit layout button is highlighted and pulses while the mode is on.
   await shots(page, '2d-room-button-active');
   await page.getByTestId('plan-canvas-wrap').press('Escape');
   await toggle.click();
@@ -337,7 +338,7 @@ test('the stage and its captions can be selected, moved, resized and deleted; un
   await shots(page, '3d-default');
 });
 
-test('Ctrl+C, Ctrl+V and Ctrl+D copy room objects in Room mode only', async ({ page }) => {
+test('Ctrl+C, Ctrl+V and Ctrl+D copy room objects in Edit layout only', async ({ page }) => {
   test.setTimeout(120_000);
   await page.setViewportSize(DESKTOP);
   await admin.rawCommand('room.create', {
@@ -362,7 +363,7 @@ test('Ctrl+C, Ctrl+V and Ctrl+D copy room objects in Room mode only', async ({ p
   const count = async () => (await listRoom()).length;
   const start = await count();
 
-  // Outside Room mode the keys are not ours: nothing is created.
+  // Outside Edit layout the keys are not ours: nothing is created.
   await wrap.focus();
   await page.keyboard.press('Control+c');
   await page.keyboard.press('Control+v');
@@ -370,7 +371,7 @@ test('Ctrl+C, Ctrl+V and Ctrl+D copy room objects in Room mode only', async ({ p
   await page.waitForTimeout(400);
   expect(await count()).toBe(start);
 
-  await page.getByTestId('plan-room-toggle').click();
+  await page.getByTestId('plan-layout-toggle').click();
   let at = await screenOf(canvas);
   const vocal = byName(await listRoom(), 'Vocal 1')!;
   const p = at(vocal.x, vocal.y);
@@ -400,6 +401,8 @@ test('Ctrl+C, Ctrl+V and Ctrl+D copy room objects in Room mode only', async ({ p
   await page.keyboard.press('Control+z');
   await expect.poll(count).toBe(start + 1);
 
+  const before0 = await count();
+
   // The right-click menu has Copy, Paste and Duplicate.
   at = await screenOf(canvas);
   const menuAt = at(vocal.x, vocal.y);
@@ -417,10 +420,25 @@ test('Ctrl+C, Ctrl+V and Ctrl+D copy room objects in Room mode only', async ({ p
   await page.keyboard.press('Control+d');
   await page.waitForTimeout(400);
   expect(await count()).toBe(before);
+
+  // With a fixture selected and no room object, Ctrl+C is the fixture copy (it says there is
+  // nothing to copy, as the fixtures hold no values), not a room copy.
+  const [firstPar] = (await listFixtures()).sort((a, b) => a.position.x - b.position.x);
+  const parAt = (await screenOf(canvas))(firstPar!.position.x, firstPar!.position.y);
+  await page.mouse.click(parAt.x, parAt.y);
+  await expect(page.getByText('1 selected').first()).toBeVisible();
+  await wrap.focus();
+  await page.keyboard.press('Control+c');
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Nothing to copy' }).first(),
+  ).toBeVisible();
+  expect(await count()).toBe(before0);
+  // The selection is shared with the server: leave none behind.
+  await page.keyboard.press('Escape');
 });
 
-test('the plan lock stops dragging in 2D and 3D, and survives a reload', async ({ page }) => {
-  test.setTimeout(180_000);
+test('Edit layout is the one mode that moves things; the plan lock is gone', async ({ page }) => {
+  test.setTimeout(240_000);
   await page.setViewportSize(DESKTOP);
   await signIn(page);
   await closeAllPanels(page);
@@ -430,69 +448,171 @@ test('the plan lock stops dragging in 2D and 3D, and survives a reload', async (
   await dockTab(page, '2D Plan').first().click();
   const canvas = page.getByTestId('plan-canvas');
   await expect(canvas).toHaveAttribute('data-view', /.+/);
+  const wrap = page.getByTestId('plan-canvas-wrap');
 
-  const lock2d = page.getByTestId('plan-lock-toggle');
-  const lock3d = page.getByTestId('viz-lock-toggle');
-  await expect(lock2d).toHaveAttribute('aria-pressed', 'false');
-  await expect(lock2d).toContainText('Unlocked');
-  await expect(lock3d).toHaveAttribute('aria-pressed', 'false');
-  await shots(page, 'lock-unlocked');
+  // No lock buttons any more, in 2D or in 3D; the only mode switch is Edit layout.
+  await expect(page.getByTestId('plan-lock-toggle')).toHaveCount(0);
+  await expect(page.getByTestId('viz-lock-toggle')).toHaveCount(0);
+  const layout = page.getByTestId('plan-layout-toggle');
+  await expect(layout).toHaveText('Edit layout');
+  await expect(layout).toHaveAttribute('aria-pressed', 'false');
+  // The old Room button is gone.
+  await expect(page.getByTestId('plan-room-toggle')).toHaveCount(0);
 
-  const [par] = await listFixtures();
-  const vocal = byName(await listRoom(), 'Vocal 1')!;
+  // A chair between the two PARs' row and the audience.
+  await admin.rawCommand('room.create', {
+    objects: [
+      {
+        type: 'chair',
+        name: 'Layout chair',
+        x: 0,
+        y: 5.5,
+        widthM: 0.45,
+        depthM: 0.45,
+        heightM: 0.9,
+      },
+    ],
+  });
+  const chair = byName(await listRoom(), 'Layout chair')!;
+  const [par1, par2] = (await listFixtures()).sort((a, b) => a.position.x - b.position.x);
+  const start = {
+    par1: { ...par1!.position },
+    par2: { ...par2!.position },
+  };
+  const positions = async () => {
+    const list = await listFixtures();
+    return {
+      par1: list.find((f) => f.id === par1!.id)!.position,
+      par2: list.find((f) => f.id === par2!.id)!.position,
+    };
+  };
+  const selectedCount = page.getByTestId('plan-selected-count');
+  // At half the screen the 2D plan's header (and the arrange row in Edit layout) stay one row.
+  const oneRow = async (testId: string) => {
+    const height = await page
+      .getByTestId(testId)
+      .evaluate((el) => el.parentElement?.getBoundingClientRect().height ?? 0);
+    expect(height).toBeLessThan(60);
+  };
   let at = await screenOf(canvas);
+  await shots(page, 'layout-normal');
 
-  // Lock: one state for both views.
-  await lock2d.click();
-  await expect(lock2d).toHaveAttribute('aria-pressed', 'true');
-  await expect(lock2d).toContainText('Locked');
-  await expect(lock3d).toHaveAttribute('aria-pressed', 'true');
-  await expect(lock3d).toContainText('Locked');
-  // The Room button cannot be used while locked.
-  const room = page.getByTestId('plan-room-toggle');
-  await expect(room).toBeDisabled();
-  await expect(room).toHaveAttribute('title', 'Unlock the plan to edit the room');
-  await shots(page, 'lock-locked');
-
-  // Dragging a fixture does nothing but a hint.
-  const from = at(par!.position.x, par!.position.y);
-  await drag(page, from, { x: from.x + 90, y: from.y + 50 });
+  // ---- Outside Edit layout: selecting only --------------------------------------------------
+  // A drag that starts on a fixture draws a selection box: it selects both PARs and moves none.
+  const p1 = at(start.par1.x, start.par1.y);
+  const p2 = at(start.par2.x, start.par2.y);
+  await drag(page, { x: p1.x - 5, y: p1.y - 5 }, { x: p2.x + 40, y: p2.y + 40 });
+  await expect(selectedCount).toHaveText('2 selected');
+  await oneRow('plan-view-label');
   await page.waitForTimeout(500);
-  expect((await listFixtures()).find((f) => f.id === par!.id)?.position).toEqual(par!.position);
-  await expect(
-    page.getByRole('status').filter({ hasText: 'The plan is locked' }).first(),
-  ).toBeVisible();
-  // Nothing can be nudged or deleted from the keyboard either.
-  await page.getByTestId('plan-canvas-wrap').focus();
-  await page.keyboard.press('ArrowRight');
-  await page.keyboard.press('Delete');
-  await page.waitForTimeout(300);
-  expect((await listFixtures()).find((f) => f.id === par!.id)?.position).toEqual(par!.position);
-  expect(await listFixtures()).toHaveLength(2);
-
-  // A room object cannot be dragged either (Room mode is off while locked).
-  const o = at(vocal.x, vocal.y);
-  await drag(page, o, { x: o.x + 80, y: o.y - 40 });
+  expect(await positions()).toEqual(start);
+  // A click on one fixture selects just it.
+  await page.mouse.click(p2.x, p2.y);
+  await expect(selectedCount).toHaveText('1 selected');
+  // Room objects cannot be selected or moved: the click opens no properties panel and a drag
+  // from the chair draws a box instead.
+  const c = at(chair.x, chair.y);
+  await drag(page, c, { x: c.x + 60, y: c.y - 30 });
   await page.waitForTimeout(400);
-  const same = byName(await listRoom(), 'Vocal 1')!;
-  expect([same.x, same.y]).toEqual([vocal.x, vocal.y]);
+  expect(byName(await listRoom(), 'Layout chair')).toMatchObject({ x: chair.x, y: chair.y });
+  await expect(page.getByTestId('room-panel')).toHaveCount(0);
+  // Nudging with the arrow keys does nothing, but says how to move fixtures.
+  await page.mouse.click(p2.x, p2.y);
+  await wrap.focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Turn on Edit layout to move fixtures' }).first(),
+  ).toBeVisible();
+  await page.waitForTimeout(400);
+  expect(await positions()).toEqual(start);
+  // No arrange tools outside the mode, and no Unplaced drawer.
+  await expect(page.getByRole('button', { name: 'Align left' })).toHaveCount(0);
+  await expect(page.getByLabel('Unplaced fixtures')).toHaveCount(0);
 
-  // It survives a reload.
+  // ---- Edit layout ------------------------------------------------------------------------
+  await layout.click();
+  await expect(layout).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('room-palette')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Align left' })).toBeVisible();
+  at = await screenOf(canvas);
+
+  // A box drag from empty space selects both PARs and every room object whose centre is in it.
+  const box = { minX: -4, maxX: 4, minY: 3.8, maxY: 6.8 };
+  const room = await listRoom();
+  const inBox = room.filter(
+    (o) => o.x >= box.minX && o.x <= box.maxX && o.y >= box.minY && o.y <= box.maxY,
+  );
+  expect(inBox.map((o) => o.name)).toContain('Layout chair');
+  const outside = room.filter((o) => !inBox.includes(o));
+  await drag(page, at(box.minX, box.maxY), at(box.maxX, box.minY));
+  await expect(selectedCount).toHaveText('2 selected');
+  await expect(page.getByTestId('room-panel')).toContainText(`${inBox.length} objects selected`);
+  await oneRow('plan-view-label');
+  await shots(page, 'layout-edit');
+
+  // Dragging one selected PAR moves both PARs and the room objects, by the same offset.
+  const grab = at(start.par1.x, start.par1.y);
+  const drop = at(start.par1.x + 1, start.par1.y - 0.5);
+  await drag(page, grab, drop);
+  await expect.poll(async () => (await positions()).par1.x).not.toBe(start.par1.x);
+  const now = await positions();
+  const dx = now.par1.x - start.par1.x;
+  const dy = now.par1.y - start.par1.y;
+  expect(dx).toBeGreaterThan(0.4);
+  expect(now.par2.x - start.par2.x).toBeCloseTo(dx, 3);
+  expect(now.par2.y - start.par2.y).toBeCloseTo(dy, 3);
+  await expect
+    .poll(async () => byName(await listRoom(), 'Layout chair')?.x)
+    .toBeCloseTo(chair.x + dx, 2);
+  const after = await listRoom();
+  for (const o of inBox) {
+    const moved = after.find((n) => n.id === o.id)!;
+    expect(moved.x).toBeCloseTo(o.x + dx, 2);
+    expect(moved.y).toBeCloseTo(o.y + dy, 2);
+  }
+  for (const o of outside) {
+    const same = after.find((n) => n.id === o.id)!;
+    expect([same.x, same.y]).toEqual([o.x, o.y]);
+  }
+  // Everything is still selected.
+  await expect(selectedCount).toHaveText('2 selected');
+
+  // Undo: the fixtures and the room objects are two history steps, so two Ctrl+Z.
+  await wrap.focus();
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Control+z');
+  await expect.poll(positions).toEqual(start);
+  await expect
+    .poll(async () => byName(await listRoom(), 'Layout chair')?.x)
+    .toBeCloseTo(chair.x, 2);
+  for (const o of inBox) {
+    await expect
+      .poll(async () => (await listRoom()).find((n) => n.id === o.id)?.y)
+      .toBeCloseTo(o.y, 2);
+  }
+
+  // Leave the mode: dragging a fixture selects again and moves nothing.
+  await layout.click();
+  await expect(layout).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.getByTestId('room-palette')).toHaveCount(0);
+  at = await screenOf(canvas);
+  const back = at(start.par1.x, start.par1.y);
+  await drag(page, back, { x: back.x + 90, y: back.y + 50 });
+  await page.waitForTimeout(500);
+  expect(await positions()).toEqual(start);
+
+  // The old lock setting is ignored: a reload with it set changes nothing.
+  await page.evaluate(() => window.localStorage.setItem('beacon.planLocked', '1'));
   await page.reload();
   await expect(page.getByTestId('plan-canvas')).toHaveAttribute('data-view', /.+/);
-  await expect(page.getByTestId('plan-lock-toggle')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByTestId('viz-lock-toggle')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('plan-lock-toggle')).toHaveCount(0);
+  await expect(page.getByTestId('plan-layout-toggle')).toBeEnabled();
+  await page.evaluate(() => window.localStorage.removeItem('beacon.planLocked'));
 
-  // Unlock from the 3D toolbar: the drag works again.
-  await page.getByTestId('viz-lock-toggle').click();
-  await expect(page.getByTestId('plan-lock-toggle')).toHaveAttribute('aria-pressed', 'false');
-  await expect(page.getByTestId('plan-room-toggle')).toBeEnabled();
-  at = await screenOf(page.getByTestId('plan-canvas'));
-  const start = at(par!.position.x, par!.position.y);
-  await drag(page, start, { x: start.x + 90, y: start.y });
-  await expect
-    .poll(async () => (await listFixtures()).find((f) => f.id === par!.id)?.position.x)
-    .toBeGreaterThan(par!.position.x + 0.5);
+  // Leave nothing behind for the specs after this one (the selection is shared with the server).
+  await page.getByTestId('plan-canvas-wrap').focus();
+  await page.keyboard.press('Escape');
+  await admin.rawCommand('room.delete', { ids: [chair.id] });
 });
 
 test('the view label follows what is being edited', async ({ page }) => {
