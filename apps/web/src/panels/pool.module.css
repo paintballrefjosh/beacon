@@ -63,13 +63,38 @@
   line-height: 1;
 }
 
-/* The number on the left and the venue/show tag on the right. */
-.head {
-  display: flex;
+/*
+ * A preset tile: the number and the venue/show tag on the top row, the name, then the preview.
+ * The elements stay in reading order (number, name, preview, tag) for screen readers.
+ */
+.presetTile {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-areas:
+    'number tag'
+    'name name'
+    'preview preview';
+  align-content: space-between;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  width: 100%;
+  gap: var(--space-1) var(--space-2);
+}
+
+.presetTile .number {
+  grid-area: number;
+}
+
+.presetTile .scope {
+  grid-area: tag;
+  justify-self: end;
+}
+
+.presetTile .name {
+  grid-area: name;
+}
+
+.presetTile > [data-testid='preset-preview'] {
+  grid-area: preview;
+  justify-self: start;
 }
 
 .name {

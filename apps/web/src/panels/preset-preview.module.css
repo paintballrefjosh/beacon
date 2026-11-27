@@ -1,6 +1,6 @@
 /*
  * The preview on a preset tile: a color swatch, a pan/tilt square and a level bar. Every part is
- * 16 to 18 px high so the row fits under the tile's name; the tile does not grow. Lines and fills use the
+ * 14 to 16 px high so the row fits under the tile's name; the tile does not grow. Lines and fills use the
  * theme's text colors, so they read on the dark, dim and light tiles alike.
  */
 
@@ -9,15 +9,15 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1) var(--space-2);
-  min-height: 18px;
+  min-height: 16px;
 }
 
 /* Up to four colors as hard stripes. The ring keeps a black or white color visible on any tile. */
 .swatch {
   display: inline-block;
   width: 18px;
-  height: 16px;
-  border-radius: 8px;
+  height: 14px;
+  border-radius: 7px;
   box-shadow:
     0 0 0 1px var(--text-muted),
     inset 0 0 0 1px rgb(128 128 128 / 0.35);
@@ -40,8 +40,8 @@
 .position {
   position: relative;
   display: inline-block;
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
   background: var(--bg-sunken);
   border: 1px solid var(--text-muted);
   border-radius: 2px;

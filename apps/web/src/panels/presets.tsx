@@ -258,7 +258,7 @@ function PresetsPanel() {
             <button
               key={preset.id}
               type="button"
-              className={`${styles.tile} ${isPicked ? styles.active : ''} ${editMode ? styles.editing : ''}`}
+              className={`${styles.tile} ${styles.presetTile} ${isPicked ? styles.active : ''} ${editMode ? styles.editing : ''}`}
               aria-pressed={editMode ? undefined : isPicked}
               aria-haspopup={canEdit ? 'menu' : undefined}
               data-number={preset.number}
@@ -285,12 +285,10 @@ function PresetsPanel() {
                 }
                 aria-hidden="true"
               />
-              <span className={styles.head}>
-                <span className={styles.number}>{preset.number}</span>
-                <span className={styles.scope}>{t(`presets.scope.${preset.scope}`)}</span>
-              </span>
+              <span className={styles.number}>{preset.number}</span>
               <span className={styles.name}>{preset.name}</span>
               {preview ? <PresetPreviewView preview={preview} /> : null}
+              <span className={styles.scope}>{t(`presets.scope.${preset.scope}`)}</span>
             </button>
           );
         })}
