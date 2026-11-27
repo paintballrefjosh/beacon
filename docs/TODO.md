@@ -64,8 +64,12 @@ note the version.
     its icon next to them.
   - Edit a group from its icon: rename, color, add or remove the selected fixtures, change the
     order, delete.
-  - Check Vista's behavior before designing (nested groups? does the order follow the selection
-    order? group icons in 3D?).
+  - Decided (2026-11-26):
+    - **Groups can be nested.** A group can contain other groups. Selecting it selects every
+      fixture inside, with no duplicates. A group can't contain itself, directly or indirectly.
+    - **A group's fixture order is the order the fixtures were selected**, which effects use to
+      spread their phase.
+    - **Group icons go on the 2D plan only.** The 3D view shows the room, not logical objects.
 - [ ] **Selection tools**: select by fixture type, odd/even, first/last half, invert; **fan** values
       (intensity, color, pan) across a selection
 - [ ] **Show carried-over values in cues**: in a cue's contents, show values carried from earlier cues
