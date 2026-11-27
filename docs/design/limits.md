@@ -1,7 +1,7 @@
 # Limits and compliance: design draft
 
 Status: **draft for approval** (2026-11-26). Nothing here is built yet. Decisions already made are
-marked *Decided*. The questions at the end need an answer before the build starts.
+marked *Decided*. Q1, Q2 and Q4–Q9 were answered on 2026-11-26 (see §13); Q3 is still open.
 
 ## 1. What it is for
 
@@ -47,11 +47,10 @@ LimitRule {
   constraint:
     | { kind: 'range', min?: number, max?: number }         // normalized 0..1, shown as % or degrees
     | { kind: 'colors', allowed: ColorSwatch[], tolerance } // only these colors (± tolerance)
-    | { kind: 'noColors', forbidden: ColorSwatch[], tolerance }
     | { kind: 'capabilities', forbidden: CapabilityRef[] }  // e.g. strobe, gobo shake
     | { kind: 'presetsOnly', categories?: PresetCategoryId[] },
   approvedPresetsMayExceed: boolean, // default false
-  during?: 'always' | 'showLocked',  // see question Q7
+  highlightObeys: boolean,           // default true (Q4)
   notes?: string,                    // why the rule exists, shown when it blocks someone
 }
 
@@ -95,11 +94,12 @@ Commands it covers:
 - Effects: `effect.create`, `effect.update`.
 - Masters: `cuelist.setMaster`, `master.grand.set`, `master.blackout.toggle`.
 
-**What "restrict" does** (recommended, Q2):
+**What "restrict" does** (decided, Q2):
 
-- **Numbers (intensity, pan, zoom …) are clamped.** Pushing the house lights fader to 100% stops at
-  80%. The slider shows the allowed band, and a small "limited" marker shows while clamped. A paste
-  or a preset applies with the values clamped, and a toast says "3 values were kept inside limits".
+- **Numbers (intensity, pan, zoom …) are clamped, with a toast.** Asking for more than allowed sets
+  the highest allowed value, and a toast says so, e.g. "House lights are limited to 80% (*House lights
+  stay readable*)". The slider shows the allowed band. A paste or preset that was clamped gets one
+  toast for the whole change ("3 values were kept inside limits").
 - **Colors and capabilities are refused.** Beacon can't guess the "nearest allowed color" in a way
   people would expect. The change is refused with the rule's name and notes, e.g. "*Cross stays warm
   white*: only Warm White and 3200K are allowed on the Cross".
@@ -221,31 +221,33 @@ viewer gets a "Limits" filter.
    - badges in the cue sheet and on presets.
 3. **Effects and polish**:
    - effect checking;
-   - the optional hard-limit output clamp (if chosen in Q3);
    - the printable view;
    - the compliance badge;
-   - a "while Show Lock is on only" option (if chosen in Q7).
+   - "never these colors" rules.
 
-## 13. Questions for you
+## 13. Decisions (2026-11-26) and the remaining question
 
-Each has a recommendation.
+- **Q1. Rules live on the venue.** Every show in the venue follows them.
+- **Q2. Restrict clamps and tells you.** A value past the limit is set to the nearest allowed value
+  (e.g. the highest allowed intensity), and a toast says so, e.g. "House lights are limited to 80%
+  (*House lights stay readable*)". A paste or preset that was clamped gets one toast for the whole
+  change. Colors and capabilities that aren't allowed are refused with a toast (there is no "nearest"
+  to set them to).
+- **Q3. Open.** See below.
+- **Q4. Highlight is an option on each rule:** "Highlight obeys this rule" (default on).
+- **Q5. Colors: "only these colors" in v1.** "Never these colors" can come later.
+- **Q6. Only the Admin role is exempt.** Anyone else given `limits.manage` still is bound.
+- **Q7. Rules always apply.** Shows are programmed ahead of time, so programmers must not be able to
+  set values outside the limits while the show is unlocked. The `during` field is dropped.
+- **Q8. Blackout is its own setting on a master limit,** allowed by default.
+- **Q9. Operators see the rule's name and notes** when a limit stops a change.
 
-- **Q1. Where do rules live?** On the **venue** (recommended), so every show follows them. Or per show.
-- **Q2. What restrict does:** clamp numbers and refuse colors/capabilities (recommended). Or refuse
-  everything that breaks a rule.
-- **Q3. Values recorded before a rule existed:** report them and offer Fix, and keep playing them as
-  recorded (recommended). Should a per-rule **Hard limit** that also clamps the output be offered?
-- **Q4. Highlight** (the full-white locate) normally goes to full. Should it obey intensity limits?
-  Recommended: yes for restrict rules, with the highlight capped at the limit, because a locate
-  in the middle of a service is exactly what the rule guards against.
-- **Q5. Color rules:** "only these colors" and "never these colors": are both needed, or is
-  "only these colors" enough for v1?
-- **Q6. "Admins are not bound":** does this mean only the Admin role (recommended), or anyone given
-  `limits.manage`?
-- **Q7. When rules apply:** always (recommended for v1). Or should some rules apply only while Show Lock
-  is on (during the service), so programming on a Tuesday is free and Sunday is protected?
-- **Q8. Grand master minimum and Blackout:** if the grand master has a minimum of 50%, is Blackout
-  still allowed? Recommended: Blackout is its own setting on the master limit (allow by default),
-  because it's an emergency action.
-- **Q9. Should Operators see that a limit exists?** For example, a fader that stops at 80% with a lock
-  tick, without the rule's name. Or the full name and notes (recommended, because it explains why).
+**Q3 (open): values recorded before a rule existed.** For example, Cue 5 was recorded last month
+with the house lights at 100%. Today an admin adds the rule "house lights 40–80%". What happens when
+someone presses GO on Cue 5 on Sunday?
+- **A.** Cue 5 plays as recorded (100%). The Compliance page lists it with a Fix button.
+- **B.** Beacon holds the house lights at 80% on stage even though Cue 5 says 100%.
+- **Recommended:** when an admin saves a new rule, the rule editor says "12 existing values break this
+  rule" and offers **Fix them all now** (one undo step) or **Leave for later** (they then play as
+  recorded and stay on the Compliance page). This keeps the stage and the cue sheet in agreement, so
+  option B isn't needed.
