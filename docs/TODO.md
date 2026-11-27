@@ -15,6 +15,10 @@ Work through these in order. Items that don't touch the same code can run in par
 
 ## Done, not released yet
 
+_Nothing yet._
+
+## Released in 0.0.10
+
 - [x] **Group icons on the plan, like Vista, with nested groups** (§4.4, §10.2). Groups can contain
       other groups (ordered members; selecting one selects every fixture inside, depth first, each
       once; no loops, refused by the server and not offered by the UI; deleting a group removes it
