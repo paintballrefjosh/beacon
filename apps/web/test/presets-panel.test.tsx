@@ -27,6 +27,9 @@ function setup() {
     makePreset('Color', 1, 'Warm', rgb(1, 0.5, 0.1)),
     makePreset('Color', 2, 'Blue', rgb(0, 0, 1), 'venue'),
     makePreset('Position', 1, 'Pulpit'),
+    makePreset('Position', 2, 'Choir', {
+      [f]: { Pan: { kind: 'raw', value: 0.25 }, Tilt: { kind: 'raw', value: 0.75 } },
+    }),
   ];
   return program;
 }
@@ -63,9 +66,23 @@ describe('Presets panel', () => {
     const blue = screen.getByRole('button', { name: /Blue/ });
     expect(within(blue).getByRole('img', { name: 'Color #0000ff' })).toBeInTheDocument();
     expect(within(blue).getByText('Venue')).toBeInTheDocument();
-    // Intensity presets have no color to show.
+    // Intensity presets have no color to show, only a level bar.
     await user.click(screen.getByRole('tab', { name: /^Intensity/ }));
-    expect(within(screen.getByRole('button', { name: /Full/ })).queryByRole('img')).toBeNull();
+    const full = screen.getByRole('button', { name: /Full/ });
+    expect(within(full).queryByRole('img', { name: /^Color/ })).toBeNull();
+    expect(within(full).getByRole('img', { name: 'Intensity 100%' })).toBeInTheDocument();
+  });
+
+  it('previews position presets as a dot, and shows nothing for a preset with no values', async () => {
+    const user = userEvent.setup();
+    renderProgram(<PresetsPanel {...panelProps} />, { program: setup() });
+    await user.click(await screen.findByRole('tab', { name: /^Position/ }));
+    const choir = screen.getByRole('button', { name: /Choir/ });
+    const square = within(choir).getByRole('img', { name: 'Position: 1 pan/tilt target' });
+    const dot = square.firstElementChild as HTMLElement;
+    expect(dot.style.left).toBe('25%');
+    expect(dot.style.top).toBe('25%');
+    expect(within(screen.getByRole('button', { name: /Pulpit/ })).queryByRole('img')).toBeNull();
   });
 
   it('applies a tapped preset to the selected fixtures by reference', async () => {

@@ -1,0 +1,86 @@
+/*
+ * The preview on a preset tile: a color swatch, a pan/tilt square and a level bar. Every part is
+ * 14 to 16 px high so the row fits under the tile's name; the tile does not grow. Lines and fills use the
+ * theme's text colors, so they read on the dark, dim and light tiles alike.
+ */
+
+.preview {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  min-height: 16px;
+}
+
+/* Up to four colors as hard stripes. The ring keeps a black or white color visible on any tile. */
+.swatch {
+  display: inline-block;
+  width: 18px;
+  height: 14px;
+  border-radius: 7px;
+  box-shadow:
+    0 0 0 1px var(--text-muted),
+    inset 0 0 0 1px rgb(128 128 128 / 0.35);
+  flex: none;
+}
+
+.swatch[data-count='2'] {
+  width: 24px;
+}
+
+.swatch[data-count='3'] {
+  width: 30px;
+}
+
+.swatch[data-count='4'] {
+  width: 36px;
+}
+
+/* Pan across, tilt up: a dot per position on a square. */
+.position {
+  position: relative;
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  background: var(--bg-sunken);
+  border: 1px solid var(--text-muted);
+  border-radius: 2px;
+  flex: none;
+}
+
+.dot {
+  position: absolute;
+  width: 3px;
+  height: 3px;
+  margin: -1.5px 0 0 -1.5px;
+  background: var(--text);
+  border-radius: 50%;
+}
+
+/* A thin bar: the lighter part reaches the highest level, the solid part the lowest. */
+.level {
+  position: relative;
+  display: inline-block;
+  width: 26px;
+  height: 8px;
+  background: var(--bg-sunken);
+  border: 1px solid var(--text-muted);
+  border-radius: 4px;
+  overflow: hidden;
+  flex: none;
+}
+
+.levelRange,
+.levelFill {
+  position: absolute;
+  inset: 0 auto 0 0;
+}
+
+.levelRange {
+  background: var(--text-muted);
+  opacity: 0.55;
+}
+
+.levelFill {
+  background: var(--text);
+}

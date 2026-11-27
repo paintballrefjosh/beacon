@@ -108,16 +108,42 @@
   box-shadow: inset 3px 0 0 var(--accent);
 }
 
+/*
+ * Carried values (tracked from an earlier cue, or held from the previous one) are quieter than
+ * the values the cue sets: muted text, italic, a thinner edge bar. The text keeps the muted
+ * token, which meets 4.5:1 in every theme, and italic plus the source badge say the same thing
+ * without color, so it reads the same in dark, dim and light.
+ */
+.grid [role='row'][data-carried='true']:not(.fixtureRow) {
+  color: var(--text-muted);
+  font-style: italic;
+}
+
 .grid [role='row'][data-state='tracked']:not(.fixtureRow) {
-  box-shadow: inset 3px 0 0 var(--info);
+  box-shadow: inset 2px 0 0 var(--info);
 }
 
 .grid [role='row'][data-state='held']:not(.fixtureRow) {
-  box-shadow: inset 3px 0 0 var(--warn);
+  box-shadow: inset 2px 0 0 var(--warn);
 }
 
-.grid [role='row'][data-state='tracked'] .valueButton {
-  color: var(--info);
+.grid [role='row'][data-carried='true'] .valueButton {
+  color: var(--text-muted);
+}
+
+.grid [role='row'][data-carried='true'] .presetChip,
+.grid [role='row'][data-carried='true'] .tag {
+  color: var(--text-muted);
+}
+
+/* Their swatches keep their real color, but a dashed edge sets them apart from recorded ones. */
+.grid [role='row'][data-carried='true'] .swatch {
+  border-style: dashed;
+}
+
+.badge[data-state='tracked'],
+.badge[data-state='held'] {
+  font-style: italic;
 }
 
 .fixtureRow {

@@ -10,7 +10,7 @@ Work through these in order. Items that don't touch the same code can run in par
 1. **Edit layout mode** in the 2D plan (done, 0.0.6).
 2. **Right-click fixture menu**: 2D plan and fixture lists, not 3D (done, 0.0.8).
 3. **Show day** (done, 0.0.7).
-4. **Faster programming** (below): group icons with nesting (done, not released yet), then the rest.
+4. **Faster programming** (below): group icons with nesting (done, 0.0.10), fan, nudging, carried values and preset previews (done, not released yet).
 5. **Limits and compliance** (below): design approved (docs/design/limits.md); build in three phases.
 
 ## Done, not released yet
@@ -27,6 +27,15 @@ Work through these in order. Items that don't touch the same code can run in par
       has focus, the mouse wheel nudge it by 1 %; Shift is fine (0.1 %), Ctrl coarse (10 %). The
       pan/tilt pad's arrow keys move one degree of the profile's travel. A fader only under the
       pointer leaves the wheel to the page. A burst of nudges in a cue is one undo step
+- [x] **Carried-over values in cue contents** (§5.2, §10.2): the Cue Editor and the Cue Edit
+      dialog's Contents tab show what a cue carries (tracked from earlier cues, or held from the
+      previous one) in lighter italic type with "Carried from cue N", next to the values the cue
+      sets. A **Show carried values** toggle (default on, remembered in the browser). Computed with
+      the engine's own resolver for the viewed cue only, once per cuelist revision (300 cues x 100
+      fixtures resolves in about 60 ms); editing a carried value sets it in the cue
+- [x] **Previews on preset buttons** (§4.6, §10.2): a color swatch (up to four stripes), a pan/tilt
+      square (up to four dots) and a thin intensity bar on each tile, mixed presets show each; the
+      color comes from the visualizer's own mixing (`colorOfAttributeValues`, new in core)
 
 ## Released in 0.0.10
 
@@ -132,14 +141,7 @@ Nothing left; see Released in 0.0.7.
 
 ## Faster programming
 
-- [x] **Selection tools**: ~~select by fixture type, odd/even, first/last half, invert~~ (done: Select
-      in the fixture right-click menu); ~~**fan** values (intensity, color, pan) across a selection~~
-      (done, not released yet: Fan...)
-- [ ] **Show carried-over values in cues**: in a cue's contents, show values carried from earlier cues
-      dimmer than the values the cue sets itself, like Vista
-- [ ] **Previews on preset buttons**: color swatch, pan/tilt dot, intensity bar
-- [x] **Mouse wheel and arrow keys on Fixture Controls**: ~~scroll to nudge a value; Shift for fine
-      steps, Ctrl for coarse~~ (done, not released yet)
+All Faster programming items are done (see "Done, not released yet").
 
 ## Setup and confidence
 

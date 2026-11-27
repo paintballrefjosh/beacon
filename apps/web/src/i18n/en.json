@@ -1251,6 +1251,14 @@
     "poolLabel": "{{category}} presets",
     "empty": "No {{category}} presets yet.",
     "swatch": "Color {{color}}",
+    "preview": {
+      "colors_one": "Color {{colors}}",
+      "colors_other": "{{count}} colors: {{colors}}",
+      "positions_one": "Position: 1 pan/tilt target",
+      "positions_other": "Position: {{count}} pan/tilt targets",
+      "level": "Intensity {{level}}%",
+      "levelRange": "Intensity {{min}}% to {{max}}%"
+    },
     "needsProgrammer": "Applying and recording presets needs permission to edit fixture values.",
     "apply": "Apply",
     "record": "Record",
@@ -1702,6 +1710,12 @@
       "percent": "%",
       "dmx": "DMX"
     },
+    "showCarried": "Show carried values ({{count}})",
+    "showCarriedTitle": "Also list the values this cue carries over from earlier cues, in lighter italic type",
+    "onlyCarried": "This cue sets no values of its own. Turn on Show carried values to see what it carries.",
+    "carriedFrom": "Carried from cue {{number}}",
+    "carriedHeld": "Carried from the previous cue (held)",
+    "editCarriedHint": "Double-click (or press Enter) to set it in this cue",
     "legend": "Color code",
     "legendItem": {
       "recorded": "Recorded here",
