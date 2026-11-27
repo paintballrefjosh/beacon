@@ -63,7 +63,7 @@ span + .segment {
 
 /* Room editing is a mode: its button stays filled and breathes, and the canvas gets a rim. */
 .bodyRoom {
-  box-shadow: inset 0 0 0 2px var(--accent);
+  box-shadow: inset 0 0 0 3px var(--accent);
 }
 
 .lockToggle[aria-pressed='true'] {
@@ -77,22 +77,37 @@ span + .segment {
   border-color: var(--accent);
   color: var(--accent-contrast);
   font-weight: 700;
-  animation: room-pulse 1.6s ease-in-out infinite;
+  position: relative;
+  animation: room-pulse 1.4s ease-out infinite;
 }
 
+/* A solid accent ring that grows out of the button and fades, like a sonar ping, while the
+   button itself brightens and dims: visible at a glance on every theme. */
 @keyframes room-pulse {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 transparent;
+  0% {
+    box-shadow:
+      0 0 0 0 color-mix(in srgb, var(--accent) 85%, transparent),
+      0 0 0 0 color-mix(in srgb, var(--accent) 45%, transparent);
+    filter: brightness(1.15);
   }
-  50% {
-    box-shadow: 0 0 0 5px var(--accent-soft);
+  70% {
+    box-shadow:
+      0 0 0 7px transparent,
+      0 0 12px 4px color-mix(in srgb, var(--accent) 25%, transparent);
+    filter: brightness(0.9);
+  }
+  100% {
+    box-shadow:
+      0 0 0 0 transparent,
+      0 0 0 0 transparent;
+    filter: brightness(1.15);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .roomToggle[aria-pressed='true'] {
     animation: none;
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 60%, transparent);
   }
 }
 
