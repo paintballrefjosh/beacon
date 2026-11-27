@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../ui/button.js';
+import { useFixtureMenu } from '../fixture-menu.js';
 import styles from './unplaced-drawer.module.css';
 
 export interface UnplacedDrawerProps {
@@ -28,6 +29,7 @@ export function UnplacedDrawer(props: UnplacedDrawerProps) {
   const [drag, setDrag] = useState<Dragging | null>(null);
   const start = useRef<{ x: number; y: number } | null>(null);
   const dragged = props.fixtures.find((f) => f.id === drag?.id);
+  const fixtureMenu = useFixtureMenu();
 
   const onPointerDown = (event: ReactPointerEvent<HTMLLIElement>, id: string) => {
     if (event.button !== 0) return;
@@ -68,6 +70,7 @@ export function UnplacedDrawer(props: UnplacedDrawerProps) {
             key={fixture.id}
             className={`${styles.item} ${props.selection.includes(fixture.id) ? styles.selected : ''}`}
             data-testid={`unplaced-${fixture.id}`}
+            onContextMenu={fixtureMenu.onContextMenu(fixture.id)}
             onPointerDown={(event) => onPointerDown(event, fixture.id)}
             onPointerMove={onPointerMove}
             onPointerUp={onPointerUp}
@@ -83,6 +86,7 @@ export function UnplacedDrawer(props: UnplacedDrawerProps) {
           {dragged.number}
         </div>
       ) : null}
+      {fixtureMenu.menu}
     </aside>
   );
 }

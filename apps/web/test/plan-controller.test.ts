@@ -473,3 +473,30 @@ describe('rotation handle and calibration picking', () => {
     expect(r.selection).toEqual([]);
   });
 });
+
+describe('the right button and the context menu', () => {
+  it('finds the fixture under a point and where a fixture is on the screen', () => {
+    const r = rig([item('a', 1, 2), item('b', 3, 2)]);
+    expect(r.controller.fixtureAt(r.at(3, 2))).toBe('b');
+    expect(r.controller.fixtureAt({ x: 5, y: 5 })).toBeNull();
+    expect(r.controller.screenOf('a')).toEqual(r.at(1, 2));
+    expect(r.controller.screenOf('nope')).toBeNull();
+  });
+
+  it('a right press that does not move is a click (the menu), a right drag pans', async () => {
+    const r = rig([item('a', 1, 2)]);
+    const spot = r.at(1, 2);
+    down(r, 1, spot, { button: 2 });
+    await up(r, 1, spot);
+    expect(r.controller.panned).toBe(false);
+    // It selected nothing: the menu does that.
+    expect(r.selection).toEqual([]);
+
+    const start = { ...r.controller.view };
+    down(r, 1, { x: 300, y: 300 }, { button: 2 });
+    move(r, 1, { x: 330, y: 300 });
+    await up(r, 1, { x: 330, y: 300 });
+    expect(r.controller.panned).toBe(true);
+    expect(r.controller.view.x).toBe(start.x + 30);
+  });
+});

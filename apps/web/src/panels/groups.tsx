@@ -209,7 +209,8 @@ function GroupsPanel() {
 
 const NEW = '__new__';
 
-function RecordGroupDialog(props: {
+/** The Record group dialog: a new group from `selection` (in its order), or overwrite one. */
+export function RecordGroupDialog(props: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   groups: readonly Group[];

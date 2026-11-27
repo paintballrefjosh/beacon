@@ -12,8 +12,10 @@ import {
 import {
   copyAllLive,
   copyFixtures,
+  clipFamily,
   countValues,
   pasteTargets,
+  restrictClip,
 } from '../src/lib/fixture-clipboard.js';
 import { makeCue } from './program-helpers.js';
 
@@ -313,5 +315,85 @@ describe('a Live clip on the cue clipboard', () => {
       afterCueId: null,
     });
     expect((input as { insert: unknown[] }).insert).toHaveLength(1);
+  });
+});
+
+describe('restrictClip (Paste special)', () => {
+  const all = { intensity: true, color: true, position: true, beam: true };
+  const none = { intensity: false, color: false, position: false, beam: false };
+  const make = () =>
+    copyFixtures({
+      values: {
+        [F1]: {
+          Dimmer: raw(0.8),
+          ColorAdd_R: raw(0.5),
+          Color: { kind: 'color', color: { r: 1, g: 0, b: 0, whiteBoost: false } },
+          Pan: raw(0.25),
+          Zoom: raw(0.1),
+          Preset_Color: { kind: 'preset', presetId: RED },
+          Preset_All: { kind: 'preset', presetId: RED },
+        },
+      } as never,
+      effects: [effect({ fixtureIds: [F1] as never })],
+      selection: [F1],
+      profileOf,
+      source: live,
+    })!;
+
+  it('keeps only the ticked value types', () => {
+    const color = restrictClip(make(), { families: { ...none, color: true }, effects: false });
+    expect(Object.keys(color.values[F1 as never] ?? {}).sort()).toEqual([
+      'Color',
+      'ColorAdd_R',
+      'Preset_All',
+      'Preset_Color',
+    ]);
+    expect(color.effects).toEqual([]);
+    const position = restrictClip(make(), {
+      families: { ...none, position: true },
+      effects: false,
+    });
+    expect(Object.keys(position.values[F1 as never] ?? {}).sort()).toEqual(['Pan', 'Preset_All']);
+    const beam = restrictClip(make(), { families: { ...none, beam: true }, effects: false });
+    expect(Object.keys(beam.values[F1 as never] ?? {}).sort()).toEqual(['Preset_All', 'Zoom']);
+    const intensity = restrictClip(make(), {
+      families: { ...none, intensity: true },
+      effects: false,
+    });
+    expect(Object.keys(intensity.values[F1 as never] ?? {}).sort()).toEqual([
+      'Dimmer',
+      'Preset_All',
+    ]);
+  });
+
+  it('takes the effects only when asked, and with nothing ticked keeps no values', () => {
+    const fx = restrictClip(make(), { families: none, effects: true });
+    expect(fx.values).toEqual({});
+    expect(fx.effects).toHaveLength(1);
+    expect(fx.fixtureIds).toEqual([F1]);
+    const nothing = restrictClip(make(), { families: none, effects: false });
+    expect(nothing.fixtureIds).toEqual([]);
+    expect(countValues(nothing.values)).toBe(0);
+  });
+
+  it('everything ticked is the whole clip', () => {
+    const whole = restrictClip(make(), { families: all, effects: true });
+    expect(whole.values).toEqual(make().values);
+  });
+
+  it('a one-fixture clip still follows the selection after it was cut down', () => {
+    const color = restrictClip(make(), { families: { ...none, color: true }, effects: false });
+    const paste = pasteTargets(color, [F2, F3], profileOf);
+    expect(paste.fixtureIds).toEqual([F2, F3]);
+    expect(Object.keys(paste.values[F2 as never] ?? {})).not.toContain('Dimmer');
+  });
+
+  it('puts a preset reference in the family of its category', () => {
+    expect(clipFamily('Preset_Color')).toBe('color');
+    expect(clipFamily('Preset_Position')).toBe('position');
+    expect(clipFamily('Preset_All')).toBeNull();
+    expect(clipFamily('Preset_C0123456789ab')).toBeNull();
+    expect(clipFamily('Dimmer')).toBe('intensity');
+    expect(clipFamily('ColorAdd_R.2')).toBe('color');
   });
 });

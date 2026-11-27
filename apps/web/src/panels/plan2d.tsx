@@ -71,6 +71,7 @@ import { RoomIcon } from './plan/room-icons.js';
 import { RoomPalette } from './plan/room-palette.js';
 import { RoomPanel } from './plan/room-panel.js';
 import { UnplacedDrawer } from './plan/unplaced-drawer.js';
+import { useFixtureMenu } from './fixture-menu.js';
 import { definePanel } from './panel-definition.js';
 import styles from './plan2d.module.css';
 
@@ -168,6 +169,29 @@ function Plan2dPanel() {
     },
     [queryClient, t, toast],
   );
+
+  // Edit layout: send fixtures back to the Unplaced drawer (position 0, 0, 0) in one command.
+  const unplace = useCallback(
+    (ids: readonly string[]) => {
+      if (ids.length === 0) return;
+      send(ids.map((id) => ({ id, position: { x: 0, y: 0, z: 0 } })))
+        .then(() => {
+          setPlacedHere((current) => new Set([...current].filter((id) => !ids.includes(id))));
+          toast.push({
+            kind: 'success',
+            message: t('plan.unplaced.done', { count: ids.length }),
+          });
+        })
+        .catch(onSendError);
+    },
+    [send, onSendError, t, toast],
+  );
+  // The right-click menu of fixtures (SPEC §10.2); the plan is where it can also unplace them.
+  const placedIds = useMemo(() => placed.map((f) => f.id), [placed]);
+  const fixtureMenu = useFixtureMenu({
+    universe: placedIds,
+    ...(layoutActive ? { onUnplace: unplace } : {}),
+  });
 
   const roomCommands = useMemo<RoomCommands>(() => {
     const setRoom = (change: (list: RoomObject[]) => RoomObject[]) =>
@@ -660,6 +684,13 @@ function Plan2dPanel() {
             },
           }}
           canEdit={layoutActive}
+          onFixtureMenu={({ x, y, id }) => {
+            setMenu(null);
+            // A right-click on a fixture outside the selection selects just it (room objects
+            // selected in Edit layout let go), as in a file manager.
+            if (id !== null && !selection.includes(id)) setRoomSelection([]);
+            fixtureMenu.openAt(x, y, id ?? undefined);
+          }}
           onBlocked={onBlocked}
           tool={tool}
           send={send}
@@ -736,6 +767,7 @@ function Plan2dPanel() {
         stage={stageArea(roomObjects, planData)}
       />
 
+      {fixtureMenu.menu}
       {menu ? (
         <ContextMenu
           x={menu.x}

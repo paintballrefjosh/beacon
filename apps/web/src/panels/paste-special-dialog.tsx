@@ -18,6 +18,8 @@ export interface PasteSpecialDialogProps {
   /** The clip was copied from Live: only fixture values and effects, merged into the cues. */
   live?: boolean;
   targets: number;
+  /** Replaces the usual sentence under the title (the fixture menu words it for fixtures). */
+  description?: string;
   busy: boolean;
   onPaste: (parts: PasteParts) => void;
   /** The dialog closed: put the keyboard focus back on the cues (so Ctrl+Z works at once). */
@@ -55,13 +57,15 @@ export function PasteSpecialDialog(props: PasteSpecialDialogProps) {
       }}
       title={t('cueMenu.special.title')}
       description={
-        live
-          ? props.targets > 0
-            ? t('cueMenu.special.liveOnto', { count: props.targets })
-            : t('cueMenu.special.liveAsNew')
-          : props.targets > 0
-            ? t('cueMenu.special.onto', { count: props.targets })
-            : t('cueMenu.special.asNew', { count: props.copied })
+        props.description !== undefined
+          ? props.description
+          : live
+            ? props.targets > 0
+              ? t('cueMenu.special.liveOnto', { count: props.targets })
+              : t('cueMenu.special.liveAsNew')
+            : props.targets > 0
+              ? t('cueMenu.special.onto', { count: props.targets })
+              : t('cueMenu.special.asNew', { count: props.copied })
       }
       footer={
         <>

@@ -30,3 +30,16 @@
   font-family: var(--font-mono);
   font-size: var(--text-xs);
 }
+
+.arrow {
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.heading {
+  pointer-events: none;
+}
+
+.item[aria-expanded='true'] {
+  background: var(--bg-active);
+}

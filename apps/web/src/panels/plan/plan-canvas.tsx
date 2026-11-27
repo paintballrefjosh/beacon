@@ -93,6 +93,11 @@ export interface PlanCanvasProps {
   mode?: 'live' | 'preview';
   /** Room objects (set pieces); absent draws none. */
   room?: PlanRoomProps;
+  /**
+   * The context menu was asked for a fixture at a client point: a right-click on `id`, or (`id`
+   * is `null`) the context-menu key / Shift+F10, which opens it for the selection.
+   */
+  onFixtureMenu?: (at: { x: number; y: number; id: string | null }) => void;
 }
 
 const DEFAULT_RANGES: BeamRanges = beamRanges(undefined);
@@ -521,6 +526,22 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(
         setSpace(true);
         return;
       }
+      if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+        // The menu of the selected fixtures, beside the first one the plan shows.
+        const rect = canvasRef.current?.getBoundingClientRect();
+        const first = selectionRef.current
+          .map((id) => controller.screenOf(id))
+          .find((point) => point !== null);
+        if (rect && first && propsRef.current.onFixtureMenu) {
+          event.preventDefault();
+          propsRef.current.onFixtureMenu({
+            x: rect.left + first.x + 12,
+            y: rect.top + first.y + 12,
+            id: null,
+          });
+        }
+        return;
+      }
       const used = controller.key({
         key: event.key,
         shift: event.shiftKey,
@@ -562,10 +583,17 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(
           onPointerLeave={() => roomEditor.leave()}
           onContextMenu={(event) => {
             event.preventDefault();
-            const room = propsRef.current.room;
-            if (!room?.active || controller.panned) return;
+            if (controller.panned) return;
             const rect = canvasRef.current?.getBoundingClientRect();
             const p = { x: event.clientX - (rect?.left ?? 0), y: event.clientY - (rect?.top ?? 0) };
+            // Fixtures are drawn over room objects, so a fixture under the pointer wins.
+            const fixture = controller.fixtureAt(p);
+            if (fixture !== null) {
+              propsRef.current.onFixtureMenu?.({ x: event.clientX, y: event.clientY, id: fixture });
+              return;
+            }
+            const room = propsRef.current.room;
+            if (!room?.active) return;
             const hit = roomEditor.objectAt(p, false);
             room.onContextMenu({ x: event.clientX, y: event.clientY, id: hit });
           }}

@@ -32,6 +32,7 @@ import { openAddFixtures } from '../state/add-fixtures-popup.js';
 import { patchAddStore, usePatchAddPreview } from '../state/patch-add.js';
 import { Button } from '../ui/button.js';
 import { WarningIcon } from '../ui/rig-icons.js';
+import { opensContextMenu, useFixtureMenu } from './fixture-menu.js';
 import styles from './patch-grid.module.css';
 
 export interface PatchGridProps {
@@ -241,6 +242,8 @@ export function PatchGrid(props: PatchGridProps) {
   const [busy, setBusy] = useState(false);
   const [focusId, setFocusId] = useState<string | null>(null);
   const gridRef = useRef<HTMLDivElement>(null);
+  // The right-click menu of fixtures (SPEC §10.2).
+  const fixtureMenu = useFixtureMenu();
   const dragRef = useRef<DragState | null>(null);
   const suppressClick = useRef(false);
   const anchorRef = useRef<string | null>(null);
@@ -476,6 +479,8 @@ export function PatchGrid(props: PatchGridProps) {
     const target = event.target as HTMLElement;
     const id = target.getAttribute?.('data-anchor') ?? null;
     if (id === null) return;
+    // The context-menu key (or Shift+F10) opens the fixture menu for the focused fixture.
+    if (opensContextMenu(event) && fixtureMenu.onKeyDown(event, target, id)) return;
     const row = rowOf(id);
     switch (event.key) {
       case 'ArrowLeft':
@@ -534,6 +539,11 @@ export function PatchGrid(props: PatchGridProps) {
 
   const cellOf = (target: EventTarget | null): HTMLElement | null =>
     target instanceof Element ? target.closest<HTMLElement>('[data-address]') : null;
+
+  const onContextMenu = (event: MouseEvent<HTMLElement>) => {
+    const id = cellOf(event.target)?.getAttribute('data-fixture');
+    if (id) fixtureMenu.onContextMenu(id)(event);
+  };
 
   const onClick = (event: MouseEvent<HTMLElement>) => {
     if (suppressClick.current) {
@@ -846,6 +856,10 @@ export function PatchGrid(props: PatchGridProps) {
                   aria-pressed={selected.has(row.id)}
                   draggable={canDrag && onDropPayload !== undefined}
                   title={`${row.number} ${row.name}${row.profileLabel ? ` · ${row.profileLabel}` : ''}`}
+                  onContextMenu={fixtureMenu.onContextMenu(row.id)}
+                  onKeyDown={(event) =>
+                    void fixtureMenu.onKeyDown(event, event.currentTarget, row.id)
+                  }
                   onDragStart={(event) =>
                     writePatchDrag(
                       event.dataTransfer,
@@ -964,6 +978,7 @@ export function PatchGrid(props: PatchGridProps) {
           data-universe={universe}
           onKeyDown={onKeyDown}
           onClick={onClick}
+          onContextMenu={onContextMenu}
           onDoubleClick={onDoubleClick}
           onPointerOver={onPointerOver}
           onPointerLeave={() => setHover(null)}
@@ -1009,6 +1024,7 @@ export function PatchGrid(props: PatchGridProps) {
         </p>
       ) : null}
       <p className={styles.note}>{canEdit ? t('patchGrid.hintEdit') : t('patchGrid.hintView')}</p>
+      {fixtureMenu.menu}
     </div>
   );
 }

@@ -8,10 +8,20 @@ note the version.
 Work through these in order. Items that don't touch the same code can run in parallel.
 
 1. **Edit layout mode** in the 2D plan (done, 0.0.6).
-2. **Right-click fixture menu**: 2D plan and fixture lists, not 3D (in progress).
+2. **Right-click fixture menu**: 2D plan and fixture lists, not 3D (done).
 3. **Show day** (done, 0.0.7).
 4. **Faster programming** (below): group icons with nesting first, then the rest.
 5. **Limits and compliance** (below): design approved (docs/design/limits.md); build in three phases.
+
+## Done, not released yet
+
+- [x] Right-click menu for selected fixtures (2D plan, Patch grid and list, Unplaced drawer, Fixture
+      Details chips; Shift+F10 / context-menu key too): Copy settings, Paste, Paste special, Release,
+      Home (All / Intensity / Color / Position / Beam), Highlight, Create group, Add to / Remove from
+      group, Record preset, Select (same type, invert, odd, even, halves, clear), Fixture details and
+      Unplace from plan. Operators only get Select and Fixture details
+- [x] A box selection now gives fixtures left to right (it was list order), so a group made from it
+      and Odd / Even follow the stage
 
 ## Released in 0.0.7
 
@@ -95,8 +105,8 @@ Nothing left; see Released in 0.0.7.
     - **A group's fixture order is the order the fixtures were selected**, which effects use to
       spread their phase.
     - **Group icons go on the 2D plan only.** The 3D view shows the room, not logical objects.
-- [ ] **Selection tools**: select by fixture type, odd/even, first/last half, invert; **fan** values
-      (intensity, color, pan) across a selection
+- [ ] **Selection tools**: ~~select by fixture type, odd/even, first/last half, invert~~ (done: Select
+      in the fixture right-click menu); **fan** values (intensity, color, pan) across a selection
 - [ ] **Show carried-over values in cues**: in a cue's contents, show values carried from earlier cues
       dimmer than the values the cue sets itself, like Vista
 - [ ] **Previews on preset buttons**: color swatch, pan/tilt dot, intensity bar
@@ -160,8 +170,6 @@ Nothing left; see Released in 0.0.7.
 - [ ] Unit test `shortcuts.test.tsx` (Space runs GO) failed once under full-suite load; passes alone
 - [ ] Unit test `artnet-devices.test.ts` (refuses to program a node…) failed once under full-suite
       load; passes alone
-- [ ] Right-click Copy / Paste of fixture settings on fixtures (2D plan, fixture lists); Ctrl+C / Ctrl+V
-      work today
 - [ ] Edit layout: moving fixtures together with room objects is two undo steps (`fixture.move` and
       `room.move`). One command that moves both would make it one step
 - [ ] Stage and caption labels are created in English, not in the venue's language

@@ -234,7 +234,14 @@ export class PlanController {
     const settings = this.#host.settings();
 
     if (e.button === 1 || e.button === 2 || e.space) {
-      this.#mode = { kind: 'pan', last: point, moved: true, start: point, clearOnClick: false };
+      // A right press that does not travel is a click for the context menu: only a drag pans.
+      this.#mode = {
+        kind: 'pan',
+        last: point,
+        moved: e.button !== 2,
+        start: point,
+        clearOnClick: false,
+      };
       return;
     }
 
@@ -719,6 +726,17 @@ export class PlanController {
       return true;
     }
     return false;
+  }
+
+  /** The fixture under a point in canvas pixels, if any (a right-click, the context menu). */
+  fixtureAt(point: Vec2, touch = false): string | null {
+    return hitTest(this.#hitItems(touch), point);
+  }
+
+  /** Where a fixture is in canvas pixels, `null` when the plan does not show it. */
+  screenOf(id: string): Vec2 | null {
+    const item = this.effectiveItems().find((i) => i.id === id);
+    return item ? worldToScreen(this.view, item) : null;
   }
 
   /** Ids of the fixtures whose centre lies in a rectangle of screen pixels. */
