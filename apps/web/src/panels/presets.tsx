@@ -18,6 +18,7 @@ import {
   usePresets,
   useProgramRun,
 } from '../api/program.js';
+import { useFixtures, useProfiles } from '../api/rig.js';
 import { useCan } from '../api/session.js';
 import { parsePoolNumber } from '../lib/cue-format.js';
 import { errorMessage } from '../lib/errors.js';
@@ -28,7 +29,7 @@ import {
   groupPresets,
 } from '../lib/preset-categories.js';
 import { countPresetReferences } from '../lib/preset-refs.js';
-import { presetSwatch } from '../lib/program-colors.js';
+import { presetPreview, splitSwatchBackground } from '../lib/preset-preview.js';
 import { useWatchChanges } from '../state/change-watch.js';
 import { Button } from '../ui/button.js';
 import { ContextMenu } from '../ui/context-menu.js';
@@ -42,6 +43,7 @@ import { PresetIcon } from '../ui/program-icons.js';
 import { useToast } from '../ui/toast.js';
 import { definePanel } from './panel-definition.js';
 import { usePresetActions } from './preset-actions.js';
+import { PresetPreviewView } from './preset-preview.js';
 import { RecordPresetDialog } from './preset-record-dialog.js';
 import styles from './pool.module.css';
 
@@ -77,6 +79,8 @@ function PresetsPanel() {
   const history = useProgramHistory();
   const presets = usePresets();
   const categoriesQuery = usePresetCategories();
+  const fixtures = useFixtures();
+  const profiles = useProfiles();
   const run = useProgramRun();
   const toast = useToast();
   const actions = usePresetActions();
@@ -90,6 +94,15 @@ function PresetsPanel() {
 
   const categories: readonly PresetCategory[] = categoriesQuery.data ?? FALLBACK_CATEGORIES;
   const byCategory = useMemo(() => groupPresets(presets.data ?? []), [presets.data]);
+  // What each tile previews; the rig only adds color wheel tables and modes, so a rig that has
+  // not loaded still gives the emitter, position and intensity previews.
+  const previews = useMemo(() => {
+    const fixtureById = new Map((fixtures.data ?? []).map((f) => [f.id as string, f]));
+    const profileById = new Map((profiles.data ?? []).map((p) => [p.id as string, p]));
+    return new Map(
+      (presets.data ?? []).map((p) => [p.id, presetPreview(p, fixtureById, profileById)]),
+    );
+  }, [presets.data, fixtures.data, profiles.data]);
   const known = useMemo(() => new Set(categories.map((c) => c.id)), [categories]);
   // Presets whose category is gone (a venue preset made in another show) get a tab of their own.
   const orphans = useMemo(
@@ -239,7 +252,7 @@ function PresetsPanel() {
         aria-label={t('presets.poolLabel', { category: currentName })}
       >
         {tiles.map((preset) => {
-          const swatch = presetSwatch(preset);
+          const preview = previews.get(preset.id);
           const isPicked = preset.id === picked;
           return (
             <button
@@ -265,22 +278,19 @@ function PresetsPanel() {
             >
               <span
                 className={styles.bar}
-                style={swatch ? { background: swatch } : undefined}
+                style={
+                  preview && preview.colors.length > 0
+                    ? { background: splitSwatchBackground(preview.colors) }
+                    : undefined
+                }
                 aria-hidden="true"
               />
-              <span className={styles.number}>{preset.number}</span>
-              <span className={styles.name}>{preset.name}</span>
-              <span className={styles.meta}>
-                {swatch ? (
-                  <span
-                    className={styles.swatch}
-                    style={{ background: swatch }}
-                    role="img"
-                    aria-label={t('presets.swatch', { color: swatch })}
-                  />
-                ) : null}
+              <span className={styles.head}>
+                <span className={styles.number}>{preset.number}</span>
                 <span className={styles.scope}>{t(`presets.scope.${preset.scope}`)}</span>
               </span>
+              <span className={styles.name}>{preset.name}</span>
+              {preview ? <PresetPreviewView preview={preview} /> : null}
             </button>
           );
         })}

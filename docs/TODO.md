@@ -15,7 +15,15 @@ Work through these in order. Items that don't touch the same code can run in par
 
 ## Done, not released yet
 
-_Nothing yet._
+- [x] **Carried-over values in cue contents** (§5.2, §10.2): the Cue Editor and the Cue Edit
+      dialog's Contents tab show what a cue carries (tracked from earlier cues, or held from the
+      previous one) in lighter italic type with "Carried from cue N", next to the values the cue
+      sets. A **Show carried values** toggle (default on, remembered in the browser). Computed with
+      the engine's own resolver for the viewed cue only, once per cuelist revision (300 cues x 100
+      fixtures resolves in about 60 ms); editing a carried value sets it in the cue
+- [x] **Previews on preset buttons** (§4.6, §10.2): a color swatch (up to four stripes), a pan/tilt
+      square (up to four dots) and a thin intensity bar on each tile, mixed presets show each; the
+      color comes from the visualizer's own mixing (`colorOfAttributeValues`, new in core)
 
 ## Released in 0.0.10
 
@@ -123,9 +131,6 @@ Nothing left; see Released in 0.0.7.
 
 - [ ] **Selection tools**: ~~select by fixture type, odd/even, first/last half, invert~~ (done: Select
       in the fixture right-click menu); **fan** values (intensity, color, pan) across a selection
-- [ ] **Show carried-over values in cues**: in a cue's contents, show values carried from earlier cues
-      dimmer than the values the cue sets itself, like Vista
-- [ ] **Previews on preset buttons**: color swatch, pan/tilt dot, intensity bar
 - [ ] **Mouse wheel and arrow keys on Fixture Controls**: scroll to nudge a value; Shift for fine
       steps, Ctrl for coarse
 

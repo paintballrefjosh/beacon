@@ -7,10 +7,17 @@ import { cueUpdateEffects } from '../api/effects-contract.js';
 import { reviewOf } from '../api/review-model.js';
 import { useFixtures, useProfiles } from '../api/rig.js';
 import { formatPercent, parseDmx, parsePercent, toDmx } from '../lib/cue-format.js';
-import { buildCueLook, capabilityName } from '../lib/cue-look.js';
+import {
+  buildCueLook,
+  capabilityName,
+  carriedCount,
+  isCarried,
+  withoutCarried,
+} from '../lib/cue-look.js';
 import type { FixtureLookRows, LookRow, ValueState } from '../lib/cue-look.js';
 import { errorMessage } from '../lib/errors.js';
 import { useFixtureSelection } from '../state/selection.js';
+import { useShowCarried } from '../state/show-carried.js';
 import { Button } from '../ui/button.js';
 import { CloseIcon } from '../ui/icons.js';
 import panel from '../ui/panel.module.css';
@@ -58,6 +65,7 @@ export function CueValuesEditor(props: CueValuesEditorProps) {
   );
   const [onlySelected, setOnlySelected] = useState(false);
   const [unit, setUnit] = useState<Unit>('percent');
+  const [showCarried, setShowCarried] = useShowCarried();
   const scroller = useRef<HTMLDivElement>(null);
 
   const cue = cuelist.data?.cues.find((c) => c.id === cueId) ?? null;
@@ -92,10 +100,18 @@ export function CueValuesEditor(props: CueValuesEditorProps) {
   const selected = useMemo(() => new Set(selection), [selection]);
   const allCategories = categories.size === ATTRIBUTE_CATEGORIES.length;
 
+  // What is carried over from earlier cues (tracked values, values held from the previous cue);
+  // the toggle only appears when the cue has some.
+  const carried = useMemo(() => (look ? carriedCount(look) : 0), [look]);
+  const shownLook = useMemo(
+    () => (look && !showCarried ? withoutCarried(look) : look),
+    [look, showCarried],
+  );
+
   const visible = useMemo(() => {
-    if (!look) return [];
+    if (!shownLook) return [];
     const out: FixtureLookRows[] = [];
-    for (const group of look) {
+    for (const group of shownLook) {
       if (onlySelected && !selected.has(group.fixtureId)) continue;
       const rows = group.rows.filter((r) => categories.has(r.category));
       // A fixture that has values, none of them in a shown category, is hidden; a released
@@ -104,7 +120,7 @@ export function CueValuesEditor(props: CueValuesEditorProps) {
       out.push({ ...group, rows });
     }
     return out;
-  }, [look, onlySelected, selected, categories, allCategories]);
+  }, [shownLook, onlySelected, selected, categories, allCategories]);
 
   const rowsById = useMemo(() => {
     const map = new Map<string, { group: FixtureLookRows; row: LookRow }>();
@@ -188,6 +204,11 @@ export function CueValuesEditor(props: CueValuesEditorProps) {
       return next;
     });
 
+  const carriedLabel = (row: LookRow): string =>
+    row.state === 'tracked' && row.from
+      ? t('cueEditor.carriedFrom', { number: row.from.cueNumber })
+      : t('cueEditor.carriedHeld');
+
   const stateLabel = (state: ValueState, from: LookRow['from']): string =>
     state === 'tracked' && from
       ? t('cueEditor.state.trackedFrom', { number: from.cueNumber })
@@ -213,7 +234,13 @@ export function CueValuesEditor(props: CueValuesEditorProps) {
       </div>
     );
   } else if (visible.length === 0) {
-    body = <div className={panel.empty}>{t('cueEditor.filteredOut')}</div>;
+    body = (
+      <div className={panel.empty}>
+        {!showCarried && carried > 0 && categories.size === ATTRIBUTE_CATEGORIES.length
+          ? t('cueEditor.onlyCarried')
+          : t('cueEditor.filteredOut')}
+      </div>
+    );
   } else {
     body = (
       <div
@@ -286,7 +313,9 @@ export function CueValuesEditor(props: CueValuesEditorProps) {
                       className={grid.row}
                       role="row"
                       data-state={row.state}
+                      data-carried={isCarried(row) ? 'true' : undefined}
                       data-attribute={row.key}
+                      title={isCarried(row) ? carriedLabel(row) : undefined}
                     >
                       <div role="gridcell" className={styles.attribute}>
                         <span>{row.key}</span>
@@ -315,7 +344,11 @@ export function CueValuesEditor(props: CueValuesEditorProps) {
                               className={styles.valueButton}
                               disabled={!canEdit}
                               aria-label={t('cueEditor.editValue', { name: rowLabel })}
-                              title={t('cueEditor.editValueHint')}
+                              title={
+                                isCarried(row)
+                                  ? `${carriedLabel(row)}. ${t('cueEditor.editCarriedHint')}`
+                                  : t('cueEditor.editValueHint')
+                              }
                               onDoubleClick={() => editor.start(id, 'value')}
                               onKeyDown={(event) => {
                                 // Double-click (or Enter / F2) edits; a single click only focuses.
@@ -416,6 +449,17 @@ export function CueValuesEditor(props: CueValuesEditorProps) {
             >
               {t('cueEditor.onlySelected', { count: selection.length })}
             </button>
+            {carried > 0 ? (
+              <button
+                type="button"
+                className={styles.chip}
+                aria-pressed={showCarried}
+                title={t('cueEditor.showCarriedTitle')}
+                onClick={() => setShowCarried(!showCarried)}
+              >
+                {t('cueEditor.showCarried', { count: carried })}
+              </button>
+            ) : null}
             <div className={styles.chips} role="group" aria-label={t('cueEditor.units')}>
               {(['percent', 'dmx'] as const).map((u) => (
                 <button

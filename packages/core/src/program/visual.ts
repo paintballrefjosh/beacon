@@ -1,6 +1,7 @@
 import { parseAttributeKey } from '../attributes.js';
 import { applyBeam, buildBeamLayout, isBeamAttribute } from './visual-beam.js';
 import type { BeamChannelInfo, BeamLayout, BeamVisual } from './visual-beam.js';
+import type { FixtureColorModel } from './color.js';
 import type { ProgramContext } from './values.js';
 import type { ProgramSlot } from './types.js';
 
@@ -188,20 +189,25 @@ function cellColor(
       1 - (y >= 0 ? (values[y] ?? 0) : 0),
     ];
   }
-  if (cell.wheel) {
-    const v = values[cell.wheel.slot] ?? 0;
-    let best: WheelColors['entries'][number] | undefined;
-    let bestDist = Infinity;
-    for (const entry of cell.wheel.colors.entries) {
-      const dist = Math.abs(entry.value - v);
-      if (dist < bestDist) {
-        bestDist = dist;
-        best = entry;
-      }
-    }
-    return best ? best.rgb : null;
-  }
+  if (cell.wheel) return nearestWheelColor(cell.wheel.colors, values[cell.wheel.slot] ?? 0);
   return null;
+}
+
+/** The slot of a wheel closest to `value` (normalized), or `null` for a wheel without slots. */
+function nearestWheelColor(
+  wheel: WheelColors,
+  value: number,
+): readonly [number, number, number] | null {
+  let best: WheelColors['entries'][number] | undefined;
+  let bestDist = Infinity;
+  for (const entry of wheel.entries) {
+    const dist = Math.abs(entry.value - value);
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = entry;
+    }
+  }
+  return best ? best.rgb : null;
 }
 
 function visualOf(values: ArrayLike<number>, f: FixtureLayout): FixtureVisual {
@@ -335,5 +341,94 @@ export function beamChannelsFromContext(
       beamAngleDeg: profile.physical?.beamAngleDeg,
     });
   });
+  return out;
+}
+
+/**
+ * The color a fixture's raw attribute values emit at full intensity (sRGB 0..1, with the same
+ * primaries and rules as {@link fixtureVisualState}), for previews of values that are not slot
+ * values (a preset, a cue). `values` maps attribute keys (`ColorAdd_R`, `ColorSub_C.2`,
+ * `Color1`) to normalized values; `wheels` maps wheel attribute keys to their tables (see
+ * {@link wheelColorsOfModel}). Cells are averaged. Returns `null` when the values hold no color
+ * control, so a position or intensity preset has no color rather than white.
+ */
+export function colorOfAttributeValues(
+  values: Readonly<Record<string, number>>,
+  wheels?: ReadonlyMap<string, WheelColors>,
+): { r: number; g: number; b: number } | null {
+  const cells = new Map<number, Record<string, number>>();
+  const wheelKeys = new Map<number, string>();
+  for (const key in values) {
+    const { attribute, cell } = parseAttributeKey(key);
+    const wheel = wheels?.has(key) === true;
+    if (PRIMARIES[attribute] === undefined && !/^ColorSub_[CMY]$/.test(attribute) && !wheel) {
+      continue;
+    }
+    const id = cell ?? -1;
+    const bucket = cells.get(id) ?? {};
+    bucket[attribute] = values[key] as number;
+    cells.set(id, bucket);
+    if (wheel) wheelKeys.set(id, key);
+  }
+  let r = 0;
+  let g = 0;
+  let b = 0;
+  let n = 0;
+  for (const [id, bucket] of cells) {
+    let color: readonly [number, number, number] | null = null;
+    const emitters = Object.keys(bucket).filter((k) => PRIMARIES[k] !== undefined);
+    const wheelKey = wheelKeys.get(id);
+    if (emitters.length > 0) {
+      let er = 0;
+      let eg = 0;
+      let eb = 0;
+      for (const k of emitters) {
+        const p = PRIMARIES[k] as readonly [number, number, number];
+        const v = bucket[k] as number;
+        er += v * p[0];
+        eg += v * p[1];
+        eb += v * p[2];
+      }
+      color = [clamp01(er), clamp01(eg), clamp01(eb)];
+    } else if ('ColorSub_C' in bucket || 'ColorSub_M' in bucket || 'ColorSub_Y' in bucket) {
+      color = [
+        1 - (bucket['ColorSub_C'] ?? 0),
+        1 - (bucket['ColorSub_M'] ?? 0),
+        1 - (bucket['ColorSub_Y'] ?? 0),
+      ];
+    } else if (wheelKey !== undefined) {
+      const wheel = wheels?.get(wheelKey);
+      color = wheel
+        ? nearestWheelColor(wheel, bucket[parseAttributeKey(wheelKey).attribute] ?? 0)
+        : null;
+    }
+    if (!color) continue;
+    r += color[0];
+    g += color[1];
+    b += color[2];
+    n++;
+  }
+  if (n === 0) return null;
+  return { r: encodeSrgb(r / n), g: encodeSrgb(g / n), b: encodeSrgb(b / n) };
+}
+
+/**
+ * The color wheel tables of a fixture's color model by wheel attribute key (`Color1`, or
+ * `Color1.2` for a celled wheel), for {@link colorOfAttributeValues}. Cells with emitters or CMY
+ * mix instead and have no wheel entry.
+ */
+export function wheelColorsOfModel(model: FixtureColorModel): Map<string, WheelColors> {
+  const out = new Map<string, WheelColors>();
+  for (const cell of model.cells) {
+    if (!cell.wheel || cell.emitters.size > 0 || cell.cmy.size > 0) continue;
+    const key =
+      cell.cell === undefined ? cell.wheel.attribute : `${cell.wheel.attribute}.${cell.cell}`;
+    out.set(key, {
+      entries: cell.wheel.entries.map((e) => ({
+        value: e.value,
+        rgb: labToLinearRgb(e.lab[0], e.lab[1], e.lab[2]),
+      })),
+    });
+  }
   return out;
 }

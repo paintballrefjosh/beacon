@@ -4,7 +4,9 @@ import {
   buildVisualLayoutFromContext,
   createProgramContext,
   fixtureVisualAt,
+  colorOfAttributeValues,
   fixtureVisualState,
+  wheelColorsOfModel,
 } from '../src/index.js';
 import { ch, fixture, profile, rgbProfile } from './program-helpers.js';
 
@@ -105,5 +107,60 @@ describe('fixtureVisualState', () => {
   it('works from slots alone (buildVisualLayout) for an empty program', () => {
     const layout = buildVisualLayout([]);
     expect(fixtureVisualState(new Float32Array(0), layout)).toEqual([]);
+  });
+});
+
+describe('colorOfAttributeValues', () => {
+  it('gives the color fixtureVisualState gives for the same values', () => {
+    const par = profile([
+      ch(0, 'Dimmer'),
+      ch(1, 'ColorAdd_R'),
+      ch(2, 'ColorAdd_G'),
+      ch(3, 'ColorAdd_A'),
+      ch(4, 'ColorSub_C'),
+    ]);
+    const { fixtures, ctx, layout } = setup([par]);
+    const set = { ColorAdd_R: 0.6, ColorAdd_G: 0.3, ColorAdd_A: 0.5 };
+    const [visual] = fixtureVisualState(values(ctx, fixtures[0]!.id, set), layout);
+    const color = colorOfAttributeValues(set);
+    expect(color?.r).toBeCloseTo(visual?.color.r ?? -1, 6);
+    expect(color?.g).toBeCloseTo(visual?.color.g ?? -1, 6);
+    expect(color?.b).toBeCloseTo(visual?.color.b ?? -1, 6);
+  });
+
+  it('subtracts CMY, averages cells and ignores other attributes', () => {
+    const cyan = colorOfAttributeValues({ ColorSub_C: 1 });
+    expect(cyan?.r).toBe(0);
+    expect(cyan?.g).toBeCloseTo(1, 6);
+    expect(cyan?.b).toBeCloseTo(1, 6);
+    const cells = colorOfAttributeValues({ 'ColorAdd_R.0': 1, 'ColorAdd_B.1': 1 });
+    expect(cells?.r).toBeCloseTo(0.735, 2);
+    expect(cells?.g).toBe(0);
+    expect(colorOfAttributeValues({ Dimmer: 1, Pan: 0.5 })).toBeNull();
+    expect(colorOfAttributeValues({})).toBeNull();
+  });
+
+  it('shows the slot of a color wheel when given its table', () => {
+    const model = {
+      cells: [
+        {
+          emitters: new Set<string>(),
+          cmy: new Set<string>(),
+          wheel: {
+            attribute: 'Color1',
+            entries: [
+              { value: 0, lab: [100, 0, 0] as const },
+              { value: 0.5, lab: [53.2, 80.1, 67.2] as const },
+            ],
+          },
+        },
+      ],
+    };
+    const wheels = wheelColorsOfModel(model);
+    expect([...wheels.keys()]).toEqual(['Color1']);
+    const red = colorOfAttributeValues({ Color1: 0.52 }, wheels);
+    expect(red?.r).toBeCloseTo(1, 1);
+    expect(red?.g).toBeLessThan(0.1);
+    expect(colorOfAttributeValues({ Color1: 0.52 })).toBeNull();
   });
 });

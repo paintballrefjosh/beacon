@@ -5,6 +5,7 @@ import { cueEditorPanel } from '../src/panels/cue-editor.js';
 import type { PanelProps } from '../src/panels/panel-definition.js';
 import { cueFocus } from '../src/state/cue-focus.js';
 import { fixtureSelection } from '../src/state/selection.js';
+import { resetShowCarried } from '../src/state/show-carried.js';
 import { FakeProgram, makeCue, makeCuelist, makePreset, renderProgram } from './program-helpers.js';
 import { makeFixture, makeProfile } from './rig-helpers.js';
 
@@ -59,6 +60,8 @@ const attributeRow = (fixture: number, attribute: string) => {
 beforeEach(() => {
   cueFocus.clear();
   fixtureSelection.clear();
+  globalThis.localStorage.clear();
+  resetShowCarried();
 });
 
 describe('Cue Editor panel', () => {
@@ -262,5 +265,76 @@ describe('Cue Editor panel', () => {
     cueFocus.focusCue(program.cuelists[0]?.id ?? '', cue3?.id ?? '');
     expect(await screen.findByRole('heading', { name: /^Cue 3 \(no name\)/ })).toBeInTheDocument();
     expect(attributeRow(3, 'Dimmer')).toHaveAttribute('data-state', 'recorded');
+  });
+});
+
+describe('Cue Editor panel: carried values', () => {
+  it('marks carried values in a tracking cue with the cue they come from, apart from its own', async () => {
+    const { program, cue2 } = setup();
+    cueFocus.focusCue(program.cuelists[0]?.id ?? '', cue2?.id ?? '');
+    renderProgram(<CueEditorPanel {...panelProps} />, { program });
+    await screen.findByRole('grid');
+    const carried = attributeRow(1, 'ColorAdd_R');
+    expect(carried).toHaveAttribute('data-carried', 'true');
+    expect(carried).toHaveAttribute('title', 'Carried from cue 1');
+    expect(attributeRow(1, 'Dimmer')).not.toHaveAttribute('data-carried');
+    expect(attributeRow(1, 'Dimmer')).not.toHaveAttribute('title');
+    expect(screen.getByRole('button', { name: 'Show carried values (4)' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+  });
+
+  it('hides carried values with the toggle and remembers the choice', async () => {
+    const user = userEvent.setup();
+    const { program, cue2 } = setup();
+    cueFocus.focusCue(program.cuelists[0]?.id ?? '', cue2?.id ?? '');
+    const first = renderProgram(<CueEditorPanel {...panelProps} />, { program });
+    await screen.findByRole('grid');
+    await user.click(screen.getByRole('button', { name: /Show carried values/ }));
+    expect(screen.getByRole('button', { name: /Show carried values/ })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+    // Only what the cue sets is left: fixture 1's dimmer and strobe; fixture 2 is all carried.
+    expect(document.querySelector('[data-carried="true"]')).toBeNull();
+    expect(document.querySelector('[role="rowgroup"][data-fixture="2"]')).toBeNull();
+    expect(attributeRow(1, 'Dimmer')).toBeInTheDocument();
+    first.unmount();
+
+    // Another panel (or a reload) starts with the same choice.
+    resetShowCarried();
+    renderProgram(<CueEditorPanel {...panelProps} />, { program });
+    await screen.findByRole('grid');
+    expect(screen.getByRole('button', { name: /Show carried values/ })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
+    expect(document.querySelector('[data-carried="true"]')).toBeNull();
+  });
+
+  it('turns a carried value into one the cue sets when it is edited', async () => {
+    const user = userEvent.setup();
+    const { program, cue2 } = setup();
+    cueFocus.focusCue(program.cuelists[0]?.id ?? '', cue2?.id ?? '');
+    renderProgram(<CueEditorPanel {...panelProps} />, { program });
+    await screen.findByRole('grid');
+    await user.dblClick(screen.getByRole('button', { name: 'Edit value of 1 Front 1 ColorAdd_R' }));
+    const input = await screen.findByRole('textbox', { name: 'Edit 1 Front 1 ColorAdd_R' });
+    await user.clear(input);
+    await user.type(input, '40{Enter}');
+    await waitFor(() => expect(program.callsOf('cue.update')).toHaveLength(1));
+    expect(program.callsOf('cue.update')[0]?.input).toMatchObject({
+      cueId: program.cuelists[0]?.cues[1]?.id,
+      valuesPatch: { set: { [a.id]: { ColorAdd_R: { kind: 'raw', value: 0.4 } } } },
+    });
+  });
+
+  it('has no toggle in a cue that carries nothing', async () => {
+    const { program, cue1 } = setup();
+    cueFocus.focusCue(program.cuelists[0]?.id ?? '', cue1?.id ?? '');
+    renderProgram(<CueEditorPanel {...panelProps} />, { program });
+    await screen.findByRole('grid');
+    expect(screen.queryByRole('button', { name: /Show carried values/ })).toBeNull();
   });
 });

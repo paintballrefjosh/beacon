@@ -13,6 +13,7 @@ import type {
   Fixture,
   FixtureProfile,
   FixtureValues,
+  ResolvedCue,
 } from '@beacon/core';
 
 /**
@@ -78,6 +79,29 @@ function sortRows(a: LookRow, b: LookRow): number {
   return (a.cell ?? -1) - (b.cell ?? -1);
 }
 
+/** The cuelist fields the resolver reads. */
+type LookCuelist = Pick<CuelistWithCues, 'id' | 'unrecordedFixtures' | 'cues'>;
+
+/**
+ * Resolved cues by cuelist object and cue index. A cuelist object is a revision of the cuelist
+ * (the query cache hands out a new one on every change), so a cue is resolved once per revision
+ * however many panels show it, and only the cues the user looks at are resolved (up to that cue,
+ * never the ones after it).
+ */
+const resolvedCache = new WeakMap<object, Map<number, ResolvedCue | null>>();
+
+function resolvedCue(cuelist: LookCuelist, index: number): ResolvedCue | null {
+  let byIndex = resolvedCache.get(cuelist);
+  if (!byIndex) {
+    byIndex = new Map();
+    resolvedCache.set(cuelist, byIndex);
+  }
+  if (!byIndex.has(index)) {
+    byIndex.set(index, resolveCuelist(cuelist, { upTo: index }).cues[index] ?? null);
+  }
+  return byIndex.get(index) ?? null;
+}
+
 /**
  * The look of one cue, fixture by fixture, for the Cue Editor. It is computed on the client with
  * `resolveCuelist` from `@beacon/core` over all the cuelist's cues (cues must be in number
@@ -86,14 +110,14 @@ function sortRows(a: LookRow, b: LookRow): number {
  * Fixtures are ordered by fixture number. Returns `null` when the cue is not in the cuelist.
  */
 export function buildCueLook(
-  cuelist: Pick<CuelistWithCues, 'id' | 'unrecordedFixtures' | 'cues'>,
+  cuelist: LookCuelist,
   cueId: string,
   fixtures: readonly Fixture[],
   profiles: readonly FixtureProfile[],
 ): FixtureLookRows[] | null {
   const index = cuelist.cues.findIndex((c) => c.id === cueId);
   if (index < 0) return null;
-  const resolved = resolveCuelist(cuelist, { upTo: index }).cues[index];
+  const resolved = resolvedCue(cuelist, index);
   if (!resolved) return null;
 
   const fixtureById = new Map<string, Fixture>(fixtures.map((f) => [f.id, f]));
@@ -192,4 +216,37 @@ export function buildProgrammerLook(
 /** The name of a capability on a channel, when the profile defines it. */
 export function capabilityName(channel: ChannelDef | null, capabilityId: string): string | null {
   return channel?.capabilities?.find((c) => c.id === capabilityId)?.name ?? null;
+}
+
+/**
+ * Is this value carried over rather than set by the cue? A tracking cue carries what earlier cues
+ * recorded (`tracked`) and a cuelist that holds unrecorded fixtures carries the previous cue's
+ * values for the fixtures the cue leaves out (`held`). Both come from the engine's own
+ * resolution (`resolveCuelist`), so the Cue Editor shows what playback plays.
+ */
+export const isCarried = (row: Pick<LookRow, 'state'>): boolean =>
+  row.state === 'tracked' || row.state === 'held';
+
+/** How many values of the look are carried over. */
+export function carriedCount(look: readonly FixtureLookRows[]): number {
+  let count = 0;
+  for (const group of look) for (const row of group.rows) if (isCarried(row)) count++;
+  return count;
+}
+
+/**
+ * The look with only what the cue sets itself: carried values are dropped, and so are fixtures
+ * that had nothing else. A fixture the cue releases (no values at all) stays.
+ */
+export function withoutCarried(look: readonly FixtureLookRows[]): FixtureLookRows[] {
+  const out: FixtureLookRows[] = [];
+  for (const group of look) {
+    if (group.rows.length === 0) {
+      out.push(group);
+      continue;
+    }
+    const rows = group.rows.filter((row) => !isCarried(row));
+    if (rows.length > 0) out.push({ ...group, rows });
+  }
+  return out;
 }
