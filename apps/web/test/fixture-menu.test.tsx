@@ -187,6 +187,7 @@ describe('who sees what', () => {
       'pasteSpecial',
       'release',
       'home',
+      'fan',
       'highlight',
       'createGroup',
       'addToGroup',
@@ -374,6 +375,145 @@ describe('actions on a cue', () => {
     });
     expect(rig.program.callsOf('programmer.setValues')).toHaveLength(0);
     expect(await screen.findByText(/Sent 2 fixtures home \(intensity\) in Cue 1/)).toBeVisible();
+  });
+});
+
+describe('Fan', () => {
+  const ids = (rig: Rig) => rig.fixtures.map((f) => f.id);
+
+  it('is disabled with one fixture selected, with the reason', async () => {
+    const rig = setup();
+    mount(rig);
+    fireEvent.contextMenu(await screen.findByTestId('row-1'));
+    const fan = await item('Fan…');
+    expect(fan).toHaveAttribute('aria-disabled', 'true');
+    expect(fan).toHaveAttribute('title', 'Select at least two fixtures first.');
+  });
+
+  it('fans intensity over the selection in one programmer.setValues, with a preview', async () => {
+    const user = userEvent.setup();
+    const rig = setup();
+    mount(rig);
+    const [a, b, , d] = ids(rig);
+    fixtureSelection.set([d ?? '', a ?? '', b ?? '']);
+    fireEvent.contextMenu(await screen.findByTestId('row-1'));
+    await user.click(await item('Fan…'));
+    const dialog = await screen.findByRole('dialog', { name: 'Fan' });
+    // Intensity first; 0 to 100 percent, linear, in selection order (4, 1, 2).
+    const preview = within(dialog).getByTestId('fan-preview');
+    expect(
+      within(preview)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual(['4 · Fixture 40%', '1 · Fixture 150%', '2 · Fixture 2100%']);
+    await user.click(within(dialog).getByRole('radio', { name: /From center/ }));
+    expect(
+      within(preview)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual(['4 · Fixture 4100%', '1 · Fixture 10%', '2 · Fixture 2100%']);
+    await user.click(within(dialog).getByRole('button', { name: 'Apply' }));
+    await waitFor(() => expect(rig.program.callsOf('programmer.setValues')).toHaveLength(1));
+    expect(rig.program.callsOf('programmer.setValues')[0]?.input).toEqual({
+      values: {
+        [d ?? '']: { Dimmer: raw(1) },
+        [a ?? '']: { Dimmer: raw(0) },
+        [b ?? '']: { Dimmer: raw(1) },
+      },
+    });
+    expect(await screen.findByText(/Fanned intensity across 3 fixtures in Live/)).toBeVisible();
+  });
+
+  it('fans color between two colors', async () => {
+    const user = userEvent.setup();
+    const rig = setup();
+    mount(rig);
+    const [a, b] = ids(rig);
+    fixtureSelection.set([a ?? '', b ?? '']);
+    fireEvent.contextMenu(await screen.findByTestId('row-1'));
+    await user.click(await item('Fan…'));
+    const dialog = await screen.findByRole('dialog', { name: 'Fan' });
+    await user.selectOptions(within(dialog).getByRole('combobox'), 'Color');
+    await user.click(within(dialog).getByRole('button', { name: 'Apply' }));
+    await waitFor(() => expect(rig.program.callsOf('programmer.setValues')).toHaveLength(1));
+    const values = rig.program.callsOf('programmer.setValues')[0]?.input['values'] as Record<
+      string,
+      Record<string, { kind: string; color: { r: number; b: number } }>
+    >;
+    expect(values[a ?? '']?.['Color']?.color).toMatchObject({ r: 1, b: 0 });
+    expect(values[b ?? '']?.['Color']?.color).toMatchObject({ r: 0, b: 1 });
+  });
+
+  it('into a cue it is one cue.pasteValues and never touches Live', async () => {
+    const user = userEvent.setup();
+    const rig = setup();
+    const [a, b] = ids(rig);
+    const list = makeCuelist(1, 'Worship', (id) => [
+      makeCue(id, '1', { values: { [a ?? '']: { Dimmer: raw(1) } } }),
+    ]);
+    rig.program.cuelists = [list];
+    const cue = list.cues[0];
+    rig.program.on('cue.pasteValues', () => ({ cues: [cue], applied: 2, skipped: [] }));
+    mount(rig);
+    editTarget.setCues(list.id, [cue?.id ?? '']);
+    fixtureSelection.set([a ?? '', b ?? '']);
+    fireEvent.contextMenu(await screen.findByTestId('row-1'));
+    await waitFor(async () =>
+      expect(await item('Fan…')).not.toHaveAttribute('aria-disabled', 'true'),
+    );
+    await user.click(await item('Fan…'));
+    const dialog = await screen.findByRole('dialog', { name: 'Fan' });
+    await user.click(within(dialog).getByRole('button', { name: 'Apply' }));
+    await waitFor(() => expect(rig.program.callsOf('cue.pasteValues')).toHaveLength(1));
+    expect(rig.program.callsOf('cue.pasteValues')[0]?.input).toEqual({
+      cueIds: [cue?.id],
+      values: { [a ?? '']: { Dimmer: raw(0) }, [b ?? '']: { Dimmer: raw(1) } },
+    });
+    expect(rig.program.callsOf('programmer.setValues')).toHaveLength(0);
+  });
+
+  it('fans pan in degrees when the profiles state the travel', async () => {
+    const user = userEvent.setup();
+    const rig = setup();
+    const heads = fixtureProfileSchema.parse({
+      id: newId<FixtureProfileId>(),
+      manufacturer: 'Acme',
+      model: 'Head',
+      shortName: 'Head',
+      source: 'user',
+      physical: { panRangeDeg: 540, tiltRangeDeg: 270 },
+      modes: [
+        {
+          id: newId<FixtureModeId>(),
+          name: 'Std',
+          footprint: 2,
+          channels: [
+            { offset: 0, attribute: 'Pan' },
+            { offset: 1, attribute: 'Tilt' },
+          ],
+        },
+      ],
+    });
+    rig.program.rig.profiles = [heads];
+    rig.program.rig.fixtures = [makeFixture(heads, 1), makeFixture(heads, 2)];
+    rig.fixtures = rig.program.rig.fixtures;
+    mount(rig);
+    const [a, b] = ids(rig);
+    fixtureSelection.set([a ?? '', b ?? '']);
+    fireEvent.contextMenu(await screen.findByTestId('row-1'));
+    await user.click(await item('Fan…'));
+    const dialog = await screen.findByRole('dialog', { name: 'Fan' });
+    expect(within(dialog).getByRole('combobox')).toHaveValue('Pan');
+    // -90 to 90 degrees from the center of 540 degrees of travel.
+    expect(within(dialog).getByTestId('fan-preview')).toHaveTextContent('-90°');
+    await user.click(within(dialog).getByRole('button', { name: 'Apply' }));
+    await waitFor(() => expect(rig.program.callsOf('programmer.setValues')).toHaveLength(1));
+    const values = rig.program.callsOf('programmer.setValues')[0]?.input['values'] as Record<
+      string,
+      Record<string, { value: number }>
+    >;
+    expect(values[a ?? '']?.['Pan']?.value).toBeCloseTo(0.5 - 90 / 540, 9);
+    expect(values[b ?? '']?.['Pan']?.value).toBeCloseTo(0.5 + 90 / 540, 9);
   });
 });
 

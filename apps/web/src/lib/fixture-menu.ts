@@ -57,6 +57,7 @@ export interface MenuRules {
   pasteSpecial: Rule;
   release: Rule;
   home: Rule;
+  fan: Rule;
   highlight: Rule;
   createGroup: Rule;
   addToGroup: Rule;
@@ -93,6 +94,8 @@ export function menuRules(input: MenuInput): MenuRules {
     pasteSpecial: show(edit, !input.hasClip ? 'noClip' : write),
     release: show(edit, write),
     home: show(edit, write),
+    // A fan spreads values over the selection, so it needs at least two fixtures.
+    fan: show(edit, input.count < 2 ? 'needTwo' : write),
     highlight: show(edit && can.programLive),
     createGroup: show(edit),
     addToGroup: show(

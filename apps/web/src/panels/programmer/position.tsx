@@ -1,6 +1,7 @@
 import { programmerSetAttribute } from '@beacon/core';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useProfiles } from '../../api/rig-queries.js';
 import { percent, programmedValues, summarizeRaw } from '../../lib/programmer-model.js';
 import { useOptimisticValue, useThrottledSender } from '../../lib/use-live-value.js';
 import { Button } from '../../ui/button.js';
@@ -10,6 +11,16 @@ import styles from '../programmer.module.css';
 import { AttributeRows } from './attributes.js';
 import { SectionFrame } from './section.js';
 import type { SectionProps } from './section.js';
+
+/**
+ * One degree of travel as a part of the whole, so an arrow key moves pan or tilt by a degree:
+ * from the profile's travel when every fixture on the axis states it, else 1 %.
+ */
+export function degreeStep(ranges: readonly (number | undefined)[]): number {
+  const first = ranges[0];
+  if (first === undefined || first <= 0 || ranges.some((r) => r !== first)) return 0.01;
+  return 1 / first;
+}
 
 interface PanTilt {
   x: number;
@@ -37,6 +48,13 @@ export function PositionSection(props: SectionProps) {
   const latest = useRef(current);
   latest.current = current;
   const disabled = !canEdit || (pan.length === 0 && tilt.length === 0);
+  const profiles = useProfiles();
+  const rangeOf = (id: string, axis: 'panRangeDeg' | 'tiltRangeDeg') => {
+    const fixture = layout.fixtures.find((f) => f.id === id);
+    return profiles.data?.find((p) => p.id === fixture?.profileId)?.physical?.[axis];
+  };
+  const stepX = degreeStep(pan.map((id) => rangeOf(id, 'panRangeDeg')));
+  const stepY = degreeStep(tilt.map((id) => rangeOf(id, 'tiltRangeDeg')));
 
   const sendNow = (value: PanTilt) => {
     if (pan.length > 0) {
@@ -92,6 +110,8 @@ export function PositionSection(props: SectionProps) {
             x={current.x}
             y={current.y}
             fine={fine}
+            stepX={stepX}
+            stepY={stepY}
             active={active}
             disabled={disabled}
             onChange={move}

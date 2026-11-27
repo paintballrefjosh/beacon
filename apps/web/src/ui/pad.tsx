@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import type { KeyboardEvent, PointerEvent } from 'react';
 import { hsvToRgb } from '../lib/color-math.js';
+import { nudgeSize } from '../lib/nudge.js';
 import styles from './pad.module.css';
 
 const clamp01 = (n: number): number => Math.min(1, Math.max(0, n));
@@ -19,17 +20,22 @@ export interface XyPadProps {
   /** Both axes hold programmed values (active highlighting). */
   active?: boolean;
   disabled?: boolean;
+  /** One arrow key nudge on each axis, as a part of the travel (default 0.01 = 1 %). */
+  stepX?: number;
+  stepY?: number;
 }
 
 const FINE_RATIO = 0.1;
 
 /**
  * A two-axis pad (pan/tilt). Coarse mode jumps to the pointer; fine mode moves relative to
- * where the drag started, ten times slower, for precise aiming. Arrow keys nudge by 1 %
- * (0.1 % in fine mode, 10 % with Shift).
+ * where the drag started, ten times slower, for precise aiming. Arrow keys nudge one step
+ * (`stepX` / `stepY`, 1 % by default; a tenth of it in fine mode), Shift for a tenth of that,
+ * Ctrl for ten steps.
  */
 export function XyPad(props: XyPadProps) {
   const { x, y, onChange, onCommit, label, valueText, fine, active, disabled } = props;
+  const { stepX = 0.01, stepY = 0.01 } = props;
   const surface = useRef<HTMLDivElement>(null);
   const drag = useRef<{ px: number; py: number; x: number; y: number } | null>(null);
 
@@ -77,17 +83,20 @@ export function XyPad(props: XyPadProps) {
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (disabled) return;
-    const unit = (fine ? 0.001 : 0.01) * (event.shiftKey ? 10 : 1);
+    const ratio = fine ? FINE_RATIO : 1;
+    const unitX = nudgeSize(stepX * ratio, event);
+    const unitY = nudgeSize(stepY * ratio, event);
     const delta: Record<string, [number, number]> = {
-      ArrowLeft: [-unit, 0],
-      ArrowRight: [unit, 0],
-      ArrowUp: [0, unit],
-      ArrowDown: [0, -unit],
+      ArrowLeft: [-unitX, 0],
+      ArrowRight: [unitX, 0],
+      ArrowUp: [0, unitY],
+      ArrowDown: [0, -unitY],
     };
     const d = delta[event.key];
     if (!d) return;
     event.preventDefault();
-    const next = { x: clamp01(x + d[0]), y: clamp01(y + d[1]) };
+    const round = (n: number) => Math.round(n * 100000) / 100000;
+    const next = { x: clamp01(round(x + d[0])), y: clamp01(round(y + d[1])) };
     onChange(next);
     onCommit?.(next);
   };

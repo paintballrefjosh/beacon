@@ -1,5 +1,6 @@
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, PointerEvent } from 'react';
+import { createWheelAccumulator, nudged } from '../lib/nudge.js';
 import styles from './fader.module.css';
 
 const clamp01 = (n: number): number => Math.min(1, Math.max(0, n));
@@ -14,8 +15,10 @@ export interface FaderProps {
   label: string;
   orientation?: 'horizontal' | 'vertical';
   disabled?: boolean;
-  /** Arrow key step (default 0.01; Shift = 10x). */
+  /** One nudge by arrow key or mouse wheel (default 0.01 = 1 %); Shift is a tenth, Ctrl ten times. */
   step?: number;
+  /** Nudge with the mouse wheel while the fader has focus (default true). */
+  wheel?: boolean;
   /** Text for assistive tech and the optional readout (default "NN%"). */
   valueText?: string;
   /** Marks a value the programmer holds ("active" highlighting). */
@@ -25,10 +28,16 @@ export interface FaderProps {
   className?: string;
 }
 
+/** After the last wheel tick this long, the burst is over and `onCommit` is called. */
+const WHEEL_COMMIT_MS = 150;
+
 /**
- * A touch-friendly fader (`role="slider"`): drag it, or use the arrow keys (Shift = bigger
- * steps), Page Up/Down (10 %), Home and End. It is controlled: the parent owns the value and
- * decides how fast `onChange` reaches the server.
+ * A touch-friendly fader (`role="slider"`): drag it, or nudge it with the arrow keys (one step
+ * each, Shift for fine steps of a tenth, Ctrl for coarse steps of ten), Page Up/Down (10 %),
+ * Home and End. While it has focus (click it or Tab to it) the mouse wheel nudges it the same
+ * way and does not scroll the page; a fader that is only under the pointer leaves the wheel to
+ * the page, so scrolling a panel past it never changes a level. It is controlled: the parent owns
+ * the value and decides how fast `onChange` reaches the server.
  */
 export function Fader(props: FaderProps) {
   const {
@@ -39,6 +48,7 @@ export function Fader(props: FaderProps) {
     orientation = 'horizontal',
     disabled,
     step = 0.01,
+    wheel = true,
     valueText,
     active,
     big,
@@ -47,6 +57,7 @@ export function Fader(props: FaderProps) {
   const track = useRef<HTMLDivElement>(null);
   const thumb = useRef<HTMLDivElement>(null);
   const dragging = useRef(false);
+  const [focused, setFocused] = useState(false);
   const vertical = orientation === 'vertical';
   const level = clamp01(value);
 
@@ -87,24 +98,35 @@ export function Fader(props: FaderProps) {
     onCommit?.(next ?? level);
   };
 
+  // Nudges can arrive faster than React renders: carry on from the last value we sent.
+  const latest = useRef({ level, sent: null as { value: number; at: number } | null });
+  latest.current.level = level;
+  const base = (): number => {
+    const sent = latest.current.sent;
+    return sent && Date.now() - sent.at < 250 ? sent.value : latest.current.level;
+  };
+  const send = (next: number) => {
+    latest.current.sent = { value: next, at: Date.now() };
+    onChange(next);
+  };
+
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (disabled) return;
-    const big10 = event.shiftKey ? 10 : 1;
     let next: number;
     switch (event.key) {
       case 'ArrowRight':
       case 'ArrowUp':
-        next = level + step * big10;
+        next = nudged(base(), 1, step, event);
         break;
       case 'ArrowLeft':
       case 'ArrowDown':
-        next = level - step * big10;
+        next = nudged(base(), -1, step, event);
         break;
       case 'PageUp':
-        next = level + 0.1;
+        next = nudged(base(), 1, 0.1);
         break;
       case 'PageDown':
-        next = level - 0.1;
+        next = nudged(base(), -1, 0.1);
         break;
       case 'Home':
         next = 0;
@@ -116,12 +138,47 @@ export function Fader(props: FaderProps) {
         return;
     }
     event.preventDefault();
-    const clamped = clamp01(Math.round(next * 1000) / 1000);
-    onChange(clamped);
-    onCommit?.(clamped);
+    send(next);
+    onCommit?.(next);
   };
 
-  const percent = Math.round(level * 100);
+  // The wheel listener is not passive (a passive one cannot stop the page scrolling or Ctrl+wheel
+  // zooming), so it only exists while the fader has focus and the wheel is meant for it.
+  const callbacks = useRef({ onChange: send, onCommit, step, base });
+  callbacks.current = { onChange: send, onCommit, step, base };
+  useEffect(() => {
+    const element = track.current;
+    if (!focused || !wheel || disabled || !element) return;
+    const accumulator = createWheelAccumulator();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let pending: number | null = null;
+    const finish = () => {
+      timer = undefined;
+      if (pending !== null) callbacks.current.onCommit?.(pending);
+      pending = null;
+    };
+    const onWheel = (event: WheelEvent) => {
+      // Only a wheel over the focused fader is ours; anything else scrolls as usual.
+      if (element.ownerDocument.activeElement !== element) return;
+      event.preventDefault();
+      const count = accumulator.push(event);
+      if (count === 0) return;
+      const next = nudged(callbacks.current.base(), count, callbacks.current.step, event);
+      pending = next;
+      callbacks.current.onChange(next);
+      clearTimeout(timer);
+      timer = setTimeout(finish, WHEEL_COMMIT_MS);
+    };
+    element.addEventListener('wheel', onWheel, { passive: false });
+    return () => {
+      element.removeEventListener('wheel', onWheel);
+      clearTimeout(timer);
+      finish();
+    };
+  }, [focused, wheel, disabled]);
+
+  // One decimal, so a fine (0.1 %) nudge shows in the value assistive technology reads.
+  const percent = Math.round(level * 1000) / 10;
   const classes = [
     styles.fader,
     vertical ? styles.vertical : styles.horizontal,
@@ -153,6 +210,8 @@ export function Fader(props: FaderProps) {
       onPointerUp={end}
       onPointerCancel={end}
       onKeyDown={onKeyDown}
+      onFocus={() => setFocused(true)}
+      onBlur={() => setFocused(false)}
     >
       <div className={styles.rail}>
         <div className={styles.fill} />

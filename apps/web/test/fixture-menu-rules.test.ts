@@ -23,6 +23,7 @@ describe('permissions', () => {
       'pasteSpecial',
       'release',
       'home',
+      'fan',
       'highlight',
       'createGroup',
       'addToGroup',
@@ -41,6 +42,7 @@ describe('permissions', () => {
       'pasteSpecial',
       'release',
       'home',
+      'fan',
       'highlight',
       'createGroup',
       'addToGroup',
@@ -117,6 +119,17 @@ describe('the edit target', () => {
 
   it('writeReason is null for a writable target', () => {
     expect(writeReason(base)).toBeNull();
+  });
+});
+
+describe('fan', () => {
+  it('needs program.edit, two fixtures and a writable target', () => {
+    expect(rules().fan).toEqual({ visible: true, reason: null });
+    expect(rules({ count: 1 }).fan.reason).toBe('needTwo');
+    expect(rules({ can: { ...base.can, programEdit: false } }).fan.visible).toBe(false);
+    expect(rules({ target: { kind: 'cue', blocked: 'locked' } }).fan.reason).toBe('locked');
+    expect(rules({ can: { ...base.can, programLive: false } }).fan.reason).toBe('noLive');
+    expect(rules({ target: { kind: 'many', blocked: 'selectOne' } }).fan.reason).toBe('selectOne');
   });
 });
 

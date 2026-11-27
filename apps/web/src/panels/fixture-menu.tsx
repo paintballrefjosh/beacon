@@ -35,6 +35,7 @@ import type { ContextMenuItem } from '../ui/context-menu.js';
 import { BRIEF_TOAST_MS, useToast } from '../ui/toast.js';
 import { RecordGroupDialog } from './groups.js';
 import { useOpenPanel } from './open-panel.js';
+import { FanDialog } from './fan-dialog.js';
 import { PasteSpecialDialog } from './paste-special-dialog.js';
 import { RecordPresetDialog } from './preset-record-dialog.js';
 
@@ -66,7 +67,7 @@ export interface FixtureMenuProps {
   onGroupCreated?: ((group: Group, fixtureIds: readonly string[]) => void) | undefined;
 }
 
-type DialogKind = 'group' | 'preset' | 'special';
+type DialogKind = 'group' | 'preset' | 'special' | 'fan';
 
 /** Is this the key press that opens a context menu from the keyboard? */
 export const opensContextMenu = (event: { key: string; shiftKey: boolean }): boolean =>
@@ -409,6 +410,10 @@ function FixtureMenuBody(
     rules.home.visible,
   );
   add(
+    item('fan', t('fixtureMenu.fan'), rules.fan, { onSelect: () => setDialog('fan') }),
+    rules.fan.visible,
+  );
+  add(
     {
       id: 'highlight',
       label: buffer?.highlight ? t('fixtureMenu.highlightOff') : t('fixtureMenu.highlight'),
@@ -508,6 +513,9 @@ function FixtureMenuBody(
           onClose={() => setDialog(null)}
           effectCount={buffer?.effects.length ?? 0}
         />
+      ) : null}
+      {props.dialog === 'fan' ? (
+        <FanDialog open onOpenChange={(open) => !open && setDialog(null)} fixtureIds={selection} />
       ) : null}
       {props.dialog === 'special' ? (
         <PasteSpecialDialog
