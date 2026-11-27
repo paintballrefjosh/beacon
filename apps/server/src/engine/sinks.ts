@@ -43,6 +43,10 @@ export interface OutputStatsMessage {
   packetsSent: number;
   errors: number;
   lastError: string | null;
+  /** Engine frames this sink has seen since it opened (with `at`, gives frames per second). */
+  frames: number;
+  /** Epoch milliseconds when the sink took the sample. */
+  at: number;
 }
 
 /**
@@ -106,6 +110,8 @@ export class TransportSink implements OutputSink {
         packetsSent,
         errors,
         lastError: lastError ? lastError.message : null,
+        frames: this.frames,
+        at: Date.now(),
       });
     }
   }

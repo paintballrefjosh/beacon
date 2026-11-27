@@ -17,6 +17,7 @@ import { useCuelists, useCuelistsWithCues } from '../api/program.js';
 import { useCan, useConnectionState, useMe } from '../api/session.js';
 import { useShowLock } from '../api/show-lock.js';
 import { formatPercent, formatSeconds } from '../i18n/format.js';
+import { cueSwatches } from '../lib/cue-swatches.js';
 import { useOptimisticValue, useThrottledSender } from '../lib/use-live-value.js';
 import { cueFocus, useCueFocus } from '../state/cue-focus.js';
 import {
@@ -173,6 +174,7 @@ function ServicePanel() {
       cues.find((cue) => cue.number === state.nextCueNumber))
     : undefined;
   const nextNumber = state?.nextCueNumber ?? null;
+  const nextSwatches = useMemo(() => cueSwatches(nextCue?.values), [nextCue]);
   const strip = useMemo(
     () =>
       stripAround(cues, active?.activeCueId ?? null, active?.activeCueNumber ?? null, nextNumber),
@@ -361,10 +363,33 @@ function ServicePanel() {
         <section className={`${styles.card} ${styles.next}`} aria-label={t('service.nextLabel')}>
           <span className={styles.cardLabel}>{t('service.next')}</span>
           {nextNumber !== null ? (
-            <span className={styles.nextMain} data-role="next">
-              <span className={styles.nextNumber}>{nextNumber}</span>
-              <span className={styles.nextName}>{nextCue?.name ?? ''}</span>
-            </span>
+            <>
+              <span className={styles.nextMain} data-role="next">
+                <span className={styles.nextNumber}>{nextNumber}</span>
+                <span className={styles.nextName}>{nextCue?.name ?? ''}</span>
+              </span>
+              {nextCue?.notes ? (
+                <p className={styles.nextNotes} data-role="next-notes">
+                  {nextCue.notes}
+                </p>
+              ) : null}
+              {nextSwatches.length > 0 ? (
+                <ul
+                  className={styles.swatches}
+                  data-role="next-look"
+                  aria-label={t('service.nextLook', { count: nextSwatches.length })}
+                >
+                  {nextSwatches.map((color) => (
+                    <li
+                      key={color}
+                      className={styles.swatch}
+                      style={{ background: color }}
+                      data-color={color}
+                    />
+                  ))}
+                </ul>
+              ) : null}
+            </>
           ) : (
             <span className={styles.nextEnd} data-role="next">
               {selected ? t('service.endOfList') : '—'}

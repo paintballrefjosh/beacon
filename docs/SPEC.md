@@ -684,6 +684,28 @@ EffectInstance {
   - **USB DMX:** Enttec DMX USB Pro / Pro Mk2 (and protocol-compatible DMXking ultraDMX).
 - A network interface can be selected per protocol. Keep-alive resend is supported for static universes.
 - **Output monitor panel:** live channel values per universe, with highlighting of the fixture that owns each channel.
+- **Output status (status bar).** The status bar at the bottom of the window shows a small
+  indicator for each configured kind of output, in the order **USB DMX, Art-Net, sACN** (a kind with no
+  output configured is not shown; with none at all the bar falls back to one "Output running" item).
+  An indicator is a dot, the name and a state in words, so color is never the only signal:
+  **sending** (a green dot that blinks once a second, no blink with reduced motion; Art-Net and sACN
+  add the frame rate, "44 fps"; USB just says "Sending"), **idle** (grey dot: configured but nothing
+  goes out, the engine is stopped or starting, or no universe is routed to it) and **error** (red dot,
+  "Error", the tooltip carries the reason). It reads on the dark, dim and light themes.
+  - *Measuring.* The network sinks (in the engine worker) report cumulative `packetsSent`, `errors`
+    and `frames` with a timestamp about once a second (`output-stats`). The server keeps the latest two
+    reports per transport and derives frames and packets per second from the difference. An output is
+    `sending` when packets went out in the latest interval and its error counter did not grow, `error`
+    when the counter grew (the text is the latest failure) or when the engine could not start, and
+    `idle` otherwise, including when its reports stop for 3.5 s. A USB widget is `sending` while the
+    engine runs and the widget is connected, `error` (with the reason) when it is not.
+  - *Pushed.* The status is added to the existing `engine.stats` topic (about 1 Hz, plain scalars) as
+    `output<Kind><Field>` keys (`outputArtnetState`, `outputArtnetFps`, `outputSacnCount`, ...; kinds
+    `usb`, `artnet`, `sacn`; fields `count`, `state`, `fps`, `pps`, `error`), so no new topic or poll
+    exists and `GET /status` carries it too. `@beacon/core` has the key names and the reader.
+  - *Click.* With `output.configure` an indicator opens Setup > Output Settings; with only
+    `show.view` it opens the Output Monitor panel; for a user whose layout an Admin locked (§10.3) it
+    is a plain readout.
 
 #### 8.1.1 Art-Net devices
 Beacon keeps a live list of the Art-Net nodes on the network, shows which universe feeds each output
@@ -990,15 +1012,22 @@ when; the change is pushed as `settings` events (`showLock`, `showLockedBy`).
 | **Art-Net Devices** | Live list of Art-Net nodes (§8.1.1): online state and last seen, details (MAC, firmware, manufacturer, type, bind index, remote configuration), and per output port its `net:sub:universe`, the Beacon universe and what Beacon sends it. A "Needs attention" list shows mismatches with one-click fixes (change what Beacon sends, or program the node after a confirmation), a per-port **Assign** dialog offers both ways, offline devices can be forgotten. A tab next to the Library on the Patch page and a Setup menu item. Needs `output.configure` |
 | **Channel Test** | Raise single channels to test wiring and patch |
 | **Timecode** | Timecode sources, triggers and the running clock |
-| **Shows** | Shows and venues: open, create, duplicate, delete |
+| **Shows** | Shows and venues: open, create, duplicate, delete; and the open show's snapshots and restore points (§13): the latest "before service" one in a highlighted "Restore to before this morning" card, then the list of every snapshot with a Restore… button (`show.manage`) |
 | **Control Surfaces** | MIDI/OSC devices with their connection status, templates, mappings and MIDI learn; the main panel of the Consoles page (§12). Needs `surfaces.configure` |
-| **Service (Operator)** | Large GO/Back, current/next cue names and notes, masters, blackout, house-light buttons, Show Lock |
+| **Service (Operator)** | Large GO/Back, the current cue (number, name, notes, fade progress) and the next cue (number, name, notes and a small look preview: a swatch for each distinct color the next cue records), masters, blackout, Restore House Look, Release All, Show Lock. Now and Next sit side by side on a wide panel, so the cue to come is in view with GO on a 1024 x 768 tablet |
 
 ### 10.3 Operator ("Sunday") Mode
 - A pre-built role layout using the **Service** panel, which is the **Custom** page of an Operator (an
   Operator starts on Custom; Consoles is hidden because they cannot configure surfaces). Where an Admin
-  locks the layout (§10.1) the Operator sees that one page only, with no page switcher. No editing
-  controls are visible.
+  locks the layout (§10.1) the Operator sees that one page only, with no page switcher, no Setup or
+  Admin menu, no Add panel and no Layout menu. No editing controls are visible, and the server
+  refuses every edit anyway (`program.edit` and the rest are not in the Operator role, §2.1). This
+  **simple Operator view** is how a volunteer runs a service: Admin > Users > "Lock this user's
+  layout" on an Operator account. The page holds one service cuelist (the lowest-numbered one that is
+  not House; a picker appears only when the show has several, and the choice is remembered in the
+  browser), a big GO and Back (at least 120 px tall), Blackout (tap again to restore), Restore House
+  Look (hold) and Release All (asks first). Space is GO and the other shortcuts keep working. Every
+  control is at least 56 px tall.
 - A panic action, **"Restore House Look"**, releases all cuelists and fires a configured house cue.
 - Confirmation prompts for destructive playback actions (Release All) are configurable.
 
@@ -1113,8 +1142,45 @@ Binding {
 - Data directory per OS (`%APPDATA%\Beacon`, `~/Library/Application Support/Beacon`), configurable.
 - SQLite in WAL mode. Each schema version has a migration. Migrations never run without first taking an
   automatic backup.
-- **Snapshots:** automatic (on show open, hourly while editing, before restore/import) and named
-  manual snapshots. Retention is configurable.
+- **Snapshots:** named manual snapshots and automatic ones. A snapshot copies the show file and its
+  venue (made with SQLite's online backup, safe while the show is open) and is kept under
+  `<dataDir>/snapshots/<id>/`. An automatic snapshot has a `reason`: `service`, `import` or `restore`
+  (manual ones have none). Listing and creating them needs `show.view` and `program.edit`;
+  **restoring one needs `show.manage` (Admin by default)**. (On show open and hourly-while-editing
+  snapshots are not built yet.)
+- **Automatic restore points.** Beacon saves the open show by itself at the moments where a bad
+  change hurts most, so one step puts it back. Each is an automatic snapshot with a plain label:
+  - **Start of a service, "Before service · Sun 9:02 AM"** (`reason: service`; the time is the
+    server's, the web UI shows its own in the viewer's time zone). Taken by (a) the **first GO or
+    jump of a cuelist after the show saw no GO or jump for 2 hours** (kept per show; also the first
+    one after the server starts; the House cuelist and Back do not count, and neither does Restore
+    House Look), and (b) **Show Lock being turned on** (by anyone with `show.lock`; locking a locked
+    show does nothing). It is taken in the background, so a GO is never delayed, and a copy that
+    fails is logged and never fails the GO or the lock.
+  - **Before a Planning Center plan load or sync, "Before Planning Center import"** (`reason:
+    import`): taken and waited for just before `pco.importPlan` or a `pco.syncPlan` that has changes
+    to apply writes anything. A dry run, and an import that is refused before it changes anything,
+    take none.
+  - **Before a restore, `Before restoring "<name>"`** (`reason: restore`), as before: restoring takes
+    a safety copy first, so a restore can itself be undone by restoring that copy.
+  - **No duplicates.** A restore point is skipped when one with the same reason was taken within
+    **30 minutes** (service) or **5 minutes** (import); this is what makes Show Lock followed by the
+    first GO (or the reverse) one restore point. The check reads the stored snapshots, so it also
+    holds across a server restart. Requests that arrive together share one snapshot.
+  - **Retention.** The newest **60** service and import restore points per show are kept and older
+    ones are deleted when a new one is taken (the one just taken is the newest, so it is never
+    pruned). Manual snapshots and the safety copies taken before a restore are never pruned.
+    (There was no retention setting before; it is a constant, not yet configurable.)
+  - **"Restore to before this morning".** The **Shows** panel (§10.2) shows
+    the most recent "before service" restore point of the open show at the very top, in a highlighted card:
+    "Restore to before this morning" (afternoon or evening by the time it was taken; another day is
+    named by its weekday and time). Its button, like the **Restore…** button on each row of the
+    snapshot list, opens a confirmation that says the show goes back to how it was at that time,
+    that everything changed since (cues, cuelists, presets, groups and effects edited or added,
+    Planning Center imports, the undo history) is replaced, that the rig and patch (the venue) are
+    not changed, and that the show is saved first so it can be undone. Only a user with
+    `show.manage` gets the buttons; others see the restore point and "Only an Admin can restore a
+    restore point". The list names automatic snapshots by why they were taken.
 - **Crash recovery:** because writes are immediate, nothing is lost. On restart the engine restores
   the previous playback state (optional; "resume where I left off" vs "start dark").
 - Most DMX nodes hold the last frame if Beacon stops entirely. The docs will recommend node

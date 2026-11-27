@@ -23,6 +23,7 @@ import { ShowsIcon } from '../ui/icons.js';
 import panel from '../ui/panel.module.css';
 import { useToast } from '../ui/toast.js';
 import { definePanel } from './panel-definition.js';
+import { RestoreFeatured, SnapshotList, useRestoreDialog } from './restore-points.js';
 
 type Dialog =
   | { kind: 'create' }
@@ -33,9 +34,7 @@ type Dialog =
 
 const NEW_VENUE = '__new__';
 
-function formatTime(value: string): string {
-  return formatDateTime(value);
-}
+const formatTime = (value: string): string => formatDateTime(value);
 
 function ShowsPanel() {
   const { t } = useTranslation();
@@ -49,6 +48,7 @@ function ShowsPanel() {
   const close = () => setDialog(null);
 
   const refresh = [queryKeys.shows, queryKeys.venues, queryKeys.status, queryKeys.snapshots];
+  const restoreDialog = useRestoreDialog(refresh);
   const open = useCommand(showOpen, {
     invalidate: refresh,
     onSuccess: (show) =>
@@ -71,7 +71,6 @@ function ShowsPanel() {
   // The open show is closed first (every cuelist released), then deleted: that is `force`.
   const deletingOpen = dialog?.kind === 'delete' && dialog.show.id === currentId;
   const currentShow = shows.data?.find((show) => show.id === currentId);
-  const currentSnapshots = (snapshots.data ?? []).filter((snap) => snap.showId === currentId);
 
   return (
     <div className={panel.root}>
@@ -91,6 +90,14 @@ function ShowsPanel() {
           {currentShow ? t('shows.current', { name: currentShow.name }) : t('shows.noneOpen')}
         </span>
       </div>
+
+      {currentShow ? (
+        <RestoreFeatured
+          showId={currentShow.id}
+          snapshots={snapshots.data ?? []}
+          request={restoreDialog.request}
+        />
+      ) : null}
 
       <section className={panel.section} aria-labelledby="shows-title">
         <h2 id="shows-title" className={panel.sectionTitle}>
@@ -179,23 +186,13 @@ function ShowsPanel() {
       </section>
 
       {currentShow ? (
-        <section className={panel.section} aria-labelledby="snapshots-title">
-          <h2 id="snapshots-title" className={panel.sectionTitle}>
-            {t('shows.snapshots')}
-          </h2>
-          {currentSnapshots.length === 0 ? (
-            <p className={panel.muted}>{t('shows.noSnapshots')}</p>
-          ) : (
-            <ul className={panel.muted}>
-              {currentSnapshots.map((snap) => (
-                <li key={snap.id}>
-                  {snap.name} · {formatTime(snap.createdAt)}
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
+        <SnapshotList
+          showId={currentShow.id}
+          snapshots={snapshots.data ?? []}
+          request={restoreDialog.request}
+        />
       ) : null}
+      {restoreDialog.dialog}
 
       <CreateShowDialog
         open={dialog?.kind === 'create'}

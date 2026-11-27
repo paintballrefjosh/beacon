@@ -3,6 +3,7 @@ import type {
   EngineEvent,
   EnttecOutputStatus,
   OutputConfig,
+  OutputStatus,
   PlaybackProgram,
   ProgramEffect,
   SlotValues,
@@ -163,6 +164,12 @@ export interface EngineFacade {
   setEnttecInputs(inputs: readonly EnttecInputBinding[]): Promise<void>;
   /** Connection status of the configured Enttec outputs. */
   enttecStatus(): EnttecOutputStatus[];
+  /**
+   * What each kind of configured output (USB, Art-Net, sACN) is doing right now (SPEC §8.1):
+   * sending, idle or in error, with a frame rate. Kinds that are not configured are left out.
+   * The same data is in `engine.stats` as flat `output<Kind><Field>` keys.
+   */
+  outputStatus(): OutputStatus[];
   /** Send an opaque command to the output sinks (RDM on an Enttec widget). */
   sendSinkCommand(payload: unknown): void;
   /**

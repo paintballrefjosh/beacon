@@ -564,6 +564,27 @@
     "panelNoPermission": "You no longer have permission to use this panel.",
     "movedPanels": "Setup and Admin screens now open from the menu bar, so they were removed from your layout."
   },
+  "restorePoints": {
+    "beforeService": "Before service · {{when}}",
+    "beforeImport": "Before Planning Center import",
+    "kindAuto": "Automatic",
+    "kindManual": "Manual",
+    "headline": {
+      "morning": "Restore to before this morning",
+      "afternoon": "Restore to before this afternoon",
+      "evening": "Restore to before this evening",
+      "earlier": "Restore to before {{when}}"
+    },
+    "featuredLabel": "Latest restore point",
+    "featuredText": "Beacon saved this show automatically just before the service started, {{when}}. If something went wrong since, you can put the show back the way it was.",
+    "restore": "Restore…",
+    "restoreLabel": "Restore {{name}}",
+    "needsAdmin": "Only an Admin can restore a restore point.",
+    "confirmTitle": "Restore the show to {{name}}?",
+    "confirmMessage": "The show goes back to the way it was at {{when}}. Everything changed in it since then is replaced by that older version: cues, cuelists, presets, groups and effects you edited or added, anything imported from Planning Center, and the undo history. The rig and patch belong to the venue and are not changed. Beacon first saves the show as it is now (\"Before restoring…\"), so you can undo this by restoring that copy. Best done between services, not while the lights are in use.",
+    "confirm": "Restore the show",
+    "restored": "Show restored to {{name}}. The version before is saved as “{{saved}}”."
+  },
   "status": {
     "connection": {
       "connecting": "Connecting…",
@@ -576,6 +597,25 @@
       "warn": "Output problem",
       "off": "Output stopped",
       "unknown": "Output unknown"
+    },
+    "outputs": {
+      "group": "Outputs",
+      "kind": {
+        "usb": "USB DMX",
+        "artnet": "Art-Net",
+        "sacn": "sACN"
+      },
+      "state": {
+        "sending": "Sending",
+        "idle": "Idle",
+        "error": "Error"
+      },
+      "fps": "{{fps}} fps",
+      "detailSending": "{{name}}: sending, {{fps}} frames per second, {{pps}} packets per second.",
+      "detailError": "{{name}}: error. {{error}}",
+      "detailState": "{{name}}: {{state}}.",
+      "openSettings": "Click to open the output settings.",
+      "openMonitor": "Click to open the output monitor."
     },
     "engineUnknown": "Engine: waiting for data",
     "fps": "{{fps}} Hz",
@@ -988,6 +1028,9 @@
     "emptyManage": "There are no shows yet. Create the first one.",
     "noVenues": "No venues yet. Creating a show lets you add one.",
     "noSnapshots": "No snapshots yet.",
+    "snapshotColName": "Snapshot",
+    "snapshotTaken": "Taken",
+    "snapshotKind": "Kind",
     "new": "New show",
     "newTitle": "New show",
     "create": "Create show",
@@ -2158,6 +2201,8 @@
     "next": "Next",
     "nowLabel": "Current cue",
     "nextLabel": "Next cue",
+    "nextLook_one": "Next look: {{count}} color",
+    "nextLook_other": "Next look: {{count}} colors",
     "idle": "Not running. Press GO to start.",
     "status": {
       "idle": "Not running",

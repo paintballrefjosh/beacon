@@ -25,6 +25,7 @@ import { RdmService } from './hardware/rdm-service.js';
 import { listSerialDevices } from './hardware/serial.js';
 import type { SerialLister } from './hardware/serial.js';
 import { simulatedProfiles } from './hardware/sim-rdm.js';
+import { RestorePointService } from './catalog/restore-points.js';
 import { PcoService } from './integrations/pco/pco-service.js';
 import type { PcoServiceOptions } from './integrations/pco/pco-service.js';
 import { pcoRoutes } from './integrations/pco/routes.js';
@@ -390,6 +391,12 @@ export function createServer(options: ServerOptions): BeaconServer {
     dataDir: options.dataDir,
     system,
     catalog,
+    restorePoints: new RestorePointService({
+      catalog,
+      currentShowId: () => system.settings.currentShowId,
+      now,
+      logger: app.log,
+    }),
     auth,
     engine: engineFacade,
     network,

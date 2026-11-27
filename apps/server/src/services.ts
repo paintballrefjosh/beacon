@@ -3,6 +3,7 @@ import type { ArtNetNode, DiscoverArtNetOptions, Ipv4Interface } from '@beacon/p
 import type { FastifyBaseLogger } from 'fastify';
 import type { AuthService } from './auth/auth-service.js';
 import type { Catalog } from './catalog/catalog.js';
+import type { RestorePointService } from './catalog/restore-points.js';
 import type { EngineFacade } from './engine/facade.js';
 import type { ArtnetDeviceService } from './hardware/artnet-devices.js';
 import type { InputService } from './hardware/inputs.js';
@@ -42,6 +43,8 @@ export interface Services {
   dataDir: string;
   system: SystemDb;
   catalog: Catalog;
+  /** Automatic restore points: start of a service, before a Planning Center import (SPEC §13). */
+  restorePoints: RestorePointService;
   auth: AuthService;
   engine: EngineFacade;
   network: NetworkServices;

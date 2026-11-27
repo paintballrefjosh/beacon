@@ -16,6 +16,7 @@ export * from './scene.js';
 export * from './mvr.js';
 export * from './user.js';
 export * from './output.js';
+export * from './output-status.js';
 export * from './artnet-devices.js';
 export * from './hardware.js';
 export * from './layout.js';

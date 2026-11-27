@@ -27,8 +27,8 @@ export interface ServiceSeed {
  * dimmers at 80 %. Its cuelist "Sunday Morning" has three cues; cues 1 and 2 put the dimmers
  * at full. The service show is left open and Show Lock off.
  */
-export async function seedService(): Promise<ServiceSeed> {
-  const client = new BeaconClient({ baseUrl: BASE });
+export async function seedService(baseUrl: string = BASE): Promise<ServiceSeed> {
+  const client = new BeaconClient({ baseUrl });
   await client.login({ name: 'Admin', pin: '1234' });
   // An earlier spec may have left Show Lock on: start from a known state.
   await client.rawCommand('show.unlock', {}).catch(() => undefined);
