@@ -23,6 +23,7 @@ import { InfoIcon } from '../ui/icons.js';
 import controls from '../ui/controls.module.css';
 import panel from '../ui/panel.module.css';
 import { useToast } from '../ui/toast.js';
+import { useFixtureMenu } from './fixture-menu.js';
 import { definePanel } from './panel-definition.js';
 import type { PanelProps } from './panel-definition.js';
 import styles from './fixture-details.module.css';
@@ -247,6 +248,8 @@ function FixtureDetailsPanel(props: PanelProps) {
   const profiles = useProfiles();
   const patchMap = usePatchMap();
   const selection = useFixtureSelection();
+  // The right-click menu of fixtures (the chips of a multiple selection, SPEC §10.2).
+  const fixtureMenu = useFixtureMenu();
 
   const { patched, unpatched } = useMemo(
     () => buildRows(fixtures.data ?? [], profiles.data ?? [], patchMap.data?.conflicts ?? []),
@@ -663,6 +666,10 @@ function FixtureDetailsPanel(props: PanelProps) {
                     type="button"
                     className={styles.chip}
                     onClick={() => fixtureSelection.set([row.id])}
+                    onContextMenu={fixtureMenu.onContextMenu(row.id)}
+                    onKeyDown={(event) =>
+                      void fixtureMenu.onKeyDown(event, event.currentTarget, row.id)
+                    }
                   >
                     <span className={styles.mono}>{row.number}</span> {row.name}
                   </button>
@@ -707,6 +714,7 @@ function FixtureDetailsPanel(props: PanelProps) {
         </div>
         {footer}
         {dialogs}
+        {fixtureMenu.menu}
       </div>
     );
   }

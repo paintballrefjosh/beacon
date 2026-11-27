@@ -5,6 +5,7 @@ import { formatAddress, selectionAfterArrow, selectionAfterClick } from '../lib/
 import type { PatchRow } from '../lib/patch-rows.js';
 import { Button } from '../ui/button.js';
 import { EditIcon, WarningIcon } from '../ui/rig-icons.js';
+import { opensContextMenu, useFixtureMenu } from './fixture-menu.js';
 import styles from './patch-table.module.css';
 
 export type EditField = 'name' | 'number' | 'address';
@@ -75,6 +76,8 @@ export function PatchTable(props: PatchTableProps) {
   const closing = useRef(false);
   const [scrollTop, setScrollTop] = useState(0);
   const [viewport, setViewport] = useState(0);
+  // The right-click menu of fixtures (SPEC §10.2).
+  const fixtureMenu = useFixtureMenu();
 
   const items = useMemo<Item[]>(() => {
     const out: Item[] = [];
@@ -217,6 +220,14 @@ export function PatchTable(props: PatchTableProps) {
   };
 
   const onGridKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (opensContextMenu(event) && !(event.target instanceof HTMLInputElement)) {
+      // From the keyboard the menu opens under the last selected row.
+      const last = selection[selection.length - 1];
+      const row = [...(scroller.current?.querySelectorAll('[data-id]') ?? [])].find(
+        (element) => element.getAttribute('data-id') === last,
+      );
+      if (fixtureMenu.onKeyDown(event, row ?? scroller.current)) return;
+    }
     if (event.target instanceof HTMLInputElement || event.target instanceof HTMLButtonElement) {
       return;
     }
@@ -365,185 +376,191 @@ export function PatchTable(props: PatchTableProps) {
   const padBottom = Math.max(0, (items.length - last) * ROW_HEIGHT);
 
   return (
-    <div
-      ref={scroller}
-      className={styles.scroller}
-      role="grid"
-      aria-label={t('patch.tableLabel')}
-      aria-multiselectable="true"
-      aria-rowcount={rows.length + 1}
-      tabIndex={0}
-      onKeyDown={onGridKeyDown}
-      onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
-    >
-      <div className={styles.grid} data-actions={showEditColumn ? 'true' : undefined}>
-        <div className={`${styles.row} ${styles.head}`} role="row" aria-rowindex={1}>
-          <div role="columnheader">{t('patch.column.number')}</div>
-          <div role="columnheader">{t('patch.column.name')}</div>
-          <div role="columnheader">{t('patch.column.type')}</div>
-          <div role="columnheader">{t('patch.column.address')}</div>
-          <div role="columnheader" className={styles.right}>
-            {t('patch.column.footprint')}
-          </div>
-          <div role="columnheader" className={styles.right}>
-            {t('patch.column.end')}
-          </div>
-          <div role="columnheader">{t('patch.column.tags')}</div>
-          {showEditColumn ? (
-            <div role="columnheader">
-              <span className="sr-only">{t('patchEdit.column')}</span>
+    <>
+      <div
+        ref={scroller}
+        className={styles.scroller}
+        role="grid"
+        aria-label={t('patch.tableLabel')}
+        aria-multiselectable="true"
+        aria-rowcount={rows.length + 1}
+        tabIndex={0}
+        onKeyDown={onGridKeyDown}
+        onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
+      >
+        <div className={styles.grid} data-actions={showEditColumn ? 'true' : undefined}>
+          <div className={`${styles.row} ${styles.head}`} role="row" aria-rowindex={1}>
+            <div role="columnheader">{t('patch.column.number')}</div>
+            <div role="columnheader">{t('patch.column.name')}</div>
+            <div role="columnheader">{t('patch.column.type')}</div>
+            <div role="columnheader">{t('patch.column.address')}</div>
+            <div role="columnheader" className={styles.right}>
+              {t('patch.column.footprint')}
             </div>
-          ) : null}
-        </div>
-        <div style={{ height: padTop }} aria-hidden="true" />
-        {visible.map((item, offset) => {
-          if (item.kind === 'header') {
+            <div role="columnheader" className={styles.right}>
+              {t('patch.column.end')}
+            </div>
+            <div role="columnheader">{t('patch.column.tags')}</div>
+            {showEditColumn ? (
+              <div role="columnheader">
+                <span className="sr-only">{t('patchEdit.column')}</span>
+              </div>
+            ) : null}
+          </div>
+          <div style={{ height: padTop }} aria-hidden="true" />
+          {visible.map((item, offset) => {
+            if (item.kind === 'header') {
+              return (
+                <div
+                  key={`h-${item.section}`}
+                  className={styles.sectionRow}
+                  role="row"
+                  aria-rowindex={first + offset + 2}
+                >
+                  <div role="columnheader" className={styles.sectionCell}>
+                    {t(
+                      item.section === 'patched'
+                        ? 'patch.sectionPatched'
+                        : 'patch.sectionUnpatched',
+                      { count: item.count },
+                    )}
+                  </div>
+                </div>
+              );
+            }
+            const { row } = item;
+            const isSelected = selected.has(row.id);
+            const conflict = row.conflictsWith.length > 0 || row.overflow;
+            const classes = [
+              styles.row,
+              isSelected ? styles.selected : '',
+              conflict ? styles.conflict : '',
+            ]
+              .filter(Boolean)
+              .join(' ');
+            const conflictText = row.overflow
+              ? t('patch.overflow', { end: row.endAddress ?? 0 })
+              : t('patch.overlapsWith', {
+                  list: row.conflictsWith.map((c) => `${c.number} ${c.name}`).join(', '),
+                });
             return (
               <div
-                key={`h-${item.section}`}
-                className={styles.sectionRow}
+                key={row.id}
+                className={classes}
                 role="row"
                 aria-rowindex={first + offset + 2}
+                aria-selected={isSelected}
+                data-id={row.id}
+                data-number={row.number}
+                data-conflict={conflict ? 'true' : undefined}
+                onClick={(event) => onRowClick(event, row)}
+                onContextMenu={fixtureMenu.onContextMenu(row.id)}
               >
-                <div role="columnheader" className={styles.sectionCell}>
-                  {t(
-                    item.section === 'patched' ? 'patch.sectionPatched' : 'patch.sectionUnpatched',
-                    { count: item.count },
+                <div
+                  role="gridcell"
+                  className={cellClass(styles.mono)}
+                  aria-readonly={canEdit ? undefined : true}
+                  title={isEditingCell(row.id, 'number') ? undefined : editTip}
+                  data-editing={isEditingCell(row.id, 'number')}
+                  onDoubleClick={() => startEdit(row.id, 'number')}
+                >
+                  {renderCell(row, 'number', String(row.number))}
+                </div>
+                <div
+                  role="gridcell"
+                  className={cellClass()}
+                  aria-readonly={canEdit ? undefined : true}
+                  title={isEditingCell(row.id, 'name') ? undefined : editTip}
+                  data-editing={isEditingCell(row.id, 'name')}
+                  onDoubleClick={() => startEdit(row.id, 'name')}
+                >
+                  {renderCell(row, 'name', row.name)}
+                </div>
+                <div
+                  role="gridcell"
+                  className={styles.type}
+                  title={
+                    showEditColumn
+                      ? `${row.profileLabel} · ${row.modeName} — ${t('patchEdit.typeTip')}`
+                      : `${row.profileLabel} · ${row.modeName}`
+                  }
+                  onDoubleClick={() => {
+                    if (showEditColumn) onEditRow?.(row);
+                  }}
+                >
+                  {row.profileLabel ? (
+                    <>
+                      <span>{row.profileLabel}</span>
+                      <span className={styles.muted}> · {row.modeName}</span>
+                    </>
+                  ) : (
+                    <span className={styles.muted}>{t('patch.unknownProfile')}</span>
                   )}
                 </div>
-              </div>
-            );
-          }
-          const { row } = item;
-          const isSelected = selected.has(row.id);
-          const conflict = row.conflictsWith.length > 0 || row.overflow;
-          const classes = [
-            styles.row,
-            isSelected ? styles.selected : '',
-            conflict ? styles.conflict : '',
-          ]
-            .filter(Boolean)
-            .join(' ');
-          const conflictText = row.overflow
-            ? t('patch.overflow', { end: row.endAddress ?? 0 })
-            : t('patch.overlapsWith', {
-                list: row.conflictsWith.map((c) => `${c.number} ${c.name}`).join(', '),
-              });
-          return (
-            <div
-              key={row.id}
-              className={classes}
-              role="row"
-              aria-rowindex={first + offset + 2}
-              aria-selected={isSelected}
-              data-id={row.id}
-              data-number={row.number}
-              data-conflict={conflict ? 'true' : undefined}
-              onClick={(event) => onRowClick(event, row)}
-            >
-              <div
-                role="gridcell"
-                className={cellClass(styles.mono)}
-                aria-readonly={canEdit ? undefined : true}
-                title={isEditingCell(row.id, 'number') ? undefined : editTip}
-                data-editing={isEditingCell(row.id, 'number')}
-                onDoubleClick={() => startEdit(row.id, 'number')}
-              >
-                {renderCell(row, 'number', String(row.number))}
-              </div>
-              <div
-                role="gridcell"
-                className={cellClass()}
-                aria-readonly={canEdit ? undefined : true}
-                title={isEditingCell(row.id, 'name') ? undefined : editTip}
-                data-editing={isEditingCell(row.id, 'name')}
-                onDoubleClick={() => startEdit(row.id, 'name')}
-              >
-                {renderCell(row, 'name', row.name)}
-              </div>
-              <div
-                role="gridcell"
-                className={styles.type}
-                title={
-                  showEditColumn
-                    ? `${row.profileLabel} · ${row.modeName} — ${t('patchEdit.typeTip')}`
-                    : `${row.profileLabel} · ${row.modeName}`
-                }
-                onDoubleClick={() => {
-                  if (showEditColumn) onEditRow?.(row);
-                }}
-              >
-                {row.profileLabel ? (
-                  <>
-                    <span>{row.profileLabel}</span>
-                    <span className={styles.muted}> · {row.modeName}</span>
-                  </>
-                ) : (
-                  <span className={styles.muted}>{t('patch.unknownProfile')}</span>
-                )}
-              </div>
-              <div
-                role="gridcell"
-                className={cellClass(styles.mono)}
-                aria-readonly={canEdit ? undefined : true}
-                title={isEditingCell(row.id, 'address') ? undefined : editTip}
-                data-editing={isEditingCell(row.id, 'address')}
-                onDoubleClick={() => startEdit(row.id, 'address')}
-              >
-                {renderCell(
-                  row,
-                  'address',
-                  row.universe !== null && row.address !== null
-                    ? formatAddress(row.universe, row.address)
-                    : '—',
-                )}
-                {conflict ? (
-                  <span className={styles.conflictBadge} title={conflictText}>
-                    <WarningIcon size={14} />
-                    <span className="sr-only">{conflictText}</span>
-                  </span>
+                <div
+                  role="gridcell"
+                  className={cellClass(styles.mono)}
+                  aria-readonly={canEdit ? undefined : true}
+                  title={isEditingCell(row.id, 'address') ? undefined : editTip}
+                  data-editing={isEditingCell(row.id, 'address')}
+                  onDoubleClick={() => startEdit(row.id, 'address')}
+                >
+                  {renderCell(
+                    row,
+                    'address',
+                    row.universe !== null && row.address !== null
+                      ? formatAddress(row.universe, row.address)
+                      : '—',
+                  )}
+                  {conflict ? (
+                    <span className={styles.conflictBadge} title={conflictText}>
+                      <WarningIcon size={14} />
+                      <span className="sr-only">{conflictText}</span>
+                    </span>
+                  ) : null}
+                </div>
+                <div role="gridcell" className={`${styles.mono} ${styles.right}`}>
+                  {row.footprint > 0 ? row.footprint : '—'}
+                </div>
+                <div role="gridcell" className={`${styles.mono} ${styles.right}`}>
+                  {row.universe !== null && row.endAddress !== null
+                    ? formatAddress(row.universe, row.endAddress)
+                    : '—'}
+                </div>
+                <div role="gridcell" className={styles.tags}>
+                  {row.tags.map((tag) => (
+                    <span key={tag} className={styles.tag}>
+                      {tag}
+                    </span>
+                  ))}
+                </div>
+                {showEditColumn ? (
+                  <div role="gridcell" className={styles.actions}>
+                    <button
+                      type="button"
+                      className={styles.editButton}
+                      aria-label={t('patchEdit.rowButton', { name: `${row.number} ${row.name}` })}
+                      title={t('patchEdit.rowButtonTip')}
+                      data-testid={`patch-edit-${row.number}`}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        select([row.id]);
+                        anchor.current = row.id;
+                        onEditRow?.(row);
+                      }}
+                      onDoubleClick={(event) => event.stopPropagation()}
+                    >
+                      <EditIcon size={16} />
+                    </button>
+                  </div>
                 ) : null}
               </div>
-              <div role="gridcell" className={`${styles.mono} ${styles.right}`}>
-                {row.footprint > 0 ? row.footprint : '—'}
-              </div>
-              <div role="gridcell" className={`${styles.mono} ${styles.right}`}>
-                {row.universe !== null && row.endAddress !== null
-                  ? formatAddress(row.universe, row.endAddress)
-                  : '—'}
-              </div>
-              <div role="gridcell" className={styles.tags}>
-                {row.tags.map((tag) => (
-                  <span key={tag} className={styles.tag}>
-                    {tag}
-                  </span>
-                ))}
-              </div>
-              {showEditColumn ? (
-                <div role="gridcell" className={styles.actions}>
-                  <button
-                    type="button"
-                    className={styles.editButton}
-                    aria-label={t('patchEdit.rowButton', { name: `${row.number} ${row.name}` })}
-                    title={t('patchEdit.rowButtonTip')}
-                    data-testid={`patch-edit-${row.number}`}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      select([row.id]);
-                      anchor.current = row.id;
-                      onEditRow?.(row);
-                    }}
-                    onDoubleClick={(event) => event.stopPropagation()}
-                  >
-                    <EditIcon size={16} />
-                  </button>
-                </div>
-              ) : null}
-            </div>
-          );
-        })}
-        <div style={{ height: padBottom }} aria-hidden="true" />
+            );
+          })}
+          <div style={{ height: padBottom }} aria-hidden="true" />
+        </div>
       </div>
-    </div>
+      {fixtureMenu.menu}
+    </>
   );
 }

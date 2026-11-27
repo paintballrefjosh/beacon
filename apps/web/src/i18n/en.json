@@ -878,7 +878,9 @@
       "title": "Unplaced fixtures",
       "toggle": "Unplaced ({{count}})",
       "hint": "Drag a fixture onto the plan to place it.",
-      "placeAll": "Place all in rows"
+      "placeAll": "Place all in rows",
+      "done_one": "Moved {{count}} fixture back to the Unplaced drawer.",
+      "done_other": "Moved {{count}} fixtures back to the Unplaced drawer."
     },
     "calibrate": {
       "first": "Calibrate scale: click the first point on the background.",
@@ -3960,6 +3962,60 @@
     "cannotPaste": "Cannot paste here: {{reason}}",
     "copy": "Copy fixture settings",
     "paste": "Paste fixture settings",
-    "copyAllLive": "Copy all Live values"
+    "copyAllLive": "Copy all Live values",
+    "nothingChosen": "Nothing to paste: the copied settings have none of the types you chose."
+  },
+  "fixtureMenu": {
+    "label": "Fixtures",
+    "copy": "Copy settings",
+    "paste": "Paste",
+    "pasteSpecial": "Paste special…",
+    "specialDescription": "Paste only the settings you pick into {{to}}. Everything else there stays as it is.",
+    "release": "Release",
+    "home": {
+      "label": "Home",
+      "all": "All",
+      "intensity": "Intensity",
+      "color": "Color",
+      "position": "Position",
+      "beam": "Beam"
+    },
+    "highlight": "Highlight",
+    "highlightOff": "Stop highlight",
+    "createGroup": "Create group…",
+    "addToGroup": "Add to group",
+    "removeFromGroup": "Remove from group",
+    "groupItem": "{{number}} · {{name}}",
+    "recordPreset": "Record preset…",
+    "select": {
+      "label": "Select",
+      "sameType": "Same type",
+      "invert": "Invert selection",
+      "odd": "Odd",
+      "even": "Even",
+      "firstHalf": "First half",
+      "secondHalf": "Second half",
+      "clear": "Clear selection"
+    },
+    "fixtureDetails": "Fixture details…",
+    "unplace": "Unplace from plan",
+    "reason": {
+      "noClip": "Nothing to paste yet: copy fixture settings first.",
+      "locked": "Show Lock is on: cues cannot be changed.",
+      "selectOne": "Select one cue (or open the Live tab) first.",
+      "loading": "The cue is still loading.",
+      "noLive": "You are not allowed to change Live.",
+      "needTwo": "Select at least two fixtures first.",
+      "noGroups": "There are no groups yet.",
+      "inEveryGroup": "The selected fixtures are already in every group.",
+      "noMemberGroups": "None of the selected fixtures is in a group.",
+      "alreadyInGroup": "The selected fixtures are already in this group."
+    },
+    "released": "Released {{fixtures}} from {{from}}",
+    "nothingToRelease": "Nothing to release: the selected fixtures have no values in {{to}}",
+    "homed": "Sent {{fixtures}} home ({{what}}) in {{to}}",
+    "nothingToHome": "Nothing to set: the selected fixtures have no channels of that kind.",
+    "addedToGroup": "Added {{fixtures}} to {{group}}",
+    "removedFromGroup": "Removed {{fixtures}} from {{group}}"
   }
 }

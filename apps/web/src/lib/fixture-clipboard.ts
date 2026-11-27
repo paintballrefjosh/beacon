@@ -1,5 +1,7 @@
 import { newId } from '@beacon/core';
 import type { AttributeValues, EffectInstance, FixtureValues } from '@beacon/core';
+import { PASTE_FAMILIES, familyOf } from './cue-clipboard.js';
+import type { PasteFamily } from './cue-clipboard.js';
 
 /**
  * Copy and paste of fixture settings (Ctrl+C / Ctrl+V): the values the edit target (Live, or the
@@ -22,6 +24,11 @@ export interface FixtureClip {
    * selection (see {@link pasteTargets}). A copy of all of Live is exact.
    */
   exact: boolean;
+  /**
+   * The one fixture the clip came from, when it came from one (a clip of one fixture follows
+   * the selection, see {@link pasteTargets}). Unset: worked out from the values.
+   */
+  single?: string;
   source: { kind: 'live' } | { kind: 'cue'; number: string };
 }
 
@@ -114,6 +121,15 @@ export function copyAllLive(
   };
 }
 
+/** The fixture a clip of one fixture came from (it follows the selection on paste), if any. */
+export function singleSourceOf(clip: FixtureClip): string | undefined {
+  if (clip.exact) return undefined;
+  if (clip.single !== undefined) return clip.single;
+  const source = clip.values as Record<string, AttributeValues | undefined>;
+  const valueIds = Object.keys(source).filter((id) => Object.keys(source[id] ?? {}).length > 0);
+  return valueIds.length === 1 ? valueIds[0] : undefined;
+}
+
 /** What a paste writes: values and effects for the fixtures it lands on. */
 export interface FixturePaste {
   values: FixtureValues;
@@ -134,8 +150,7 @@ export function pasteTargets(
   profileOf: (fixtureId: string) => string | undefined,
 ): FixturePaste {
   const source = clip.values as Record<string, AttributeValues | undefined>;
-  const valueIds = Object.keys(source).filter((id) => Object.keys(source[id] ?? {}).length > 0);
-  const only = !clip.exact && valueIds.length === 1 ? valueIds[0] : undefined;
+  const only = singleSourceOf(clip);
   let ids = clip.fixtureIds;
   if (only !== undefined) {
     const profile = clip.profiles[only];
@@ -146,7 +161,8 @@ export function pasteTargets(
   }
   const values: Record<string, AttributeValues> = {};
   if (only !== undefined) {
-    for (const id of ids) values[id] = structuredClone(source[only] as AttributeValues);
+    const own = source[only];
+    if (own) for (const id of ids) values[id] = structuredClone(own);
   } else {
     for (const id of ids) {
       const own = source[id];
@@ -160,4 +176,52 @@ export function pasteTargets(
     ...(retarget ? { targets: { fixtureIds: [...ids] } } : {}),
   })) as EffectInstance[];
   return { values: values, effects, fixtureIds: ids };
+}
+
+/** Which value types a Paste special brings along. */
+export interface PasteFilter {
+  families: Record<PasteFamily, boolean>;
+  effects: boolean;
+}
+
+/**
+ * The family of a stored attribute key. A preset reference is keyed `Preset_<category>`: a
+ * built-in category is its family; a reference of another category (All, or one an admin made)
+ * holds several families and cannot be split, so it has none (`null`).
+ */
+export function clipFamily(key: string): PasteFamily | null {
+  const preset = /^Preset_(.+)$/.exec(key)?.[1];
+  if (preset === undefined) return familyOf(key);
+  const family = preset.toLowerCase();
+  return (PASTE_FAMILIES as readonly string[]).includes(family) ? (family as PasteFamily) : null;
+}
+
+/**
+ * The part of a clip that Paste special was asked for: only the ticked value types (a reference
+ * that cannot be split is kept when any type is ticked) and the effects when asked. Fixtures
+ * left with nothing drop out.
+ */
+export function restrictClip(clip: FixtureClip, filter: PasteFilter): FixtureClip {
+  const any = PASTE_FAMILIES.some((family) => filter.families[family]);
+  const values: Record<string, AttributeValues> = {};
+  const source = clip.values as Record<string, AttributeValues | undefined>;
+  for (const [fixtureId, own] of Object.entries(source)) {
+    const kept = Object.entries(own ?? {}).filter(([key, _value]) => {
+      const family = clipFamily(key);
+      return family === null ? any : filter.families[family];
+    });
+    if (kept.length > 0) values[fixtureId] = structuredClone(Object.fromEntries(kept));
+  }
+  const effects = filter.effects ? structuredClone(clip.effects) : [];
+  const touched = new Set<string>(Object.keys(values));
+  for (const effect of effects) for (const id of effectFixtures(effect) ?? []) touched.add(id);
+  const fixtureIds = clip.fixtureIds.filter((id) => touched.has(id));
+  const single = singleSourceOf(clip);
+  return {
+    ...clip,
+    ...(single !== undefined ? { single } : {}),
+    values,
+    effects,
+    fixtureIds,
+  };
 }

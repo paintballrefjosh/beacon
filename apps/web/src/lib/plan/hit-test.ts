@@ -1,3 +1,4 @@
+import { leftToRight } from '../selection-tools.js';
 import type { Rect, Vec2 } from './geometry.js';
 
 /** Something on the plan in screen pixels: a centre and a hit radius. */
@@ -37,11 +38,17 @@ export function rectFromCorners(a: Vec2, b: Vec2): Rect {
   };
 }
 
-/** Ids of the items whose centre lies in `rect` (same coordinate space as the items). */
+/**
+ * Ids of the items whose centre lies in `rect` (same coordinate space as the items), left to
+ * right (and from the top down within a column): a box has no click order, and this is the
+ * order a group made from the box gets (SPEC §10.2).
+ */
 export function lassoSelect(items: readonly HitItem[], rect: Rect): string[] {
-  return items
-    .filter((i) => i.x >= rect.minX && i.x <= rect.maxX && i.y >= rect.minY && i.y <= rect.maxY)
-    .map((i) => i.id);
+  return leftToRight(
+    items.filter(
+      (i) => i.x >= rect.minX && i.x <= rect.maxX && i.y >= rect.minY && i.y <= rect.maxY,
+    ),
+  ).map((i) => i.id);
 }
 
 /**

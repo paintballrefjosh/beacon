@@ -1,8 +1,14 @@
 import { cuePasteValues, programmerSetValues } from '@beacon/core';
 import { useCallback, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { copyAllLive, copyFixtures, countValues, pasteTargets } from '../lib/fixture-clipboard.js';
-import type { FixtureClip } from '../lib/fixture-clipboard.js';
+import {
+  copyAllLive,
+  copyFixtures,
+  countValues,
+  pasteTargets,
+  restrictClip,
+} from '../lib/fixture-clipboard.js';
+import type { FixtureClip, PasteFilter } from '../lib/fixture-clipboard.js';
 import { clipFromLive } from '../lib/cue-clipboard.js';
 import { cueClipboard } from '../state/cue-clipboard.js';
 import { fixtureClipboard, useFixtureClip } from '../state/fixture-clipboard.js';
@@ -22,6 +28,8 @@ export interface FixtureCopyPaste {
   copyAllLive: () => boolean;
   /** Paste into the edit target (the selected cue, or Live). `false`: nothing was pasted. */
   paste: () => Promise<boolean>;
+  /** Paste only the chosen value types (and effects) into the edit target. */
+  pasteSpecial: (filter: PasteFilter) => Promise<boolean>;
   /** A fixture clip is on the clipboard and the edit target may take it. */
   canPaste: boolean;
   /** Fixtures are selected, so Copy has something to copy. */
@@ -121,56 +129,73 @@ export function useFixtureCopyPaste(): FixtureCopyPaste {
     return true;
   }, [me.actor.id, toast, t]);
 
-  const paste = useCallback(async (): Promise<boolean> => {
-    const now = latest.current;
-    const current = fixtureClipboard.get(me.actor.id);
-    if (!current) {
-      toast.push({ kind: 'info', durationMs: BRIEF_TOAST_MS, message: t('fixtureClip.empty') });
+  /** Paste a clip (the whole clipboard, or the part Paste special asked for) into the target. */
+  const pasteWith = useCallback(
+    async (filter: PasteFilter | null): Promise<boolean> => {
+      const now = latest.current;
+      const current = fixtureClipboard.get(me.actor.id);
+      if (!current) {
+        toast.push({ kind: 'info', durationMs: BRIEF_TOAST_MS, message: t('fixtureClip.empty') });
+        return true;
+      }
+      const tgt = now.target;
+      if (tgt.blocked === 'readOnly') return false;
+      if (tgt.blocked !== null) {
+        const reason =
+          tgt.blocked === 'selectOne'
+            ? t('fixtureClip.selectOne')
+            : tgt.blocked === 'locked'
+              ? t('editTarget.locked')
+              : t('fixtureClip.loading');
+        toast.push({ kind: 'info', message: t('fixtureClip.cannotPaste', { reason }) });
+        return true;
+      }
+      const paste = pasteTargets(
+        filter ? restrictClip(current, filter) : current,
+        fixtureSelection.get(),
+        now.profileOf,
+      );
+      const effects = paste.effects.length > 0 ? paste.effects : undefined;
+      if (countValues(paste.values) === 0 && !effects) {
+        toast.push({ kind: 'info', message: t('fixtureClip.nothingChosen') });
+        return true;
+      }
+      const to =
+        tgt.kind === 'cue'
+          ? t('fixtureClip.cue', { number: tgt.cueNumber })
+          : t('fixtureClip.live');
+      const out =
+        tgt.kind === 'cue' && tgt.cueId
+          ? await program(cuePasteValues, {
+              cueIds: [tgt.cueId],
+              values: paste.values,
+              ...(effects ? { effects } : {}),
+            })
+          : await live(programmerSetValues, {
+              values: paste.values,
+              ...(effects ? { effects } : {}),
+            });
+      if (!out) return true;
+      toast.push({
+        kind: 'success',
+        durationMs: BRIEF_TOAST_MS,
+        message: t('fixtureClip.pasted', {
+          values: t('live.valueCount', { count: out.applied }),
+          to,
+        }),
+      });
       return true;
-    }
-    const tgt = now.target;
-    if (tgt.blocked === 'readOnly') return false;
-    if (tgt.blocked !== null) {
-      const reason =
-        tgt.blocked === 'selectOne'
-          ? t('fixtureClip.selectOne')
-          : tgt.blocked === 'locked'
-            ? t('editTarget.locked')
-            : t('fixtureClip.loading');
-      toast.push({ kind: 'info', message: t('fixtureClip.cannotPaste', { reason }) });
-      return true;
-    }
-    const paste = pasteTargets(current, fixtureSelection.get(), now.profileOf);
-    const effects = paste.effects.length > 0 ? paste.effects : undefined;
-    const to =
-      tgt.kind === 'cue' ? t('fixtureClip.cue', { number: tgt.cueNumber }) : t('fixtureClip.live');
-    const out =
-      tgt.kind === 'cue' && tgt.cueId
-        ? await program(cuePasteValues, {
-            cueIds: [tgt.cueId],
-            values: paste.values,
-            ...(effects ? { effects } : {}),
-          })
-        : await live(programmerSetValues, {
-            values: paste.values,
-            ...(effects ? { effects } : {}),
-          });
-    if (!out) return true;
-    toast.push({
-      kind: 'success',
-      durationMs: BRIEF_TOAST_MS,
-      message: t('fixtureClip.pasted', {
-        values: t('live.valueCount', { count: out.applied }),
-        to,
-      }),
-    });
-    return true;
-  }, [me.actor.id, toast, t, program, live]);
+    },
+    [me.actor.id, toast, t, program, live],
+  );
+  const paste = useCallback(() => pasteWith(null), [pasteWith]);
+  const pasteSpecial = useCallback((filter: PasteFilter) => pasteWith(filter), [pasteWith]);
 
   return {
     copy,
     copyAllLive: copyLive,
     paste,
+    pasteSpecial,
     canCopy: selection.length > 0,
     canPaste: clip !== null && can('program.edit') && target.blocked === null,
   };
