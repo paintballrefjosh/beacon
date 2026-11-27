@@ -1,5 +1,5 @@
 import type { BeaconClient } from '@beacon/client';
-import { BeaconError, newId } from '@beacon/core';
+import { BeaconError, newId, venuePlanSchema } from '@beacon/core';
 import type {
   Fixture,
   FixtureId,
@@ -151,6 +151,8 @@ export class FakeRig {
       if (path === '/profiles') return structuredClone(this.profiles);
       if (path === '/fixtures') return structuredClone(this.fixtures);
       if (path === '/history') return this.history;
+      if (path === '/plan') return venuePlanSchema.parse({});
+      if (path === '/room-objects') return [];
       if (path === '/patch') {
         return { universes: [], unpatched: [], conflicts: this.conflicts };
       }

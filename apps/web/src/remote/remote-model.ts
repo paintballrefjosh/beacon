@@ -1,3 +1,4 @@
+import { resolveGroupFixtures } from '@beacon/core';
 import type { Fixture, Group, Permission } from '@beacon/core';
 import type { ProgrammerLayout, WheelControl } from '../lib/programmer-model.js';
 
@@ -51,7 +52,7 @@ export function fixturePool(
   const group = groupId === null ? undefined : groups.find((g) => g.id === groupId);
   if (!group) return byNumber(fixtures);
   const byId = new Map(fixtures.map((fixture) => [fixture.id as string, fixture]));
-  return group.fixtureIds.flatMap((id) => {
+  return resolveGroupFixtures(group.id, groups).flatMap((id) => {
     const fixture = byId.get(id);
     return fixture ? [fixture] : [];
   });
@@ -91,9 +92,10 @@ export function selectionLabel(
   if (first) return { kind: 'one', fixture: first };
   if (known.length === 0) return { kind: 'none' };
   const group =
-    groups.find(
-      (g) => g.fixtureIds.length === known.length && g.fixtureIds.every((id) => known.includes(id)),
-    ) ?? null;
+    groups.find((g) => {
+      const members = resolveGroupFixtures(g.id, groups);
+      return members.length === known.length && members.every((id) => known.includes(id));
+    }) ?? null;
   return { kind: 'many', count: known.length, group };
 }
 

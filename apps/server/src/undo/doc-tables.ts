@@ -6,7 +6,7 @@ import {
   effectTemplateSchema,
   fixtureProfileSchema,
   fixtureSchema,
-  groupSchema,
+  storedGroupSchema,
   roomObjectSchema,
   presetCategorySchema,
   presetSchema,
@@ -90,7 +90,7 @@ registerDocTable({
   scope: 'venue',
   table: 'groups',
   entity: 'group',
-  parse: (doc) => toJsonDoc(groupSchema.parse(doc)),
+  parse: (doc) => toJsonDoc(storedGroupSchema.parse(doc)),
   label: (doc) => `group ${num(field(doc, 'number'))} "${str(field(doc, 'name'))}"`,
 });
 

@@ -92,6 +92,24 @@ describe('compileEffect: targets and attributes', () => {
     expect(keys).toEqual([fid(3), fid(1), fid(5)]);
   });
 
+  it('expands a group of groups in resolved (depth first) order, which phase follows', () => {
+    const fs = dimmers(5);
+    const inner = group(2, [fid(5), fid(2)]);
+    const parent = group(1, [fid(4)], [inner.id]);
+    const ctx = ctxFor(fs, [dimmer], { groups: [parent, inner] });
+    const out = compileEffect(fx(1, { targets: { groupId: parent.id } }), ctx)!;
+    const keys = [...out.slots].map((s) => ctx.slots[s]!.fixtureId);
+    expect(keys).toEqual([fid(4), fid(5), fid(2)]);
+    // Phase spreads along that order: the first fixture leads, the last trails.
+    const spread = compileEffect(
+      fx(1, { targets: { groupId: parent.id }, phase: { start: 0, spreadDeg: 180 } }),
+      ctx,
+    )!;
+    const phases = [...spread.phases];
+    expect(phases[0]).toBeLessThan(phases[1]!);
+    expect(phases[1]).toBeLessThan(phases[2]!);
+  });
+
   it('reports unknown groups and fixtures and drops them', () => {
     const ctx = ctxFor(dimmers(1), [dimmer]);
     const d: Diagnostic[] = [];

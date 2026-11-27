@@ -148,14 +148,19 @@ export function readResource(services: Services, actor: Actor, uri: string): unk
     if (!open) return [];
     const rig = loadRig(services);
     const numberOf = new Map(rig.fixtures.map((e) => [e.fixture.id as string, e.fixture.number]));
-    return rig.groups.map((g) => ({
-      id: g.id,
-      number: g.number,
-      name: g.name,
-      color: g.color ?? null,
-      fixtureIds: g.fixtureIds,
-      fixtureNumbers: g.fixtureIds.map((id) => numberOf.get(id)).filter((n) => n !== undefined),
-    }));
+    return rig.groups.map((g) => {
+      const fixtureIds = rig.groupFixtures.get(g.id) ?? [];
+      return {
+        id: g.id,
+        number: g.number,
+        name: g.name,
+        color: g.color ?? null,
+        members: g.members,
+        /** Nested groups expanded, in order. */
+        fixtureIds,
+        fixtureNumbers: fixtureIds.map((id) => numberOf.get(id)).filter((n) => n !== undefined),
+      };
+    });
   }
   if (uri === 'beacon://room') {
     if (!open) return [];

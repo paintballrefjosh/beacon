@@ -1,12 +1,16 @@
 import { randomBytes } from 'node:crypto';
 import {
   BeaconError,
+  canNestGroup,
   effectCreate,
   effectDelete,
   effectTemplateSchema,
   effectUpdate,
   groupCreate,
   groupDelete,
+  groupIconMove,
+  groupIconPlace,
+  groupIconRemove,
   groupRecord,
   groupSchema,
   groupUpdate,
@@ -37,6 +41,7 @@ import type {
   FixtureValues,
   Group,
   GroupId,
+  GroupMember,
   Preset,
   PresetCategory,
   PresetCategoryId,
@@ -74,7 +79,65 @@ function requireGroup(s: ProgramSession, id: string): Group {
   return group;
 }
 
+/** How long consecutive `group.iconMove` calls on the same icons merge into one undo step. */
+export const GROUP_ICON_MOVE_COALESCE_MS = 1000;
+
 const groupLabel = (g: Pick<Group, 'number' | 'name'>): string => `group ${g.number} "${g.name}"`;
+
+/**
+ * The member list a create/update asked for: `members`, or `fixtureIds` as fixtures-only
+ * members. `undefined` when neither was given.
+ */
+function requestedMembers(input: {
+  fixtureIds?: readonly string[] | undefined;
+  members?: readonly GroupMember[] | undefined;
+}): GroupMember[] | undefined {
+  if (input.fixtureIds !== undefined && input.members !== undefined) {
+    throw BeaconError.validation('Give fixtureIds or members, not both', [
+      { path: ['members'], message: 'give fixtureIds or members, not both' },
+    ]);
+  }
+  if (input.members !== undefined) return [...input.members];
+  return input.fixtureIds?.map((fixtureId) => ({ fixtureId }) as GroupMember);
+}
+
+/**
+ * Members of a group must exist and must not make a loop: a group cannot list itself, nor a
+ * group that (at any depth) lists it. `groupId` is `null` for a group that does not exist yet.
+ */
+function assertMembersValid(
+  s: ProgramSession,
+  groupId: string | null,
+  members: readonly GroupMember[],
+): void {
+  assertFixturesExist(
+    s,
+    members.flatMap((m) => ('fixtureId' in m ? [m.fixtureId] : [])),
+  );
+  const childIds = members.flatMap((m) => ('groupId' in m ? [m.groupId] : []));
+  if (childIds.length === 0) return;
+  const all = s.program.groups();
+  const byId = new Map(all.map((g) => [g.id as string, g]));
+  const missing = childIds.filter((id) => !byId.has(id));
+  if (missing.length > 0) {
+    throw BeaconError.notFound(
+      `Unknown group${missing.length === 1 ? '' : 's'}: ${listSome(missing)}`,
+      { ids: missing },
+    );
+  }
+  if (groupId === null) return;
+  for (const childId of childIds) {
+    if (!canNestGroup(groupId, childId, byId)) {
+      const child = byId.get(childId) as Group;
+      throw BeaconError.validation(
+        childId === groupId
+          ? 'A group cannot contain itself'
+          : `Group "${child.name}" already contains this group, so it cannot be put inside it`,
+        [{ path: ['members'], message: 'a group cannot contain itself, directly or indirectly' }],
+      );
+    }
+  }
+}
 
 // ---- presets ---------------------------------------------------------------------------
 
@@ -252,7 +315,8 @@ export function registerProgramHandlers(registry: CommandRegistry<ServerContext>
 
   registry.register(groupCreate, (input, ctx) => {
     const s = openProgramSession(ctx);
-    assertFixturesExist(s, input.fixtureIds);
+    const members = requestedMembers(input) ?? [];
+    assertMembersValid(s, null, members);
     const number = input.number ?? lowestFreeNumber(s.program.groups().map((g) => g.number));
     assertGroupNumberFree(s, number);
     const group = groupSchema.parse({
@@ -260,7 +324,7 @@ export function registerProgramHandlers(registry: CommandRegistry<ServerContext>
       number,
       name: input.name ?? `Group ${number}`,
       ...(input.color ? { color: input.color } : {}),
-      fixtureIds: input.fixtureIds,
+      members,
     });
     s.atomic(() => s.venueWriter.put('groups', group, null));
     ctx.recorder.summary = `Created ${groupLabel(group)}`;
@@ -270,12 +334,13 @@ export function registerProgramHandlers(registry: CommandRegistry<ServerContext>
   registry.register(groupUpdate, (input, ctx) => {
     const s = openProgramSession(ctx);
     const current = requireGroup(s, input.groupId);
-    if (input.fixtureIds) assertFixturesExist(s, input.fixtureIds);
+    const members = requestedMembers(input);
+    if (members) assertMembersValid(s, current.id, members);
     if (input.number !== undefined) assertGroupNumberFree(s, input.number, current.id);
     const draft: Record<string, unknown> = { ...current };
     if (input.name !== undefined) draft['name'] = input.name;
     if (input.number !== undefined) draft['number'] = input.number;
-    if (input.fixtureIds !== undefined) draft['fixtureIds'] = input.fixtureIds;
+    if (members !== undefined) draft['members'] = members;
     if (input.color === null) delete draft['color'];
     else if (input.color !== undefined) draft['color'] = input.color;
     const next = groupSchema.parse(draft);
@@ -287,7 +352,23 @@ export function registerProgramHandlers(registry: CommandRegistry<ServerContext>
   registry.register(groupDelete, (input, ctx) => {
     const s = openProgramSession(ctx);
     const group = requireGroup(s, input.groupId);
-    s.atomic(() => s.venueWriter.remove('groups', [{ id: group.id, before: group }]));
+    // Groups that list it lose that member (they stay); all of it is one undo step.
+    const parents = s.program
+      .groups()
+      .filter((g) => g.members.some((m) => 'groupId' in m && m.groupId === group.id));
+    s.atomic(() => {
+      s.venueWriter.putMany(
+        'groups',
+        parents.map((g) => ({
+          after: {
+            ...g,
+            members: g.members.filter((m) => !('groupId' in m && m.groupId === group.id)),
+          },
+          before: g,
+        })),
+      );
+      s.venueWriter.remove('groups', [{ id: group.id, before: group }]);
+    });
     ctx.recorder.summary = `Deleted ${groupLabel(group)}`;
     return { groupId: group.id, deleted: true as const };
   });
@@ -295,12 +376,13 @@ export function registerProgramHandlers(registry: CommandRegistry<ServerContext>
   registry.register(groupRecord, (input, ctx) => {
     const s = openProgramSession(ctx);
     assertFixturesExist(s, input.fixtureIds);
+    const members = input.fixtureIds.map((fixtureId) => ({ fixtureId }));
     let existing: Group | undefined;
     if (input.groupId !== undefined) existing = requireGroup(s, input.groupId);
     else if (input.number !== undefined) existing = s.program.groupByNumber(input.number);
 
     if (existing) {
-      const draft: Record<string, unknown> = { ...existing, fixtureIds: input.fixtureIds };
+      const draft: Record<string, unknown> = { ...existing, members };
       if (input.name !== undefined) draft['name'] = input.name;
       if (input.color !== undefined) draft['color'] = input.color;
       const next = groupSchema.parse(draft);
@@ -314,11 +396,66 @@ export function registerProgramHandlers(registry: CommandRegistry<ServerContext>
       number,
       name: input.name ?? `Group ${number}`,
       ...(input.color ? { color: input.color } : {}),
-      fixtureIds: input.fixtureIds,
+      members,
     });
     s.atomic(() => s.venueWriter.put('groups', group, null));
     ctx.recorder.summary = `Recorded ${groupLabel(group)}`;
     return { group, created: true };
+  });
+
+  // ---- group icons on the 2D plan ----------------------------------------------------------
+
+  registry.register(groupIconPlace, (input, ctx) => {
+    const s = openProgramSession(ctx);
+    const current = requireGroup(s, input.groupId);
+    const next = groupSchema.parse({ ...current, planIcon: { x: input.x, y: input.y } });
+    s.atomic(() => s.venueWriter.put('groups', next, current));
+    ctx.recorder.summary = `Showed ${groupLabel(next)} on the plan`;
+    return next;
+  });
+
+  registry.register(groupIconMove, (input, ctx) => {
+    const s = openProgramSession(ctx);
+    const ids = input.moves.map((m) => m.groupId);
+    if (new Set(ids).size !== ids.length) {
+      throw BeaconError.validation('The same group is listed twice');
+    }
+    const changes = input.moves.map((move) => {
+      const before = requireGroup(s, move.groupId);
+      if (!before.planIcon) {
+        throw BeaconError.notFound(`${groupLabel(before)} is not shown on the plan`, {
+          groupId: before.id,
+        });
+      }
+      return {
+        before,
+        after: groupSchema.parse({ ...before, planIcon: { x: move.x, y: move.y } }),
+      };
+    });
+    s.atomic(() => s.venueWriter.putMany('groups', changes));
+    ctx.recorder.summary = `Moved ${plural(ids.length, 'group icon')}`;
+    ctx.recorder.coalesce = {
+      key: `group.iconMove:${[...ids].sort().join(',')}`,
+      windowMs: GROUP_ICON_MOVE_COALESCE_MS,
+    };
+    return { groupIds: ids as GroupId[] };
+  });
+
+  registry.register(groupIconRemove, (input, ctx) => {
+    const s = openProgramSession(ctx);
+    const found = input.groupIds.map((id) => requireGroup(s, id));
+    const shown = found.filter((g) => g.planIcon !== undefined);
+    s.atomic(() =>
+      s.venueWriter.putMany(
+        'groups',
+        shown.map((before) => {
+          const { planIcon: _icon, ...rest } = before;
+          return { before, after: groupSchema.parse(rest) };
+        }),
+      ),
+    );
+    ctx.recorder.summary = `Removed ${plural(shown.length, 'group icon')} from the plan`;
+    return { groupIds: input.groupIds };
   });
 
   // ---- effect library ----------------------------------------------------------------------

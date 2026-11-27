@@ -1,4 +1,4 @@
-import { effectInstanceSchema } from '@beacon/core';
+import { effectInstanceSchema, resolveGroupFixtures } from '@beacon/core';
 import type { AttributeCategory, EffectInstance, FixtureId } from '@beacon/core';
 import { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -111,8 +111,10 @@ function EffectsPanel() {
   const targetIds = useMemo<string[]>(() => {
     if (target === 'selection') return [...selection];
     const out: string[] = [];
-    const group = groups.data?.find((g) => g.id === target.groupId);
-    for (const id of group?.fixtureIds ?? []) out.push(id);
+    // A group of groups spreads phase across its resolved fixtures, in order.
+    const list = groups.data ?? [];
+    const groupFixtures = target.groupId ? resolveGroupFixtures(target.groupId, list) : [];
+    for (const id of groupFixtures) out.push(id);
     for (const id of target.fixtureIds ?? []) if (!out.includes(id)) out.push(id);
     return out;
   }, [target, selection, groups.data]);

@@ -32,7 +32,13 @@ export function makeGroup(
   fixtureIds: FixtureId[],
   color?: string,
 ): Group {
-  return { id: newId<GroupId>(), number, name, fixtureIds, ...(color ? { color } : {}) };
+  return {
+    id: newId<GroupId>(),
+    number,
+    name,
+    members: fixtureIds.map((fixtureId) => ({ fixtureId })),
+    ...(color ? { color } : {}),
+  };
 }
 
 export function makePreset(

@@ -1,6 +1,7 @@
 import {
   cuePasteValues,
   cueSetValues,
+  directFixtureIds,
   groupUpdate,
   programmerHighlight,
   programmerSetValues,
@@ -18,6 +19,7 @@ import { useEditTarget } from '../api/edit-target.js';
 import { useFixtures, useProfiles } from '../api/rig-queries.js';
 import { useCan, useMe } from '../api/session.js';
 import { countValues } from '../lib/fixture-clipboard.js';
+import { holdsFixture, withFixtures, withoutFixtures } from '../lib/groups.js';
 import { menuRules } from '../lib/fixture-menu.js';
 import type { DisabledReason } from '../lib/fixture-menu.js';
 import { HOME_FAMILIES, heldKeys, homeValues } from '../lib/home-values.js';
@@ -60,6 +62,8 @@ export interface FixtureMenuProps {
   universe?: readonly string[] | undefined;
   /** The plan's Edit layout: offers "Unplace from plan" and does it. */
   onUnplace?: ((ids: readonly string[]) => void) | undefined;
+  /** The plan: a group made from this menu (new, not overwritten) gets its icon placed there. */
+  onGroupCreated?: ((group: Group, fixtureIds: readonly string[]) => void) | undefined;
 }
 
 type DialogKind = 'group' | 'preset' | 'special';
@@ -80,7 +84,11 @@ export function anchorBelow(element: Element): FixtureMenuAt {
  * `onKeyDown` opens it for the selection from the keyboard (the context-menu key, Shift+F10).
  */
 export function useFixtureMenu(
-  options: { universe?: readonly string[]; onUnplace?: (ids: readonly string[]) => void } = {},
+  options: {
+    universe?: readonly string[];
+    onUnplace?: (ids: readonly string[]) => void;
+    onGroupCreated?: (group: Group, fixtureIds: readonly string[]) => void;
+  } = {},
 ) {
   const [at, setAt] = useState<FixtureMenuAt | null>(null);
   const close = useCallback(() => setAt(null), []);
@@ -123,6 +131,7 @@ export function useFixtureMenu(
       onClose={close}
       universe={options.universe}
       onUnplace={options.onUnplace}
+      onGroupCreated={options.onGroupCreated}
     />
   );
   return { menu, openAt, onContextMenu, onKeyDown, close, isOpen: at !== null };
@@ -171,9 +180,10 @@ function FixtureMenuBody(
   );
 
   const chosen = useMemo(() => new Set<string>(selection), [selection]);
-  const holds = (group: Group, id: string): boolean =>
-    (group.fixtureIds as readonly string[]).includes(id);
-  const containing = groups.filter((g) => g.fixtureIds.some((id) => chosen.has(id)));
+  // The menu works on a group's own fixtures: a fixture that is only in a nested group is not
+  // "in" this group here (open the group in the Groups panel to change what it contains).
+  const holds = holdsFixture;
+  const containing = groups.filter((g) => directFixtureIds(g).some((id) => chosen.has(id)));
   const addable = groups.filter((g) => selection.some((id) => !holds(g, id)));
 
   const rules = menuRules({
@@ -275,7 +285,7 @@ function FixtureMenuBody(
     if (missing.length === 0) return;
     const out = await program(groupUpdate, {
       groupId: group.id,
-      fixtureIds: [...group.fixtureIds, ...missing],
+      members: withFixtures(group, missing),
     });
     if (out) {
       toast.push({
@@ -291,10 +301,10 @@ function FixtureMenuBody(
 
   const removeFromGroup = async (group: Group) => {
     const ids = new Set(fixtureSelection.get());
-    const kept = group.fixtureIds.filter((id) => !ids.has(id));
-    const removed = group.fixtureIds.length - kept.length;
+    const kept = withoutFixtures(group, ids);
+    const removed = group.members.length - kept.length;
     if (removed === 0) return;
-    const out = await program(groupUpdate, { groupId: group.id, fixtureIds: kept });
+    const out = await program(groupUpdate, { groupId: group.id, members: kept });
     if (out) {
       toast.push({
         kind: 'success',
@@ -487,6 +497,9 @@ function FixtureMenuBody(
           onOpenChange={(open) => !open && setDialog(null)}
           groups={groups}
           selection={selection}
+          onRecorded={(group, created) => {
+            if (created) props.onGroupCreated?.(group, selection);
+          }}
         />
       ) : null}
       {props.dialog === 'preset' ? (

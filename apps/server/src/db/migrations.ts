@@ -3,6 +3,7 @@ import {
   newId,
   normalizeRoomObject,
   roomObjectSchema,
+  upgradeGroupDoc,
   venuePlanSchema,
 } from '@beacon/core';
 import type { RoomObjectId } from '@beacon/core';
@@ -361,6 +362,24 @@ export const VENUE_MIGRATIONS: readonly Migration[] = [
           roomObjectSchema.parse({ ...input, id: newId<RoomObjectId>() }),
         );
         insert.run(object.id, JSON.stringify(object));
+      }
+    },
+  },
+  {
+    version: 8,
+    name: 'groups: ordered members (fixtures and groups) instead of fixtureIds',
+    up(db) {
+      // Groups can hold other groups, so the ordered fixture list became an ordered `members`
+      // list of `{ fixtureId }` entries (groups add `{ groupId }`). The order is unchanged.
+      const rows = db.prepare('SELECT id, data FROM groups').all() as {
+        id: string;
+        data: string;
+      }[];
+      const update = db.prepare('UPDATE groups SET data = ? WHERE id = ?');
+      for (const row of rows) {
+        const doc = JSON.parse(row.data) as Record<string, unknown>;
+        if (!('fixtureIds' in doc) && 'members' in doc) continue;
+        update.run(JSON.stringify(upgradeGroupDoc(doc)), row.id);
       }
     },
   },

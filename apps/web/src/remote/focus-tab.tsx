@@ -1,4 +1,5 @@
 import {
+  resolveGroupFixtures,
   programmerClear,
   programmerHighlight,
   programmerSetMode,
@@ -100,7 +101,7 @@ export function FocusTab({ connected }: FocusTabProps) {
   const selectWholeGroup = (groupId: string) => {
     const group = allGroups.find((g) => g.id === groupId);
     if (!group) return;
-    setSelection(group.fixtureIds);
+    setSelection(resolveGroupFixtures(group.id, allGroups));
     void run(selectionSet, { groupIds: [groupId] });
   };
 

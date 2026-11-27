@@ -10,6 +10,7 @@ import {
   fixtureProfileSchema,
   fixtureSchema,
   groupSchema,
+  storedGroupSchema,
   layoutSchema,
   newId,
   DEFAULT_OUTPUT_CONFIG,
@@ -183,11 +184,44 @@ describe('fixtureSchema', () => {
 });
 
 describe('groupSchema', () => {
-  it('requires unique fixture ids', () => {
+  it('requires unique members, fixtures and groups', () => {
     const f = newId<FixtureId>();
-    const g = { id: newId<GroupId>(), number: 1, name: 'Wash', fixtureIds: [f] };
+    const child = newId<GroupId>();
+    const g = { id: newId<GroupId>(), number: 1, name: 'Wash', members: [{ fixtureId: f }] };
     expect(groupSchema.safeParse(g).success).toBe(true);
-    expect(groupSchema.safeParse({ ...g, fixtureIds: [f, f] }).success).toBe(false);
+    const twice = [{ fixtureId: f }, { fixtureId: f }];
+    expect(groupSchema.safeParse({ ...g, members: twice }).success).toBe(false);
+    const nested = { ...g, members: [{ fixtureId: f }, { groupId: child }] };
+    expect(groupSchema.safeParse(nested).success).toBe(true);
+    const nestedTwice = { ...g, members: [{ groupId: child }, { groupId: child }] };
+    expect(groupSchema.safeParse(nestedTwice).success).toBe(false);
+    expect(
+      groupSchema.safeParse({ ...g, members: [{ fixtureId: f, groupId: child }] }).success,
+    ).toBe(false);
+  });
+
+  it('keeps an optional plan icon in plan meters', () => {
+    const g = { id: newId<GroupId>(), number: 1, name: 'Wash', members: [] };
+    expect(groupSchema.parse({ ...g, planIcon: { x: -2.5, y: 4 } }).planIcon).toEqual({
+      x: -2.5,
+      y: 4,
+    });
+    expect(groupSchema.safeParse({ ...g, planIcon: { x: Number.NaN, y: 0 } }).success).toBe(false);
+  });
+
+  it('reads old documents: fixtureIds become members in the same order', () => {
+    const a = newId<FixtureId>();
+    const b = newId<FixtureId>();
+    const old = { id: newId<GroupId>(), number: 2, name: 'Old', fixtureIds: [b, a] };
+    expect(storedGroupSchema.parse(old)).toEqual({
+      id: old.id,
+      number: 2,
+      name: 'Old',
+      members: [{ fixtureId: b }, { fixtureId: a }],
+    });
+    // A current document passes through unchanged.
+    const current = { id: old.id, number: 2, name: 'New', members: [{ fixtureId: a }] };
+    expect(storedGroupSchema.parse(current)).toEqual(current);
   });
 });
 

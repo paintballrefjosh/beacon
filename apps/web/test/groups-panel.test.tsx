@@ -2,6 +2,7 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { BeaconError } from '@beacon/core';
+import type { Group } from '@beacon/core';
 import { groupsPanel } from '../src/panels/groups.js';
 import type { PanelProps } from '../src/panels/panel-definition.js';
 import { fixtureSelection } from '../src/state/selection.js';
@@ -235,5 +236,181 @@ describe('Groups panel', () => {
     await waitFor(() => expect(program.callsOf('undo')).toHaveLength(1));
     expect(program.callsOf('undo')[0]?.input).toEqual({ steps: 1 });
     expect(await screen.findByText('Undone: Create group')).toBeInTheDocument();
+  });
+
+  describe('nested groups', () => {
+    /** "All" holds fixture 3, then Front (fixtures 2, 1): Front sits inside All. */
+    function nested() {
+      const program = setup();
+      const [front, back, gone] = program.groups as [Group, Group, Group];
+      const all = {
+        ...makeGroup(4, 'All', [f3.id]),
+        members: [{ fixtureId: f3.id }, { groupId: front.id }],
+      } as Group;
+      program.groups = [front, back, gone, all];
+      return { program, front, back, gone, all };
+    }
+
+    it('shows a "contains N groups" hint and the resolved fixture count', async () => {
+      renderProgram(<GroupsPanel {...panelProps} />, { program: nested().program });
+      const all = await screen.findByRole('button', { name: /All/ });
+      expect(all).toHaveTextContent('3 fixtures');
+      expect(all).toHaveTextContent('Contains 1 group');
+      expect(tile(/Front/)).not.toHaveTextContent('Contains');
+    });
+
+    it('tap selects the resolved fixtures in order, shift-tap adds, duplicates once', async () => {
+      const user = userEvent.setup();
+      renderProgram(<GroupsPanel {...panelProps} />, { program: nested().program });
+      await user.click(await screen.findByRole('button', { name: /All/ }));
+      expect(fixtureSelection.get()).toEqual([f3.id, f2.id, f1.id]);
+      expect(tile(/All/)).toHaveAttribute('aria-pressed', 'true');
+      // The parent is the selected group, so the nested one is not shown as active.
+      fixtureSelection.clear();
+      await user.click(tile(/Back/));
+      await user.keyboard('{Shift>}');
+      await user.click(tile(/All/));
+      await user.keyboard('{/Shift}');
+      expect(fixtureSelection.get()).toEqual([f3.id, f2.id, f1.id]);
+    });
+
+    it('adds a group to a group and saves the members in order', async () => {
+      const user = userEvent.setup();
+      const { program, back, all } = nested();
+      renderProgram(<GroupsPanel {...panelProps} />, { program });
+      await screen.findByRole('button', { name: /All/ });
+      await user.click(screen.getByRole('button', { name: 'Edit tiles' }));
+      await user.click(tile(/All/));
+      const dialog = await screen.findByRole('dialog');
+      const members = within(dialog).getByTestId('group-members');
+      expect(within(members).getAllByRole('listitem')).toHaveLength(2);
+      await user.selectOptions(
+        within(dialog).getByRole('combobox', { name: 'Add a group to this group' }),
+        '2 Back',
+      );
+      expect(within(members).getAllByRole('listitem')).toHaveLength(3);
+      // Move Back to the top with the keyboard-accessible buttons.
+      await user.click(within(dialog).getByRole('button', { name: 'Move 2 Back up' }));
+      await user.click(within(dialog).getByRole('button', { name: 'Move 2 Back up' }));
+      expect(within(dialog).getByRole('button', { name: 'Move 2 Back up' })).toBeDisabled();
+      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(program.callsOf('group.update')).toHaveLength(1));
+      expect(program.callsOf('group.update')[0]?.input).toEqual({
+        groupId: all.id,
+        members: [{ groupId: back.id }, { fixtureId: f3.id }, { groupId: program.groups[0]?.id }],
+      });
+    });
+
+    it('does not offer a group that would make a loop, or one already inside', async () => {
+      const user = userEvent.setup();
+      const { program } = nested();
+      renderProgram(<GroupsPanel {...panelProps} />, { program });
+      await screen.findByRole('button', { name: /Front/ });
+      await user.click(screen.getByRole('button', { name: 'Edit tiles' }));
+      // Front lives inside All: All cannot be added to Front, and Front is not offered to itself.
+      await user.click(tile(/Front/));
+      const dialog = await screen.findByRole('dialog');
+      const options = within(
+        within(dialog).getByRole('combobox', { name: 'Add a group to this group' }),
+      )
+        .getAllByRole('option')
+        .map((o) => o.textContent);
+      expect(options).toEqual(['Add a group…', '2 Back', '3 Gone']);
+    });
+
+    it('adds the selected fixtures, skipping ones the group already lists', async () => {
+      const user = userEvent.setup();
+      const { program, back } = nested();
+      renderProgram(<GroupsPanel {...panelProps} />, { program });
+      await screen.findByRole('button', { name: /Back/ });
+      fixtureSelection.set([f3.id, f1.id]);
+      await user.click(screen.getByRole('button', { name: 'Edit tiles' }));
+      await user.click(tile(/Back/));
+      const dialog = await screen.findByRole('dialog');
+      await user.click(within(dialog).getByRole('button', { name: 'Add 1 selected fixture' }));
+      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(program.callsOf('group.update')).toHaveLength(1));
+      expect(program.callsOf('group.update')[0]?.input).toEqual({
+        groupId: back.id,
+        members: [{ fixtureId: f3.id }, { fixtureId: f1.id }],
+      });
+    });
+
+    it('removes a member', async () => {
+      const user = userEvent.setup();
+      const { program, all } = nested();
+      renderProgram(<GroupsPanel {...panelProps} />, { program });
+      await screen.findByRole('button', { name: /All/ });
+      await user.click(screen.getByRole('button', { name: 'Edit tiles' }));
+      await user.click(tile(/All/));
+      const dialog = await screen.findByRole('dialog');
+      await user.click(
+        within(dialog).getByRole('button', { name: 'Remove 1 Front from this group' }),
+      );
+      await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(program.callsOf('group.update')).toHaveLength(1));
+      expect(program.callsOf('group.update')[0]?.input).toEqual({
+        groupId: all.id,
+        members: [{ fixtureId: f3.id }],
+      });
+    });
+  });
+
+  describe('plan icon', () => {
+    it('shows "Show on plan" and "Remove from plan" for someone who can edit the patch', async () => {
+      const user = userEvent.setup();
+      const program = setup();
+      // Fixtures 1 and 2 sit on the plan; the icon goes above them.
+      program.rig.fixtures = [
+        { ...f1, position: { x: -2, y: 3, z: 0 } },
+        { ...f2, position: { x: 2, y: 5, z: 0 } },
+        f3,
+      ];
+      program.on('group.iconPlace', (input) => ({
+        ...program.groups[0],
+        planIcon: { x: input['x'], y: input['y'] },
+      }));
+      renderProgram(<GroupsPanel {...panelProps} />, { program });
+      await screen.findByRole('button', { name: /Front/ });
+      await user.click(screen.getByRole('button', { name: 'Edit tiles' }));
+      await user.click(tile(/Front/));
+      const dialog = await screen.findByRole('dialog');
+      await user.click(within(dialog).getByRole('button', { name: 'Show on plan' }));
+      await waitFor(() => expect(program.callsOf('group.iconPlace')).toHaveLength(1));
+      // Centered over the fixtures, one meter above the highest.
+      expect(program.callsOf('group.iconPlace')[0]?.input).toEqual({
+        groupId: program.groups[0]?.id,
+        x: 0,
+        y: 6,
+      });
+    });
+
+    it('offers Remove from plan when the group has an icon, and marks the tile', async () => {
+      const user = userEvent.setup();
+      const program = setup();
+      program.groups = [{ ...program.groups[0], planIcon: { x: 1, y: 2 } } as Group];
+      renderProgram(<GroupsPanel {...panelProps} />, { program });
+      expect(await screen.findByRole('button', { name: /Front/ })).toHaveTextContent('On plan');
+      await user.click(screen.getByRole('button', { name: 'Edit tiles' }));
+      await user.click(tile(/Front/));
+      const dialog = await screen.findByRole('dialog');
+      await user.click(within(dialog).getByRole('button', { name: 'Remove from plan' }));
+      await waitFor(() => expect(program.callsOf('group.iconRemove')).toHaveLength(1));
+      expect(program.callsOf('group.iconRemove')[0]?.input).toEqual({
+        groupIds: [program.groups[0]?.id],
+      });
+    });
+
+    it('hides the option from a Programmer, who lacks patch.edit', async () => {
+      const user = userEvent.setup();
+      renderProgram(<GroupsPanel {...panelProps} />, { program: setup(), role: 'programmer' });
+      await screen.findByRole('button', { name: /Front/ });
+      await user.click(screen.getByRole('button', { name: 'Edit tiles' }));
+      await user.click(tile(/Front/));
+      const dialog = await screen.findByRole('dialog');
+      expect(
+        within(dialog).queryByRole('button', { name: 'Show on plan' }),
+      ).not.toBeInTheDocument();
+    });
   });
 });
