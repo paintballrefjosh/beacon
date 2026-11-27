@@ -60,7 +60,7 @@ Work through these in order. Items that don't touch the same code can run in par
       and Blackout / Restore, so a volunteer can run a service without seeing setup controls
 - [x] **Output status always visible**: a small live indicator per output (DMX, Art-Net, sACN) showing
       it is sending
-- [ ] **Automatic restore points**: save the show automatically before each service or Planning Center
+- [x] **Automatic restore points**: save the show automatically before each service or Planning Center
       plan load, with "Restore to before this morning"
 
 ## Faster programming

@@ -172,6 +172,8 @@ export function registerPcoHandlers(registry: CommandRegistry<ServerContext>): v
       }),
     );
 
+    // A restore point of the show as it is before the plan changes it (SPEC §13).
+    await services.restorePoints.beforeImport();
     const stored = s.atomic(() => {
       if (existing === null) s.showWriter.put('cuelists', list, null);
       else if (list !== existing) s.showWriter.put('cuelists', list, existing);
@@ -324,6 +326,8 @@ export function registerPcoHandlers(registry: CommandRegistry<ServerContext>): v
     // Flagged cues that were already marked on an earlier sync are not a change.
     diff.changed = toCreate.length + toUpdate.length + toDelete.length > 0;
     if (input.dryRun || !diff.changed) return diff;
+    // A restore point of the show as it is before the sync changes it (SPEC §13).
+    await services.restorePoints.beforeImport();
 
     const nextList: CuelistRecord = cuelistRecordSchema.parse({
       ...list,

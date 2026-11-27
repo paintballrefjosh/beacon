@@ -1,7 +1,7 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { BeaconError, newId, snapshotSchema } from '@beacon/core';
-import type { Snapshot, SnapshotId } from '@beacon/core';
+import type { Snapshot, SnapshotId, SnapshotReason } from '@beacon/core';
 import type { Database as Db } from 'better-sqlite3';
 import { nowIso } from '../system/util.js';
 
@@ -38,6 +38,7 @@ export class SnapshotRepo {
     source: SnapshotSource,
     name: string | undefined,
     kind: Snapshot['kind'] = 'manual',
+    reason?: SnapshotReason,
   ): Promise<Snapshot> {
     const id = newId<SnapshotId>();
     const createdAt = nowIso(this.#now);
@@ -50,6 +51,7 @@ export class SnapshotRepo {
       showId: source.show.id,
       name: name ?? `${source.show.name} ${createdAt}`,
       kind,
+      ...(reason ? { reason } : {}),
       createdAt,
     });
     const meta: SnapshotMeta = {
@@ -86,6 +88,12 @@ export class SnapshotRepo {
     const snapshot = this.get(id);
     if (!snapshot) throw BeaconError.notFound('Snapshot not found', { snapshotId: id });
     return snapshot;
+  }
+
+  /** Remove a snapshot and its copied files (retention of automatic restore points). */
+  delete(id: string): void {
+    if (!UUID.test(id)) return;
+    rmSync(join(this.#dir, id), { recursive: true, force: true });
   }
 
   /** Directory holding the copied files (`show.sqlite`, `venue.sqlite`, `meta.json`). */

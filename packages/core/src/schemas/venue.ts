@@ -120,11 +120,21 @@ export type Show = z.infer<typeof showSchema>;
 
 export const SNAPSHOT_KINDS = ['manual', 'auto'] as const;
 
+/**
+ * Why an automatic snapshot was taken (SPEC §13): `service` is the restore point at the start of
+ * a service, `import` the one before a Planning Center plan load, `restore` the safety copy taken
+ * before a snapshot is restored. Manual snapshots have no reason.
+ */
+export const SNAPSHOT_REASONS = ['service', 'import', 'restore'] as const;
+export type SnapshotReason = (typeof SNAPSHOT_REASONS)[number];
+
 export const snapshotSchema = z.object({
   id: snapshotIdSchema,
   showId: showIdSchema,
   name: nameSchema,
   kind: z.enum(SNAPSHOT_KINDS),
+  /** Why an automatic snapshot was taken; absent on manual snapshots and on older ones. */
+  reason: z.enum(SNAPSHOT_REASONS).optional(),
   createdAt: timestampSchema,
 });
 export type Snapshot = z.infer<typeof snapshotSchema>;

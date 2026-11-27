@@ -137,6 +137,8 @@ export class FakeProgram {
   /** The Shows panel: `GET /shows` and `/venues`, and the open show in `GET /status`. */
   shows: unknown[] = [];
   venues: unknown[] = [];
+  /** `GET /snapshots` (the Shows panel's restore points). */
+  snapshots: unknown[] = [];
   currentShowId: string | null = null;
   /** The Admin screens' data: `GET /users`, `/tokens`, `/roles/permissions`, `/settings`. */
   users: unknown[] = [];
@@ -277,7 +279,7 @@ export class FakeProgram {
           : Promise.reject(new Error('unavailable')),
       listShows: () => Promise.resolve(structuredClone(this.shows)),
       listVenues: () => Promise.resolve(structuredClone(this.venues)),
-      listSnapshots: () => Promise.resolve([]),
+      listSnapshots: () => Promise.resolve(structuredClone(this.snapshots)),
       listUsers: () => Promise.resolve(structuredClone(this.users)),
       listTokens: () => Promise.resolve(structuredClone(this.tokens)),
       getRolePermissions: () => Promise.resolve(structuredClone(this.rolePermissions)),

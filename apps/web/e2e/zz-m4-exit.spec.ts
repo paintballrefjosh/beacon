@@ -261,6 +261,8 @@ test('an Operator runs a service on two monitors with a locked layout', async ({
   await go.click(); // GO is a playback command: allowed while locked
   await expect(current).toContainText('Message');
   const house = service.getByRole('button', { name: /Restore House Look/ });
+  // The pop-out window is short: scroll the button into view first, as an operator would.
+  await house.scrollIntoViewIfNeeded();
   const box = await house.boundingBox();
   if (!box) throw new Error('no house button');
   await service.mouse.move(box.x + box.width / 2, box.y + box.height / 2);

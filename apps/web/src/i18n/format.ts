@@ -91,3 +91,14 @@ export function formatTimeSeconds(value: Date | string | number): string {
   if (Number.isNaN(date.getTime())) return '';
   return new Intl.DateTimeFormat(intlLocale(), { timeStyle: 'medium' }).format(date);
 }
+
+/** A weekday and time of day in the user's locale and time zone ("Sun 9:02 AM"). */
+export function formatWeekdayTime(value: Date | string | number): string {
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  return new Intl.DateTimeFormat(intlLocale(), {
+    weekday: 'short',
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(date);
+}

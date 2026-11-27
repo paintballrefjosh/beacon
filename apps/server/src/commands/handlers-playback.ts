@@ -323,6 +323,7 @@ export function registerPlaybackHandlers(registry: CommandRegistry<ServerContext
   registry.register(cuelistGo, async (input, { services }) => {
     const { def } = services.playback.require(input.cuelistId);
     if (def.cues.length === 0) throw BeaconError.conflict('The cuelist has no cues');
+    services.restorePoints.noteGo(def);
     return services.playback.transport(
       def,
       () => services.engine.go(def.id),
@@ -366,6 +367,7 @@ export function registerPlaybackHandlers(registry: CommandRegistry<ServerContext
         ...(input.cueId !== undefined ? { cueId: input.cueId } : { cueNumber: input.cueNumber }),
       });
     }
+    services.restorePoints.noteGo(def);
     return services.playback.transport(def, () => services.engine.jump(def.id, index), {
       cueId: cue.id,
     });

@@ -22,6 +22,7 @@ import {
 } from '@beacon/core';
 import type { AnyCommandDefinition, CommandRegistryOptions } from '@beacon/core';
 import { seedShowHouseLook } from '../catalog/house-look.js';
+import { snapshotSourceOf } from '../catalog/restore-points.js';
 import type { ServerContext } from '../services.js';
 import { registerAdminHandlers } from './handlers-admin.js';
 import { registerCueHandlers } from './handlers-cues.js';
@@ -163,18 +164,8 @@ export function registerHandlers(registry: CommandRegistry<ServerContext>): void
   registry.register(snapshotCreate, async (input, { services }) => {
     const showId = services.system.settings.currentShowId;
     if (!showId) throw BeaconError.conflict('No show is open');
-    const show = services.catalog.shows.require(showId);
-    const venue = services.catalog.venues.require(show.venueId);
     return services.catalog.snapshots.create(
-      {
-        show: {
-          id: show.id,
-          name: show.name,
-          venueId: venue.id,
-          db: services.catalog.shows.handle(show.id),
-        },
-        venue: { id: venue.id, name: venue.name, db: services.catalog.venues.handle(venue.id) },
-      },
+      snapshotSourceOf(services.catalog, showId),
       input.name,
       'manual',
     );
@@ -184,21 +175,13 @@ export function registerHandlers(registry: CommandRegistry<ServerContext>): void
     const { catalog } = services;
     const snapshot = catalog.snapshots.require(input.snapshotId);
     const show = catalog.shows.require(snapshot.showId);
-    const venue = catalog.venues.require(show.venueId);
     const source = join(catalog.snapshots.directory(snapshot.id), 'show.sqlite');
     // Safety net first: restoring can itself be reverted by restoring this snapshot.
     const safetySnapshot = await catalog.snapshots.create(
-      {
-        show: {
-          id: show.id,
-          name: show.name,
-          venueId: venue.id,
-          db: catalog.shows.handle(show.id),
-        },
-        venue: { id: venue.id, name: venue.name, db: catalog.venues.handle(venue.id) },
-      },
+      snapshotSourceOf(catalog, show.id),
       `Before restoring "${snapshot.name}"`,
       'auto',
+      'restore',
     );
     const restored = catalog.shows.restore(show.id, source);
     // Histories hold documents of the replaced data; they cannot be applied to the restored show.
@@ -210,6 +193,8 @@ export function registerHandlers(registry: CommandRegistry<ServerContext>): void
 
   registry.register(showLock, (_input, { actor, services }) => {
     const { settings } = services.system;
+    // Turning Show Lock on is when a service starts: keep a restore point of how it began.
+    if (!settings.get('showLock')) services.restorePoints.noteShowLock();
     // Locking an already locked show keeps the original "locked by".
     const info = settings.get('showLock')
       ? settings.get('showLockedBy')
