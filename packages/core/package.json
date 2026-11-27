@@ -1,6 +1,6 @@
 {
   "name": "@beacon/core",
-  "version": "0.0.7",
+  "version": "0.0.8",
   "private": true,
   "description": "Beacon domain model, zod schemas, permissions, errors and the command registry. Pure TypeScript; runs in Node and the browser.",
   "license": "GPL-3.0-only",

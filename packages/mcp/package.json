@@ -1,6 +1,6 @@
 {
   "name": "@beacon/mcp",
-  "version": "0.0.7",
+  "version": "0.0.8",
   "private": true,
   "description": "stdio shim for the Beacon MCP server: lets MCP clients that only speak stdio talk to a running Beacon over Streamable HTTP.",
   "license": "GPL-3.0-only",

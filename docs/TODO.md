@@ -8,12 +8,12 @@ note the version.
 Work through these in order. Items that don't touch the same code can run in parallel.
 
 1. **Edit layout mode** in the 2D plan (done, 0.0.6).
-2. **Right-click fixture menu**: 2D plan and fixture lists, not 3D (done).
+2. **Right-click fixture menu**: 2D plan and fixture lists, not 3D (done, 0.0.8).
 3. **Show day** (done, 0.0.7).
 4. **Faster programming** (below): group icons with nesting first, then the rest.
 5. **Limits and compliance** (below): design approved (docs/design/limits.md); build in three phases.
 
-## Done, not released yet
+## Released in 0.0.8
 
 - [x] Right-click menu for selected fixtures (2D plan, Patch grid and list, Unplaced drawer, Fixture
       Details chips; Shift+F10 / context-menu key too): Copy settings, Paste, Paste special, Release,
@@ -174,3 +174,6 @@ Nothing left; see Released in 0.0.7.
       `room.move`). One command that moves both would make it one step
 - [ ] Stage and caption labels are created in English, not in the venue's language
 - [ ] 3D: the stage is hard to see in the dark theme
+- [ ] e2e `zz-m9-visualizer` (3D render matches a cue) failed once under full-suite load; passes alone
+- [ ] Unit test `effects.test.ts` (tempo.set) fails under load with EADDRINUSE on port 8080; it
+      should use a free port
