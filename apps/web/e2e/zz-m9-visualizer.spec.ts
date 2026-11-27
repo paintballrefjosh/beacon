@@ -343,10 +343,10 @@ test('M9 exit: the 3D room render matches a programmed cue in Live and Preview',
   }
   await expect.poll(async () => (await fixtureNo(page, 7)).beamAngleDeg).toBeCloseTo(40, 0);
   for (const n of MOVERS) {
-    const f = await fixtureNo(page, n);
-    expect(f.panDeg).toBeCloseTo(0, 0);
-    expect(f.tiltDeg).toBeCloseTo(0, 0);
-    expect(f.visible).toBe(true);
+    // The heads ease toward the previewed aim, so wait for them to settle.
+    await expect.poll(async () => (await fixtureNo(page, n)).panDeg).toBeCloseTo(0, 0);
+    await expect.poll(async () => (await fixtureNo(page, n)).tiltDeg).toBeCloseTo(0, 0);
+    expect((await fixtureNo(page, n)).visible).toBe(true);
   }
   const blueSpot = await sample(page, 1);
   expect(blueSpot).not.toBeNull();
