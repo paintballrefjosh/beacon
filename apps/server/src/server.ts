@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { BeaconError, summarizeActor } from '@beacon/core';
-import type { CommandRegistry } from '@beacon/core';
+import type { CommandRegistry, JsonValue } from '@beacon/core';
 import fastifyCookie from '@fastify/cookie';
 import fastifyWebsocket from '@fastify/websocket';
 import { discoverArtNetNodes, listIPv4Interfaces } from '@beacon/protocols';
@@ -12,6 +12,7 @@ import type { AuthOptions } from './auth/auth-service.js';
 import { Catalog } from './catalog/catalog.js';
 import { recordAudit } from './commands/audit.js';
 import { createRegistry, missingDefinitions } from './commands/handlers.js';
+import { autoSaveMiddleware } from './commands/auto-save-middleware.js';
 import { auditMiddleware, changesMiddleware, rateLimitMiddleware } from './commands/middleware.js';
 import { UndoService } from './undo/undo-service.js';
 import { undoMiddleware } from './undo/middleware.js';
@@ -25,6 +26,7 @@ import { RdmService } from './hardware/rdm-service.js';
 import { listSerialDevices } from './hardware/serial.js';
 import type { SerialLister } from './hardware/serial.js';
 import { simulatedProfiles } from './hardware/sim-rdm.js';
+import { AutoSaveService } from './catalog/auto-save.js';
 import { RestorePointService } from './catalog/restore-points.js';
 import { PcoService } from './integrations/pco/pco-service.js';
 import type { PcoServiceOptions } from './integrations/pco/pco-service.js';
@@ -396,6 +398,23 @@ export function createServer(options: ServerOptions): BeaconServer {
       currentShowId: () => system.settings.currentShowId,
       now,
       logger: app.log,
+      settings: () => ({
+        'restorePoints.showLock.enabled': system.settings.get('restorePoints.showLock.enabled'),
+        'restorePoints.showLock.onlyIfChanged': system.settings.get(
+          'restorePoints.showLock.onlyIfChanged',
+        ),
+        'restorePoints.service.enabled': system.settings.get('restorePoints.service.enabled'),
+        'restorePoints.service.idleHours': system.settings.get('restorePoints.service.idleHours'),
+        'restorePoints.pco.enabled': system.settings.get('restorePoints.pco.enabled'),
+      }),
+      hasChanges: () => services.autoSave.changes > 0,
+    }),
+    autoSave: new AutoSaveService({
+      catalog,
+      currentShowId: () => system.settings.currentShowId,
+      readSettings: () => system.settings.all(),
+      now,
+      logger: app.log,
     }),
     auth,
     engine: engineFacade,
@@ -430,6 +449,21 @@ export function createServer(options: ServerOptions): BeaconServer {
     now,
   };
 
+  // Snapshots Beacon takes by itself (Auto-save, restore points) are announced like the ones a
+  // command makes, so an open Shows panel lists them without a refresh. Manual snapshots and the
+  // safety copy before a restore are announced by their own commands.
+  catalog.snapshots.onCreated((snapshot) => {
+    if (snapshot.kind !== 'auto' || snapshot.reason === 'restore') return;
+    changes.emit({
+      entity: 'snapshot',
+      op: 'create',
+      ids: [snapshot.id],
+      showId: snapshot.showId,
+      patch: [{ op: 'add', path: '', value: JSON.parse(JSON.stringify(snapshot)) as JsonValue }],
+      actor: { kind: 'system', id: 'auto-save', displayName: 'Beacon', via: 'api' },
+    });
+  });
+
   const registry = createRegistry({
     onMiddlewareError: (error, middleware) =>
       app.log.error({ err: error, middleware }, 'command middleware failed'),
@@ -449,7 +483,8 @@ export function createServer(options: ServerOptions): BeaconServer {
     .use(auditMiddleware())
     .use(rateLimitMiddleware(options.rateLimit ?? { capacity: 100, refillPerSec: 50 }))
     .use(undoMiddleware())
-    .use(changesMiddleware());
+    .use(changesMiddleware())
+    .use(autoSaveMiddleware());
   const missing = missingDefinitions(registry).map((def) => def.name);
   app.log.debug({ missing }, 'commands without a handler yet');
 
@@ -564,6 +599,7 @@ export function createServer(options: ServerOptions): BeaconServer {
     services.programmer.start();
     services.program.start();
     services.timecode.start();
+    services.autoSave.start();
     // External input starts listening once the engine is up (a failure is the input's status).
     await inputs.start();
     // Surfaces last: they read the compiled program and never block start-up (a missing MIDI
@@ -595,6 +631,7 @@ export function createServer(options: ServerOptions): BeaconServer {
       app.log.error({ err: error }, 'control surfaces did not stop cleanly');
     }
     services.timecode.stop();
+    services.autoSave.stop();
     hub.close();
     await artnetDevices.close();
     await inputs.stop();

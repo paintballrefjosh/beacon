@@ -47,6 +47,28 @@ const writableShape = {
   'mcp.rateLimitPerMinute': z.number().int().min(1).max(100_000),
   /** Extra browser origins allowed to call `/mcp` (DNS-rebinding protection). */
   'mcp.allowedOrigins': z.array(z.string().min(1).max(200)).max(50),
+  /** SPEC §13: automatic snapshots (Auto-save) on or off. */
+  'autosave.enabled': z.boolean(),
+  /** SPEC §13: take an Auto-save every `autosave.intervalMinutes` minutes. */
+  'autosave.intervalEnabled': z.boolean(),
+  'autosave.intervalMinutes': z.number().int().min(5).max(1440),
+  /** SPEC §13: the timed Auto-save is skipped when nothing changed since the last snapshot. */
+  'autosave.onlyIfChanged': z.boolean(),
+  /** SPEC §13: take an Auto-save after `autosave.changes` changes to the show or venue. */
+  'autosave.changesEnabled': z.boolean(),
+  'autosave.changes': z.number().int().min(5).max(10_000),
+  /** SPEC §13: how many Auto-saves are kept per show (older ones are deleted). */
+  'autosave.keep': z.number().int().min(5).max(500),
+  /** SPEC §13: a restore point when Show Lock is turned on. */
+  'restorePoints.showLock.enabled': z.boolean(),
+  /** SPEC §13: that restore point is skipped when nothing changed since the last snapshot. */
+  'restorePoints.showLock.onlyIfChanged': z.boolean(),
+  /** SPEC §13: a restore point at the start of a service (the first GO after a quiet spell). */
+  'restorePoints.service.enabled': z.boolean(),
+  /** SPEC §13: hours without a GO or jump after which the next one starts a service. */
+  'restorePoints.service.idleHours': z.number().int().min(1).max(24),
+  /** SPEC §13: a restore point before a Planning Center plan load or sync. */
+  'restorePoints.pco.enabled': z.boolean(),
 } as const;
 
 /** Settings an Admin can change (`settings.update`, `PUT /settings`), with defaults. */
@@ -65,6 +87,19 @@ export const writableSettingsSchema = z.object({
   'mcp.requireReview': writableShape['mcp.requireReview'].default(true),
   'mcp.rateLimitPerMinute': writableShape['mcp.rateLimitPerMinute'].default(120),
   'mcp.allowedOrigins': writableShape['mcp.allowedOrigins'].default([]),
+  'autosave.enabled': writableShape['autosave.enabled'].default(true),
+  'autosave.intervalEnabled': writableShape['autosave.intervalEnabled'].default(true),
+  'autosave.intervalMinutes': writableShape['autosave.intervalMinutes'].default(30),
+  'autosave.onlyIfChanged': writableShape['autosave.onlyIfChanged'].default(true),
+  'autosave.changesEnabled': writableShape['autosave.changesEnabled'].default(false),
+  'autosave.changes': writableShape['autosave.changes'].default(50),
+  'autosave.keep': writableShape['autosave.keep'].default(48),
+  'restorePoints.showLock.enabled': writableShape['restorePoints.showLock.enabled'].default(true),
+  'restorePoints.showLock.onlyIfChanged':
+    writableShape['restorePoints.showLock.onlyIfChanged'].default(true),
+  'restorePoints.service.enabled': writableShape['restorePoints.service.enabled'].default(true),
+  'restorePoints.service.idleHours': writableShape['restorePoints.service.idleHours'].default(2),
+  'restorePoints.pco.enabled': writableShape['restorePoints.pco.enabled'].default(true),
 });
 
 /** Input of `settings.update`: any subset of the writable settings; unknown keys are rejected. */
@@ -84,6 +119,19 @@ export const settingsPatchSchema = z
     'mcp.requireReview': writableShape['mcp.requireReview'].optional(),
     'mcp.rateLimitPerMinute': writableShape['mcp.rateLimitPerMinute'].optional(),
     'mcp.allowedOrigins': writableShape['mcp.allowedOrigins'].optional(),
+    'autosave.enabled': writableShape['autosave.enabled'].optional(),
+    'autosave.intervalEnabled': writableShape['autosave.intervalEnabled'].optional(),
+    'autosave.intervalMinutes': writableShape['autosave.intervalMinutes'].optional(),
+    'autosave.onlyIfChanged': writableShape['autosave.onlyIfChanged'].optional(),
+    'autosave.changesEnabled': writableShape['autosave.changesEnabled'].optional(),
+    'autosave.changes': writableShape['autosave.changes'].optional(),
+    'autosave.keep': writableShape['autosave.keep'].optional(),
+    'restorePoints.showLock.enabled': writableShape['restorePoints.showLock.enabled'].optional(),
+    'restorePoints.showLock.onlyIfChanged':
+      writableShape['restorePoints.showLock.onlyIfChanged'].optional(),
+    'restorePoints.service.enabled': writableShape['restorePoints.service.enabled'].optional(),
+    'restorePoints.service.idleHours': writableShape['restorePoints.service.idleHours'].optional(),
+    'restorePoints.pco.enabled': writableShape['restorePoints.pco.enabled'].optional(),
   })
   .strict();
 export type SettingsPatch = z.infer<typeof settingsPatchSchema>;

@@ -123,9 +123,10 @@ export const SNAPSHOT_KINDS = ['manual', 'auto'] as const;
 /**
  * Why an automatic snapshot was taken (SPEC §13): `service` is the restore point at the start of
  * a service, `import` the one before a Planning Center plan load, `restore` the safety copy taken
- * before a snapshot is restored. Manual snapshots have no reason.
+ * before a snapshot is restored, `auto` an Auto-save (the timed or change-counted snapshots an
+ * Admin configures). Manual snapshots have no reason.
  */
-export const SNAPSHOT_REASONS = ['service', 'import', 'restore'] as const;
+export const SNAPSHOT_REASONS = ['service', 'import', 'restore', 'auto'] as const;
 export type SnapshotReason = (typeof SNAPSHOT_REASONS)[number];
 
 export const snapshotSchema = z.object({

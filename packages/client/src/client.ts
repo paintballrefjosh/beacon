@@ -128,6 +128,18 @@ export const settingsSchema = z.looseObject({
   'mcp.requireReview': z.boolean(),
   'mcp.rateLimitPerMinute': z.number().int(),
   'mcp.allowedOrigins': z.array(z.string()),
+  'autosave.enabled': z.boolean(),
+  'autosave.intervalEnabled': z.boolean(),
+  'autosave.intervalMinutes': z.number().int(),
+  'autosave.onlyIfChanged': z.boolean(),
+  'autosave.changesEnabled': z.boolean(),
+  'autosave.changes': z.number().int(),
+  'autosave.keep': z.number().int(),
+  'restorePoints.showLock.enabled': z.boolean(),
+  'restorePoints.showLock.onlyIfChanged': z.boolean(),
+  'restorePoints.service.enabled': z.boolean(),
+  'restorePoints.service.idleHours': z.number().int(),
+  'restorePoints.pco.enabled': z.boolean(),
   showLock: z.boolean(),
   showLockedBy: showLockInfoSchema.nullable(),
   currentShowId: showIdSchema.nullable(),
@@ -155,6 +167,18 @@ export type SettingsPatch = Partial<
     | 'mcp.requireReview'
     | 'mcp.rateLimitPerMinute'
     | 'mcp.allowedOrigins'
+    | 'autosave.enabled'
+    | 'autosave.intervalEnabled'
+    | 'autosave.intervalMinutes'
+    | 'autosave.onlyIfChanged'
+    | 'autosave.changesEnabled'
+    | 'autosave.changes'
+    | 'autosave.keep'
+    | 'restorePoints.showLock.enabled'
+    | 'restorePoints.showLock.onlyIfChanged'
+    | 'restorePoints.service.enabled'
+    | 'restorePoints.service.idleHours'
+    | 'restorePoints.pco.enabled'
   >
 >;
 

@@ -47,6 +47,8 @@ function emit(
   op: 'create' | 'update' | 'delete',
   patch: ChangeInput['patch'],
 ): void {
+  // Published (role) layouts count as an edit for Auto-save; a user's own layout does not.
+  if (layout.scope === 'role') ctx.countsAsEdit = true;
   ctx.services.changes.emit({
     entity: 'layout',
     op,

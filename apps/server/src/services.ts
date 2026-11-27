@@ -3,6 +3,7 @@ import type { ArtNetNode, DiscoverArtNetOptions, Ipv4Interface } from '@beacon/p
 import type { FastifyBaseLogger } from 'fastify';
 import type { AuthService } from './auth/auth-service.js';
 import type { Catalog } from './catalog/catalog.js';
+import type { AutoSaveService } from './catalog/auto-save.js';
 import type { RestorePointService } from './catalog/restore-points.js';
 import type { EngineFacade } from './engine/facade.js';
 import type { ArtnetDeviceService } from './hardware/artnet-devices.js';
@@ -45,6 +46,8 @@ export interface Services {
   catalog: Catalog;
   /** Automatic restore points: start of a service, before a Planning Center import (SPEC §13). */
   restorePoints: RestorePointService;
+  /** Auto-save: timed and change-counted snapshots of the open show (SPEC §13). */
+  autoSave: AutoSaveService;
   auth: AuthService;
   engine: EngineFacade;
   network: NetworkServices;
@@ -93,6 +96,11 @@ export interface ServerContext extends CommandContext {
    * `EntityWriter`, which records here; the undo and changes middleware read it afterwards.
    */
   recorder: ChangeRecorder;
+  /**
+   * A handler sets this when the call edited the open show's data without recording entity
+   * changes (a published layout). Auto-save counts the call as a change.
+   */
+  countsAsEdit?: boolean;
 }
 
 /** Build the context for one command call: reads Show Lock and the open show once, up front. */
