@@ -15,6 +15,10 @@ Work through these in order. Items that don't touch the same code can run in par
 
 ## Done, not released yet
 
+_Nothing yet._
+
+## Released in 0.0.12
+
 - [x] **Patch page: selecting and deselecting** (§10.2): the selection bar of the Patch grid
       ("N fixtures selected, Re-address, Delete selected, Clear") is gone; the universe summary and
       legend stay in place. Nothing was lost: the count is in the Patch toolbar and the Fixture

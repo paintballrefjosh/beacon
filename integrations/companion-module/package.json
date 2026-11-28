@@ -1,6 +1,6 @@
 {
   "name": "beacon-companion-module",
-  "version": "0.0.11",
+  "version": "0.0.12",
   "private": true,
   "description": "Bitfocus Companion module for Beacon: playback, masters and tempo from a Stream Deck.",
   "license": "GPL-3.0-only",
