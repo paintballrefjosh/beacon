@@ -158,11 +158,11 @@ test('an Operator runs a service on two monitors with a locked layout', async ({
   // Test, close Channel Test: Service and Playback in separate groups.
   const keep = /^(Playback|Channel Test)$/;
   for (let guard = 0; guard < 40; guard++) {
-    const tab = adminPage.getByRole('tab').filter({ hasNotText: keep }).first();
+    const tab = adminPage.locator('.dv-tab').filter({ hasNotText: keep }).first();
     if ((await tab.count()) === 0) break;
     await tab.getByRole('button', { name: 'Close panel' }).click();
   }
-  await expect(adminPage.getByRole('tab')).toHaveCount(2);
+  await expect(adminPage.locator('.dv-tab')).toHaveCount(2);
   await adminPage.getByRole('tab', { name: 'Channel Test' }).click();
   await adminPage.getByRole('button', { name: 'Add panel' }).click();
   await adminPage.getByRole('menuitem', { name: /^Service/ }).click();
@@ -170,7 +170,7 @@ test('an Operator runs a service on two monitors with a locked layout', async ({
     .getByRole('tab', { name: 'Channel Test' })
     .getByRole('button', { name: 'Close panel' })
     .click();
-  await expect(adminPage.getByRole('tab')).toHaveCount(2);
+  await expect(adminPage.locator('.dv-tab')).toHaveCount(2);
 
   // Pop the Service group out onto the second screen.
   const serviceTab = adminPage.getByRole('tab', { name: 'Service' });
