@@ -11,7 +11,7 @@ import { cuelistTab } from './dock.js';
 /**
  * Right-click a cue, Edit…: the dialog with every property of the cue (General, Timing, Contents,
  * Effects). Apply / OK write one undoable `cue.update`, Cancel discards, a taken number is
- * reported, the Contents tab edits values as you go, and Show Lock opens it read only. In a real
+ * reported, the Contents tab stages values until OK, and Show Lock opens it read only. In a real
  * browser against the real server. Screenshots (dark and light, 1366x768) when E2E_SHOTS is set.
  */
 
@@ -262,7 +262,7 @@ test('Cue Edit dialog: every property, Apply / OK / Cancel, undo, contents and r
   await expect(dialog.getByRole('button', { name: 'OK' })).toBeDisabled();
   await dialog.getByRole('button', { name: 'Cancel' }).click();
 
-  // ---- Contents: the fixture values of the cue, edited as you go ---------------------------------
+  // ---- Contents: the fixture values of the cue, staged like everything else -----------------------
   await edit(row('1').locator('[data-col="name"]'));
   await tab('Contents').click();
   await expect(dialog.getByRole('grid')).toBeVisible();
@@ -274,13 +274,18 @@ test('Cue Edit dialog: every property, Apply / OK / Cancel, undo, contents and r
     .dblclick();
   await dialog.getByRole('textbox', { name: /^Edit / }).fill('50');
   await page.keyboard.press('Enter');
+  await expect(dialog.locator('[data-fixture="1"]')).toContainText('50%');
+  expect((await cueNamed('Intro')).values[fixtures[0]?.id ?? '']?.['Dimmer']).toMatchObject({
+    value: 1,
+  });
+  await tab('Effects').click();
+  await expect(dialog).toContainText('does not run or stop any effects');
+  await dialog.getByRole('button', { name: 'OK' }).click();
+  await expect(dialog).toHaveCount(0);
   await expect
     .poll(async () => (await cueNamed('Intro')).values[fixtures[0]?.id ?? '']?.['Dimmer'])
     .toMatchObject({ value: 0.5 });
-  await tab('Effects').click();
-  await expect(dialog).toContainText('does not run or stop any effects');
-  await dialog.getByRole('button', { name: 'Cancel' }).click();
-  // The value change was live, so Cancel does not take it back; Undo does.
+  // One Undo takes it back.
   await row('1').locator('[data-col="number"]').click();
   await page.keyboard.press('Control+z');
   await expect

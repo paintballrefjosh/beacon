@@ -46,6 +46,17 @@ const stopEffectsSchema = z
       'uses it (a blocked cue runs just its own effects).',
   );
 
+/** A change to the cue's own effects that leaves the ones it does not name alone. */
+const effectsPatchSchema = z.strictObject({
+  remove: z.array(effectIdSchema).max(200).describe('Ids of effects to take out of the cue.'),
+});
+
+/** A change to the stopped effects that leaves the ids it does not name alone. */
+const stopEffectsPatchSchema = z.strictObject({
+  add: z.array(effectIdSchema).max(200).optional().describe('Inherited effects to stop as well.'),
+  remove: z.array(effectIdSchema).max(200).optional().describe('Stopped effects to resume.'),
+});
+
 const cueName = z.string().trim().max(200);
 const cueNotes = z.string().max(5000);
 
@@ -109,7 +120,9 @@ export const cueUpdateShape = {
   values: fixtureValuesSchema.optional(),
   valuesPatch: fixtureValuesPatchSchema.optional(),
   effects: z.array(effectInstanceSchema).optional(),
+  effectsPatch: effectsPatchSchema.optional(),
   stopEffects: stopEffectsSchema.nullable().optional(),
+  stopEffectsPatch: stopEffectsPatchSchema.optional(),
   timing: cueTimingPatchSchema.optional(),
   trigger: cueTriggerSchema.optional(),
   link: cueLinkSchema.nullable().optional(),
@@ -117,14 +130,31 @@ export const cueUpdateShape = {
   externalRef: cueExternalRefSchema.nullable().optional(),
 };
 
+/** Each list can be replaced or patched in one call, not both. */
 const updateValues = (v: { values?: unknown; valuesPatch?: unknown }): boolean =>
   v.values === undefined || v.valuesPatch === undefined;
 const updateValuesIssue = {
   message: 'give values or valuesPatch, not both',
   path: ['valuesPatch'],
 };
+const updateEffects = (v: { effects?: unknown; effectsPatch?: unknown }): boolean =>
+  v.effects === undefined || v.effectsPatch === undefined;
+const updateEffectsIssue = {
+  message: 'give effects or effectsPatch, not both',
+  path: ['effectsPatch'],
+};
+const updateStops = (v: { stopEffects?: unknown; stopEffectsPatch?: unknown }): boolean =>
+  v.stopEffects === undefined || v.stopEffectsPatch === undefined;
+const updateStopsIssue = {
+  message: 'give stopEffects or stopEffectsPatch, not both',
+  path: ['stopEffectsPatch'],
+};
 
-export const cueUpdateBodySchema = z.object(cueUpdateShape).refine(updateValues, updateValuesIssue);
+export const cueUpdateBodySchema = z
+  .object(cueUpdateShape)
+  .refine(updateValues, updateValuesIssue)
+  .refine(updateEffects, updateEffectsIssue)
+  .refine(updateStops, updateStopsIssue);
 
 export const cueUpdate = defineCommand({
   ...programming,
@@ -136,12 +166,16 @@ export const cueUpdate = defineCommand({
     'them: `remove` entries (a fixture, or one attribute of it) are applied first, then `set` ' +
     'is merged in per attribute (give `values` or `valuesPatch`, not both). `timing` changes ' +
     "only the given timing fields. `effects` replaces the cue's own effects; `stopEffects` " +
-    '(tracking cues) lists inherited effect ids to stop. `notes: null`, `link: null` and ' +
+    '(tracking cues) lists inherited effect ids to stop. `effectsPatch.remove` and ' +
+    '`stopEffectsPatch.add` / `.remove` change only the effects they name (give a list or ' +
+    'its patch, not both). `notes: null`, `link: null` and ' +
     '`stopEffects: null` clear them. Renumbering is ' +
     '`number` (CONFLICT when taken; see also `cue.move`).',
   input: z
     .object({ cueId: cueIdSchema, ...cueUpdateShape })
-    .refine(updateValues, updateValuesIssue),
+    .refine(updateValues, updateValuesIssue)
+    .refine(updateEffects, updateEffectsIssue)
+    .refine(updateStops, updateStopsIssue),
   output: cueRecordSchema,
 });
 
@@ -331,7 +365,9 @@ export const cuePaste = defineCommand({
         .array(
           z
             .object({ cueId: cueIdSchema, ...pasteUpdateShape })
-            .refine(updateValues, updateValuesIssue),
+            .refine(updateValues, updateValuesIssue)
+            .refine(updateEffects, updateEffectsIssue)
+            .refine(updateStops, updateStopsIssue),
         )
         .max(200)
         .default([]),

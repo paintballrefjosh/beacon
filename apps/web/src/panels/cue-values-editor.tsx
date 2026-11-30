@@ -1,5 +1,11 @@
 import { ATTRIBUTE_CATEGORIES, cueUpdate } from '@beacon/core';
-import type { AttributeCategory, Preset } from '@beacon/core';
+import type {
+  AttributeCategory,
+  CueRecord,
+  FixtureId,
+  FixtureValuesPatch,
+  Preset,
+} from '@beacon/core';
 import { useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useCuelist, usePresets, useProgramRun } from '../api/program.js';
@@ -31,11 +37,23 @@ type Unit = 'percent' | 'dmx';
 
 const rowId = (fixtureId: string, key: string) => `${fixtureId}::${key}`;
 
+/** Edits held back until the owner saves them (the cue Edit dialog). */
+export interface StagedCueEdits {
+  /** The cue with the staged edits in it: what the table shows and edits. */
+  cue: CueRecord;
+  onValues: (patch: FixtureValuesPatch) => void;
+}
+
 export interface CueValuesEditorProps {
   cuelistId: string | null;
   cueId: string | null;
   /** Values and effects can be changed (false while read only, or showing the previous version). */
   canEdit: boolean;
+  /**
+   * Stage the edits instead of writing them: nothing is sent to the server and the effects are
+   * not listed. Without it every edit is saved at once.
+   */
+  staged?: StagedCueEdits;
   /** Show the cue as it was before an AI change (read only; `canEdit` should be false). */
   showingPrevious?: boolean;
   /** List the cue's effects above the values (the Cue Editor panel); the dialog has a tab. */
@@ -47,13 +65,14 @@ export interface CueValuesEditorProps {
 
 /**
  * What the cue does to each fixture and where each value comes from (SPEC 5.2): the category and
- * unit filters, the effects it runs, and the values table, editable in place. Edits go through
- * `cue.update`, so each is one undo step. Used by the Cue Editor panel and the cue Edit dialog.
+ * unit filters, the effects it runs, and the values table, editable in place. In the Cue Editor
+ * panel every edit goes out as a `cue.update` at once (one undo step each); the cue Edit dialog
+ * passes `staged` and saves them all together.
  */
 export function CueValuesEditor(props: CueValuesEditorProps) {
   const { t } = useTranslation();
-  const { cuelistId, cueId, canEdit, problem, onProblem: setProblem } = props;
-  const showEffects = props.showEffects ?? true;
+  const { cuelistId, cueId, canEdit, staged, problem, onProblem: setProblem } = props;
+  const showEffects = (props.showEffects ?? true) && !staged;
   const run = useProgramRun();
   const cuelist = useCuelist(cuelistId);
   const fixtures = useFixtures();
@@ -68,7 +87,9 @@ export function CueValuesEditor(props: CueValuesEditorProps) {
   const [showCarried, setShowCarried] = useShowCarried();
   const scroller = useRef<HTMLDivElement>(null);
 
-  const cue = cuelist.data?.cues.find((c) => c.id === cueId) ?? null;
+  const saved = cuelist.data?.cues.find((c) => c.id === cueId) ?? null;
+  const stagedCue = staged?.cue ?? null;
+  const cue = saved && stagedCue ? stagedCue : saved;
   const review = reviewOf(cue);
   const previous = review?.status === 'pending' ? review.previous : null;
   const showingPrevious = props.showingPrevious === true && previous !== null;
@@ -77,9 +98,13 @@ export function CueValuesEditor(props: CueValuesEditorProps) {
     [presets.data],
   );
 
-  // The cuelist as shown: with the AI-changed cue swapped for how it was, while "Show previous".
+  // The cuelist as shown: with the staged edits in the cue, or with the AI-changed cue swapped
+  // for how it was, while "Show previous". Carried values are worked out from this.
   const shownCuelist = useMemo(() => {
     const list = cuelist.data;
+    if (list && stagedCue) {
+      return { ...list, cues: list.cues.map((c) => (c.id === cueId ? { ...c, ...stagedCue } : c)) };
+    }
     if (!list || !showingPrevious || !previous) return list;
     return {
       ...list,
@@ -89,7 +114,7 @@ export function CueValuesEditor(props: CueValuesEditorProps) {
           : c,
       ),
     };
-  }, [cuelist.data, cueId, showingPrevious, previous]);
+  }, [cuelist.data, cueId, stagedCue, showingPrevious, previous]);
 
   const look = useMemo<FixtureLookRows[] | null>(() => {
     if (!shownCuelist || !cueId || !fixtures.data || !profiles.data) return null;
@@ -133,6 +158,12 @@ export function CueValuesEditor(props: CueValuesEditorProps) {
     [rowsById],
   );
 
+  /** Change the cue's values: staged, or saved at once. */
+  const writeValues = async (valuesPatch: FixtureValuesPatch): Promise<void> => {
+    if (staged) staged.onValues(valuesPatch);
+    else await run(cueUpdate, { cueId: cue?.id ?? '', valuesPatch });
+  };
+
   const editor = useCellEditor<'value'>({
     scroller,
     textOf: (id) => {
@@ -157,10 +188,11 @@ export function CueValuesEditor(props: CueValuesEditorProps) {
           : t('cueEditor.dmxInvalid', { max: 2 ** resolutionOf(found.row) - 1 });
       }
       try {
-        await run(cueUpdate, {
-          cueId: cue.id,
-          valuesPatch: {
-            set: { [found.group.fixtureId]: { [found.row.key]: { kind: 'raw', value } } },
+        await writeValues({
+          set: {
+            [found.group.fixtureId as FixtureId]: {
+              [found.row.key]: { kind: 'raw' as const, value },
+            },
           },
         });
         return null;
@@ -180,19 +212,13 @@ export function CueValuesEditor(props: CueValuesEditorProps) {
   };
 
   const removeValue = (fixtureId: string, key: string) =>
-    patch(() =>
-      run(cueUpdate, {
-        cueId: cue?.id ?? '',
-        valuesPatch: { remove: [{ fixtureId, attribute: key }] },
-      }),
-    );
+    patch(() => writeValues({ remove: [{ fixtureId: fixtureId as FixtureId, attribute: key }] }));
   const removeFixture = (fixtureId: string) =>
-    patch(() => run(cueUpdate, { cueId: cue?.id ?? '', valuesPatch: { remove: [{ fixtureId }] } }));
+    patch(() => writeValues({ remove: [{ fixtureId: fixtureId as FixtureId }] }));
   const setCapability = (fixtureId: string, key: string, id: string) =>
     patch(() =>
-      run(cueUpdate, {
-        cueId: cue?.id ?? '',
-        valuesPatch: { set: { [fixtureId]: { [key]: { kind: 'capability', id } } } },
+      writeValues({
+        set: { [fixtureId as FixtureId]: { [key]: { kind: 'capability' as const, id } } },
       }),
     );
 

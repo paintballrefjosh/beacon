@@ -106,6 +106,7 @@ export function useCellEditor<C extends string>(options: CellEditorOptions<C>) {
       <>
         <input
           className={styles.cellInput}
+          data-cell-editor="true"
           value={state.text}
           autoFocus
           disabled={state.busy}

@@ -28,6 +28,12 @@ Work through these in order. Items that don't touch the same code can run in par
       a part of a table row that is not edited in place; the Cue Editor panel is **Open in Cue
       Editor** in the cue's right-click menu (and stays in Add panel)
 
+- [x] **Cue Edit dialog stages every tab** (§10.2): Contents and Effects no longer change the cue
+      until Apply or OK, which saves all tabs as one `cue.update` (one undo step); Cancel discards,
+      Esc asks first. Changes made elsewhere meanwhile show in the dialog and only what you touched
+      is written, with a notice when both changed the same setting. `cue.update` gained
+      `effectsPatch` and `stopEffectsPatch`
+
 ## Released in 0.0.12
 
 - [x] **Patch page: selecting and deselecting** (§10.2): the selection bar of the Patch grid
@@ -222,8 +228,6 @@ All Faster programming items are done (see "Done, not released yet").
 
 ## Open questions
 
-- [ ] Cue Edit dialog: the Contents and Effects tabs change the cue as you edit (Cancel doesn't undo
-      them). Stage them with Apply/Cancel like General and Timing instead?
 - [ ] Blind mode: Live can still end up blind (set by the AI assistant, a remote or the API). The
       BLIND banner has a **Go live** button. Auto-switching to live was avoided because it would put
       staged values on stage. Is the button enough?

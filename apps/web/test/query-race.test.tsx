@@ -29,7 +29,8 @@ class SlowProgram extends FakeProgram {
   constructor() {
     super();
     const make = this.client;
-    this.client = (): BeaconClient => {
+    // `client` is a read-only instance field of the fake; this subclass wraps it.
+    (this as { client: () => BeaconClient }).client = (): BeaconClient => {
       const client = make();
       const request = client.request.bind(client) as (...args: unknown[]) => Promise<unknown>;
       (client as unknown as { request: unknown }).request = async (...args: unknown[]) => {
