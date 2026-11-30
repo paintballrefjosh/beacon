@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { defineCommand } from '../define.js';
-import { cuelistIdSchema, fixtureIdSchema } from '../../ids.js';
+import { cueIdSchema, cuelistIdSchema, fixtureIdSchema } from '../../ids.js';
 import { cueModeSchema, cueNumberSchema, cueRecordSchema } from '../../schemas/cuelist.js';
 import { nameSchema } from '../../schemas/common.js';
 import {
@@ -91,22 +91,37 @@ export const cueRecord = defineCommand({
 export const presetRecordFromOutput = defineCommand({
   ...recording,
   name: 'preset.recordFromOutput',
-  title: 'Record preset from output',
+  title: 'Record preset from current values',
   description:
-    'Record a preset from what the lights are doing now: the live output values (cues, Live ' +
-    'overrides, parked values and fades in progress), read per fixture and attribute. ' +
+    'Record a preset from the current values, read per fixture and attribute. Two sources: ' +
+    '**Live** (no `cueId`, the default): what is playing now, i.e. the merged values of the ' +
+    'running cuelists (fades and effects included), the live Live values and parked values; ' +
+    'blind values are not on the output and are not read. Every attribute of a ticked family ' +
+    'of a chosen fixture is returned, so a fixture at zero intensity is a real value. ' +
+    'Intensity is exact before the masters: the cuelists are merged as if every cuelist master ' +
+    'were full, and the Grand Master and Blackout are not applied (a fixture at 100% with a ' +
+    'master at 50% or 0 records 100%). **A cue** (`cueId`): what that cue resolves to, i.e. ' +
+    'the values it sets plus the values it carries from earlier cues (tracked, or held by a ' +
+    'cuelist that holds unrecorded fixtures), whether or not it is running; preset references ' +
+    'and colors are resolved to the values the cue would put out. Released fixtures and ' +
+    'attributes the cue neither sets nor carries are not recorded; Live, parked values and ' +
+    'masters play no part. ' +
     '`source` is the fixtures to read: `selected` (the `fixtureIds` given, else the ' +
     "caller's selection) or `all` (every patched fixture). `families` are the value types to " +
     "keep (Intensity, Color, Position, Beam, Other); default the category's own. Only " +
-    'fixtures with an output for a ticked family are recorded, and a fixture at zero ' +
-    'intensity is a real value. Intensity is recorded before the Grand Master, Blackout and ' +
-    'cuelist masters: a fixture at 100% with the Grand Master at 50% records 100%. Colors ' +
-    'are recorded as emitter values, positions as pan/tilt. By default values are stored per ' +
-    'fixture; with `global: true` per profile (from the first fixture of each profile). ' +
-    'Numbering, scope, naming and `merge` work as in `preset.record`. `includeEffects` also ' +
-    "stores the Live layer's effects (an FX preset).",
+    'fixtures with a value for a ticked family are recorded. Colors are recorded as emitter ' +
+    'values, positions as pan/tilt. By default values are stored per fixture; with ' +
+    '`global: true` per profile (from the first fixture of each profile). Numbering, scope, ' +
+    'naming and `merge` work as in `preset.record`. `includeEffects` also stores effects (an ' +
+    "FX preset): the Live layer's effects, or with `cueId` the effects the cue runs (its own, " +
+    'tracked ones and those of FX presets it references).',
   input: z.object({
     category: presetCategoryIdSchema,
+    cueId: cueIdSchema
+      .optional()
+      .describe(
+        "Read this cue's resolved values (its own and carried ones) instead of the Live values.",
+      ),
     source: z.enum(['selected', 'all']).default('selected'),
     fixtureIds: z.array(fixtureIdSchema).optional(),
     families: z.array(presetFamilySchema).min(1).optional(),

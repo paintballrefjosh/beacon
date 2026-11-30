@@ -27,7 +27,7 @@ import {
   mergeEffectsById,
   mergeFixtureValues,
 } from '../playback/values.js';
-import { readOutputValues } from '../playback/output-values.js';
+import { readCueValues, readOutputValues } from '../playback/output-values.js';
 import type { ServerContext } from '../services.js';
 import { savePreset } from './handlers-program.js';
 import { assertValuesValid, openProgramSession } from './program-support.js';
@@ -251,13 +251,13 @@ function globalize(
   return byProfile;
 }
 
-/** Bind the recording commands (a cue from the programmer buffer, a preset from the output). */
+/** Bind the recording commands (a cue from the programmer buffer, a preset from current values). */
 export function registerRecordHandlers(registry: CommandRegistry<ServerContext>): void {
   registry.register(cueRecord, (input, ctx) => recordCue(ctx, input));
 
-  registry.register(presetRecordFromOutput, (input, ctx) => {
-    const s = openProgramSession(ctx);
-    const families = new Set(input.families ?? familiesOf(s, input.category));
+  registry.register(presetRecordFromOutput, async (input, ctx) => {
+    const chooser = openProgramSession(ctx);
+    const families = new Set(input.families ?? familiesOf(chooser, input.category));
     let fixtureIds: Set<string> | null = null;
     if (input.source === 'selected') {
       const chosen = input.fixtureIds ?? ctx.services.programmer.selection(ctx.actor);
@@ -266,20 +266,31 @@ export function registerRecordHandlers(registry: CommandRegistry<ServerContext>)
       }
       fixtureIds = new Set(chosen);
     }
-    let byFixture = readOutputValues(ctx.services, { fixtureIds, families });
-    const source = sourceOf(ctx, s, Object.keys(byFixture));
-    const effects = input.includeEffects ? source.effects : [];
+    const read = { fixtureIds, families };
+    const cue = input.cueId === undefined ? null : readCueValues(ctx.services, input.cueId, read);
+    // The effects that go with the values: the cue's, or the caller's Live ones.
+    const effects = input.includeEffects
+      ? (cue?.effects ?? structuredClone([...ctx.services.programmer.effects(ctx.actor)]))
+      : [];
+    let byFixture = cue ? cue.byFixture : await readOutputValues(ctx.services, read);
     if (Object.keys(byFixture).length === 0 && effects.length === 0) {
+      const who = input.source === 'all' ? 'the fixtures have' : 'the selected fixtures have';
+      const kinds = [...families].join('/');
       throw BeaconError.conflict(
-        `Nothing to record: ${input.source === 'all' ? 'the fixtures have' : 'the selected fixtures have'} no ${[...families].join('/')} output`,
+        cue
+          ? `Nothing to record: ${who} no ${kinds} values in ${cue.label}`
+          : `Nothing to record: ${who} no ${kinds} output`,
       );
     }
+    // Opened after the engine answered, so it sees the show as it is now.
+    const s = openProgramSession(ctx);
+    const source = sourceOf(ctx, s, Object.keys(byFixture));
     let byProfile: Record<string, AttributeValues> = {};
     if (input.global) {
       byProfile = globalize(byFixture, source.profileOf);
       byFixture = {};
     }
-    return savePreset(s, ctx, {
+    const saved = savePreset(s, ctx, {
       category: input.category,
       scope: input.scope,
       number: input.number,
@@ -289,5 +300,7 @@ export function registerRecordHandlers(registry: CommandRegistry<ServerContext>)
       byProfile,
       ...(effects.length > 0 ? { effects } : {}),
     });
+    ctx.recorder.summary = `${ctx.recorder.summary ?? 'Recorded a preset'} from ${cue ? cue.label : 'Live'}`;
+    return saved;
   });
 }

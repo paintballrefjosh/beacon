@@ -12,14 +12,14 @@ import { RecordPresetDialog } from './preset-record-dialog.js';
 
 /**
  * What the Presets pool can do: apply a preset to the selected fixtures (by reference, into the
- * edit target) and record the live output into a preset (opens the record dialog, which asks
+ * edit target) and record the current values into a preset (opens the record dialog, which asks
  * before overwriting). Both need `program.edit`; without it they are
  * `null` and `unavailableReason` says why.
  */
 export interface PresetActions {
   /** Apply a preset to the selected fixtures in the programmer. */
   apply: ((preset: Preset) => void | Promise<void>) | null;
-  /** Record the live output into a new preset of `category`, or update `over`. */
+  /** Record the current values into a new preset of `category`, or update `over`. */
   record: ((category: string, over?: Preset) => void | Promise<void>) | null;
   /** Why the actions are unavailable (tooltip text); `null` when they work. */
   unavailableReason: string | null;
