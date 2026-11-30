@@ -2,11 +2,12 @@ import { newId } from '@beacon/core';
 import type { FixtureId } from '@beacon/core';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { PanelProps } from '../src/panels/panel-definition.js';
 import { presetsPanel } from '../src/panels/presets.js';
+import { editTarget } from '../src/state/edit-target.js';
 import { fixtureSelection } from '../src/state/selection.js';
-import { FakeProgram, makePreset, renderProgram } from './program-helpers.js';
+import { FakeProgram, makePreset, renderProgram, makeCue, makeCuelist } from './program-helpers.js';
 
 const PresetsPanel = presetsPanel.component;
 const panelProps = {} as PanelProps;
@@ -34,7 +35,7 @@ function setup() {
 const rightClick = (user: ReturnType<typeof userEvent.setup>, target: HTMLElement) =>
   user.pointer({ keys: '[MouseRight]', target });
 
-describe('Presets panel: recording from the live output', () => {
+describe('Presets panel: recording from the current values', () => {
   beforeEach(() => fixtureSelection.clear());
 
   it('records the selected fixtures with only the value types left ticked', async () => {
@@ -80,6 +81,84 @@ describe('Presets panel: recording from the live output', () => {
   });
 });
 
+describe('Presets panel: where recorded values come from', () => {
+  beforeEach(() => fixtureSelection.clear());
+  afterEach(() => editTarget.reset());
+
+  /** A cuelist whose cue 3 tracks from cue 1 and references an FX preset. */
+  function withCues() {
+    const program = setup();
+    const fx = makePreset('All', 9, 'Pulse');
+    fx.effects = [{ id: 'fx' } as never];
+    program.presets.push(fx);
+    program.cuelists = [
+      makeCuelist(1, 'Worship Set', (id) => [
+        makeCue(id, '1', {
+          values: { [f]: { Preset_All: { kind: 'preset', presetId: fx.id } } },
+          effects: [{ id: 'own' } as never],
+        }),
+        makeCue(id, '3', { mode: 'tracking' }),
+      ]),
+    ];
+    program.on('preset.recordFromOutput', () => ({
+      preset: makePreset('Color', 3, 'Mine'),
+      created: true,
+    }));
+    return program;
+  }
+
+  async function openRecord(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(await screen.findByRole('tab', { name: /^Color/ }));
+    await user.click(screen.getByRole('button', { name: 'Record' }));
+    return screen.findByRole('dialog');
+  }
+
+  it('names the selected cue and sends it', async () => {
+    const user = userEvent.setup();
+    const program = withCues();
+    const list = program.cuelists[0]!;
+    editTarget.setCues(list.id, [list.cues[1]!.id]);
+    renderProgram(<PresetsPanel {...panelProps} />, { program });
+    const dialog = await openRecord(user);
+    expect(await within(dialog).findByText('From Cue 3 in Worship Set')).toBeInTheDocument();
+    // The tracked effect and the referenced FX preset's effect.
+    await user.click(
+      await within(dialog).findByRole('checkbox', { name: "Also record the cue's effects (2)" }),
+    );
+    await user.click(within(dialog).getByRole('button', { name: 'Record preset' }));
+    await waitFor(() => expect(program.callsOf('preset.recordFromOutput')).toHaveLength(1));
+    expect(program.callsOf('preset.recordFromOutput')[0]?.input).toMatchObject({
+      cueId: list.cues[1]!.id,
+      includeEffects: true,
+    });
+  });
+
+  it('says From Live and sends no cue when no cue is selected', async () => {
+    const user = userEvent.setup();
+    const program = withCues();
+    renderProgram(<PresetsPanel {...panelProps} />, { program });
+    const dialog = await openRecord(user);
+    expect(within(dialog).getByText('From Live')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Record preset' }));
+    await waitFor(() => expect(program.callsOf('preset.recordFromOutput')).toHaveLength(1));
+    expect(program.callsOf('preset.recordFromOutput')[0]?.input).not.toHaveProperty('cueId');
+  });
+
+  it('records nothing while several cues are selected', async () => {
+    const user = userEvent.setup();
+    const program = withCues();
+    const list = program.cuelists[0]!;
+    editTarget.setCues(
+      list.id,
+      list.cues.map((c) => c.id),
+    );
+    renderProgram(<PresetsPanel {...panelProps} />, { program });
+    const dialog = await openRecord(user);
+    expect(within(dialog).getByText(/^2 cues are selected/)).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Record preset' })).toBeDisabled();
+  });
+});
+
 describe('Presets panel: right-click menu', () => {
   beforeEach(() => fixtureSelection.clear());
 
@@ -95,7 +174,7 @@ describe('Presets panel: right-click menu', () => {
       within(menu)
         .getAllByRole('menuitem')
         .map((item) => item.textContent),
-    ).toEqual(['Apply', 'Edit…F2', 'Update from live output…', 'Duplicate', 'Delete…']);
+    ).toEqual(['Apply', 'Edit…F2', 'Update from current values…', 'Duplicate', 'Delete…']);
     await user.click(within(menu).getByRole('menuitem', { name: 'Duplicate' }));
     await waitFor(() => expect(program.callsOf('preset.duplicate')).toHaveLength(1));
     expect(program.callsOf('preset.duplicate')[0]?.input).toEqual({
@@ -104,7 +183,7 @@ describe('Presets panel: right-click menu', () => {
     expect(await screen.findByText('Duplicated as Warm copy.')).toBeInTheDocument();
   });
 
-  it('updates a preset from the live output, keeping its number and category', async () => {
+  it('updates a preset from the current values, keeping its number and category', async () => {
     const user = userEvent.setup();
     const program = setup();
     program.on('preset.recordFromOutput', () => ({ preset: program.presets[1], created: false }));
@@ -112,7 +191,7 @@ describe('Presets panel: right-click menu', () => {
     renderProgram(<PresetsPanel {...panelProps} />, { program });
     await user.click(await screen.findByRole('tab', { name: /^Color/ }));
     await rightClick(user, screen.getByRole('button', { name: /Warm/ }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Update from live output…' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Update from current values…' }));
     const dialog = await screen.findByRole('dialog', { name: 'Update preset Warm' });
     await user.click(within(dialog).getByRole('button', { name: 'Update' }));
     await waitFor(() => expect(program.callsOf('preset.recordFromOutput')).toHaveLength(1));

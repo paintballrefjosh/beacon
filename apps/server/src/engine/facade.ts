@@ -141,6 +141,12 @@ export interface EngineFacade {
   getTempo(): EngineTempo;
   /** The live slot values, or null before a program is loaded. */
   getSlotValues(): SlotSnapshot | null;
+  /**
+   * The merged slot values **before the masters** (a copy): cuelists as if their masters were
+   * full, programmer and parked values, no Grand Master or Blackout. Computed on request, after
+   * the commands sent before the call. Resolves `null` when the engine cannot answer.
+   */
+  readPreMasterValues(): Promise<SlotSnapshot | null>;
   /** Subscribe to cuelist runtime states. Returns an unsubscribe function. */
   onPlayback(listener: (event: EnginePlaybackEvent) => void): () => void;
   /** Subscribe to cue started/completed/released events. */

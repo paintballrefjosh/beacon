@@ -527,6 +527,14 @@ export class FakeEngine implements EngineFacade {
     return { values: this.#slotValues, programVersion: this.#program.version };
   }
 
+  readPreMasterValues(): Promise<SlotSnapshot | null> {
+    const program = this.#program;
+    if (!program) return Promise.resolve(null);
+    const values = new Float32Array(program.slots.length);
+    this.#merge(values, false);
+    return Promise.resolve({ values, programVersion: program.version });
+  }
+
   onPlayback(listener: (event: EnginePlaybackEvent) => void): () => void {
     this.#playbackListeners.add(listener);
     return () => {
@@ -644,11 +652,14 @@ export class FakeEngine implements EngineFacade {
     });
   }
 
-  /** Merge cuelists, programmer, parked and masters into the slot values. */
   #recompute(): void {
+    if (this.#slotValues) this.#merge(this.#slotValues, true);
+  }
+
+  /** Merge cuelists, programmer and parked values (and, with `masters`, the masters). */
+  #merge(out: Float32Array, masters: boolean): void {
     const program = this.#program;
-    const out = this.#slotValues;
-    if (!program || !out) return;
+    if (!program) return;
     const { slots } = program;
     for (let i = 0; i < slots.length; i++) out[i] = (slots[i] as (typeof slots)[number]).default;
     const claimed = new Uint8Array(slots.length);
@@ -664,7 +675,7 @@ export class FakeEngine implements EngineFacade {
         if (!slot) continue;
         let v = cue.values[k] as number;
         if (slot.intensity) {
-          v *= list.master;
+          if (masters) v *= list.master;
           if (list.def.intensityMerge === 'HTP' && claimed[s] === 1) {
             v = Math.max(out[s] as number, v);
           }
@@ -680,6 +691,7 @@ export class FakeEngine implements EngineFacade {
         if (i !== undefined) out[i] = value;
       }
     }
+    if (!masters) return;
     const gm = this.#blackout ? 0 : this.#grandMaster;
     for (let i = 0; i < slots.length; i++) {
       if ((slots[i] as (typeof slots)[number]).intensity) out[i] = (out[i] as number) * gm;

@@ -423,6 +423,10 @@ export class RealEngine implements EngineFacade {
     return running && values ? { values, programVersion: running.slotVersion } : null;
   }
 
+  async readPreMasterValues(): Promise<SlotSnapshot | null> {
+    return (await this.#running?.host.readPreMasterValues()) ?? null;
+  }
+
   onPlayback(listener: (event: EnginePlaybackEvent) => void): () => void {
     this.#playbackListeners.add(listener);
     return () => {

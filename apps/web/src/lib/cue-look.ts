@@ -13,6 +13,7 @@ import type {
   Fixture,
   FixtureProfile,
   FixtureValues,
+  Preset,
   ResolvedCue,
 } from '@beacon/core';
 
@@ -170,6 +171,30 @@ export function buildCueLook(
     return na !== nb ? na - nb : a.fixtureId < b.fixtureId ? -1 : 1;
   });
   return out;
+}
+
+/**
+ * How many effects a cue runs: its own and tracked ones, plus those of the FX presets its values
+ * reference (what "include effects" stores when a preset is recorded from the cue).
+ */
+export function cueEffectCount(
+  cuelist: LookCuelist,
+  cueId: string,
+  presets: readonly Preset[],
+): number {
+  const index = cuelist.cues.findIndex((c) => c.id === cueId);
+  const resolved = index < 0 ? null : resolvedCue(cuelist, index);
+  if (!resolved) return 0;
+  const referenced = new Set<string>();
+  for (const entries of Object.values(resolved.look)) {
+    for (const { value } of Object.values(entries)) {
+      if (value.kind === 'preset') referenced.add(value.presetId);
+    }
+  }
+  return presets.reduce(
+    (n, p) => (referenced.has(p.id) ? n + (p.effects?.length ?? 0) : n),
+    resolved.effects.length,
+  );
 }
 
 /**

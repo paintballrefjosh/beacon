@@ -23,6 +23,14 @@ Work through these in order. Items that don't touch the same code can run in par
       Programming the node (ArtAddress) is removed. New switch in Output Settings, on by default.
       **Upgrade note for the release:** broadcast Art-Net outputs now unicast to discovered nodes;
       receivers that do not answer ArtPoll need a unicast output (or turn the switch off)
+- [x] **Preset recording takes the current values, exactly** (§4.6): the Record preset dialog
+      follows the edit target and names it. With a cue selected it records the cue's resolved
+      values (set, tracked and held; preset references and colors resolved; running or not); with
+      Live it records what is playing, with intensity exact before the masters, also with several
+      cuelists on one fixture, masters at 0 and Blackout (the engine merges them on request; the
+      "raise the master" refusal is gone). Several cues selected records nothing. The preset menu
+      item is now **Update from current values...**; `preset.recordFromOutput` (and its MCP tool)
+      takes an optional `cueId`
 
 ## Released in 0.0.12
 
@@ -228,9 +236,6 @@ All Faster programming items are done (see "Done, not released yet").
       BLIND banner has a **Go live** button. Auto-switching to live was avoided because it would put
       staged values on stage. Is the button enough?
 - [ ] The "Programmer" role keeps its name (it is a role, not the old programmer layer). Rename it?
-- [ ] Recording presets with several cuelists controlling the same fixture: the level before the
-      masters is estimated. Making it exact needs the engine to publish pre-master values.
-
 - [ ] Pause: add it to the ProPresenter trigger actions and the Service panel? Give it a keyboard
       shortcut?
 
