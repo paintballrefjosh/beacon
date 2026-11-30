@@ -45,42 +45,6 @@
   font-size: var(--text-sm);
 }
 
-/* ---- the choice of how to assign ---- */
-
-.methods {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.method {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-3);
-  padding: var(--space-3);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  cursor: pointer;
-}
-
-.method[data-selected='true'] {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-}
-
-.method[data-disabled='true'] {
-  cursor: default;
-  opacity: 0.7;
-}
-
-.method input {
-  margin-top: 3px;
-  accent-color: var(--accent);
-}
-
 /* ---- flags ---- */
 
 .attention {
@@ -159,6 +123,15 @@
   border: 1px solid var(--ok);
   border-radius: var(--radius-md);
   font-size: var(--text-sm);
+}
+
+.away {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .missing {
@@ -261,6 +234,34 @@
   background: var(--warn-bg);
 }
 
+/*
+ * An overridden port: a double bar and a badge with text, not color alone. Its two universes and
+ * two buttons get a line each in a narrow panel.
+ */
+.port[data-overridden='true'] {
+  grid-template-areas:
+    'num universe universe'
+    '. beacon beacon'
+    '. flags flags'
+    '. action action';
+  border-left: 6px double var(--accent);
+}
+
+.port[data-overridden='true'] .portAction {
+  justify-self: start;
+}
+
+.port[data-overridden='true'] .portUniverse {
+  font-weight: 700;
+}
+
+.overrideBadge {
+  gap: 4px;
+  border: 1px dashed var(--accent);
+  background: var(--accent-soft);
+  white-space: nowrap;
+}
+
 .portNumber {
   grid-area: num;
   font-weight: 700;
@@ -296,6 +297,7 @@
 .portFlags {
   grid-area: flags;
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-1);
 }
 
@@ -307,6 +309,10 @@
 .portAction {
   grid-area: action;
   justify-self: end;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-1);
 }
 
 .details {
@@ -339,9 +345,14 @@
 
 /* A wide panel puts a port on one line. */
 @container (min-width: 640px) {
-  .port {
-    grid-template-columns: 2rem 3rem minmax(9rem, 12rem) minmax(0, 1fr) auto auto;
+  .port,
+  .port[data-overridden='true'] {
+    grid-template-columns: 2rem 3rem minmax(9rem, 14rem) minmax(0, 1fr) auto auto;
     grid-template-areas: 'num dir universe beacon flags action';
+  }
+
+  .port[data-overridden='true'] .portAction {
+    justify-self: end;
   }
 
   .portDirection {

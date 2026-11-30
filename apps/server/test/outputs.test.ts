@@ -53,7 +53,6 @@ const NODE = {
   status1: 0,
   status2: 0x08,
   style: 0,
-  programmingAuthority: 'unknown',
   rdmCapable: false,
   supports15Bit: true,
   webConfig: false,

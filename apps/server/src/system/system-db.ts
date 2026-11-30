@@ -4,6 +4,7 @@ import { SYSTEM_MIGRATIONS } from '../db/migrations.js';
 import { openDatabase } from '../db/migrate.js';
 import type { MigrationResult } from '../db/migrate.js';
 import { RoleOverrideStore, SessionStore, TokenStore, UserStore } from './accounts-store.js';
+import { ArtnetOverrideStore } from './artnet-override-store.js';
 import { AuditStore } from './audit-store.js';
 import { LayoutStore } from './layout-store.js';
 import { SettingsStore } from './settings-store.js';
@@ -23,6 +24,7 @@ export class SystemDb {
   readonly audit: AuditStore;
   readonly layouts: LayoutStore;
   readonly surfaces: SurfaceStore;
+  readonly artnetOverrides: ArtnetOverrideStore;
 
   constructor(dataDir: string, now: () => number = Date.now) {
     const { db, migration } = openDatabase(join(dataDir, SYSTEM_DB_FILE), {
@@ -41,6 +43,7 @@ export class SystemDb {
     this.audit = new AuditStore(db);
     this.layouts = new LayoutStore(db, now);
     this.surfaces = new SurfaceStore(db);
+    this.artnetOverrides = new ArtnetOverrideStore(db);
   }
 
   close(): void {

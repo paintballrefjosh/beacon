@@ -15,6 +15,14 @@ Work through these in order. Items that don't touch the same code can run in par
 
 ## Done, not released yet
 
+- [x] **Art-Net output follows discovery, with per-port universe overrides** (§8.1.1): Beacon polls
+      continuously while Art-Net output is in use and unicasts each node port the universe it
+      listens to; universes no node listens to are still broadcast; unicast outputs set up by hand
+      work as before. An Admin can send any single port a different universe (keyed by MAC, bind
+      and port; undoable and audited), shown as "Override: universe 17 · Node: universe 1".
+      Programming the node (ArtAddress) is removed. New switch in Output Settings, on by default.
+      **Upgrade note for the release:** broadcast Art-Net outputs now unicast to discovered nodes;
+      receivers that do not answer ArtPoll need a unicast output (or turn the switch off)
 - [x] **Preset recording takes the current values, exactly** (§4.6): the Record preset dialog
       follows the edit target and names it. With a cue selected it records the cue's resolved
       values (set, tracked and held; preset references and colors resolved; running or not); with
@@ -228,9 +236,6 @@ All Faster programming items are done (see "Done, not released yet").
       BLIND banner has a **Go live** button. Auto-switching to live was avoided because it would put
       staged values on stage. Is the button enough?
 - [ ] The "Programmer" role keeps its name (it is a role, not the old programmer layer). Rename it?
-- [ ] Art-Net Devices: programming a node (ArtAddress) changes the device permanently, and changing
-      its net/sub-net moves every port on it. Should Beacon remember the old address and offer
-      Restore? Should it need its own permission instead of output settings?
 - [ ] Pause: add it to the ProPresenter trigger actions and the Service panel? Give it a keyboard
       shortcut?
 

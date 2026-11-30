@@ -196,7 +196,7 @@ export interface HardwareOptions {
     pollIntervalMs?: number;
     offlineAfterMissedPolls?: number;
     settleMs?: number;
-    verifyMs?: number;
+    nodePort?: number;
   };
   /** How long an ArtPoll result is reused (ms) and how long it listens (ms). */
   nodePollTtlMs?: number;
@@ -329,7 +329,9 @@ export function createServer(options: ServerOptions): BeaconServer {
   });
   const artnetDevices = new ArtnetDeviceService({
     hub: artnetHub,
+    engine: engineFacade,
     settings: system.settings,
+    overrides: system.artnetOverrides,
     network,
     bus,
     logger: app.log,
@@ -585,6 +587,8 @@ export function createServer(options: ServerOptions): BeaconServer {
     try {
       // Which Enttec widgets also read input is part of the sinks' configuration.
       await engine.setEnttecInputs(inputs.enttecBindings());
+      // Before the engine starts, so it asks for the Art-Net routing from the first frame.
+      artnetDevices.start();
       await engine.start?.(system.settings.outputs);
       const { running, universeCount, frameRateHz } = engine.stats();
       if (running) {

@@ -16,6 +16,7 @@ import type {
 import { planOutputs } from './output-plan.js';
 import type {
   ArtNetPlan,
+  ArtnetRouteTable,
   EnttecPlan,
   InterfaceInfo,
   SacnPlan,
@@ -49,6 +50,16 @@ export interface OutputStatsMessage {
   at: number;
 }
 
+/** Sink command that replaces the Art-Net routing of a running engine. */
+export interface ArtnetRoutesCommand {
+  kind: 'artnet-routes';
+  routes: ArtnetRouteTable;
+}
+
+function isArtnetRoutes(payload: unknown): payload is ArtnetRoutesCommand {
+  return (payload as { kind?: unknown } | null)?.kind === 'artnet-routes';
+}
+
 /**
  * One network transport plus the routes that feed it. The engine calls `send(universe, data)` for
  * every universe every frame; universes without a route are ignored. Each route is a distinct
@@ -63,6 +74,7 @@ export class TransportSink implements OutputSink {
   private readonly index: number;
   private readonly statsEveryFrames: number;
   private frames = 0;
+  private readonly planId: string | undefined;
 
   constructor(
     transport: OutputTransport,
@@ -72,6 +84,8 @@ export class TransportSink implements OutputSink {
       sync: boolean;
       statsEveryFrames: number;
       onStats?: (message: OutputStatsMessage) => void;
+      /** The Art-Net routing in effect when the sink starts. */
+      artnetRoutes?: ArtnetRouteTable | undefined;
     },
   ) {
     this.transport = transport;
@@ -87,6 +101,31 @@ export class TransportSink implements OutputSink {
       byUniverse.set(route.universe, list);
     }
     for (const [universe, wires] of byUniverse) this.routes[universe] = wires;
+    this.planId = plan.protocol === 'artnet' ? plan.id : undefined;
+    if (options.artnetRoutes) this.applyArtnetRoutes(options.artnetRoutes);
+  }
+
+  /** Discovery or an override changed: new destinations from the next frame on. */
+  onCommand(payload: unknown): void {
+    if (isArtnetRoutes(payload)) this.applyArtnetRoutes(payload.routes);
+  }
+
+  private applyArtnetRoutes(table: ArtnetRouteTable): void {
+    if (this.planId === undefined) return;
+    const routing = table[this.planId];
+    (this.transport as ArtNetTransport).setRouting(
+      routing
+        ? {
+            destinations: routing.destinations,
+            remaps: routing.remaps.map((remap) => ({
+              source: remap.universe,
+              portAddress: remap.portAddress,
+              addresses: remap.addresses,
+              port: remap.port,
+            })),
+          }
+        : {},
+    );
   }
 
   open(): Promise<void> {
@@ -97,6 +136,7 @@ export class TransportSink implements OutputSink {
     const wires = this.routes[universe];
     if (wires === undefined) return;
     for (let i = 0; i < wires.length; i++) this.transport.send(wires[i] as number, data);
+    this.transport.sendRemapped?.(universe, data);
   }
 
   frameEnd(): void {
@@ -245,6 +285,7 @@ export function buildSinks(
   }
   const statsEveryFrames = Math.round(context.frameRateHz);
   const enttecInputs = readEnttecInputs(config);
+  const artnetRoutes = (config as { artnetRoutes?: ArtnetRouteTable }).artnetRoutes;
   const enttecSinks = plan.enttec.map(
     (enttecPlan) =>
       new EnttecOutputSink(enttecPlan, {
@@ -262,6 +303,7 @@ export function buildSinks(
       index,
       sync: isSacn ? transportPlan.syncUniverse !== undefined : transportPlan.sync,
       statsEveryFrames,
+      artnetRoutes,
       onStats: (message) => {
         context.emit(message);
       },

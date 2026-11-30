@@ -4,10 +4,8 @@ import {
   FakeUdpNetwork,
   decodeArtNetPacket,
   encodeArtPollReply,
-  joinPortAddress,
-  splitPortAddress,
 } from '@beacon/protocols';
-import type { ArtAddressPacket, ArtnetRdmSocket } from '@beacon/protocols';
+import type { ArtnetRdmSocket } from '@beacon/protocols';
 
 /** What a fake Art-Net node looks like on the wire. */
 export interface FakeArtnetNodeSpec {
@@ -17,27 +15,23 @@ export interface FakeArtnetNodeSpec {
   longName?: string;
   /** ESTA manufacturer code (two ASCII initials, e.g. 0x454e for ENTTEC). */
   estaManufacturer?: number;
-  /** `network`: ArtAddress changes the ports. `panel`: the node ignores ArtAddress. */
-  remoteConfig: 'network' | 'panel';
   /** The Port-Address of each output port. Up to four go in one bind index; more add binds. */
   outputs: number[];
   /** Input ports (the node sends onto the network), appended after the outputs. */
   inputs?: number[];
-  /** The node says it can be programmed over the network but ignores ArtAddress (some do). */
-  ignoresAddress?: boolean;
+  /** ArtPollReply style code (0 node, 1 controller, ...). Default node. */
+  style?: number;
   /** Start answering ArtPoll offline (see {@link FakeArtnetNode.online}). Default online. */
   offline?: boolean;
 }
 
 /**
- * An Art-Net node in memory: answers ArtPoll with one ArtPollReply per bind index and obeys
- * ArtAddress when it is set up to. For tests and the e2e server; never touches the network.
+ * An Art-Net node in memory: answers ArtPoll with one ArtPollReply per bind index. For tests and
+ * the e2e server; never touches the network.
  */
 export class FakeArtnetNode {
   /** A node that is switched off answers nothing. */
   online: boolean;
-  /** Every ArtAddress the node received, newest last. */
-  readonly addressed: ArtAddressPacket[] = [];
   readonly spec: FakeArtnetNodeSpec;
   readonly #outputs: number[];
   readonly #inputs: number[];
@@ -74,27 +68,6 @@ export class FakeArtnetNode {
     if (!this.online) return;
     const packet = decodeArtNetPacket(data);
     if (packet?.type === 'poll') this.#reply();
-    else if (packet?.type === 'address') this.#address(packet);
-  }
-
-  #address(packet: ArtAddressPacket): void {
-    this.addressed.push(packet);
-    // Set on the device (or a node that ignores it): ArtAddress changes nothing.
-    if (this.spec.remoteConfig !== 'network' || this.spec.ignoresAddress) return;
-    const bind = Math.max(1, packet.bindIndex);
-    const first = (bind - 1) * 4;
-    packet.swOut.forEach((byte, slot) => {
-      const index = first + slot;
-      const current = this.#outputs[index];
-      if (current === undefined) return;
-      const parts = splitPortAddress(current);
-      let { net, subNet, universe } = parts;
-      if (packet.netSwitch & 0x80) net = packet.netSwitch & 0x7f;
-      if (packet.subSwitch & 0x80) subNet = packet.subSwitch & 0x0f;
-      if (byte & 0x80) universe = byte & 0x0f;
-      this.#outputs[index] = joinPortAddress({ net, subNet, universe });
-    });
-    this.#reply();
   }
 
   #reply(): void {
@@ -112,9 +85,7 @@ export class FakeArtnetNode {
         mac: this.spec.mac,
         estaManufacturer: this.spec.estaManufacturer ?? 0,
         bindIndex: bind,
-        // Status1 bits 5-4: 10 = Port-Addresses programmed by network or web browser, 01 = by
-        // front panel controls.
-        status1: this.spec.remoteConfig === 'network' ? 0x20 : 0x10,
+        style: this.spec.style ?? 0,
         ports: ports.slice((bind - 1) * 4, bind * 4),
       });
       void this.#socket.send(buf, ARTNET_PORT, '255.255.255.255');
@@ -123,8 +94,7 @@ export class FakeArtnetNode {
 }
 
 /**
- * A fake Art-Net network: nodes that answer ArtPoll and ArtAddress, and a socket factory for the
- * server (`hardware.artnetSocket`) so Beacon talks to them instead of the real network.
+ * A fake Art-Net network: nodes that answer ArtPoll, and a socket factory for the server (`hardware.artnetSocket`) so Beacon talks to them instead of the real network.
  */
 export class FakeArtnetNetwork {
   readonly network = new FakeUdpNetwork();

@@ -1,4 +1,5 @@
 import {
+  artnetOverrideSchema,
   bindingSchema,
   surfaceSchema,
   cueRecordSchema,
@@ -207,6 +208,16 @@ registerDocTable({
   update: (db, id, json) => {
     db.prepare('UPDATE bindings SET data = ? WHERE id = ?').run(json, id);
   },
+});
+
+// Art-Net per-port universe overrides (SPEC §8.1.1), part of the output configuration.
+registerDocTable({
+  scope: 'system',
+  table: 'artnet_overrides',
+  entity: 'artnetOverride',
+  parse: (doc) => toJsonDoc(artnetOverrideSchema.parse(doc)),
+  label: (doc) =>
+    `Art-Net override of ${str(field(doc, 'deviceName'))} port ${num(field(doc, 'port'))}`,
 });
 
 // ProPresenter integration (SPEC §12.2): connections are machine-level, triggers belong to a show.

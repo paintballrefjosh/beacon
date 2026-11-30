@@ -17,6 +17,7 @@ import type {
   EngineFacadeEvent,
   EngineInputInfo,
   EngineInputOptions,
+  ArtnetRouter,
   EnginePlaybackEvent,
   EngineStats,
   EngineTempo,
@@ -26,7 +27,8 @@ import type {
 import { outputUniverseCount, planOutputs } from './output-plan.js';
 import { transportStatus, usbStatus } from './output-status.js';
 import type { TransportReading } from './output-status.js';
-import type { OutputStatsMessage, TaggedEnttecMessage } from './sinks.js';
+import type { ArtnetRouteTable } from './output-plan.js';
+import type { ArtnetRoutesCommand, OutputStatsMessage, TaggedEnttecMessage } from './sinks.js';
 
 /**
  * The sink module the engine worker loads: `sinks.ts` next to this file in source mode (Vitest,
@@ -51,6 +53,11 @@ export interface RealEngineOptions {
 interface Running {
   host: EngineHost;
   universeCount: number;
+  /**
+   * The host's sink configuration. `EngineHost` keeps this object and hands it to every worker it
+   * spawns, so updating `artnetRoutes` here also covers a restart after a crash.
+   */
+  sinkConfig: { artnetRoutes: ArtnetRouteTable };
   /** The two latest `output-stats` per transport index, reported by this host's sinks. */
   outputs: Map<number, TransportReading>;
   /** Program version of this host's current slot buffer (from its `slotBuffer` event). */
@@ -132,6 +139,7 @@ export class RealEngine implements EngineFacade {
   readonly #inputs = new Map<string, InputMirror>();
   /** Which Enttec widgets also read input (handed to the sinks as part of their config). */
   #enttecInputs: EnttecInputBinding[] = [];
+  #artnetRouter: ArtnetRouter | null = null;
 
   #running: Running | null = null;
   #config: OutputConfig | null = null;
@@ -185,7 +193,35 @@ export class RealEngine implements EngineFacade {
       }
       this.#config = outputs;
       this.#startError = null;
+      // Discovery may have moved on while the new host started.
+      this.refreshArtnetRoutes();
     });
+  }
+
+  setArtnetRouter(router: ArtnetRouter): void {
+    this.#artnetRouter = router;
+    this.refreshArtnetRoutes();
+  }
+
+  /**
+   * Ask the router again and hand the running sinks the new Art-Net destinations. The sinks take
+   * them between two frames: output does not restart.
+   */
+  refreshArtnetRoutes(): void {
+    const running = this.#running;
+    if (!running || !this.#config || !this.#artnetRouter) return;
+    const routes = this.#artnetRouter(this.#config);
+    if (JSON.stringify(routes) === JSON.stringify(running.sinkConfig.artnetRoutes)) return;
+    running.sinkConfig.artnetRoutes = routes;
+    this.#sendArtnetRoutes(running);
+  }
+
+  #sendArtnetRoutes(running: Running): void {
+    const command: ArtnetRoutesCommand = {
+      kind: 'artnet-routes',
+      routes: running.sinkConfig.artnetRoutes,
+    };
+    running.host.sendSinkCommand(command);
   }
 
   onEvent(listener: (event: EngineFacadeEvent) => void): () => void {
@@ -565,12 +601,17 @@ export class RealEngine implements EngineFacade {
 
   #createHost(config: OutputConfig): Running {
     const universeCount = outputUniverseCount(config);
+    const sinkConfig = {
+      ...config,
+      enttecInputs: this.#enttecInputs,
+      artnetRoutes: this.#artnetRouter?.(config) ?? {},
+    };
     const host = new EngineHost({
       ...this.#hostOptions,
       universeCount,
       frameRateHz: config.frameRateHz,
       sinkModule: this.#sinkModule,
-      sinkConfig: { ...config, enttecInputs: this.#enttecInputs },
+      sinkConfig,
     });
     // Replay the mirrored control state before the worker starts.
     for (const [key, value] of this.#channels) {
@@ -612,6 +653,7 @@ export class RealEngine implements EngineFacade {
     const running: Running = {
       host,
       universeCount,
+      sinkConfig,
       outputs,
       enttec: new Map(),
       slotVersion: 0,
@@ -647,6 +689,8 @@ export class RealEngine implements EngineFacade {
         this.#emit({ type: 'error', message, fatal });
       }),
       host.on('restart', ({ restarts, reason, downMs }) => {
+        // A change that arrived while the worker was starting was dropped: send it again.
+        this.#sendArtnetRoutes(running);
         this.#emit({ type: 'restart', restarts, reason, downMs });
       }),
       host.on('sink', ({ payload }) => {
