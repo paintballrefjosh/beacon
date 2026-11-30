@@ -128,6 +128,8 @@ export type HostToWorker =
   | { type: 'clearInput'; sourceId: string; universe?: number }
   /** Opaque command for the output sinks (`OutputSink.onCommand`), e.g. an RDM transaction. */
   | { type: 'sinkCommand'; payload: unknown }
+  /** Ask for the merged values before the masters; answered by `preMaster` after one frame. */
+  | { type: 'readPreMaster'; requestId: number }
   | { type: 'fault'; kind: FaultKind }
   | { type: 'stop' };
 
@@ -155,6 +157,8 @@ export type WorkerToHost =
   | { type: 'input'; kind: 'active' | 'lost'; sourceId: string; universe: number }
   /** A new shared per-slot value buffer (after every program load); `Float32Array` of `slotCount`. */
   | { type: 'slotBuffer'; buffer: SharedArrayBuffer; slotCount: number; programVersion: number }
+  /** Answer to `readPreMaster` (see `PlaybackEngine.requestPreMaster`). */
+  | { type: 'preMaster'; requestId: number; values: Float32Array; programVersion: number }
   | { type: 'error'; message: string; fatal: boolean }
   /** Sinks are closed; the worker is about to exit. */
   | { type: 'stopped' };

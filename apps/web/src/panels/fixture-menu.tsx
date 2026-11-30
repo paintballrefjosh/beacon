@@ -508,11 +508,7 @@ function FixtureMenuBody(
         />
       ) : null}
       {props.dialog === 'preset' ? (
-        <RecordPresetDialog
-          open
-          onClose={() => setDialog(null)}
-          effectCount={buffer?.effects.length ?? 0}
-        />
+        <RecordPresetDialog open onClose={() => setDialog(null)} />
       ) : null}
       {props.dialog === 'fan' ? (
         <FanDialog open onOpenChange={(open) => !open && setDialog(null)} fixtureIds={selection} />
