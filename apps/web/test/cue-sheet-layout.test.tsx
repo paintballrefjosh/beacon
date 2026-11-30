@@ -1,5 +1,5 @@
 import type { CuelistWithCues } from '@beacon/core';
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PanelOpenerContext } from '../src/panels/open-panel.js';
@@ -191,7 +191,7 @@ describe('horizontal layout', () => {
     return result;
   }
 
-  it('selects on click, moves with the arrow keys and opens the Cue Editor on double-click', async () => {
+  it('selects on click, moves with the arrow keys and opens the Edit dialog on double-click', async () => {
     const user = userEvent.setup();
     const { program } = setup();
     const opener = vi.fn();
@@ -207,12 +207,37 @@ describe('horizontal layout', () => {
     expect(opener).not.toHaveBeenCalled();
 
     await user.dblClick(card('3'));
-    expect(opener).toHaveBeenCalledWith('cueEditor');
+    const dialog = await screen.findByRole('dialog', { name: /^Edit cue 3/ });
     expect(card('3')).toHaveAttribute('aria-selected', 'true');
-    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 
+    // The strip has the keyboard again, and Enter on the selected card opens the dialog too.
+    await waitFor(() => expect(screen.getByRole('listbox')).toHaveFocus());
     await user.keyboard('{Enter}');
-    expect(opener).toHaveBeenCalledTimes(2);
+    expect(await screen.findByRole('dialog', { name: /^Edit cue 3/ })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(opener).not.toHaveBeenCalled();
+
+    // The Cue Editor panel is one menu item away.
+    fireEvent.contextMenu(card('2'), { clientX: 20, clientY: 20 });
+    const menu = await screen.findByRole('menu', { name: 'Cue actions' });
+    await user.click(within(menu).getByRole('menuitem', { name: 'Open in Cue Editor' }));
+    expect(opener).toHaveBeenCalledWith('cueEditor');
+    expect(cueFocus.get().cueId).toBe(program.cuelists[0]?.cues[1]?.id);
+  });
+
+  it('opens it read only on double-click for a role that cannot edit', async () => {
+    const user = userEvent.setup();
+    const { program } = setup();
+    window.localStorage.setItem('beacon.cueSheet.layout', 'horizontal');
+    renderProgram(<CueSheetPanel {...panelProps} />, { program, role: 'operator' });
+    await screen.findByRole('listbox', { name: 'Cues, left to right' });
+    await user.dblClick(card('1'));
+    const dialog = await screen.findByRole('dialog', { name: /^Edit cue 1/ });
+    expect(within(dialog).queryByRole('button', { name: 'Apply' })).not.toBeInTheDocument();
+    expect(within(dialog).getByLabelText('Name', { exact: true })).toBeDisabled();
   });
 
   it('draws the fade time as the width of the ramp, from the start', async () => {

@@ -1483,6 +1483,7 @@
   "cueMenu": {
     "label": "Cue actions",
     "edit": "Edit…",
+    "openEditor": "Open in Cue Editor",
     "copy": "Copy",
     "cut": "Cut",
     "paste": "Paste",
@@ -1541,7 +1542,7 @@
     "delete": "Delete",
     "renumber": "Renumber…",
     "summary": "{{count}} cues, {{selected}} selected",
-    "editHint": "Double-click a cell (or select a row and press Enter) to edit. Enter saves, Tab moves on, Escape cancels. Right-click a cue and choose Edit… for all of its settings.",
+    "editHint": "Double-click a cell (or select a row and press Enter) to edit. Enter saves, Tab moves on, Escape cancels. Double-click elsewhere in a row, or right-click a cue and choose Edit…, for all of its settings.",
     "noShow": "No show is open, so there are no cues to show.",
     "noCuelists": "There are no cuelists yet. Create one in the Cuelists panel.",
     "emptyEdit": "This cuelist has no cues yet.",
@@ -1604,7 +1605,7 @@
     "timecodeTitle": "The time at which the cuelist timecode fires this cue",
     "timecodeOf": "Timecode of cue {{number}}: {{frame}}. Press to change.",
     "timecodeEdit": "Change the timecode trigger",
-    "editHintStrip": "Click a card to select it. Double-click it (or press Enter) to open it in the Cue Editor. Right-click it and choose Edit… for all of its settings. Use the arrow keys to move between cues.",
+    "editHintStrip": "Click a card to select it. Double-click it (or press Enter) for all of its settings; right-click it for Edit…, Open in Cue Editor and more. Use the arrow keys to move between cues.",
     "layout": {
       "label": "Cue sheet layout",
       "vertical": "Vertical",

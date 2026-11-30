@@ -158,6 +158,18 @@ describe('Cue Edit dialog', () => {
     expect(within(dialog).queryByRole('button', { name: 'OK' })).not.toBeInTheDocument();
   });
 
+  it('a double-click on a table row opens it, except on a cell edited in place', async () => {
+    const user = userEvent.setup();
+    renderProgram(<CuePanel {...panelProps} />, { program: setup() });
+    await screen.findByRole('grid', { name: 'Cues' });
+    await user.dblClick(row('2').querySelector('[data-col="name"]') as HTMLElement);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Edit Name of cue 2' })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await user.dblClick(row('3').querySelector('[data-col="fx"]') as HTMLElement);
+    expect(await screen.findByRole('dialog', { name: /^Edit cue 3/ })).toBeInTheDocument();
+  });
+
   it('opens from a card of the horizontal strip too', async () => {
     const user = userEvent.setup();
     renderProgram(<CuePanel {...panelProps} />, { program: setup() });

@@ -24,6 +24,10 @@ Work through these in order. Items that don't touch the same code can run in par
 - [x] **Pause shortcut** (§5.3): **P** pauses or resumes the cuelist GO acts on; rebindable. Saved
       shortcut settings that use P for something else keep it
 
+- [x] **Double-click a cue for its Edit dialog** (§10.2): on a strip card (and Enter / F2), and on
+      a part of a table row that is not edited in place; the Cue Editor panel is **Open in Cue
+      Editor** in the cue's right-click menu (and stays in Add panel)
+
 ## Released in 0.0.12
 
 - [x] **Patch page: selecting and deselecting** (§10.2): the selection bar of the Patch grid
@@ -218,8 +222,6 @@ All Faster programming items are done (see "Done, not released yet").
 
 ## Open questions
 
-- [ ] Cue Edit dialog: should double-click on a horizontal strip card open the Edit dialog instead of
-      the Cue Editor panel?
 - [ ] Cue Edit dialog: the Contents and Effects tabs change the cue as you edit (Cancel doesn't undo
       them). Stage them with Apply/Cancel like General and Timing instead?
 - [ ] Blind mode: Live can still end up blind (set by the AI assistant, a remote or the API). The

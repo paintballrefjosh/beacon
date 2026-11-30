@@ -154,6 +154,8 @@ export interface CueEditDialogProps {
   /** Whether the cue may be changed (the `program.edit` permission and Show Lock off). */
   editable: boolean;
   onClose: () => void;
+  /** Focus is about to leave the closed dialog; `preventDefault` to place it yourself. */
+  onCloseAutoFocus?: (event: Event) => void;
 }
 
 /**
@@ -165,14 +167,12 @@ export interface CueEditDialogProps {
  * but cannot change anything.
  */
 export function CueEditDialog(props: CueEditDialogProps) {
-  const { target, editable, onClose } = props;
-  return target ? (
-    <CueEditModal key={target.cueId} target={target} editable={editable} onClose={onClose} />
-  ) : null;
+  const { target } = props;
+  return target ? <CueEditModal key={target.cueId} {...props} target={target} /> : null;
 }
 
-function CueEditModal(props: { target: CueEditTarget; editable: boolean; onClose: () => void }) {
-  const { target, editable, onClose } = props;
+function CueEditModal(props: CueEditDialogProps & { target: CueEditTarget }) {
+  const { target, editable, onClose, onCloseAutoFocus } = props;
   const { t } = useTranslation();
   const run = useProgramRun();
   const cuelist = useCuelist(target.cuelistId);
@@ -552,6 +552,7 @@ function CueEditModal(props: { target: CueEditTarget; editable: boolean; onClose
     <Modal
       wide
       open
+      {...(onCloseAutoFocus ? { onCloseAutoFocus } : {})}
       onOpenChange={(open) => {
         if (!open) onClose();
       }}

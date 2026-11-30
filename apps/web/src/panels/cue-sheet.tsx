@@ -414,11 +414,24 @@ export function CueSheetView(props: CueSheetViewProps) {
     }
   }, [layout, liveCueId, cues]);
 
-  /** Double-click (or Enter / F2) on a card: open the cue in the Cue Editor. */
+  /**
+   * Open a cue's Edit dialog, as the menu's Edit… does (read only without permission or with
+   * Show Lock on): a double-click (or Enter / F2) on a card, or a double-click on a part of a
+   * table row that is not edited in place.
+   */
   const openCue = (id: string) => {
     selectRows([id]);
     anchor.current = id;
-    openPanel('cueEditor');
+    setEditingCue({ cuelistId, cueId: id });
+  };
+
+  const onRowDoubleClick = (event: MouseEvent, cue: CueRecord) => {
+    const target = event.target as Element;
+    if (target.closest('button, select, input, textarea, a')) return;
+    const col = target.closest('[data-col]')?.getAttribute('data-col') as Col | null | undefined;
+    // A cell that can be edited in place keeps its own double-click.
+    if (canEdit && col && COLS.includes(col) && textOf(cue, col) !== null) return;
+    openCue(cue.id);
   };
 
   // ---- copy, cut, paste, duplicate, insert, move ----------------------------------------
@@ -627,6 +640,17 @@ export function CueSheetView(props: CueSheetViewProps) {
       },
     },
     {
+      id: 'openEditor',
+      label: t('cueMenu.openEditor'),
+      disabled: !canEdit,
+      onSelect: () => {
+        if (!menu) return;
+        selectRows([menu.cueId]);
+        anchor.current = menu.cueId;
+        openPanel('cueEditor');
+      },
+    },
+    {
       id: 'copy',
       label: t('cueMenu.copy'),
       separatorBefore: true,
@@ -762,7 +786,7 @@ export function CueSheetView(props: CueSheetViewProps) {
       case 'Enter':
       case 'F2': {
         const id = selection[selection.length - 1];
-        if (canEdit && id !== undefined) {
+        if (id !== undefined && (horizontal || canEdit)) {
           event.preventDefault();
           if (horizontal) openCue(id);
           else editSelected(id);
@@ -977,6 +1001,7 @@ export function CueSheetView(props: CueSheetViewProps) {
                 data-id={cue.id}
                 data-number={cue.number}
                 onClick={(event) => onRowClick(event, cue.id)}
+                onDoubleClick={(event) => onRowDoubleClick(event, cue)}
                 {...interactionProps(interaction, cue.id)}
               >
                 {fill ? <CueFill fill={fill} /> : null}
@@ -1319,8 +1344,10 @@ export function CueSheetView(props: CueSheetViewProps) {
       <CueEditDialog
         target={editingCue}
         editable={editable}
-        onClose={() => {
-          setEditingCue(null);
+        onClose={() => setEditingCue(null)}
+        onCloseAutoFocus={(event) => {
+          // Back to the cues, so the arrow keys and Enter carry on from the same cue.
+          event.preventDefault();
           scroller.current?.focus();
         }}
       />

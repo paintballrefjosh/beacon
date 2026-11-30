@@ -262,7 +262,10 @@ describe('Cue Sheet panel', () => {
     expect(screen.queryByRole('button', { name: 'Renumber…' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Cue 1 mode: Blocked/ })).toBeDisabled();
     await user.dblClick(cellOf('1', 'name'));
-    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: /^Edit Name/ })).not.toBeInTheDocument();
+    // A read-only double-click shows the whole cue instead.
+    const dialog = await screen.findByRole('dialog', { name: /^Edit cue 1/ });
+    expect(within(dialog).queryByRole('button', { name: 'OK' })).not.toBeInTheDocument();
   });
 
   it('says so when there are no cuelists, or a cuelist has no cues', async () => {
