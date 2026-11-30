@@ -213,6 +213,13 @@ export class EngineRuntime {
       case 'sinkCommand':
         for (const sink of this.sinks) sink.onCommand?.(message.payload);
         break;
+      case 'readPreMaster': {
+        const { requestId } = message;
+        s.playback.requestPreMaster((reply) => {
+          this.post({ type: 'preMaster', requestId, ...reply });
+        });
+        break;
+      }
       case 'fault':
       case 'stop':
         // Handled by the worker shell.

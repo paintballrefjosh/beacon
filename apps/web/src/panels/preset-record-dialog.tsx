@@ -1,11 +1,15 @@
 import { presetRecordFromOutput } from '@beacon/core';
 import type { Preset, PresetFamily } from '@beacon/core';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { usePresetCategories, usePresets, useProgramRun } from '../api/program.js';
+import { useCuelist, usePresetCategories, usePresets, useProgramRun } from '../api/program.js';
+import { useProgrammer } from '../api/programmer.js';
+import { cueEffectCount } from '../lib/cue-look.js';
 import { errorMessage } from '../lib/errors.js';
 import { FALLBACK_CATEGORIES, FAMILY_ORDER, allowsVenuePresets } from '../lib/preset-categories.js';
+import { editTarget } from '../state/edit-target.js';
+import type { EditTargetState } from '../state/edit-target.js';
 import { fixtureSelection, useFixtureSelection } from '../state/selection.js';
 import { flushSelectionSync } from '../state/selection-sync.js';
 import { Button } from '../ui/button.js';
@@ -23,24 +27,18 @@ export interface RecordPresetDialogProps {
   category?: string | undefined;
   /** An existing preset to update: its category, number, scope and name are used. */
   over?: Preset | undefined;
-  /** Effects the Live layer is running: offered as part of the preset. */
-  effectCount?: number | undefined;
 }
 
 /**
- * Record a preset from the live output (`preset.recordFromOutput`): what the lights are doing
- * now, for the selected fixtures or all of them, keeping the value types that are ticked (a
- * category's own types are ticked to start with). Intensity is recorded before the Grand
- * Master, so a preset made with the master down is not dimmed. With `over` it updates that
- * preset (the right-click "Update").
+ * Record a preset from the current values (`preset.recordFromOutput`), for the selected fixtures
+ * or all of them, keeping the value types that are ticked (a category's own types are ticked to
+ * start with). The values come from the edit target at the moment the dialog opens, which the
+ * dialog names: the target cue's resolved values (its own and carried ones), or Live (what is
+ * playing now, with intensity before the masters). With several cues selected there is no one
+ * set of values, so nothing can be recorded. With `over` it updates that preset (the
+ * right-click "Update from current values").
  */
-export function RecordPresetDialog({
-  open,
-  onClose,
-  category,
-  over,
-  effectCount = 0,
-}: RecordPresetDialogProps) {
+export function RecordPresetDialog({ open, onClose, category, over }: RecordPresetDialogProps) {
   const { t } = useTranslation();
   const run = useProgramRun();
   const toast = useToast();
@@ -48,6 +46,20 @@ export function RecordPresetDialog({
   const categories = usePresetCategories();
   const selection = useFixtureSelection();
   const list = categories.data ?? FALLBACK_CATEGORIES;
+  // Where the values come from: the edit target when the dialog was opened.
+  const [from, setFrom] = useState<EditTargetState>(editTarget.get);
+  const cueTarget = from.kind === 'cue' ? from : null;
+  const cuelist = useCuelist(open && cueTarget ? cueTarget.cuelistId : null);
+  const cue = cuelist.data?.cues.find((c) => c.id === cueTarget?.cueId) ?? null;
+  const buffer = useProgrammer();
+  const cueEffects = useMemo(
+    () =>
+      cuelist.data && cueTarget
+        ? cueEffectCount(cuelist.data, cueTarget.cueId, presets.data ?? [])
+        : 0,
+    [cuelist.data, cueTarget, presets.data],
+  );
+  const effectCount = from.kind === 'live' ? (buffer?.effects.length ?? 0) : cueEffects;
   const [source, setSource] = useState<'selected' | 'all'>('selected');
   const [cat, setCat] = useState('All');
   const [families, setFamilies] = useState<ReadonlySet<PresetFamily>>(new Set());
@@ -66,6 +78,7 @@ export function RecordPresetDialog({
 
   useEffect(() => {
     if (!open) return;
+    setFrom(editTarget.get());
     const start = over?.category ?? category ?? 'All';
     setCat(start);
     setFamilies(familiesOfCategory(start));
@@ -104,7 +117,16 @@ export function RecordPresetDialog({
         )
       : undefined;
   const noSelection = source === 'selected' && selection.length === 0;
-  const valid = numberOk && families.size > 0 && !noSelection;
+  const sourceReady = from.kind === 'live' || cue !== null;
+  const valid = numberOk && families.size > 0 && !noSelection && sourceReady;
+  const sourceText =
+    from.kind === 'live'
+      ? t('presets.fromLive')
+      : from.kind === 'many'
+        ? t('presets.fromMany', { count: from.count })
+        : cue
+          ? t('presets.fromCue', { number: cue.number, cuelist: cuelist.data?.name ?? '' })
+          : t('presets.fromLoading');
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -119,6 +141,7 @@ export function RecordPresetDialog({
       await flushSelectionSync();
       const result = await run(presetRecordFromOutput, {
         category: cat,
+        ...(cueTarget ? { cueId: cueTarget.cueId } : {}),
         source,
         ...(source === 'selected' ? { fixtureIds: [...selection] as never } : {}),
         families: FAMILY_ORDER.filter((f) => families.has(f)),
@@ -155,6 +178,9 @@ export function RecordPresetDialog({
       description={t('presets.recordDescription')}
     >
       <form className={dialogStyles.form} onSubmit={(event) => void submit(event)}>
+        <p className={styles.valueSource} data-source={from.kind}>
+          {sourceText}
+        </p>
         {confirming && existing ? (
           <div className={controls.errorBanner} role="alert">
             {t('programmer.confirmPreset', { name: existing.name, number: existing.number })}
@@ -289,10 +315,19 @@ export function RecordPresetDialog({
                   checked={includeEffects}
                   onChange={(event) => setIncludeEffects(event.target.checked)}
                 />
-                {t('programmer.presetIncludeEffects', { count: effectCount })}
+                {t(
+                  from.kind === 'cue'
+                    ? 'presets.includeCueEffects'
+                    : 'programmer.presetIncludeEffects',
+                  { count: effectCount },
+                )}
               </label>
             ) : null}
-            <p className={controls.hint}>{t('presets.recordMasterNote')}</p>
+            {from.kind !== 'many' ? (
+              <p className={controls.hint}>
+                {t(from.kind === 'cue' ? 'presets.recordCueNote' : 'presets.recordLiveNote')}
+              </p>
+            ) : null}
           </>
         )}
         {error ? (

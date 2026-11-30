@@ -8,7 +8,7 @@ import type { Page } from '@playwright/test';
 import { z } from 'zod';
 
 /**
- * Presets: recording from the live output (selected or all fixtures, with the value types
+ * Presets: recording from Live (selected or all fixtures, with the value types
  * ticked), the grand master not scaling what is recorded, the right-click menu on a preset
  * (Apply, Edit, Update, Duplicate, Delete) and the custom categories (add, record into, delete and
  * move). Screenshots (dark and light, 1366x768) when E2E_SHOTS is set.
@@ -126,9 +126,7 @@ const categoryList = z.array(
   }),
 );
 
-test('Presets: record from the live output, the right-click menu and custom categories', async ({
-  page,
-}) => {
+test('Presets: record from Live, the right-click menu and custom categories', async ({ page }) => {
   test.setTimeout(120_000);
   const admin = new BeaconClient({ baseUrl: BASE });
   await admin.login({ name: 'Admin', pin: '1234' });
@@ -290,7 +288,7 @@ test('Presets: record from the live output, the right-click menu and custom cate
   await expect(menu.getByRole('menuitem')).toHaveText([
     'Apply',
     'Edit…F2',
-    'Update from live output…',
+    'Update from current values…',
     'Duplicate',
     'Delete…',
   ]);
@@ -311,13 +309,13 @@ test('Presets: record from the live output, the right-click menu and custom cate
   await dialog().getByRole('button', { name: 'Save' }).click();
   await expect(page.getByRole('button', { name: /Renamed/ })).toBeVisible();
 
-  // Update from the live output: Live now holds fixture 2 at 40%, selection is both fixtures.
+  // Update from current values (Live): Live now holds fixture 2 at 40%, selection is both fixtures.
   await admin.rawCommand('programmer.setIntensity', { fixtureIds: [a, b], level: 0.4 });
   await page
     .getByRole('button', { name: /Live full/ })
     .first()
     .click({ button: 'right' });
-  await page.getByRole('menuitem', { name: 'Update from live output…' }).click();
+  await page.getByRole('menuitem', { name: 'Update from current values…' }).click();
   await expect(dialog().getByRole('heading', { name: 'Update preset Live full' })).toBeVisible();
   await shots(page, '5-update-dialog');
   await dialog().getByRole('button', { name: 'Update' }).click();

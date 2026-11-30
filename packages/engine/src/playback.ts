@@ -59,6 +59,15 @@ import type { CueEvent } from './types.js';
  * only swapped in at the start of a frame (`applyProgram`).
  */
 
+/**
+ * The merged slot values before the masters (see `PlaybackEngine.requestPreMaster`): a fresh
+ * copy, indexed like `PlaybackProgram.slots` of `programVersion`.
+ */
+export interface PreMasterValues {
+  values: Float32Array;
+  programVersion: number;
+}
+
 /** Slot values reported to listeners are only recomputed this often while animating. */
 export const REPORT_INTERVAL_MS = 100;
 
@@ -578,6 +587,8 @@ export class PlaybackEngine {
 
   private program: PlaybackProgram | null = null;
   private queue: Command[] = [];
+  /** Callers waiting for the pre-master values of the next frame. */
+  private preMasterRequests: ((reply: PreMasterValues) => void)[] = [];
   /** Frame time (ms) and Grand Master x Blackout factor: set by the pipeline before each frame. */
   frameT = 0;
   scale = 1;
@@ -743,6 +754,17 @@ export class PlaybackEngine {
    * Set the global tempo (see `TempoClock`). `beatPhase` (0..1) also puts the beat counter on
    * that phase of the current beat; omit it to keep the running phase (a restart passes it).
    */
+  /**
+   * Ask for the merged values **before the masters**: cuelists (as if every cuelist master were
+   * full), programmer and parked values, without Grand Master and Blackout, so the answer is
+   * exact whatever the masters are (including 0). It is answered once, during the next frame,
+   * after the commands queued before this call have been applied. Computed only on request:
+   * frames without a request do no extra work and allocate nothing.
+   */
+  requestPreMaster(reply: (values: PreMasterValues) => void): void {
+    this.preMasterRequests.push(reply);
+  }
+
   setTempo(bpm: number, beatPhase?: number): void {
     this.queue.push({ kind: 'tempo', bpm, beatPhase });
   }
@@ -1218,6 +1240,7 @@ export class PlaybackEngine {
 
   /** Stage `masters`: Grand Master x Blackout scale every intensity slot; publish values. */
   stageMasters(): void {
+    if (this.preMasterRequests.length > 0) this.answerPreMaster();
     if (!this.computeFrame) return;
     const scale = this.scale;
     if (scale !== 1) {
@@ -1228,6 +1251,40 @@ export class PlaybackEngine {
       }
     }
     this.published.set(this.cur);
+  }
+
+  /**
+   * Merge this frame once more into scratch arrays with every cuelist master at full, up to and
+   * including the parked stage, and hand copies to the waiting callers. It runs at the frame's
+   * own time, so transitions and effects evaluate exactly as in the frame itself, and it leaves
+   * the frame's arrays and masters as they were.
+   */
+  private answerPreMaster(): void {
+    const requests = this.preMasterRequests;
+    this.preMasterRequests = [];
+    const { layer, cur, mergePrio, computeFrame, cuelists } = this;
+    const masters = cuelists.map((rt) => rt.master);
+    let merged: Float32Array;
+    try {
+      for (const rt of cuelists) rt.master = 1;
+      this.layer = Float32Array.from(this.defaults);
+      this.cur = new Float32Array(cur.length);
+      this.mergePrio = new Int32Array(mergePrio.length).fill(NO_PRIORITY);
+      this.computeFrame = true;
+      this.stageCuelists();
+      this.stageProgrammer();
+      this.stageParked();
+      merged = this.cur.slice(0, this.slotCount);
+    } finally {
+      cuelists.forEach((rt, i) => (rt.master = masters[i]!));
+      this.layer = layer;
+      this.cur = cur;
+      this.mergePrio = mergePrio;
+      this.computeFrame = computeFrame;
+    }
+    for (const reply of requests) {
+      reply({ values: merged.slice(), programVersion: this.programVersion });
+    }
   }
 
   /** Stage `virtualDimmer`: `scaledBy` slots are multiplied by their virtual dimmer. */

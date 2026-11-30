@@ -1,3 +1,4 @@
+import type { PreMasterValues } from './playback.js';
 import { Worker } from 'node:worker_threads';
 import type { CuelistRuntimeState, PlaybackProgram, ProgramEffect, SlotValues } from '@beacon/core';
 import { remapEffect, validateEffect } from './effects.js';
@@ -124,6 +125,9 @@ export class EngineHost extends TypedEmitter<EngineEvents> {
   /** Parked values by slot index of `program`. */
   private parked = new Map<number, number>();
   private slotView: Float32Array | null = null;
+  /** `readPreMasterValues` calls waiting for the worker, by request id. */
+  private readonly preMasterWaiting = new Map<number, (reply: PreMasterValues | null) => void>();
+  private nextRequestId = 0;
   /** Programmer effects, compiled against `program`. */
   private programmerEffects: ProgramEffect[] = [];
   /** Global tempo: `bpm` as set/reported, `beatPhase` as of the last worker report. */
@@ -216,6 +220,7 @@ export class EngineHost extends TypedEmitter<EngineEvents> {
 
     const worker = this.worker;
     this.worker = null;
+    this.dropPreMasterRequests();
     if (worker) {
       const exited = new Promise<void>((resolve) => {
         worker.once('exit', () => {
@@ -553,6 +558,36 @@ export class EngineHost extends TypedEmitter<EngineEvents> {
     return this.slotView;
   }
 
+  /**
+   * The merged per-slot values **before the masters** (see
+   * `PlaybackEngine.requestPreMaster`): cuelists with their masters at full, programmer and
+   * parked values, no Grand Master or Blackout, indexed like the slots of `programVersion`. A
+   * copy, computed by the worker on its next frame after the commands sent before this call.
+   * Resolves `null` when the worker is not running, dies, or does not answer within
+   * `timeoutMs`.
+   */
+  readPreMasterValues(timeoutMs = 1000): Promise<PreMasterValues | null> {
+    if (!this.isRunning) return Promise.resolve(null);
+    const requestId = ++this.nextRequestId;
+    return new Promise((resolve) => {
+      const done = (reply: PreMasterValues | null): void => {
+        clearTimeout(timer);
+        this.preMasterWaiting.delete(requestId);
+        resolve(reply);
+      };
+      const timer = setTimeout(() => {
+        done(null);
+      }, timeoutMs);
+      this.preMasterWaiting.set(requestId, done);
+      this.send({ type: 'readPreMaster', requestId });
+    });
+  }
+
+  /** The worker is gone: nobody will answer. */
+  private dropPreMasterRequests(): void {
+    for (const done of [...this.preMasterWaiting.values()]) done(null);
+  }
+
   /** Re-index the programmer/parked mirrors from one program's slots to another's, by key. */
   private remapMirror(from: PlaybackProgram, to: PlaybackProgram): void {
     const indexByKey = new Map<string, number>();
@@ -804,6 +839,12 @@ export class EngineHost extends TypedEmitter<EngineEvents> {
           programVersion: message.programVersion,
         });
         break;
+      case 'preMaster':
+        this.preMasterWaiting.get(message.requestId)?.({
+          values: message.values,
+          programVersion: message.programVersion,
+        });
+        break;
       case 'error':
         this.emit('error', { message: message.message, fatal: message.fatal });
         break;
@@ -857,6 +898,7 @@ export class EngineHost extends TypedEmitter<EngineEvents> {
     const worker = this.worker;
     this.worker = null;
     this.workerReady = false;
+    this.dropPreMasterRequests();
     worker?.terminate().catch(() => undefined);
 
     if (this.hostState === 'starting') {

@@ -1,4 +1,5 @@
 import type { CueRecord, CuelistRecord, Preset, PresetCategory } from '@beacon/core';
+import { randomUUID } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createToken, disposeAll } from './helpers.js';
 import { addFixtures, harness, rgbwPar } from './rig-helpers.js';
@@ -21,6 +22,40 @@ const select = (h: Harness, fixtureIds: string[]) => h.ok('selection.set', { fix
 type Recorded = { preset: Preset; created: boolean };
 const fromOutput = (h: Harness, body: Record<string, unknown>) =>
   h.ok<Recorded>('preset.recordFromOutput', body);
+
+/** A cuelist with zero-fade cues (values, then extra cue fields), running its first cue. */
+async function playing(
+  h: Harness,
+  name: string,
+  cues: Record<string, unknown>[],
+): Promise<{ list: CuelistRecord; cues: CueRecord[] }> {
+  const made = await cuelist(h, name, cues);
+  await h.ok('cuelist.go', { cuelistId: made.list.id });
+  await sleep(120);
+  return made;
+}
+
+async function cuelist(
+  h: Harness,
+  name: string,
+  cues: Record<string, unknown>[],
+  options: Record<string, unknown> = {},
+  cueFields: Record<string, unknown>[] = [],
+): Promise<{ list: CuelistRecord; cues: CueRecord[] }> {
+  const list = await h.ok<CuelistRecord>('cuelist.create', { name, ...options });
+  const made: CueRecord[] = [];
+  for (const [i, values] of cues.entries()) {
+    made.push(
+      await h.ok<CueRecord>('cue.create', {
+        cuelistId: list.id,
+        timing: { fadeSec: 0 },
+        values,
+        ...cueFields[i],
+      }),
+    );
+  }
+  return { list, cues: made };
+}
 
 describe('preset.recordFromOutput', () => {
   it('records the intensity just set on a selected fixture (regression: no intensity values)', async () => {
@@ -137,23 +172,53 @@ describe('preset.recordFromOutput', () => {
     expect(out.preset.values.byFixture[ids[0] as never]).toEqual({ Dimmer: raw(1) });
   });
 
-  it('refuses to read an intensity under a master at zero unless a cue gives the level', async () => {
+  it('records exactly with two overlapping cuelists at different masters', async () => {
     const { h, ids } = await rig();
-    await select(h, [ids[0] as string]);
-    await h.ok('master.grand.set', { level: 0 });
+    const [a, b] = ids as [string, string];
+    const main = await playing(h, 'Main', [{ [a]: { Dimmer: raw(0.9) } }]);
+    const over = await playing(h, 'Over', [
+      { [a]: { Dimmer: raw(0.4) }, [b]: { Dimmer: raw(0.6) } },
+    ]);
+    await h.ok('cuelist.setMaster', { cuelistId: main.list.id, level: 0.2 });
+    await h.ok('cuelist.setMaster', { cuelistId: over.list.id, level: 0.7 });
     await sleep(80);
-    // The Live layer's own level is known, so it still records.
+    const out = await fromOutput(h, { category: 'Intensity', fixtureIds: [a, b] });
+    // Merged with every cuelist master at full: the highest level takes the shared fixture.
+    expect(out.preset.values.byFixture).toEqual({
+      [a]: { Dimmer: raw(0.9) },
+      [b]: { Dimmer: raw(0.6) },
+    });
+  });
+
+  it('records exactly with the Grand Master at 0, a cuelist master at 0 and in Blackout', async () => {
+    const { h, ids } = await rig();
+    const [a, b, c] = ids as [string, string, string];
+    const main = await playing(h, 'Main', [{ [a]: { Dimmer: raw(0.55) } }]);
+    await h.ok('cuelist.setMaster', { cuelistId: main.list.id, level: 0 });
+    await h.ok('master.grand.set', { level: 0 });
+    await h.ok('master.blackout.toggle', { on: true });
+    await select(h, [b]);
     await h.ok('programmer.setIntensity', { level: 0.4 });
     await sleep(80);
-    const live = await fromOutput(h, { category: 'Intensity', source: 'selected' });
-    expect(live.preset.values.byFixture[ids[0] as never]).toEqual({ Dimmer: raw(0.4) });
-    // Nothing known for the other fixtures: conflict instead of a silent zero.
-    const res = await h.run('preset.recordFromOutput', {
-      category: 'Intensity',
-      source: 'selected',
-      fixtureIds: [ids[1]],
+    const out = await fromOutput(h, { category: 'Intensity', fixtureIds: [a, b, c] });
+    expect(out.preset.values.byFixture).toEqual({
+      [a]: { Dimmer: raw(0.55) },
+      [b]: { Dimmer: raw(0.4) },
+      [c]: { Dimmer: raw(0) },
     });
-    expect(res.status).toBe(409);
+  });
+
+  it('records parked values over the cue and the Live layer', async () => {
+    const { h, ids } = await rig();
+    const [a] = ids as [string];
+    await playing(h, 'Main', [{ [a]: { Dimmer: raw(0.9) } }]);
+    await select(h, [a]);
+    await h.ok('programmer.setIntensity', { level: 0.5 });
+    await h.ok('fixture.park', { fixtureIds: [a], values: { Dimmer: raw(0.15) } });
+    await h.ok('master.grand.set', { level: 0 });
+    await sleep(80);
+    const out = await fromOutput(h, { category: 'Intensity', source: 'selected' });
+    expect(out.preset.values.byFixture).toEqual({ [a]: { Dimmer: raw(0.15) } });
   });
 
   it('stores per profile with global and overwrites a slot with its number', async () => {
@@ -180,6 +245,171 @@ describe('preset.recordFromOutput', () => {
       { cookie: h.operator.cookie },
     );
     expect(res.status).toBe(403);
+  });
+});
+
+describe('preset.recordFromOutput from a cue', () => {
+  const tracking = { mode: 'tracking' };
+
+  it('records what the cue sets and what it tracks from several cues back, not running', async () => {
+    const { h, ids } = await rig();
+    const [a, b, c] = ids as [string, string, string];
+    const { cues } = await cuelist(
+      h,
+      'Worship Set',
+      [
+        { [a]: { Dimmer: raw(0.8), ColorAdd_R: raw(1) } },
+        { [b]: { Dimmer: raw(0.3) } },
+        { [b]: { ColorAdd_G: raw(0.5) } },
+        { [a]: { ColorAdd_R: raw(0.2) } },
+        { [c]: { Dimmer: raw(1) } },
+      ],
+      {},
+      [{}, tracking, tracking, tracking, tracking],
+    );
+    // Live, parked values and masters have no part in a cue's values.
+    await select(h, [a]);
+    await h.ok('programmer.setIntensity', { level: 0.11 });
+    await h.ok('fixture.park', { fixtureIds: [b], values: { Dimmer: raw(0.99) } });
+    await h.ok('master.grand.set', { level: 0 });
+
+    const out = await fromOutput(h, { category: 'All', source: 'all', cueId: cues[3]?.id });
+    expect(out.preset.values.byFixture).toEqual({
+      [a]: { Dimmer: raw(0.8), ColorAdd_R: raw(0.2) },
+      [b]: { Dimmer: raw(0.3), ColorAdd_G: raw(0.5) },
+    });
+    // Only the ticked types of the chosen fixtures.
+    const dim = await fromOutput(h, {
+      category: 'Intensity',
+      fixtureIds: [b, c],
+      cueId: cues[3]?.id,
+    });
+    expect(dim.preset.values.byFixture).toEqual({ [b]: { Dimmer: raw(0.3) } });
+  });
+
+  it('reads the cue it is given while another cue is running', async () => {
+    const { h, ids } = await rig();
+    const [a] = ids as [string];
+    const { cues } = await playing(h, 'Main', [
+      { [a]: { Dimmer: raw(0.25) } },
+      { [a]: { Dimmer: raw(0.75) } },
+    ]);
+    const out = await fromOutput(h, {
+      category: 'Intensity',
+      fixtureIds: [a],
+      cueId: cues[1]?.id,
+    });
+    expect(out.preset.values.byFixture).toEqual({ [a]: { Dimmer: raw(0.75) } });
+  });
+
+  it('stops tracking at a blocked cue and leaves released fixtures out', async () => {
+    const { h, ids } = await rig();
+    const [a, b] = ids as [string, string];
+    const { cues } = await cuelist(
+      h,
+      'Main',
+      [{ [a]: { Dimmer: raw(0.8) } }, { [b]: { Dimmer: raw(0.3) } }, {}],
+      { unrecordedFixtures: 'release' },
+      [{}, { mode: 'blocked' }, tracking],
+    );
+    const out = await fromOutput(h, {
+      category: 'Intensity',
+      source: 'all',
+      cueId: cues[2]?.id,
+    });
+    expect(out.preset.values.byFixture).toEqual({ [b]: { Dimmer: raw(0.3) } });
+    const none = await h.run('preset.recordFromOutput', {
+      category: 'Intensity',
+      fixtureIds: [a],
+      cueId: cues[2]?.id,
+    });
+    expect(none.status).toBe(409);
+  });
+
+  it('keeps the values a holding cuelist carries into a blocked cue', async () => {
+    const { h, ids } = await rig();
+    const [a, b] = ids as [string, string];
+    const { cues } = await cuelist(
+      h,
+      'Main',
+      [{ [a]: { Dimmer: raw(0.8) } }, { [b]: { Dimmer: raw(0.3) } }],
+      { unrecordedFixtures: 'hold' },
+    );
+    const out = await fromOutput(h, {
+      category: 'Intensity',
+      source: 'all',
+      cueId: cues[1]?.id,
+    });
+    expect(out.preset.values.byFixture).toEqual({
+      [a]: { Dimmer: raw(0.8) },
+      [b]: { Dimmer: raw(0.3) },
+    });
+  });
+
+  it('resolves preset references and colors to what the cue puts out', async () => {
+    const { h, ids } = await rig();
+    const [a, b] = ids as [string, string];
+    const warm = await h.ok<Recorded>('preset.record', {
+      category: 'Color',
+      values: { byFixture: { [a]: { ColorAdd_R: raw(1), ColorAdd_G: raw(0.4) } } },
+    });
+    const { cues } = await cuelist(
+      h,
+      'Main',
+      [
+        {
+          [a]: { Preset_Color: { kind: 'preset', presetId: warm.preset.id } },
+          [b]: { Color: { kind: 'color', color: { r: 0, g: 0, b: 1 } } },
+        },
+        {},
+      ],
+      {},
+      [{}, tracking],
+    );
+    const out = await fromOutput(h, { category: 'Color', source: 'all', cueId: cues[1]?.id });
+    const byFixture = out.preset.values.byFixture as Record<string, Record<string, unknown>>;
+    expect(byFixture[a]).toEqual({ ColorAdd_R: raw(1), ColorAdd_G: raw(0.4) });
+    expect(byFixture[b]?.['ColorAdd_B']).toEqual(raw(1));
+    expect(byFixture[b]?.['ColorAdd_R']).toEqual(raw(0));
+    expect(Object.keys(byFixture)).toEqual([a, b]);
+  });
+
+  it('stores the effects the cue runs only when asked, not the Live ones', async () => {
+    const { h, ids } = await rig();
+    const [a] = ids as [string];
+    const wave = (id: string, name: string) => ({
+      id,
+      name,
+      targets: { fixtureIds: [a] },
+      kind: 'waveform',
+      attributes: ['Dimmer'],
+      waveform: 'sine',
+      rate: { mode: 'hz', hz: 1 },
+      size: 0.5,
+    });
+    const own = randomUUID();
+    const live = randomUUID();
+    const { cues } = await cuelist(h, 'Main', [{ [a]: { Dimmer: raw(0.5) } }, {}], {}, [
+      { effects: [wave(own, 'Cue wave')] },
+      tracking,
+    ]);
+    await h.ok('programmer.setEffect', { effect: wave(live, 'Live wave') });
+    const body = { category: 'Intensity', fixtureIds: [a], cueId: cues[1]?.id };
+    expect((await fromOutput(h, body)).preset.effects).toBeUndefined();
+    const fx = await fromOutput(h, { ...body, includeEffects: true });
+    expect(fx.preset.effects?.map((e) => [e.id, e.name])).toEqual([[own, 'Cue wave']]);
+  });
+
+  it('needs a cue that exists and the permission to record', async () => {
+    const { h, ids } = await rig();
+    const { cues } = await cuelist(h, 'Main', [{ [ids[0] as string]: { Dimmer: raw(1) } }]);
+    const body = { category: 'Intensity', source: 'all', cueId: cues[0]?.id };
+    expect(
+      (await h.run('preset.recordFromOutput', body, { cookie: h.operator.cookie })).status,
+    ).toBe(403);
+    expect((await h.run('preset.recordFromOutput', { ...body, cueId: randomUUID() })).status).toBe(
+      404,
+    );
   });
 });
 

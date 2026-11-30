@@ -385,7 +385,7 @@ test.describe('tile menus', () => {
     await expect(menu.getByRole('menuitem')).toHaveText([
       'Apply',
       'Edit…F2',
-      'Update from live output…',
+      'Update from current values…',
       'Duplicate',
       'Delete…',
     ]);
