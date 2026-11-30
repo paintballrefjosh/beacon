@@ -50,7 +50,6 @@ Work through these in order. Items that don't touch the same code can run in par
       item is now **Update from current values...**; `preset.recordFromOutput` (and its MCP tool)
       takes an optional `cueId`
 
-
 ## Released in 0.0.12
 
 - [x] **Patch page: selecting and deselecting** (§10.2): the selection bar of the Patch grid

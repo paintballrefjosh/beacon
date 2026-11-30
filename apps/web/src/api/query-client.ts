@@ -53,7 +53,7 @@ export function setPushedData<T>(
 ): void {
   // Cancelling takes effect at once; the promise only says when the old request has let go.
   void queryClient.cancelQueries({ queryKey, exact: true });
-  queryClient.setQueryData<T>(queryKey, data as T);
+  queryClient.setQueryData<T>(queryKey, data);
 }
 
 /** A query cache for the app (the workspace and the phone remote each make one). */
