@@ -16,10 +16,12 @@ import type {
   ProgrammerBuffer,
   Role,
 } from '@beacon/core';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
+import type { QueryClient } from '@tanstack/react-query';
 import { render } from '@testing-library/react';
 import type { RenderResult } from '@testing-library/react';
 import type { ReactElement } from 'react';
+import { createQueryClient } from '../src/api/query-client.js';
 import { AuthProvider, useAuth } from '../src/api/session.js';
 import { ToastProvider } from '../src/ui/toast.js';
 import { FakeSocket, makeMe } from './helpers.js';
@@ -382,7 +384,14 @@ function Gate({ children }: { children: ReactElement }) {
 /** Render `ui` as a signed-in user of `role` against a FakeProgram (default: admin). */
 export function renderProgram(
   ui: ReactElement,
-  options: { program: FakeProgram; role?: Role; layoutLocked?: boolean; without?: string[] },
+  options: {
+    program: FakeProgram;
+    role?: Role;
+    layoutLocked?: boolean;
+    without?: string[];
+    /** The app's own cache settings instead of the quick test ones. */
+    queryClient?: QueryClient;
+  },
 ): RenderResult & { queryClient: QueryClient; socket: FakeSocket } {
   const role = options.role ?? 'admin';
   const client = options.program.client();
@@ -396,9 +405,9 @@ export function renderProgram(
     ...(options.layoutLocked ? { layoutLocked: true } : {}),
   };
   (client as unknown as { me: () => Promise<unknown> }).me = () => Promise.resolve(me);
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false, gcTime: 0 }, mutations: { retry: false } },
-  });
+  const queryClient =
+    options.queryClient ??
+    createQueryClient({ queries: { retry: false, gcTime: 0 }, mutations: { retry: false } });
   const socket = new FakeSocket();
   const result = render(
     <QueryClientProvider client={queryClient}>

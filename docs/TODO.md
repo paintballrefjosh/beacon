@@ -15,7 +15,11 @@ Work through these in order. Items that don't touch the same code can run in par
 
 ## Done, not released yet
 
-_Nothing yet._
+- [x] **AI Review timing problem found and fixed** (§9.6): a request already on its way when a change
+      arrived could be kept as current (a cuelist still loading for the first time, or hidden while it
+      was refetched), because TanStack Query reuses or ignores such a request and then clears the
+      "stale" mark. The app's query cache now cancels those before refetching, for every panel; the
+      AI Review panel's extra refetch is gone
 
 ## Released in 0.0.12
 
@@ -211,8 +215,6 @@ All Faster programming items are done (see "Done, not released yet").
 
 ## Open questions
 
-- [ ] AI Review panel: it refetches a cuelist once when it loads without a cue the AI just recorded.
-      This is a workaround; the underlying timing problem was not found. Keep, or track it down?
 - [ ] Cue Edit dialog: should double-click on a horizontal strip card open the Edit dialog instead of
       the Cue Editor panel?
 - [ ] Cue Edit dialog: the Contents and Effects tabs change the cue as you edit (Cancel doesn't undo

@@ -1010,6 +1010,11 @@ when; the change is pushed as `settings` events (`showLock`, `showLockedBy`).
   shows a toast: *"Sarah updated Cue 5 in Worship Set"* / *"AI assistant recorded Cue 12"*. Each
   `show.changes` event carries the actor and affected entity IDs. The UI compares these against the
   entities shown in the open panels.
+- **No stale answers:** a change event (and the refetch after one's own command or after a
+  reconnect) also supersedes requests already on their way. A request sent before the change that
+  is still loading for the first time, or whose panel is no longer on screen, is cancelled so the
+  data is asked for again; its old answer is never kept as current. Every panel gets this from the
+  shared query cache (`api/query-client.ts`).
 - **Revisit later:** tune this behaviour, e.g. grouping or throttling bursts of changes,
   per-user notification preferences, highlighting changed cells, soft "someone else is editing this
   cue" presence indicators, and whether conflicting edits should prompt instead of silently winning.

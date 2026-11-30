@@ -1,7 +1,8 @@
 import type { BeaconClient, BeaconSocket } from '@beacon/client';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+import { createQueryClient } from '../api/query-client.js';
 import { AuthProvider, useAuth } from '../api/session.js';
 import { errorMessage } from '../lib/errors.js';
 import { LoginScreen } from '../screens/login-screen.js';
@@ -63,11 +64,9 @@ export function RemoteApp({ client, createSocket }: RemoteAppProps) {
   useEffect(() => installRemoteMeta(), []);
   const queryClient = useMemo(
     () =>
-      new QueryClient({
-        defaultOptions: {
-          queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 5_000 },
-          mutations: { retry: false },
-        },
+      createQueryClient({
+        queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 5_000 },
+        mutations: { retry: false },
       }),
     [],
   );
