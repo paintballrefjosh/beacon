@@ -29,7 +29,7 @@ export type LayoutSpec = readonly PanelPlacement[];
  * Default layouts per role. They are code for now; SPEC §10.1 has Admins publish defaults on
  * the server later, which replaces `layoutForRole`'s source but not its shape.
  *
- * Operator: the Service panel only. Programmer: working views. Admin: working views plus the
+ * Operator: the Service panel only. Editor: working views. Admin: working views plus the
  * output tools. Setup and administration screens (output settings, control surfaces, users, ...)
  * are not panels: they open from the menu bar.
  */

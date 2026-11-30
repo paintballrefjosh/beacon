@@ -3,6 +3,7 @@ import type { ArtnetAssign, ArtnetPortKey, ArtnetSnapshot } from '@beacon/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef } from 'react';
 import { queryKeys } from '../lib/changes.js';
+import { setPushedData } from './query-client.js';
 import { useClient, useTopic } from './session.js';
 
 export const artnetKeys = {
@@ -28,7 +29,7 @@ export function useArtnetDevices() {
   });
   useTopic('artnet', (snapshot) => {
     receivedAt.current = Date.now();
-    queryClient.setQueryData<ArtnetSnapshot>(artnetKeys.devices, snapshot);
+    setPushedData<ArtnetSnapshot>(queryClient, artnetKeys.devices, snapshot);
   });
   return { ...query, receivedAt: receivedAt.current };
 }

@@ -1,7 +1,8 @@
 import type { BeaconClient, BeaconSocket } from '@beacon/client';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+import { createQueryClient } from './api/query-client.js';
 import { AuthProvider, useAuth } from './api/session.js';
 import { errorMessage } from './lib/errors.js';
 import { LoginScreen } from './screens/login-screen.js';
@@ -55,11 +56,9 @@ function Screens({ layoutStore }: { layoutStore: LayoutStore | undefined }) {
 export function App({ client, createSocket, layoutStore }: AppProps) {
   const queryClient = useMemo(
     () =>
-      new QueryClient({
-        defaultOptions: {
-          queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 5_000 },
-          mutations: { retry: false },
-        },
+      createQueryClient({
+        queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 5_000 },
+        mutations: { retry: false },
       }),
     [],
   );

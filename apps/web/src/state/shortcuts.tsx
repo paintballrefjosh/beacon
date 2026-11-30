@@ -26,8 +26,8 @@ import type { ShortcutAction, ShortcutBindings, ShortcutDefinition } from './sho
 
 /**
  * Global keyboard shortcuts. Which key does what comes from the shortcut registry
- * (`shortcut-registry.ts`; defaults Space = GO, Shift+Space = Back, Esc = clear selection,
- * rebindable per user in the Shortcuts dialog). The safety rules do not depend on the binding:
+ * (`shortcut-registry.ts`; defaults Space = GO, Shift+Space = Back, P = Pause / resume, Esc =
+ * clear selection, rebindable per user in the Shortcuts dialog). The safety rules do not depend on the binding:
  * a shortcut never fires while typing, while a button, slider or other widget has focus and
  * the key is one that widget uses (Space, Enter, arrows), while a dialog or menu is open, or
  * for a held-down (repeating) key.

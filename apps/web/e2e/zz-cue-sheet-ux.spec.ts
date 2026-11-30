@@ -356,8 +356,13 @@ test('Cue Sheet: double-click edit, layouts, progress, column help and colors', 
   await expect.poll(() => fillRatio(card(2)), { timeout: 10_000 }).toBeGreaterThan(0.95);
   await shot(page, 'horizontal-faded');
 
-  // Double-click opens the Cue Editor for that cue.
+  // Double-click opens the cue's Edit dialog; the Cue Editor is in the right-click menu.
   await card(6).dblclick();
+  const edit = page.getByRole('dialog', { name: /^Edit cue 6/ });
+  await expect(edit).toBeVisible();
+  await edit.getByRole('button', { name: 'Cancel' }).click();
+  await card(6).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Open in Cue Editor' }).click();
   await expect(page.getByRole('tab', { name: /^Cue Editor/ })).toBeVisible();
   await expect(page.getByRole('heading', { name: /Cue 6 / })).toBeVisible();
   await dockTab(page, 'Worship Set').click();

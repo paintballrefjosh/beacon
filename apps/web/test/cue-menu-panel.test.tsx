@@ -85,6 +85,7 @@ describe('Cue context menu', () => {
         .map((el) => el.getAttribute('data-id')),
     ).toEqual([
       'edit',
+      'openEditor',
       'copy',
       'cut',
       'paste',

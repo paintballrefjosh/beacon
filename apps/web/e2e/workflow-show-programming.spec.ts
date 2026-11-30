@@ -256,6 +256,8 @@ test('programs a cuelist: create, add cues, edit timing and mode, see tracked va
   // Trigger: cue 3 follows after 2 s.
   const cue3 = page.locator('[role="row"][data-number="3"]');
   await cue3.getByRole('combobox', { name: 'Trigger of cue 3' }).selectOption('follow');
+  // The cell is editable once the new trigger is saved; before that a double-click opens the cue.
+  await expect(cue3.locator('[data-col="wait"]')).not.toHaveText('—');
   await cue3.locator('[data-col="wait"]').dblclick();
   await page.getByRole('textbox', { name: /Edit Time of cue 3/ }).fill('2');
   await page.keyboard.press('Enter');

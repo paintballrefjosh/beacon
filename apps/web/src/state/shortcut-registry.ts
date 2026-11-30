@@ -71,7 +71,7 @@ export const SHORTCUT_DEFINITIONS: readonly ShortcutDefinition[] = [
     action: 'pause',
     labelKey: 'shortcuts.actions.pause',
     hintKey: 'shortcuts.hints.pause',
-    defaults: [],
+    defaults: ['P'],
     scope: 'global',
   },
   {
@@ -372,10 +372,21 @@ export function parseOverrides(text: string | null): Overrides {
   }
 }
 
+/**
+ * The effective bindings. A key the user chose beats another action's default: someone who had
+ * bound P to something else before Pause got P as its default keeps their key, and Pause stays
+ * unbound for them instead of two actions sharing it.
+ */
 export function resolveBindings(overrides: Overrides): ShortcutBindings {
+  const chosen = new Set(
+    Object.values(overrides)
+      .flat()
+      .map((binding) => comparable(binding)),
+  );
   const entries = SHORTCUT_ACTIONS.map((action) => [
     action,
-    overrides[action] ?? shortcutDefinition(action).defaults,
+    overrides[action] ??
+      shortcutDefinition(action).defaults.filter((binding) => !chosen.has(comparable(binding))),
   ]);
   return Object.freeze(Object.fromEntries(entries) as Record<ShortcutAction, readonly string[]>);
 }

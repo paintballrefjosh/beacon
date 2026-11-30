@@ -1,20 +1,30 @@
 import { cueUpdate } from '@beacon/core';
 import type { CommandRawInput, CueRecord, CueTrigger, CuelistTimecode } from '@beacon/core';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { cueUpdateEffects } from '../api/effects-contract.js';
 import { useCuelist, useProgramRun } from '../api/program.js';
 import { reviewOf } from '../api/review-model.js';
 import { formatDateTime } from '../i18n/format.js';
 import { formatSeconds, parseCueNumber, parseSeconds, triggerWait } from '../lib/cue-format.js';
 import { errorMessage } from '../lib/errors.js';
+import {
+  NO_STAGED_CONTENTS,
+  contentsConflicts,
+  stageEffects,
+  stageValues,
+  stagedContentsInput,
+  withStagedContents,
+  withoutSaved,
+} from '../lib/cue-staged.js';
+import type { StagedContents } from '../lib/cue-staged.js';
 import { cueEffectRows } from '../lib/fx-resolve.js';
 import { timecodeProblem } from '../lib/timecode.js';
 import { Button } from '../ui/button.js';
 import controls from '../ui/controls.module.css';
-import { Modal } from '../ui/dialog.js';
+import { ConfirmDialog, Modal } from '../ui/dialog.js';
 import { Field } from '../ui/field.js';
+import { useToast } from '../ui/toast.js';
 import { CueEffects } from './cue-effects.js';
 import { CueValuesEditor } from './cue-values-editor.js';
 import styles from './cue-edit-dialog.module.css';
@@ -27,7 +37,7 @@ const TABS: readonly Tab[] = ['general', 'timing', 'contents', 'effects'];
 type TriggerKind = CueTrigger['kind'];
 type Curve = 'linear' | 'ease' | 'snap';
 
-/** The cue properties the dialog stages; Apply / OK write what changed in one `cue.update`. */
+/** The General and Timing fields of a cue, as typed. */
 interface Draft {
   number: string;
   name: string;
@@ -58,6 +68,66 @@ function draftOf(cue: CueRecord): Draft {
     link: cue.link?.cueId ?? '',
     loop: cue.link?.loopCount === undefined ? '' : String(cue.link.loopCount),
   };
+}
+
+/** The fields the user changed and has not saved, and what each held when first touched. */
+interface DraftEdits {
+  values: Partial<Draft>;
+  was: Partial<Draft>;
+}
+
+const NO_EDITS: DraftEdits = { values: {}, was: {} };
+
+/** Fields that mean something only together: touching one stages its whole group. */
+const FIELD_GROUPS: readonly (readonly (keyof Draft)[])[] = [
+  ['trigger', 'wait', 'frame'],
+  ['link', 'loop'],
+];
+
+const groupOf = (key: keyof Draft): readonly (keyof Draft)[] =>
+  FIELD_GROUPS.find((group) => group.includes(key)) ?? [key];
+
+/** Stage one typed field on top of the saved cue; back to the saved text unstages it. */
+function editDraft(
+  saved: Draft,
+  edits: DraftEdits,
+  key: keyof Draft,
+  value: Draft[keyof Draft],
+): DraftEdits {
+  const values: Record<string, unknown> = { ...edits.values };
+  const was: Record<string, unknown> = { ...edits.was };
+  const group = groupOf(key);
+  for (const field of group) {
+    if (field in values) continue;
+    values[field] = saved[field];
+    was[field] = saved[field];
+  }
+  values[key] = value;
+  if (group.every((field) => values[field] === saved[field])) {
+    for (const field of group) {
+      delete values[field];
+      delete was[field];
+    }
+  }
+  return { values, was };
+}
+
+/** How many staged fields (or groups) somebody else has changed since the user touched them. */
+function draftConflicts(saved: Draft, edits: DraftEdits): number {
+  const changed = (Object.keys(edits.values) as (keyof Draft)[]).filter(
+    (key) => saved[key] !== edits.was[key] && saved[key] !== edits.values[key],
+  );
+  return new Set(changed.map((key) => groupOf(key))).size;
+}
+
+/** What is still staged after `written` was saved: fields typed in since stay. */
+function withoutSavedEdits(edits: DraftEdits, written: DraftEdits): DraftEdits {
+  const keep = (Object.keys(edits.values) as (keyof Draft)[]).filter(
+    (key) => edits.values[key] !== written.values[key],
+  );
+  const pick = (from: Partial<Draft>) =>
+    Object.fromEntries(keep.map((key) => [key, from[key]])) as Partial<Draft>;
+  return { values: pick(edits.values), was: pick(edits.was) };
 }
 
 /** The loop count typed: empty means "once" (`undefined`); otherwise a whole number from 1. */
@@ -95,7 +165,7 @@ function check(draft: Draft, timecode: CuelistTimecode | undefined): Checked {
 
 type UpdateInput = CommandRawInput<typeof cueUpdate>;
 
-/** What differs between the cue as opened (`base`) and the draft, as a `cue.update` input. */
+/** What differs between the saved cue (`base`) and the draft, as a `cue.update` input. */
 function changesOf(base: Draft, draft: Draft, checked: Checked, cueId: string): UpdateInput | null {
   const input: Record<string, unknown> = { cueId };
   let any = false;
@@ -154,65 +224,89 @@ export interface CueEditDialogProps {
   /** Whether the cue may be changed (the `program.edit` permission and Show Lock off). */
   editable: boolean;
   onClose: () => void;
+  /** Focus is about to leave the closed dialog; `preventDefault` to place it yourself. */
+  onCloseAutoFocus?: (event: Event) => void;
 }
 
 /**
  * Edit a cue: every property in one dialog. General (number, name, notes, mode, move in black),
  * Timing (fade time and curve, trigger, wait, timecode, link and loop count), Contents (the
- * fixture values) and Effects. General and Timing are staged: Apply or OK writes what changed in
- * one `cue.update` (one undo step) and Cancel throws it away. Contents and Effects edit the cue
- * as you go, like the Cue Editor panel, and each change is undoable. Read only roles see it all
- * but cannot change anything.
+ * fixture values) and Effects. Every tab is staged: nothing changes the cue (or the stage) until
+ * Apply or OK writes all of it as one `cue.update` (one undo step); Cancel throws it away, and
+ * Esc or a click outside asks first. Only what the user touched is written, on top of the cue as
+ * it is by then. Read only roles see it all but cannot change anything.
  */
 export function CueEditDialog(props: CueEditDialogProps) {
-  const { target, editable, onClose } = props;
-  return target ? (
-    <CueEditModal key={target.cueId} target={target} editable={editable} onClose={onClose} />
-  ) : null;
+  const { target } = props;
+  return target ? <CueEditModal key={target.cueId} {...props} target={target} /> : null;
 }
 
-function CueEditModal(props: { target: CueEditTarget; editable: boolean; onClose: () => void }) {
-  const { target, editable, onClose } = props;
+function CueEditModal(props: CueEditDialogProps & { target: CueEditTarget }) {
+  const { target, editable, onClose, onCloseAutoFocus } = props;
   const { t } = useTranslation();
+  const toast = useToast();
   const run = useProgramRun();
   const cuelist = useCuelist(target.cuelistId);
   const cue = cuelist.data?.cues.find((c) => c.id === target.cueId) ?? null;
   const [tab, setTab] = useState<Tab>('general');
-  const [base, setBase] = useState<Draft | null>(null);
-  const [draft, setDraft] = useState<Draft | null>(null);
+  const [edits, setEdits] = useState<DraftEdits>(NO_EDITS);
+  const [contents, setContents] = useState<StagedContents>(NO_STAGED_CONTENTS);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [liveProblem, setLiveProblem] = useState<string | null>(null);
+  const [tableProblem, setTableProblem] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
 
-  // The draft starts from the cue as it is when the dialog opens; later changes to the cue
-  // (the Contents tab, other users) do not overwrite what is being typed.
-  useEffect(() => {
-    if (cue && base === null) {
-      const start = draftOf(cue);
-      setBase(start);
-      setDraft(start);
-    }
-  }, [cue, base]);
+  // The saved cue as it is now; the draft is the user's staged fields on top of it.
+  const saved = useMemo(() => (cue ? draftOf(cue) : null), [cue]);
+  const draft = useMemo(
+    () => (saved ? { ...saved, ...edits.values } : null),
+    [saved, edits.values],
+  );
+  const timecode = cuelist.data?.timecode;
+  const checked = useMemo(() => (draft ? check(draft, timecode) : null), [draft, timecode]);
+
+  // The cue and its cuelist as they will be once saved: what Contents and Effects show.
+  const mode = draft?.mode;
+  const stagedCue = useMemo(
+    () => (cue && mode ? { ...withStagedContents(cue, contents), mode } : null),
+    [cue, contents, mode],
+  );
+  const stagedCues = useMemo(
+    () =>
+      stagedCue
+        ? (cuelist.data?.cues ?? []).map((c) => (c.id === stagedCue.id ? stagedCue : c))
+        : [],
+    [cuelist.data, stagedCue],
+  );
+
+  const contentsInput = cue ? stagedContentsInput(cue, contents) : {};
+  const fieldsStaged = Object.keys(edits.values).length > 0;
+  const dirty = fieldsStaged || Object.keys(contentsInput).length > 0;
+  const conflicts =
+    cue && saved ? draftConflicts(saved, edits) + contentsConflicts(cue, contents) : 0;
 
   // The cue was deleted (by someone else, or undo) while the dialog was open.
   const gone = cuelist.data !== undefined && cue === null;
+  const lost = useRef(false);
+  if (cue) lost.current = dirty;
   useEffect(() => {
-    if (gone) onClose();
-  }, [gone, onClose]);
+    if (!gone) return;
+    if (lost.current) toast.push({ kind: 'warning', message: t('cueEdit.deleted') });
+    onClose();
+  }, [gone, onClose, toast, t]);
 
-  const timecode = cuelist.data?.timecode;
-  const checked = useMemo(() => (draft ? check(draft, timecode) : null), [draft, timecode]);
   const others = useMemo(
     () => (cuelist.data?.cues ?? []).filter((c) => c.id !== target.cueId),
     [cuelist.data, target.cueId],
   );
   const effectCount = useMemo(
-    () => (cuelist.data && cue ? cueEffectRows(cuelist.data.cues, cue.id).length : 0),
-    [cuelist.data, cue],
+    () => (stagedCue ? cueEffectRows(stagedCues, stagedCue.id).length : 0),
+    [stagedCues, stagedCue],
   );
 
-  const set = <K extends keyof Draft>(key: K, value: Draft[K]) =>
-    setDraft((current) => (current ? { ...current, [key]: value } : current));
+  const set = <K extends keyof Draft>(key: K, value: Draft[K]) => {
+    if (saved) setEdits((current) => editDraft(saved, current, key, value));
+  };
 
   const valid =
     checked !== null &&
@@ -221,24 +315,20 @@ function CueEditModal(props: { target: CueEditTarget; editable: boolean; onClose
     checked.wait !== null &&
     checked.frameProblem === null &&
     checked.loop !== null;
-  const changes =
-    base && draft && checked && valid ? changesOf(base, draft, checked, target.cueId) : null;
 
-  /** Write the staged changes; resolves true when there is nothing left to apply. */
+  /** Write everything staged as one command; resolves true when nothing is left to save. */
   const apply = async (): Promise<boolean> => {
-    if (!editable || !draft || !checked || !valid) return false;
-    if (!changes) return true;
+    if (!editable || !saved || !draft || !checked || !valid) return false;
+    if (!dirty) return true;
+    const fields = changesOf(saved, draft, checked, target.cueId);
+    const input: UpdateInput = { ...fields, ...contentsInput, cueId: target.cueId };
+    const written = { edits, contents };
     setBusy(true);
     setError(null);
     try {
-      await run(cueUpdate, changes);
-      const normalized: Draft = {
-        ...draft,
-        number: checked.number ?? draft.number,
-        name: draft.name.trim(),
-      };
-      setBase(normalized);
-      setDraft(normalized);
+      if (Object.keys(input).length > 1) await run(cueUpdate, input);
+      setEdits((current) => withoutSavedEdits(current, written.edits));
+      setContents((current) => withoutSaved(current, written.contents));
       return true;
     } catch (e) {
       setError(errorMessage(t, e));
@@ -250,6 +340,12 @@ function CueEditModal(props: { target: CueEditTarget; editable: boolean; onClose
 
   const ok = async () => {
     if (await apply()) onClose();
+  };
+
+  /** Esc or a click outside: leave at once, unless there is something to throw away. */
+  const requestClose = () => {
+    if (dirty) setAsking(true);
+    else onClose();
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -274,6 +370,8 @@ function CueEditModal(props: { target: CueEditTarget; editable: boolean; onClose
     name: cue?.name ?? '',
   });
   const ro = !editable;
+  // If editing stops being allowed with changes staged, they are shown and can only be dropped.
+  const closeOnly = ro && !dirty;
   const rate = timecode?.rate;
 
   const tabBar = (
@@ -507,41 +605,34 @@ function CueEditModal(props: { target: CueEditTarget; editable: boolean; onClose
   } else if (tab === 'contents') {
     content = (
       <>
-        <p className={styles.note}>{t(ro ? 'cueEdit.contentsReadOnly' : 'cueEdit.liveNote')}</p>
+        <p className={styles.note}>{t(ro ? 'cueEdit.contentsReadOnly' : 'cueEdit.stagedNote')}</p>
         <div className={styles.contents}>
           <CueValuesEditor
             cuelistId={target.cuelistId}
             cueId={target.cueId}
             canEdit={editable}
-            showEffects={false}
-            problem={liveProblem}
-            onProblem={setLiveProblem}
+            staged={{
+              cue: stagedCue ?? cue,
+              onValues: (patch) => setContents((current) => stageValues(cue, current, patch)),
+            }}
+            problem={tableProblem}
+            onProblem={setTableProblem}
           />
         </div>
       </>
     );
-  } else if (cuelist.data) {
+  } else if (stagedCue) {
     content = (
       <>
-        <p className={styles.note}>{t(ro ? 'cueEdit.contentsReadOnly' : 'cueEdit.liveNote')}</p>
-        {liveProblem ? (
-          <div className={controls.errorBanner} role="alert">
-            {liveProblem}
-          </div>
-        ) : null}
+        <p className={styles.note}>{t(ro ? 'cueEdit.contentsReadOnly' : 'cueEdit.stagedNote')}</p>
         {effectCount === 0 ? (
           <p className={styles.empty}>{t('cueEdit.noEffects')}</p>
         ) : (
           <CueEffects
-            cue={cue}
-            cues={cuelist.data.cues}
+            cue={stagedCue}
+            cues={stagedCues}
             canEdit={editable}
-            onChange={(input) => {
-              setLiveProblem(null);
-              run(cueUpdateEffects, { cueId: cue.id, ...input }).catch((e: unknown) =>
-                setLiveProblem(errorMessage(t, e)),
-              );
-            }}
+            onChange={(change) => setContents((current) => stageEffects(cue, current, change))}
           />
         )}
       </>
@@ -552,28 +643,44 @@ function CueEditModal(props: { target: CueEditTarget; editable: boolean; onClose
     <Modal
       wide
       open
+      {...(onCloseAutoFocus ? { onCloseAutoFocus } : {})}
       onOpenChange={(open) => {
-        if (!open) onClose();
+        if (!open) requestClose();
+      }}
+      // Esc in a cell of the values table only ends that edit.
+      onEscapeKeyDown={(event) => {
+        if (event.target instanceof Element && event.target.closest('[data-cell-editor]')) {
+          event.preventDefault();
+        }
       }}
       title={title}
       description={ro ? t('cueEdit.readOnly') : t('cueEdit.description')}
       footer={
-        ro ? (
+        closeOnly ? (
           <Button size="touch" variant="primary" onClick={onClose}>
             {t('common.close')}
           </Button>
         ) : (
           <>
+            {dirty ? (
+              <span className={styles.unsaved} data-testid="cue-edit-unsaved">
+                {t('cueEdit.unsaved')}
+              </span>
+            ) : null}
             <Button size="touch" onClick={onClose}>
               {t('common.cancel')}
             </Button>
-            <Button size="touch" disabled={busy || !valid || !changes} onClick={() => void apply()}>
+            <Button
+              size="touch"
+              disabled={ro || busy || !valid || !dirty}
+              onClick={() => void apply()}
+            >
               {t('cueEdit.apply')}
             </Button>
             <Button
               size="touch"
               variant="primary"
-              disabled={busy || !valid}
+              disabled={ro || busy || !valid}
               onClick={() => void ok()}
             >
               {t('cueEdit.ok')}
@@ -592,12 +699,31 @@ function CueEditModal(props: { target: CueEditTarget; editable: boolean; onClose
         >
           {content}
         </div>
+        {conflicts > 0 && !busy ? (
+          <p className={tcStyles.warning} role="status" data-testid="cue-edit-conflict">
+            {t('cueEdit.conflict', { count: conflicts })}
+          </p>
+        ) : null}
+        {ro && dirty ? (
+          <p className={tcStyles.warning} role="status">
+            {t('cueEdit.cannotSave')}
+          </p>
+        ) : null}
         {error ? (
           <div className={controls.errorBanner} role="alert">
             {error}
           </div>
         ) : null}
       </div>
+      <ConfirmDialog
+        open={asking}
+        onOpenChange={setAsking}
+        title={t('cueEdit.discardTitle')}
+        message={t('cueEdit.discardMessage')}
+        confirmLabel={t('cueEdit.discard')}
+        danger
+        onConfirm={onClose}
+      />
     </Modal>
   );
 }

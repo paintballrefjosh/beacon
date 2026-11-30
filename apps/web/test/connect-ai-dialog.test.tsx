@@ -69,7 +69,7 @@ describe('Connect an AI assistant dialog', () => {
     });
     const box = await dialog();
     expect(box).toHaveTextContent(/MCP \(Model Context Protocol\)/);
-    expect(box).toHaveTextContent('Programmer (recommended)');
+    expect(box).toHaveTextContent('Editor (recommended)');
 
     expect(within(box).getByLabelText("Beacon's MCP address")).toHaveTextContent(
       'http://beacon.local:8080/mcp',
@@ -92,7 +92,7 @@ describe('Connect an AI assistant dialog', () => {
     expect(box).not.toHaveTextContent(SECRET);
   });
 
-  it('creates a token (Programmer by default) and fills its secret into the snippets', async () => {
+  it('creates a token (Editor by default) and fills its secret into the snippets', async () => {
     const user = userEvent.setup();
     const program = setup();
     renderProgram(<ConnectAiDialog open onOpenChange={() => undefined} origin={ORIGIN} />, {

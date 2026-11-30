@@ -219,8 +219,19 @@ function updateCueIn(s: ProgramSession, input: z.output<typeof cueUpdate.input>)
     draft['values'] = values;
   }
   if (input.effects !== undefined) draft['effects'] = input.effects;
+  if (input.effectsPatch !== undefined) {
+    const removed = new Set<string>(input.effectsPatch.remove);
+    draft['effects'] = current.effects.filter((effect) => !removed.has(effect.id));
+  }
   if (input.stopEffects === null) delete draft['stopEffects'];
   else if (input.stopEffects !== undefined) draft['stopEffects'] = input.stopEffects;
+  if (input.stopEffectsPatch !== undefined) {
+    const stops = new Set(current.stopEffects ?? []);
+    for (const id of input.stopEffectsPatch.remove ?? []) stops.delete(id);
+    for (const id of input.stopEffectsPatch.add ?? []) stops.add(id);
+    if (stops.size > 0) draft['stopEffects'] = [...stops];
+    else delete draft['stopEffects'];
+  }
   if (input.timing !== undefined) draft['timing'] = applyTimingPatch(current.timing, input.timing);
   if (input.trigger !== undefined) {
     assertTriggerValid(requireCuelist(s, current.cuelistId), input.trigger);

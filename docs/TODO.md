@@ -15,6 +15,32 @@ Work through these in order. Items that don't touch the same code can run in par
 
 ## Done, not released yet
 
+- [x] **AI Review timing problem found and fixed** (§9.6): a request already on its way when a change
+      arrived could be kept as current (a cuelist still loading for the first time, or hidden while it
+      was refetched), because TanStack Query reuses or ignores such a request and then clears the
+      "stale" mark. The app's query cache now cancels those before refetching, for every panel; the
+      AI Review panel's extra refetch is gone
+
+- [x] **Pause shortcut** (§5.3): **P** pauses or resumes the cuelist GO acts on; rebindable. Saved
+      shortcut settings that use P for something else keep it
+
+- [x] **Double-click a cue for its Edit dialog** (§10.2): on a strip card (and Enter / F2), and on
+      a part of a table row that is not edited in place; the Cue Editor panel is **Open in Cue
+      Editor** in the cue's right-click menu (and stays in Add panel)
+
+- [x] **Cue Edit dialog stages every tab** (§10.2): Contents and Effects no longer change the cue
+      until Apply or OK, which saves all tabs as one `cue.update` (one undo step); Cancel discards,
+      Esc asks first. Changes made elsewhere meanwhile show in the dialog and only what you touched
+      is written, with a notice when both changed the same setting. `cue.update` gained
+      `effectsPatch` and `stopEffectsPatch`
+
+- [x] **Pause on the Service panel** (§10.2): pauses or resumes the Service cuelist, reads Resume
+      and shows Paused while paused, off when nothing is moving; same permission as GO and Back.
+      GO stays the largest button
+
+- [x] **The "Programmer" role is now "Editor"** (§2.1) everywhere a person sees it; the internal
+      key stays `programmer`, so existing users, tokens and layouts need no migration
+
 - [x] **Art-Net output follows discovery, with per-port universe overrides** (§8.1.1): Beacon polls
       continuously while Art-Net output is in use and unicasts each node port the universe it
       listens to; universes no node listens to are still broadcast; unicast outputs set up by hand
@@ -23,6 +49,7 @@ Work through these in order. Items that don't touch the same code can run in par
       Programming the node (ArtAddress) is removed. New switch in Output Settings, on by default.
       **Upgrade note for the release:** broadcast Art-Net outputs now unicast to discovered nodes;
       receivers that do not answer ArtPoll need a unicast output (or turn the switch off)
+
 - [x] **Preset recording takes the current values, exactly** (§4.6): the Record preset dialog
       follows the edit target and names it. With a cue selected it records the cue's resolved
       values (set, tracked and held; preset references and colors resolved; running or not); with
@@ -226,18 +253,9 @@ All Faster programming items are done (see "Done, not released yet").
 
 ## Open questions
 
-- [ ] AI Review panel: it refetches a cuelist once when it loads without a cue the AI just recorded.
-      This is a workaround; the underlying timing problem was not found. Keep, or track it down?
-- [ ] Cue Edit dialog: should double-click on a horizontal strip card open the Edit dialog instead of
-      the Cue Editor panel?
-- [ ] Cue Edit dialog: the Contents and Effects tabs change the cue as you edit (Cancel doesn't undo
-      them). Stage them with Apply/Cancel like General and Timing instead?
 - [ ] Blind mode: Live can still end up blind (set by the AI assistant, a remote or the API). The
       BLIND banner has a **Go live** button. Auto-switching to live was avoided because it would put
       staged values on stage. Is the button enough?
-- [ ] The "Programmer" role keeps its name (it is a role, not the old programmer layer). Rename it?
-- [ ] Pause: add it to the ProPresenter trigger actions and the Service panel? Give it a keyboard
-      shortcut?
 
 ## Small fixes
 

@@ -36,8 +36,8 @@ API-first, and AI-ready through a built-in MCP server.
 
 | Persona | Description | Primary role |
 |---|---|---|
-| Lighting Director / Engineer | Knows DMX, builds the rig and programs services | Admin or Programmer |
-| Trained volunteer | Knows lighting basics and edits looks week to week | Programmer |
+| Lighting Director / Engineer | Knows DMX, builds the rig and programs services | Admin or Editor |
+| Trained volunteer | Knows lighting basics and edits looks week to week | Editor |
 | Sunday volunteer | Runs the service and presses GO | Operator |
 
 ### 2.1 Roles & Permissions
@@ -45,7 +45,7 @@ API-first, and AI-ready through a built-in MCP server.
 Users have a **name + PIN** (or password) and one role. Admins can toggle individual permissions per
 role. The defaults are below.
 
-| Permission key | Description | Operator | Programmer | Admin |
+| Permission key | Description | Operator | Editor | Admin |
 |---|---|:-:|:-:|:-:|
 | `show.view` | View show data, cues and preview | ✅ | ✅ | ✅ |
 | `playback.run` | GO/Back/Pause/Jump, release, masters, blackout, tempo tap | ✅ | ✅ | ✅ |
@@ -66,7 +66,13 @@ role. The defaults are below.
 | `system.settings` | Server settings, network binding, updates | ❌ | ❌ | ✅ |
 | `show.lock` | Toggle Show Lock (see §11.4) | ✅ | ✅ | ✅ |
 
-"Programmer (open only)" means a Programmer can open/switch shows but not delete or overwrite them.
+"Editor (open only)" means the Editor role can open/switch shows but not delete or overwrite them.
+
+The **Editor** role was called "Programmer" up to 0.0.12. Only the name people see changed: the
+role's key is still `programmer` in the database, the API, token and user records, saved and
+published layouts and exports, so existing users, tokens and layouts keep working without a
+migration. The `programmer.*` permission keys and commands (§5) keep their names too. The Editor
+role is not the **Cue Editor** panel.
 
 ---
 
@@ -301,7 +307,7 @@ Fixture {
   all", "Fit model to stage" and the AI's stage words (`describe_rig`) follow the `stage` objects.
   A `line` has exactly 2 `points` and a `polyline` 2 or more (plan coordinates, rotation 0); their
   size is derived from the points. Commands (all undoable, need `patch.edit` like fixture positions,
-  so Operators and Programmers can see but not change): `room.create`, `room.update`, `room.move`
+  so Operators and Editors can see but not change): `room.create`, `room.update`, `room.move`
   (position and rotation of several objects at once; consecutive drags coalesce into one undo
   step), `room.delete`. Read: `GET /room-objects`, MCP resource `beacon://room`, and `describe_rig`
   includes them. A change emits `show.changes` with entity `roomObject`.
@@ -550,7 +556,9 @@ Cue {
   **GO while paused only resumes** (it does not advance; the next GO does), and Back, Jump and
   Release resume first and then act. Pause does nothing on a cuelist that is neither fading nor
   running. A paused cuelist is marked on its tab, on the running row and in the cue strip, and its
-  Pause button reads Resume. Pause is on the Cuelists panel, the Playback panel, the phone remote,
+  Pause button reads Resume. The keyboard shortcut **P** (rebindable; the same cuelist, permission
+  and Show Lock rules as Space for GO) pauses or resumes it. A user whose saved shortcuts already
+  use P for another action keeps that, and Pause has no key for them until they pick one. Pause is on the Cuelists panel, the Playback panel, the Service panel, the phone remote,
   the MCP (`pause`, `beacon_cuelist_pause`), control-surface bindings and the Companion module. The
   paused state is runtime only: it is lost when the program is reloaded or the worker restarts.
 - **Release** fades the cuelist out over `releaseTimeSec` and restores lower layers. It starts from
@@ -1019,7 +1027,7 @@ description (used for OpenAPI, MCP and surface binding).
 - **Selection & Live values (the `programmer.*` commands):** `selection.set`, `selection.add`, `selection.clear`, `selection.next`,
   `selection.prev`, `programmer.setAttribute`, `programmer.setValues` (merge a whole set of per-fixture values and effects into Live: what pasting into Live does), `programmer.applyPreset`, `programmer.highlight`,
   `programmer.clear`, `programmer.setMode` (live/blind)
-- **Recording:** `cue.record` (the caller's staged values into a cue; used by the AI assistant, which clears its workspace afterwards unless `clearProgrammer: false`), `cue.update`, `cue.pasteValues` (merge per-fixture values and effects into cues in one undo step: what pasting fixture settings does), `cue.delete`, `cue.move`, `cue.setMode`,
+- **Recording:** `cue.record` (the caller's staged values into a cue; used by the AI assistant, which clears its workspace afterwards unless `clearProgrammer: false`), `cue.update` (`valuesPatch`, `effectsPatch` and `stopEffectsPatch` change only the values and effects they name), `cue.pasteValues` (merge per-fixture values and effects into cues in one undo step: what pasting fixture settings does), `cue.delete`, `cue.move`, `cue.setMode`,
   `cue.setTiming`, `cue.setValues` (set or release attribute values of some fixtures inside one cue; the edit target, §5.4), `cue.paste` (several cues added and/or changed in one undo step), `preset.record`, `preset.recordFromOutput` (the current values of Live, before the masters, or of a given cue; selected or all fixtures, chosen value types; §4.6), `preset.update`, `preset.duplicate`, `presetCategory.create` / `.update` / `.reorder` / `.delete` (admin, `show.manage`), `group.record` (and `group.create`, `group.update`, `group.duplicate`, `group.delete` with nested members, `group.iconPlace`, `group.iconMove`, `group.iconRemove`, §4.4), `effect.create`, `effect.update`
 - **Patch:** `fixture.add`, `fixture.patch`, `fixture.unpatch`, `fixture.move`, `fixture.update`,
   `fixture.delete`
@@ -1092,6 +1100,12 @@ when; the change is pushed as `settings` events (`showLock`, `showLockedBy`).
   shows a toast: *"Sarah updated Cue 5 in Worship Set"* / *"AI assistant recorded Cue 12"*. Each
   `show.changes` event carries the actor and affected entity IDs. The UI compares these against the
   entities shown in the open panels.
+- **No stale answers:** a change event (and the refetch after one's own command or after a
+  reconnect) also supersedes requests already on their way. A request sent before the change that
+  is still loading for the first time, or whose panel is no longer on screen, is cancelled so the
+  data is asked for again; its old answer is never kept as current. Every panel gets this from the
+  shared query cache (`api/query-client.ts`). A pushed value that holds a whole answer (the
+  consoles waiting to be set up, Art-Net devices, Live) likewise cancels the request on its way.
 - **Revisit later:** tune this behaviour, e.g. grouping or throttling bursts of changes,
   per-user notification preferences, highlighting changed cells, soft "someone else is editing this
   cue" presence indicators, and whether conflicting edits should prompt instead of silently winning.
@@ -1191,7 +1205,7 @@ when; the change is pushed as `settings` events (`showLock`, `showLockedBy`).
   pop-out window lives on. Other browsers fall back to manual placement.
 - **Theme:** dark by default for booth use, with a dim/"stage-dark" mode and a light mode. Touch-friendly
   hit targets (≥ 44 px) in Operator layouts.
-- **Keyboard:** configurable shortcuts (GO = Space by default in Operator mode).
+- **Keyboard:** configurable shortcuts (GO = Space by default in Operator mode, Pause / resume = P).
 - **Menu bar and Settings window:** screens that are used rarely and never beside other panels
   are not panels. A desktop-style **menu bar** at the left of the top bar (see §10.4) opens them
   in a modal **Settings window**. Panels are for what a person keeps on screen while working. The menu
@@ -1212,9 +1226,9 @@ when; the change is pushed as `settings` events (`showLock`, `showLockedBy`).
 | **Fixture Controls** | Attribute controls for the selected fixtures (with the "Live holds these fixtures" warning, §5.4): intensity (fader, quick levels and a number box that applies on Enter or when it loses focus), color picker (wheel, RGB, swatches), position pad, beam controls; shows the selection and a small "→ Live" / "→ Cue 5" label, and a **Fan...** button (two or more fixtures, §5.4). Faders and the pad nudge with the arrow keys and, for a focused fader, the mouse wheel (§5.4). The controls edit the **edit target** (§5.4): Live, or the one selected cue. It has no Prev/Next, Highlight, Deselect, Live/Blind, Fade, Clear or Record buttons: Clear and Copy are on the Cuelists panel's Live tab. Ctrl+C / Ctrl+V copy and paste the selected fixtures' settings between cues and Live (§5.4). A blind buffer (made by an AI assistant or the API) shows a BLIND banner with **Clear** and **Go live** buttons. The cards (Intensity, Color, Position, Beam) always have the same 2 px border and the same size: a card that holds a value only changes its border color to the accent (no change of width, shape or height, even though its badge and Release button appear). Saved layouts still use the panel id `programmer` |
 | **Groups** | Group pool: one tile per group (number, name, color, the **resolved** fixture count, "Contains N groups" when it holds other groups, and "On plan" when it has an icon). Tap a tile to select the group's fixtures (all of them, depth first in member order, each once); Shift or Ctrl adds them to the selection. There is no Edit tiles button: **right-click a tile** (or long-press on a touch screen, or press the context-menu key / Shift+F10; F2 opens Edit) for the **group menu**, the same menu as the group's icon on the 2D plan: **Select fixtures**, **Edit...**, **Rename...**, **Color...**, **Duplicate**, **Add selected fixtures**, **Remove selected fixtures**, **Show on plan / Remove from plan** (needs `patch.edit`) and **Delete...** (asks first; parent groups lose the member, the fixtures stay). Everything but Select fixtures needs `program.edit`; an unavailable item stays and says why in its tooltip. **Duplicate** (`group.duplicate`, one undo step) makes "<name> copy" with the lowest free number, the same members and color, and no plan icon. **Edit...** opens the group's dialog: name, number, color, an ordered **member list** of fixtures and groups (Move up / Move down buttons, so it works from the keyboard, and Remove), **Add selected fixtures**, an **Add a group** list that offers only groups that would not make a loop (and says why when none can be added), **Show on plan / Remove from plan** (needs `patch.edit`) and Delete (asks first; the fixtures and parent groups stay). Record group makes a group from the selection, in selection order |
 | **Presets** | Preset pools, one tab per category (the show's own: defaults plus any an admin adds; an **Other** tab for presets whose category is gone): tap to apply, Record opens the Record preset dialog (source, value types, name, category, slot). There is no Edit tiles button: right-click a preset (or long-press on a touch screen, or press the context-menu key / Shift+F10) for **Apply** (disabled, with the reason as a tooltip, when no fixtures are selected, several cues are selected or Show Lock keeps the cue as it is), **Edit...** (F2: name, number, delete), **Update from current values...**, **Duplicate** and **Delete** (asks first, shows how many cues use it); each is one undo step, and no menu opens without `program.edit`. With `show.manage`, the **+** after the tabs adds a category, and right-clicking a tab offers Edit (name and families), Move left / right and Delete (asks where its presets go). Each tile previews what the preset holds, in the space of the tile's top row so tiles keep their size: **Color** a swatch of up to four distinct colors as stripes (emitters mixed with the visualizer's primaries, CMY subtracted, a color wheel shows its slot color, at full intensity), **Position** a small square with a dot per pan/tilt target (up to four), **Intensity** a thin level bar (two tones when the fixtures differ, lowest to highest). A mixed preset shows each part, a preset with none of them shows nothing extra, and every part has a text label for screen readers and the tooltip |
-| **Cuelists** | One tab per cuelist plus a **Live** tab (Live shown like a cue, with Clear and Copy: Live never records, copy its values and paste them into a cue, §5.4); each tab has its own settings menu and a running dot (two bars while paused). The selected cuelist's cues in a table or a horizontal strip with timing (one Fade time), trigger and mode (blocked/tracking), GO/Back/Pause/Release (played cues solid green, a Back recedes the cue it leaves, Pause freezes the fills); selecting a cue drives Preview. Right-click a cue for Edit… (the cue's Edit dialog, below), Copy, Cut, Paste, Paste Special (choose fade, trigger, link, mark, mode, notes, effects and the intensity/color/position/beam values), Delete, Insert cue before/after and Duplicate; Ctrl+C/X/V work on the selected cues, between cuelists too, and every change is one undo step (`cue.paste`); a clip copied from Live pastes as a merge of its values (`cue.pasteValues`). Drag a cue (or press Alt+Up/Down, Alt+Left/Right) to reorder it: it is renumbered between its new neighbours (3 and 4 give 3.5), and if no number fits the panel offers to renumber the cuelist first |
+| **Cuelists** | One tab per cuelist plus a **Live** tab (Live shown like a cue, with Clear and Copy: Live never records, copy its values and paste them into a cue, §5.4); each tab has its own settings menu and a running dot (two bars while paused). The selected cuelist's cues in a table or a horizontal strip with timing (one Fade time), trigger and mode (blocked/tracking), GO/Back/Pause/Release (played cues solid green, a Back recedes the cue it leaves, Pause freezes the fills); selecting a cue drives Preview. Right-click a cue for Edit… (the cue's Edit dialog, below), Open in Cue Editor (the Cue Editor panel, which also stays in **Add panel**; needs `program.edit`), Copy, Cut, Paste, Paste Special (choose fade, trigger, link, mark, mode, notes, effects and the intensity/color/position/beam values), Delete, Insert cue before/after and Duplicate; Ctrl+C/X/V work on the selected cues, between cuelists too, and every change is one undo step (`cue.paste`); a clip copied from Live pastes as a merge of its values (`cue.pasteValues`). Drag a cue (or press Alt+Up/Down, Alt+Left/Right) to reorder it: it is renumbered between its new neighbours (3 and 4 give 3.5), and if no number fits the panel offers to renumber the cuelist first |
 | **Cue Editor** | Per-fixture values in a cue, with tracked/recorded/released coloring |
-| **Cue Edit dialog** | Right-click a cue (Cue Sheet table or strip, the Cuelists tabs of every page) and choose **Edit…**: a modal with every property of the cue in tabs. **General**: number (renumbering; a taken number is refused), name, mode (blocked/tracking), Mark (move in black), notes; read only: the Planning Center item the cue was made from and a pending AI review. **Timing**: the single Fade time and the fade curve (linear/ease/snap; no split timing), trigger (Go, Follow, Wait, Timecode) with its wait seconds or timecode frame (validated for the cuelist's frame rate), link to another cue and its loop count. **Contents**: the fixture values, the same editable table as the Cue Editor panel. **Effects**: the effects the cue runs or stops (remove, stop, resume). General and Timing are staged: **Apply** or **OK** writes only what changed as one `cue.update` (one undo step; an error such as a taken number keeps the dialog open) and **Cancel** discards; Contents and Effects change the cue as you edit, each change undoable. It needs `program.edit` to change anything; without it, or with Show Lock on, the dialog opens read only with a Close button. Double-click on a table cell still edits that cell in place, and on a strip card still opens the Cue Editor |
+| **Cue Edit dialog** | Right-click a cue (Cue Sheet table or strip, the Cuelists tabs of every page) and choose **Edit…**: a modal with every property of the cue in tabs. **General**: number (renumbering; a taken number is refused), name, mode (blocked/tracking), Mark (move in black), notes; read only: the Planning Center item the cue was made from and a pending AI review. **Timing**: the single Fade time and the fade curve (linear/ease/snap; no split timing), trigger (Go, Follow, Wait, Timecode) with its wait seconds or timecode frame (validated for the cuelist's frame rate), link to another cue and its loop count. **Contents**: the fixture values, the same editable table as the Cue Editor panel. **Effects**: the effects the cue runs or stops (remove, stop, resume). **Every tab is staged**: nothing changes the cue, the stage or Preview until **Apply** or **OK** writes everything changed on all tabs as **one** `cue.update` (one command, one undo step; an error such as a taken number keeps the dialog open with the changes still staged). The tabs, the effect count and the carried values (**Show carried values**) show the cue as it will be once saved, and an **Unsaved changes** marker shows while something is staged. **Cancel** discards; **Esc** or a click outside asks **Discard unsaved changes?** first (Esc inside a value cell only ends that edit). **Changes made meanwhile** (another user, the AI, a pop-out window or undo) show in the dialog at once, and only what you touched is written, on top of the cue as it is by then (single values by fixture and attribute, effects by id; trigger with its wait or frame, and link with its loop count, count as one setting each). If somebody else changed a setting you also changed, the dialog says that saving replaces theirs. If the cue is deleted the dialog closes and says so; if editing stops being allowed (Show Lock, role) the staged changes stay visible but cannot be saved. The dialog is modal, so Fixture Controls behind it cannot be used while it is open; a change they make to this cue from a pop-out window is saved at once, like anyone else's. The **Cue Editor panel** is not staged: it saves each edit as you make it. It needs `program.edit` to change anything; without it, or with Show Lock on, the dialog opens read only with a Close button. A **double-click** (or Enter / F2) on a strip card opens this dialog, and so does a double-click on a part of a table row that is not edited in place (a double-click on a number, name, fade, wait or notes cell still edits that cell). Both follow Edit…: read only without `program.edit` or with Show Lock on |
 | **Effects** | Effect editor with a live waveform/phase preview |
 | **Playback / Faders** | Cuelist masters, grand master, blackout, tempo/tap |
 | **Output Monitor** | Universe channel grid |
@@ -1224,7 +1238,7 @@ when; the change is pushed as `settings` events (`showLock`, `showLockedBy`).
 | **Timecode** | Timecode sources, triggers and the running clock |
 | **Shows** | Shows and venues: open, create, duplicate, delete; and the open show's snapshots and restore points (§13): the latest "before service" one in a highlighted "Restore to before this morning" card, then the list of every snapshot with a Restore… button (`show.manage`) |
 | **Control Surfaces** | MIDI/OSC devices with their connection status, templates, mappings and MIDI learn; the main panel of the Consoles page (§12). Needs `surfaces.configure` |
-| **Service (Operator)** | Large GO/Back, the current cue (number, name, notes, fade progress) and the next cue (number, name, notes and a small look preview: a swatch for each distinct color the next cue records), masters, blackout, Restore House Look, Release All, Show Lock. Now and Next sit side by side on a wide panel, so the cue to come is in view with GO on a 1024 x 768 tablet |
+| **Service (Operator)** | Large GO, with Back and **Pause** stacked beside it (GO is by far the biggest; Pause pauses or resumes the Service cuelist, reads **Resume** while it is paused, is off when nothing in it is fading, releasing or waiting to follow, and needs the same permission as GO and Back, §5.3), the current cue (number, name, notes, fade progress, and **Paused** while paused) and the next cue (number, name, notes and a small look preview: a swatch for each distinct color the next cue records), masters, blackout, Restore House Look, Release All, Show Lock. Now and Next sit side by side on a wide panel, so the cue to come is in view with GO on a 1024 x 768 tablet |
 
 ### 10.3 Operator ("Sunday") Mode
 - A pre-built role layout using the **Service** panel, which is the **Custom** page of an Operator (an
@@ -1236,7 +1250,7 @@ when; the change is pushed as `settings` events (`showLock`, `showLockedBy`).
   layout" on an Operator account. The page holds one service cuelist (the lowest-numbered one that is
   not House; a picker appears only when the show has several, and the choice is remembered in the
   browser), a big GO and Back (at least 120 px tall), Blackout (tap again to restore), Restore House
-  Look (hold) and Release All (asks first). Space is GO and the other shortcuts keep working. Every
+  Look (hold) and Release All (asks first). Space is GO, P pauses and the other shortcuts keep working. Every
   control is at least 56 px tall.
 - A panic action, **"Restore House Look"**, releases all cuelists and fires a configured house cue.
 - Confirmation prompts for destructive playback actions (Release All) are configurable.
@@ -1268,6 +1282,7 @@ A traditional **menu bar** sits next to the Beacon logo in the top bar: text men
   was opened from. Dialogs a section opens (new user, new token) stack above the window.
 - **Unsaved changes:** a section with edits that are not saved (Output Settings, Role Permissions,
   General Settings) asks "Discard unsaved changes?" before the window switches section or closes.
+  The Cue Edit dialog asks the same on Esc or a click outside (§10.2).
 - **Layouts:** the settings sections are not dockable panels, so they are not in Add panel and not in
   the default role layouts. A saved, named or published layout that still holds one (a layout saved
   before the menu bar existed) loses that panel when it is loaded, the rest of the arrangement stays
@@ -1491,7 +1506,7 @@ Each milestone ends with something usable. The 3D visualizer is deliberately las
 | 5 | Undo scope | **Per user** (and per API/MCP token) | §9.5 |
 | 6 | GDTF-Share | File import only until the access terms are verified; in-app download later if allowed | §7 |
 | 7 | House look | Created by default for new venues; **configurable** setting | §4.1 |
-| 8 | Patch permission | Patching stays **Admin-only**; Programmers do not get `patch.edit` | §2.1 |
+| 8 | Patch permission | Patching stays **Admin-only**; the Editor role does not get `patch.edit` | §2.1 |
 | 9 | Audit log access | **Admin-only** (via `users.manage`); no separate permission | §2.1, §9.3 |
 | 10 | Pan/tilt offsets with swap | Offsets follow the **attribute** (logical control): with swap on, the pan offset lands on the tilt motor, scaled by the tilt range. Revisit later (option: follow the physical motor) | §4.3 |
 

@@ -64,7 +64,7 @@ export interface CueStripProps {
   /** The transition to draw as the card's background, or `null`. */
   fillOf: (cue: CueRecord) => CueFillState | null;
   onCardClick: (event: MouseEvent, id: string) => void;
-  /** Double-click or Enter / F2 on a card: open it in the Cue Editor. */
+  /** Double-click (or Enter / F2) on a card: open the cue's Edit dialog. */
   onOpen: (id: string) => void;
   onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void;
   /** Drag and drop to reorder, and the right-click menu. */

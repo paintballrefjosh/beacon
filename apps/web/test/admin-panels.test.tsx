@@ -253,7 +253,7 @@ describe('Role permissions panel', () => {
     const ui = userEvent.setup();
     renderProgram(<Roles />, { program: p });
     await ui.click(await screen.findByLabelText('Operator: View RDM devices and sensors'));
-    await ui.click(screen.getByLabelText('Programmer: Patch fixtures and edit the venue'));
+    await ui.click(screen.getByLabelText('Editor: Patch fixtures and edit the venue'));
     await ui.click(screen.getByRole('button', { name: 'Save changes' }));
     await waitFor(() => expect(p.callsOf('role.setPermissions')).toHaveLength(1));
     expect(p.callsOf('role.setPermissions')[0]?.input).toEqual({

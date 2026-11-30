@@ -193,7 +193,7 @@ viewer gets a "Limits" filter.
 
 - New permission **`limits.manage`**: edit rules, approve presets, see the Compliance page and use Fix
   and Accept. By default it is Admin only, and it can't be given to Operators.
-- "Admins are not bound by limits" means the **Admin role**. A Programmer with `limits.manage`
+- "Admins are not bound by limits" means the **Admin role**. A user with the Editor role and `limits.manage`
   added still is bound (Q6).
 
 ## 11. Commands and storage
@@ -240,7 +240,7 @@ viewer gets a "Limits" filter.
 - **Q4. Highlight is an option on each rule:** "Highlight obeys this rule" (default on).
 - **Q5. Colors: "only these colors" in v1.** "Never these colors" can come later.
 - **Q6. Only the Admin role is exempt.** Anyone else given `limits.manage` still is bound.
-- **Q7. Rules always apply.** Shows are programmed ahead of time, so programmers must not be able to
+- **Q7. Rules always apply.** Shows are programmed ahead of time, so users with the Editor role must not be able to
   set values outside the limits while the show is unlocked. The `during` field is dropped.
 - **Q8. Blackout is its own setting on a master limit,** allowed by default.
 - **Q9. Operators see the rule's name and notes** when a limit stops a change.

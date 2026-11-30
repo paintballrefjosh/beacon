@@ -8,7 +8,7 @@ directly can connect without this package.
 
 1. A running Beacon (for example `http://beacon.local:8080`).
 2. An API token. In Beacon open **Admin > API tokens**, create one and choose a role. The
-   Programmer role is a good fit for an AI that builds looks: it can program and record cues,
+   Editor role is a good fit for an AI that builds looks: it can program and record cues,
    but not change users, tokens or the patch. The token is shown once; copy it.
 
 Beacon must have the MCP server enabled (it is on by default; setting `mcp.enabled`).

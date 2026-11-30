@@ -221,6 +221,7 @@ test('Cue menu: copy, cut, paste, paste special, duplicate, insert, undo and reo
   await expect(row('2')).toHaveAttribute('aria-selected', 'true');
   await expect(menu.getByRole('menuitem')).toHaveText([
     /^Edit…/,
+    /^Open in Cue Editor/,
     /^Copy/,
     /^Cut/,
     /^Paste\s*Ctrl\+V/,

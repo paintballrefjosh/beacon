@@ -327,6 +327,54 @@ describe('cue.stopEffects', () => {
     expect(cleared.stopEffects).toBeUndefined();
     expect(await ids_(cleared)).toEqual([[fxB.id, 'tracked']]);
   });
+
+  it('patches own and stopped effects without touching the ones it does not name', async () => {
+    const { h, ids } = await rig();
+    const list = await newCuelist(h);
+    const own = [0, 1, 2].map(
+      (n) => pulse({ targets: { fixtureIds: [ids[n % 2]] } }) as unknown as EffectInstance,
+    );
+    const other = [0, 1].map(
+      (n) => pulse({ targets: { fixtureIds: [ids[n]] } }) as unknown as EffectInstance,
+    );
+    const cue = await h.ok<CueRecord>('cue.create', {
+      cuelistId: list.id,
+      number: '1',
+      mode: 'tracking',
+      effects: own,
+      stopEffects: [other[0]?.id],
+    });
+    const patched = await h.ok<CueRecord>('cue.update', {
+      cueId: cue.id,
+      name: 'One step',
+      values: { [ids[0] as string]: { Dimmer: { kind: 'raw', value: 1 } } },
+      effectsPatch: { remove: [own[1]?.id] },
+      stopEffectsPatch: { add: [other[1]?.id] },
+    });
+    expect(patched.effects.map((e) => e.id)).toEqual([own[0]?.id, own[2]?.id]);
+    expect(patched.stopEffects).toEqual([other[0]?.id, other[1]?.id]);
+    expect(patched.name).toBe('One step');
+
+    // The whole call is one undo step.
+    expect((await h.ok<{ applied: number }>('undo')).applied).toBe(1);
+    const back = (await h.get<{ cues: CueRecord[] }>(`/cuelists/${list.id}`)).body.cues[0];
+    expect(back).toMatchObject({ name: '', stopEffects: [other[0]?.id], values: {} });
+    expect(back?.effects).toHaveLength(3);
+
+    const resumed = await h.ok<CueRecord>('cue.update', {
+      cueId: cue.id,
+      stopEffectsPatch: { remove: [other[0]?.id] },
+    });
+    expect(resumed.stopEffects).toBeUndefined();
+    expect(resumed.effects).toHaveLength(3);
+
+    for (const clash of [
+      { effects: [], effectsPatch: { remove: [] } },
+      { stopEffects: [], stopEffectsPatch: { add: [] } },
+    ]) {
+      expect((await h.run('cue.update', { cueId: cue.id, ...clash })).status).toBe(400);
+    }
+  });
 });
 
 describe('effect library', () => {

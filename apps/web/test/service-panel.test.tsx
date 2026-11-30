@@ -110,6 +110,59 @@ describe('Service panel', () => {
     ]);
   });
 
+  it('pauses and resumes the service cuelist, only while there is something to pause', async () => {
+    const user = userEvent.setup();
+    const { program, worship, offering } = setup();
+    const view = renderProgram(<ServicePanel {...panelProps} />, { program, role: 'operator' });
+    await settled();
+    const emit = (extra: Record<string, unknown>, list = worship) =>
+      act(() => view.socket.emit('playback', event(list, 0, extra)));
+    const button = (name: string) => screen.getByRole('button', { name });
+    // Not running, then running with the fade done: nothing moves, so nothing to pause.
+    expect(button('Pause')).toBeDisabled();
+    emit({});
+    await screen.findByText('Running');
+    expect(button('Pause')).toBeDisabled();
+    // Another cuelist fading does not count.
+    emit({ progress: 0.5 }, offering);
+    expect(button('Pause')).toBeDisabled();
+    // A follow that is waiting, and a release, can be paused.
+    emit({ pendingTriggerSec: 3 });
+    await waitFor(() => expect(button('Pause')).toBeEnabled());
+    emit({ releasing: true, progress: 0.3 });
+    await screen.findByText('Releasing…');
+    expect(button('Pause')).toBeEnabled();
+    emit({ progress: 0.4 });
+    await screen.findByText('Fading 40%');
+    expect(button('Pause')).toHaveAttribute('aria-pressed', 'false');
+    await user.click(button('Pause'));
+    await waitFor(() => expect(program.calls).toHaveLength(1));
+
+    emit({ progress: 0.4, paused: true });
+    expect(await screen.findByText('Paused')).toBeInTheDocument();
+    expect(button('Resume')).toHaveAttribute('aria-pressed', 'true');
+    await user.click(button('Resume'));
+    await waitFor(() => expect(program.calls).toHaveLength(2));
+    expect(program.calls).toEqual([
+      { name: 'cuelist.pause', input: { cuelistId: worship.id } },
+      { name: 'cuelist.pause', input: { cuelistId: worship.id } },
+    ]);
+  });
+
+  it('keeps Pause off for a role that cannot run playback', async () => {
+    const { program, worship } = setup();
+    const view = renderProgram(<ServicePanel {...panelProps} />, {
+      program,
+      role: 'operator',
+      without: ['playback.run'],
+    });
+    await screen.findByText('You do not have permission to run playback.');
+    await act(() => new Promise((resolve) => setTimeout(resolve, 40)));
+    act(() => view.socket.emit('playback', event(worship, 0, { progress: 0.4 })));
+    await screen.findByText('Fading 40%');
+    expect(screen.getByRole('button', { name: 'Pause' })).toBeDisabled();
+  });
+
   it('shows the current cue with its notes, the next cue and the cues around it', async () => {
     const { program, worship } = setup();
     const view = renderProgram(<ServicePanel {...panelProps} />, { program, role: 'operator' });
