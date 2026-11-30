@@ -1022,7 +1022,8 @@ when; the change is pushed as `settings` events (`showLock`, `showLockedBy`).
   reconnect) also supersedes requests already on their way. A request sent before the change that
   is still loading for the first time, or whose panel is no longer on screen, is cancelled so the
   data is asked for again; its old answer is never kept as current. Every panel gets this from the
-  shared query cache (`api/query-client.ts`).
+  shared query cache (`api/query-client.ts`). A pushed value that holds a whole answer (the
+  consoles waiting to be set up, Art-Net devices, Live) likewise cancels the request on its way.
 - **Revisit later:** tune this behaviour, e.g. grouping or throttling bursts of changes,
   per-user notification preferences, highlighting changed cells, soft "someone else is editing this
   cue" presence indicators, and whether conflicting edits should prompt instead of silently winning.

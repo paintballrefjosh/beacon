@@ -41,6 +41,21 @@ export class BeaconQueryClient extends QueryClient {
   }
 }
 
+/**
+ * Cache a value the server pushed that holds the WHOLE answer of a query. A request for it that
+ * is still on its way was answered before the push (or will be overtaken by the next one), so it
+ * is cancelled first; otherwise its late answer would replace the newer pushed value.
+ */
+export function setPushedData<T>(
+  queryClient: QueryClient,
+  queryKey: QueryKey,
+  data: T | ((previous: T | undefined) => T),
+): void {
+  // Cancelling takes effect at once; the promise only says when the old request has let go.
+  void queryClient.cancelQueries({ queryKey, exact: true });
+  queryClient.setQueryData<T>(queryKey, data as T);
+}
+
 /** A query cache for the app (the workspace and the phone remote each make one). */
 export function createQueryClient(defaultOptions: DefaultOptions): QueryClient {
   return new BeaconQueryClient({ defaultOptions });

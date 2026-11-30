@@ -5,6 +5,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { tempoStateSchema, programmerWithEffectsSchema } from './effects-contract.js';
 import type { ProgrammerWithEffects } from './effects-contract.js';
+import { setPushedData } from './query-client.js';
 import { useAuth } from './session.js';
 import type { TempoSample } from './tempo.js';
 
@@ -120,7 +121,7 @@ function acquire(
             }),
           )
         : socket.subscribe('programmer', (buffer) => {
-            queryClient.setQueryData<ProgrammerWithEffects>(liveKeys.programmer, (previous) =>
+            setPushedData<ProgrammerWithEffects>(queryClient, liveKeys.programmer, (previous) =>
               programmerFromEvent(buffer, previous),
             );
           });

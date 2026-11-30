@@ -87,6 +87,9 @@ test('a plugged-in device shows a bell; Set up opens the Consoles page with it p
   await signIn(page, 'Admin', '1234');
   const bell = page.getByTestId('pending-consoles');
   await expect(bell).toHaveCount(0);
+  // The page has loaded what was already plugged in (a device found by that first load is not
+  // "new", so it gets the bell but no toast).
+  await page.waitForLoadState('networkidle');
 
   // The device is plugged in while the page is open: the bell and a toast appear on their own.
   driver.plug(APC);

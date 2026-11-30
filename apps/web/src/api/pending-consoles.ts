@@ -1,6 +1,7 @@
 import { pendingConsolesSchema } from '@beacon/core';
 import type { IgnoredConsole, PendingConsole } from '@beacon/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { setPushedData } from './query-client.js';
 import { useClient, useCan, useTopic } from './session.js';
 
 export type { IgnoredConsole, PendingConsole };
@@ -33,7 +34,10 @@ export function usePendingConsoles(): {
   });
   useTopic('surfaces', (event) => {
     if (!allowed || event.type !== 'pending') return;
-    queryClient.setQueryData(pendingKeys.all, { consoles: event.consoles, ignored: event.ignored });
+    setPushedData(queryClient, pendingKeys.all, {
+      consoles: event.consoles,
+      ignored: event.ignored,
+    });
   });
   const data = allowed ? query.data : undefined;
   return {

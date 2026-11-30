@@ -1,11 +1,12 @@
 import type { BeaconClient } from '@beacon/client';
 import type { CuelistWithCues } from '@beacon/core';
+import { QueryObserver } from '@tanstack/react-query';
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { LiveSync } from '../src/api/live-sync.js';
-import { createQueryClient } from '../src/api/query-client.js';
+import { createQueryClient, setPushedData } from '../src/api/query-client.js';
 import { aiReviewPanel } from '../src/panels/ai-review.js';
 import type { PanelProps } from '../src/panels/panel-definition.js';
 import { cueFocus } from '../src/state/cue-focus.js';
@@ -141,5 +142,35 @@ describe('a change while a request is on its way', () => {
     await waitFor(() => expect(itemButton('3')).not.toBeNull());
     await user.click(itemButton('3') as HTMLElement);
     expect(await screen.findByTestId('review-diff')).toHaveTextContent('created this cue');
+  });
+});
+
+describe('a pushed value while a request is on its way', () => {
+  /** A request the test answers by hand. */
+  function slowFetch() {
+    let answer: (value: string) => void = () => undefined;
+    const queryFn = () => new Promise<string>((resolve) => (answer = resolve));
+    return { queryFn, answer: (value: string) => answer(value) };
+  }
+
+  it.each([
+    ['during the first load', undefined],
+    ['during a refetch', 'first'],
+  ])('%s: the older answer does not replace it', async (_name, cached) => {
+    const queryClient = createQueryClient({ queries: { retry: false } });
+    const queryKey = ['pushed'];
+    if (cached) queryClient.setQueryData(queryKey, cached);
+    const slow = slowFetch();
+    const observer = new QueryObserver(queryClient, { queryKey, queryFn: slow.queryFn });
+    const stop = observer.subscribe(() => undefined);
+    await waitFor(() => expect(observer.getCurrentResult().fetchStatus).toBe('fetching'));
+
+    setPushedData(queryClient, queryKey, 'pushed');
+    slow.answer('older');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(queryClient.getQueryData(queryKey)).toBe('pushed');
+    expect(observer.getCurrentResult().fetchStatus).toBe('idle');
+    stop();
   });
 });
