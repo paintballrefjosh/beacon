@@ -14,7 +14,7 @@ import { outputSettingsSection } from '../src/panels/output-settings.js';
 import type { PanelProps } from '../src/panels/panel-definition.js';
 import { pageRequests } from '../src/workspace/page-request.js';
 import type { PageRequest } from '../src/workspace/page-request.js';
-import { flagsOfPort, portsMovedWith, ageSeconds } from '../src/lib/artnet.js';
+import { flagsOfPort, ageSeconds } from '../src/lib/artnet.js';
 import { FakeM7, renderM7 } from './m7-helpers.js';
 
 const props = {} as PanelProps;
@@ -30,6 +30,7 @@ function port(overrides: Partial<ArtnetPortView> = {}): ArtnetPortView {
     portAddress: 0,
     address: '0:0:0',
     universe: 1,
+    override: null,
     active: true,
     merging: false,
     shortCircuit: false,
@@ -59,14 +60,14 @@ function device(overrides: Partial<ArtnetDeviceView> = {}): ArtnetDeviceView {
     lastSeenAt: '2026-11-24T10:00:00.000Z',
     ageMs: 1000,
     missedPolls: 0,
-    remoteConfig: 'network',
     rdmCapable: true,
     supports15Bit: true,
     webConfig: true,
     dhcp: false,
     bindIndexes: [1],
     ports: [port()],
-    configuredInBeacon: true,
+    excluded: false,
+    receivesUnicast: true,
     ...overrides,
   };
 }
@@ -75,68 +76,78 @@ function snapshot(overrides: Partial<ArtnetSnapshot> = {}): ArtnetSnapshot {
   return {
     at: '2026-11-24T10:00:00.000Z',
     polling: true,
+    routing: true,
     pollIntervalMs: 3000,
     offlineAfterMissedPolls: 4,
     pollsSent: 10,
     targets: ['10.0.0.255'],
     error: null,
+    universes: [1, 3],
     devices: [device()],
+    overrides: [],
     flags: [],
     missing: [],
     ...overrides,
   };
 }
 
-const MISMATCH: ArtnetFlag = {
-  id: 'universe-mismatch:aa:bb:cc:00:00:01:2',
-  kind: 'universe-mismatch',
+const ID = 'aa:bb:cc:00:00:01';
+
+const UNFED: ArtnetFlag = {
+  id: `unfed:${ID}:1:1`,
+  kind: 'port-unfed',
   severity: 'warning',
-  message: 'Port 2 is set to universe 5 on the device; Beacon sends universe 3 to it',
-  deviceId: 'aa:bb:cc:00:00:01',
+  message: 'Stage box port 2 listens to universe 5; Beacon sends it nothing',
+  params: { name: 'Stage box', port: 2, universe: 5 },
+  deviceId: ID,
   address: '10.0.0.5',
   port: 2,
-  fixes: [
-    { kind: 'beacon-send', universe: 3, address: '10.0.0.5', portAddress: 4 },
-    {
-      kind: 'node-program',
-      deviceId: 'aa:bb:cc:00:00:01',
-      bindIndex: 1,
-      slot: 1,
-      port: 2,
-      portAddress: 2,
-      universe: 3,
-    },
-  ],
+  fixes: [{ kind: 'beacon-send', universe: 3, address: '10.0.0.5', portAddress: 4 }],
 };
 
-const MISMATCHED = snapshot({
+const UNFED_SNAPSHOT = snapshot({
   devices: [
     device({
       ports: [
         port(),
-        port({
-          number: 2,
-          slot: 1,
-          portAddress: 4,
-          address: '0:0:4',
-          universe: 5,
-          feeds: [],
-        }),
+        port({ number: 2, slot: 1, portAddress: 4, address: '0:0:4', universe: 5, feeds: [] }),
       ],
     }),
   ],
-  flags: [MISMATCH],
+  flags: [UNFED],
+});
+
+const OVERRIDE = {
+  id: `${ID}/1/0`,
+  deviceId: ID,
+  bindIndex: 1,
+  slot: 0,
+  universe: 17,
+  deviceName: 'Stage box',
+  port: 1,
+  present: true,
+};
+
+const OVERRIDDEN = snapshot({
+  universes: [1, 17],
+  devices: [
+    device({
+      ports: [port({ override: { universe: 17 }, feeds: [{ universe: 17, via: 'override' }] })],
+    }),
+  ],
+  overrides: [OVERRIDE],
 });
 
 interface Calls {
   assign: ArtnetAssign[];
+  commands: [string, unknown][];
   forget: string[];
   poll: number;
 }
 
-function setup(initial: ArtnetSnapshot, verified = true) {
+function setup(initial: ArtnetSnapshot) {
   const fake = new FakeM7();
-  const calls: Calls = { assign: [], forget: [], poll: 0 };
+  const calls: Calls = { assign: [], commands: [], forget: [], poll: 0 };
   const original = fake.client;
   Object.defineProperty(fake, 'client', {
     value: (): BeaconClient =>
@@ -148,10 +159,11 @@ function setup(initial: ArtnetSnapshot, verified = true) {
         },
         artnetAssign: (body: ArtnetAssign) => {
           calls.assign.push(body);
-          return Promise.resolve({
-            mode: body.mode,
-            verified: body.mode === 'node' ? verified : null,
-          });
+          return Promise.resolve({ mode: body.mode });
+        },
+        command: (def: { name: string }, input: unknown) => {
+          calls.commands.push([def.name, input]);
+          return Promise.resolve({});
         },
         artnetForget: (id: string) => {
           calls.forget.push(id);
@@ -187,26 +199,28 @@ describe('Art-Net Devices panel', () => {
     expect(within(card).getByTestId('artnet-port-beacon')).toHaveTextContent(
       'Beacon universe 1 (unicast)',
     );
+    expect(within(card).queryByText('Overridden')).toBeNull();
     expect(screen.getByTestId('artnet-all-good')).toBeInTheDocument();
     expect(screen.getByTestId('artnet-summary')).toHaveTextContent('1 of 1 online');
   });
 
-  it('says so when Beacon sends a port nothing, and lists the mismatch with its fixes', async () => {
-    setup(MISMATCHED);
-    const flag = await screen.findByTestId(`artnet-flag-${MISMATCH.id}`);
-    expect(flag).toHaveTextContent(MISMATCH.message);
+  it('says so when Beacon sends a port nothing, and words the flag itself', async () => {
+    setup(UNFED_SNAPSHOT);
+    const flag = await screen.findByTestId(`artnet-flag-${UNFED.id}`);
+    expect(flag).toHaveTextContent(
+      'Stage box port 2 listens to universe 5; Beacon sends it nothing.',
+    );
     expect(within(flag).getByRole('button', { name: 'Send universe 3 as 0:0:4' })).toBeVisible();
-    expect(within(flag).getByRole('button', { name: 'Set port 2 to universe 3' })).toBeVisible();
-    const row = screen.getByTestId('artnet-port-aa:bb:cc:00:00:01-2-output');
+    const row = screen.getByTestId(`artnet-port-${ID}-2-output`);
     expect(row).toHaveTextContent('Beacon sends nothing');
     expect(row).toHaveAttribute('data-flagged', 'true');
     expect(screen.queryByTestId('artnet-all-good')).toBeNull();
   });
 
-  it('fixes a mismatch in one click by changing what Beacon sends', async () => {
+  it('fixes a flag in one click by changing what Beacon sends', async () => {
     const user = userEvent.setup();
-    const { calls } = setup(MISMATCHED);
-    const flag = await screen.findByTestId(`artnet-flag-${MISMATCH.id}`);
+    const { calls } = setup(UNFED_SNAPSHOT);
+    const flag = await screen.findByTestId(`artnet-flag-${UNFED.id}`);
     await user.click(within(flag).getByRole('button', { name: 'Send universe 3 as 0:0:4' }));
     await waitFor(() => expect(calls.assign).toHaveLength(1));
     expect(calls.assign[0]).toEqual({
@@ -217,74 +231,95 @@ describe('Art-Net Devices panel', () => {
     });
   });
 
-  it('asks before it programs a node, and only then sends the request', async () => {
+  it('shows both universes of an overridden port, in words, and clears the override', async () => {
     const user = userEvent.setup();
-    const { calls } = setup(MISMATCHED);
-    const flag = await screen.findByTestId(`artnet-flag-${MISMATCH.id}`);
-    await user.click(within(flag).getByRole('button', { name: 'Set port 2 to universe 3' }));
+    const { calls } = setup(OVERRIDDEN);
+    const row = await screen.findByTestId(`artnet-port-${ID}-1-output`);
+    expect(within(row).getByTestId('artnet-port-universe')).toHaveTextContent(
+      'Override: universe 17 · Node: universe 1',
+    );
+    expect(within(row).getByText('Overridden')).toBeVisible();
+    expect(row).toHaveAttribute('data-overridden', 'true');
+    expect(row).toHaveTextContent('Beacon universe 17 (override)');
+    await user.click(within(row).getByTestId('artnet-override-clear'));
+    await waitFor(() => expect(calls.commands).toHaveLength(1));
+    expect(calls.commands[0]).toEqual([
+      'artnet.clearOverride',
+      { deviceId: ID, bindIndex: 1, slot: 0 },
+    ]);
+  });
+
+  it('overrides the universe of one port', async () => {
+    const user = userEvent.setup();
+    const { calls } = setup(snapshot());
+    await user.click(
+      await screen.findByRole('button', { name: /Override the universe of port 1/ }),
+    );
     const dialog = await screen.findByRole('dialog');
-    expect(dialog).toHaveTextContent('This changes the device');
+    expect(dialog).toHaveTextContent('The node is not changed.');
+    const universe = within(dialog).getByLabelText('Universe to send');
+    await user.clear(universe);
+    await user.type(universe, '3');
+    // Universe 3 already has an Art-Net output: nothing to add.
+    expect(within(dialog).queryByRole('checkbox')).toBeNull();
+    await user.click(within(dialog).getByTestId('artnet-override-submit'));
+    await waitFor(() => expect(calls.commands).toHaveLength(1));
+    expect(calls.commands[0]).toEqual([
+      'artnet.setOverride',
+      { deviceId: ID, bindIndex: 1, slot: 0, universe: 3 },
+    ]);
     expect(calls.assign).toHaveLength(0);
-    await user.click(within(dialog).getByRole('button', { name: 'Change the device' }));
-    await waitFor(() => expect(calls.assign).toHaveLength(1));
-    expect(calls.assign[0]).toEqual({
-      mode: 'node',
-      deviceId: 'aa:bb:cc:00:00:01',
-      bindIndex: 1,
-      slot: 1,
-      portAddress: 2,
-      confirm: true,
-    });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
-  it('does not program anything when the confirmation is cancelled', async () => {
-    const user = userEvent.setup();
-    const { calls } = setup(MISMATCHED);
-    const flag = await screen.findByTestId(`artnet-flag-${MISMATCH.id}`);
-    await user.click(within(flag).getByRole('button', { name: 'Set port 2 to universe 3' }));
-    await user.click(await screen.findByRole('button', { name: 'Cancel' }));
-    expect(calls.assign).toHaveLength(0);
-  });
-
-  it('tells the operator when the node ignored the request', async () => {
-    const user = userEvent.setup();
-    setup(MISMATCHED, false);
-    const flag = await screen.findByTestId(`artnet-flag-${MISMATCH.id}`);
-    await user.click(within(flag).getByRole('button', { name: 'Set port 2 to universe 3' }));
-    await user.click(await screen.findByRole('button', { name: 'Change the device' }));
-    expect(
-      await screen.findByText('Stage box did not take the change. Set it on the device.'),
-    ).toBeVisible();
-  });
-
-  it('offers to program a node only when it accepts remote changes', async () => {
-    const user = userEvent.setup();
-    setup(snapshot({ devices: [device({ remoteConfig: 'panel' })] }));
-    await user.click(await screen.findByRole('button', { name: /Assign a universe to port 1/ }));
-    const dialog = await screen.findByRole('dialog');
-    const node = within(dialog).getByRole('radio', { name: /Set the port on the device/ });
-    expect(node).toBeDisabled();
-    expect(dialog).toHaveTextContent('set on the device itself');
-  });
-
-  it('assigns a universe to a port by changing what Beacon sends', async () => {
+  it('offers to add the missing Art-Net output of an override universe', async () => {
     const user = userEvent.setup();
     const { calls } = setup(snapshot());
-    await user.click(await screen.findByRole('button', { name: /Assign a universe to port 1/ }));
+    await user.click(
+      await screen.findByRole('button', { name: /Override the universe of port 1/ }),
+    );
     const dialog = await screen.findByRole('dialog');
-    const universe = within(dialog).getByLabelText('Beacon universe');
+    const universe = within(dialog).getByLabelText('Universe to send');
     await user.clear(universe);
-    await user.type(universe, '7');
-    await user.click(within(dialog).getByTestId('artnet-assign-submit'));
-    await waitFor(() => expect(calls.assign).toHaveLength(1));
-    // The port keeps its address on the device; Beacon sends universe 7 as that address.
-    expect(calls.assign[0]).toEqual({
-      mode: 'beacon',
-      universe: 7,
-      address: '10.0.0.5',
-      portAddress: 0,
+    await user.type(universe, '17');
+    const add = within(dialog).getByRole('checkbox', {
+      name: 'Also add an Art-Net output for universe 17',
     });
+    expect(add).toBeChecked();
+    await user.click(add);
+    expect(dialog).toHaveTextContent('the port would get nothing');
+    await user.click(add);
+    await user.click(within(dialog).getByTestId('artnet-override-submit'));
+    await waitFor(() => expect(calls.commands).toHaveLength(1));
+    expect(calls.assign).toEqual([{ mode: 'add-output', universe: 17 }]);
+  });
+
+  it('offers no override for a device Beacon does not send to', async () => {
+    setup(
+      snapshot({ devices: [device({ style: 'controller', excluded: true, ports: [port()] })] }),
+    );
+    const card = await screen.findByTestId(`artnet-device-${ID}`);
+    expect(card).toHaveTextContent('Not sent to automatically');
+    expect(within(card).queryByTestId('artnet-override-open')).toBeNull();
+  });
+
+  it('lists the overrides of ports that are away, and clears them', async () => {
+    const user = userEvent.setup();
+    const { calls } = setup(
+      snapshot({ devices: [], overrides: [{ ...OVERRIDE, present: false }] }),
+    );
+    const away = await screen.findByTestId('artnet-away');
+    expect(away).toHaveTextContent('Stage box port 1: universe 17');
+    await user.click(within(away).getByRole('button', { name: /Clear the override of port 1/ }));
+    await waitFor(() => expect(calls.commands[0]?.[0]).toBe('artnet.clearOverride'));
+  });
+
+  it('says so when automatic routing is off', async () => {
+    setup({ ...OVERRIDDEN, routing: false });
+    expect(await screen.findByTestId('artnet-routing-off')).toBeVisible();
+    expect(screen.getByTestId(`artnet-port-${ID}-1-output`)).toHaveTextContent(
+      'Override not applied',
+    );
   });
 
   it('shows an offline device and lets it be forgotten', async () => {
@@ -297,7 +332,9 @@ describe('Art-Net Devices panel', () => {
             id: 'node-offline:aa:bb:cc:00:00:01',
             kind: 'node-offline',
             severity: 'warning',
-            message: 'Stage box (10.0.0.5) went offline',
+            variant: 'auto',
+            message: 'Stage box (10.0.0.5) is offline',
+            params: { name: 'Stage box', ip: '10.0.0.5', universes: '1' },
             deviceId: 'aa:bb:cc:00:00:01',
             address: '10.0.0.5',
             port: null,
@@ -319,8 +356,8 @@ describe('Art-Net Devices panel', () => {
     const view = setup(snapshot());
     await screen.findByTestId('artnet-all-good');
     await waitFor(() => expect(view.socket.handlers.get('artnet')?.size ?? 0).toBeGreaterThan(0));
-    act(() => view.socket.emit('artnet', MISMATCHED));
-    expect(await screen.findByTestId(`artnet-flag-${MISMATCH.id}`)).toBeVisible();
+    act(() => view.socket.emit('artnet', UNFED_SNAPSHOT));
+    expect(await screen.findByTestId(`artnet-flag-${UNFED.id}`)).toBeVisible();
     act(() => view.socket.emit('artnet', snapshot({ devices: [] })));
     expect(await screen.findByTestId('artnet-empty')).toBeVisible();
   });
@@ -346,7 +383,8 @@ describe('Setup > Outputs', () => {
     Object.defineProperty(fake, 'client', {
       value: (): BeaconClient =>
         Object.assign(original(), {
-          getOutputs: () => Promise.resolve({ frameRateHz: 44, universes: [] }),
+          getOutputs: () =>
+            Promise.resolve({ frameRateHz: 44, artnetDiscovery: true, universes: [] }),
           outputInterfaces: () => Promise.resolve([]),
         }),
     });
@@ -363,24 +401,9 @@ describe('Setup > Outputs', () => {
 describe('Art-Net helpers', () => {
   it('finds the flags of one output port', () => {
     const dev = device();
-    expect(flagsOfPort([MISMATCH], dev, { number: 2, direction: 'output' })).toEqual([MISMATCH]);
-    expect(flagsOfPort([MISMATCH], dev, { number: 1, direction: 'output' })).toEqual([]);
-    expect(flagsOfPort([MISMATCH], dev, { number: 2, direction: 'input' })).toEqual([]);
-  });
-
-  it('names the ports that move along when net or sub-net change', () => {
-    const dev = device({
-      ports: [
-        port({ number: 1, slot: 0, portAddress: 0 }),
-        port({ number: 2, slot: 1, portAddress: 1 }),
-        port({ number: 3, slot: 0, bindIndex: 2, portAddress: 2 }),
-      ],
-    });
-    const first = dev.ports[0] as ArtnetPortView;
-    // Same net and sub-net: only the universe nibble changes, nothing else moves.
-    expect(portsMovedWith(dev, first, 5)).toEqual([]);
-    // Another sub-net: the other output on that bind moves too.
-    expect(portsMovedWith(dev, first, 0x10)).toEqual([2]);
+    expect(flagsOfPort([UNFED], dev, { number: 2, direction: 'output' })).toEqual([UNFED]);
+    expect(flagsOfPort([UNFED], dev, { number: 1, direction: 'output' })).toEqual([]);
+    expect(flagsOfPort([UNFED], dev, { number: 2, direction: 'input' })).toEqual([]);
   });
 
   it('counts the age on from the snapshot that reported it', () => {

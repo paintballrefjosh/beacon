@@ -16,7 +16,6 @@ export const ARTNET_ID: Readonly<Uint8Array> = Uint8Array.from([
 export const ARTNET_OPCODE = {
   poll: 0x2000,
   pollReply: 0x2100,
-  address: 0x6000,
   dmx: 0x5000,
   sync: 0x5200,
   todRequest: 0x8000,
@@ -30,8 +29,6 @@ export const ARTNET_DMX_HEADER_LENGTH = 18;
 export const ARTNET_DMX_PACKET_LENGTH = ARTNET_DMX_HEADER_LENGTH + DMX_SLOTS;
 export const ARTNET_SYNC_PACKET_LENGTH = 14;
 export const ARTNET_POLL_PACKET_LENGTH = 14;
-/** Length of an ArtAddress packet. */
-export const ARTNET_ADDRESS_PACKET_LENGTH = 107;
 /** Length of an Art-Net 4 ArtPollReply (older nodes send 207 bytes). */
 export const ARTNET_POLL_REPLY_LENGTH = 239;
 const ARTNET_POLL_REPLY_MIN_LENGTH = 207;
@@ -183,9 +180,6 @@ export interface ArtNetPortInfo {
   receiveErrors: boolean;
 }
 
-/** Who may change a node's Port-Addresses (Status1 bits 5-4). */
-export type ArtNetProgrammingAuthority = 'unknown' | 'panel' | 'network';
-
 export interface ArtPollReplyPacket {
   type: 'pollReply';
   /** IP address advertised by the node (falls back to nothing: callers may use the datagram source). */
@@ -215,8 +209,6 @@ export interface ArtPollReplyPacket {
   status2: number;
   /** Style code (byte 200): 0 node, 1 controller, 2 media, 3 route, 4 backup, 5 config, 6 visual. */
   style: number;
-  /** Status1 bits 5-4: whether the Port-Addresses can be programmed over the network. */
-  programmingAuthority: ArtNetProgrammingAuthority;
   /** Status1 bit 1: the node supports RDM. */
   rdmCapable: boolean;
   /** Status2 bit 3: the node uses 15-bit Port-Addresses (Art-Net 3 and 4). */
@@ -227,22 +219,7 @@ export interface ArtPollReplyPacket {
   dhcp: boolean;
 }
 
-/** A decoded ArtAddress: the raw switch bytes (0x80 | value programs, 0x00 resets, 0x7F keeps). */
-export interface ArtAddressPacket {
-  type: 'address';
-  protocolVersion: number;
-  netSwitch: number;
-  bindIndex: number;
-  shortName: string;
-  longName: string;
-  swIn: number[];
-  swOut: number[];
-  subSwitch: number;
-  command: number;
-}
-
-export type ArtNetPacket =
-  ArtDmxPacket | ArtSyncPacket | ArtPollPacket | ArtPollReplyPacket | ArtAddressPacket;
+export type ArtNetPacket = ArtDmxPacket | ArtSyncPacket | ArtPollPacket | ArtPollReplyPacket;
 
 function writeHeader(into: Buffer, opCode: number): void {
   into.set(ARTNET_ID, 0);
@@ -356,20 +333,6 @@ export function decodeArtNetPacket(buf: Buffer): ArtNetPacket | null {
     case ARTNET_OPCODE.sync:
       if (buf.length < ARTNET_SYNC_PACKET_LENGTH) return null;
       return { type: 'sync', protocolVersion };
-    case ARTNET_OPCODE.address:
-      if (buf.length < ARTNET_ADDRESS_PACKET_LENGTH) return null;
-      return {
-        type: 'address',
-        protocolVersion,
-        netSwitch: buf[12] ?? 0,
-        bindIndex: buf[13] ?? 0,
-        shortName: cString(buf, 14, 18),
-        longName: cString(buf, 32, 64),
-        swIn: Array.from(buf.subarray(96, 100)),
-        swOut: Array.from(buf.subarray(100, 104)),
-        subSwitch: buf[104] ?? 0,
-        command: buf[106] ?? 0,
-      };
     case ARTNET_OPCODE.poll:
       if (buf.length < 13) return null; // DiagPriority (byte 13) is optional in older revisions
       return {
@@ -446,7 +409,6 @@ function decodePollReply(buf: Buffer): ArtPollReplyPacket | null {
   const mac = Array.from(buf.subarray(201, 207), (b) => b.toString(16).padStart(2, '0')).join(':');
   const status1 = buf[23] ?? 0;
   const status2 = buf.length >= 213 ? (buf[212] ?? 0) : 0;
-  const authority = (status1 >> 4) & 0x03;
   return {
     type: 'pollReply',
     ip: `${buf[10]}.${buf[11]}.${buf[12]}.${buf[13]}`,
@@ -468,7 +430,6 @@ function decodePollReply(buf: Buffer): ArtPollReplyPacket | null {
     status1,
     status2,
     style: buf[200] ?? 0,
-    programmingAuthority: authority === 1 ? 'panel' : authority === 2 ? 'network' : 'unknown',
     rdmCapable: (status1 & 0x02) !== 0,
     supports15Bit: (status2 & 0x08) !== 0,
     webConfig: (status2 & 0x01) !== 0,
@@ -557,58 +518,4 @@ export function encodeArtPollReply(into: Buffer, opts: ArtPollReplyOptions): num
   into[211] = (opts.bindIndex ?? 1) & 0xff;
   into[212] = (opts.status2 ?? 0x08) & 0xff;
   return ARTNET_POLL_REPLY_LENGTH;
-}
-
-/** A Net / Sub-Net / SwIn / SwOut field: a value to program, `'reset'` to the panel, or untouched. */
-export type ArtAddressSwitch = number | 'reset' | undefined;
-
-export interface ArtAddressOptions {
-  /** The bind index of the ArtPollReply to change; nodes without binding use 1. Default 1. */
-  bindIndex?: number;
-  /** Net 0..127. */
-  net?: ArtAddressSwitch;
-  /** Sub-Net 0..15. */
-  subNet?: ArtAddressSwitch;
-  /** The universe nibble (0..15) of each of the four output ports (SwOut). */
-  swOut?: readonly ArtAddressSwitch[];
-  /** The universe nibble (0..15) of each of the four input ports (SwIn). */
-  swIn?: readonly ArtAddressSwitch[];
-  /** Up to 17 characters; undefined leaves the node's name as it is. */
-  shortName?: string;
-  /** Up to 63 characters; undefined leaves the node's name as it is. */
-  longName?: string;
-}
-
-function switchByte(value: ArtAddressSwitch, max: number, what: string): number {
-  if (value === undefined) return 0x7f; // no change
-  if (value === 'reset') return 0x00; // back to the physical switches
-  if (!Number.isInteger(value) || value < 0 || value > max) {
-    throw new RangeError(`${what} must be an integer 0..${max}`);
-  }
-  return 0x80 | value; // bit 7 set: program this value
-}
-
-/**
- * Write an ArtAddress packet (107 bytes): a remote-programming request that changes a node's
- * Port-Addresses (and names). Fields left undefined are marked "no change" (0x7F; empty name).
- * Send it unicast to the node's IP. Nodes may ignore it, notably when the address is set on the
- * device itself (see `ArtPollReplyPacket.programmingAuthority`).
- */
-export function encodeArtAddress(into: Buffer, opts: ArtAddressOptions = {}): number {
-  if (into.length < ARTNET_ADDRESS_PACKET_LENGTH) throw new RangeError('Buffer must be 107 bytes');
-  into.fill(0, 0, ARTNET_ADDRESS_PACKET_LENGTH);
-  writeHeader(into, ARTNET_OPCODE.address);
-  writeProtVer(into);
-  into[12] = switchByte(opts.net, 127, 'Net'); // NetSwitch
-  into[13] = (opts.bindIndex ?? 1) & 0xff; // BindIndex
-  if (opts.shortName !== undefined) into.write(opts.shortName.slice(0, 17), 14, 'latin1'); // PortName
-  if (opts.longName !== undefined) into.write(opts.longName.slice(0, 63), 32, 'latin1'); // LongName
-  for (let i = 0; i < 4; i++) {
-    into[96 + i] = switchByte(opts.swIn?.[i], 15, 'SwIn');
-    into[100 + i] = switchByte(opts.swOut?.[i], 15, 'SwOut');
-  }
-  into[104] = switchByte(opts.subNet, 15, 'Sub-Net'); // SubSwitch
-  into[105] = 0; // SwVideo
-  into[106] = 0; // Command: AcNone
-  return ARTNET_ADDRESS_PACKET_LENGTH;
 }

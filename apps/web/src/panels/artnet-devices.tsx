@@ -1,9 +1,12 @@
+import { artnetOverrideId } from '@beacon/core';
 import type {
   ArtnetAssign,
   ArtnetDeviceView,
   ArtnetFix,
   ArtnetFlag,
+  ArtnetPortKey,
   ArtnetPortView,
+  ArtnetSnapshot,
 } from '@beacon/core';
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
@@ -12,6 +15,7 @@ import {
   useArtnetAssign,
   useArtnetDevices,
   useArtnetForget,
+  useArtnetOverride,
   useArtnetPoll,
 } from '../api/artnet.js';
 import { useCan } from '../api/session.js';
@@ -21,7 +25,6 @@ import {
   estaInitials,
   flagsOfPort,
   hexCode,
-  portsMovedWith,
   styleKey,
 } from '../lib/artnet.js';
 import type { T } from '../i18n/index.js';
@@ -47,144 +50,71 @@ function useNow(ms = 1000): number {
   return now;
 }
 
-/** A change to a device the operator must confirm. */
-interface ProgramRequest {
+// ---- overriding the universe of a port ------------------------------------------------------
+
+interface PortTarget {
   device: ArtnetDeviceView;
   port: ArtnetPortView;
-  portAddress: number;
-  universe: number;
-  /** Also have Beacon send the universe to the node by unicast once it is set. */
-  alsoSend: boolean;
 }
 
-// ---- the confirmation of an ArtAddress ------------------------------------------------------
+type OverrideRequest = ArtnetPortKey & { universe: number; addOutput: boolean };
 
-function ConfirmProgramDialog(props: {
-  request: ProgramRequest | null;
-  busy: boolean;
-  onClose: () => void;
-  onConfirm: (request: ProgramRequest) => void;
-}) {
-  const { request, busy, onClose, onConfirm } = props;
-  const { t } = useTranslation();
-  const moved = request ? portsMovedWith(request.device, request.port, request.portAddress) : [];
-  return (
-    <Modal
-      open={request !== null}
-      onOpenChange={(next) => !next && onClose()}
-      title={t('artnet.confirm.title', { name: request ? deviceLabel(request.device) : '' })}
-      footer={
-        <>
-          <Button size="touch" onClick={onClose}>
-            {t('common.cancel')}
-          </Button>
-          <Button
-            size="touch"
-            variant="danger"
-            disabled={busy || !request}
-            data-testid="artnet-confirm-program"
-            onClick={() => request && onConfirm(request)}
-          >
-            {t('artnet.confirm.button')}
-          </Button>
-        </>
-      }
-    >
-      {request ? (
-        <div className={styles.dialogBody}>
-          <p>
-            {t('artnet.confirm.change', {
-              port: request.port.number,
-              ip: request.device.ip,
-              from: request.port.universe,
-              to: request.universe,
-            })}
-          </p>
-          <p className={styles.warning} role="note">
-            {t('artnet.confirm.warning')}
-          </p>
-          {moved.length > 0 ? (
-            <p className={styles.warning} role="note">
-              {t('artnet.confirm.moves', { ports: moved.join(', ') })}
-            </p>
-          ) : null}
-        </div>
-      ) : null}
-    </Modal>
-  );
+function portKeyOf(device: ArtnetDeviceView, port: ArtnetPortView): ArtnetPortKey {
+  return { deviceId: device.id, bindIndex: port.bindIndex, slot: port.slot };
 }
 
-// ---- assigning a universe to a port ---------------------------------------------------------
-
-function AssignDialog(props: {
-  target: { device: ArtnetDeviceView; port: ArtnetPortView } | null;
+interface OverrideProps {
+  /** The Beacon universes that have an Art-Net output. */
+  universes: readonly number[];
+  routing: boolean;
   busy: boolean;
   onClose: () => void;
-  onBeacon: (assign: Extract<ArtnetAssign, { mode: 'beacon' }>) => void;
-  onNode: (request: ProgramRequest) => void;
-}) {
-  const { target, busy, onClose, onBeacon, onNode } = props;
+  onApply: (request: OverrideRequest) => void;
+}
+
+function OverrideDialog(props: OverrideProps & { target: PortTarget | null }) {
+  const { target, onClose } = props;
   const { t } = useTranslation();
   return (
     <Modal
       open={target !== null}
       onOpenChange={(next) => !next && onClose()}
-      title={t('artnet.assign.title', {
+      title={t('artnet.override.title', {
         port: target?.port.number ?? 0,
         name: target ? deviceLabel(target.device) : '',
       })}
-      description={t('artnet.assign.intro')}
+      description={t('artnet.override.intro')}
     >
       {target ? (
-        <AssignForm
-          key={`${target.device.id}-${target.port.number}`}
-          {...target}
-          busy={busy}
-          onClose={onClose}
-          onBeacon={onBeacon}
-          onNode={onNode}
+        <OverrideForm
+          {...props}
+          key={artnetOverrideId(portKeyOf(target.device, target.port))}
+          target={target}
         />
       ) : null}
     </Modal>
   );
 }
 
-function AssignForm(props: {
-  device: ArtnetDeviceView;
-  port: ArtnetPortView;
-  busy: boolean;
-  onClose: () => void;
-  onBeacon: (assign: Extract<ArtnetAssign, { mode: 'beacon' }>) => void;
-  onNode: (request: ProgramRequest) => void;
-}) {
-  const { device, port, busy, onClose, onBeacon, onNode } = props;
+function OverrideForm(props: OverrideProps & { target: PortTarget }) {
+  const { target, universes, routing, busy, onClose, onApply } = props;
+  const { device, port } = target;
   const { t } = useTranslation();
-  const [text, setText] = useState(String(port.feeds[0]?.universe ?? port.universe));
-  const [method, setMethod] = useState<'beacon' | 'node'>('beacon');
-  const [alsoSend, setAlsoSend] = useState(true);
+  const [text, setText] = useState(String(port.override?.universe ?? port.universe));
+  const [addOutput, setAddOutput] = useState(true);
   const universe = text.trim() === '' ? Number.NaN : Number(text);
   const valid = Number.isInteger(universe) && universe >= 1 && universe <= 32768;
-  const canProgram = device.remoteConfig === 'network' && device.online;
+  const missing = valid && !universes.includes(universe);
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (!valid) return;
-    if (method === 'beacon') {
-      onBeacon({
-        mode: 'beacon',
-        universe,
-        address: device.ip,
-        // The port keeps its address on the device; Beacon sends the universe as that address.
-        ...(port.portAddress !== universe - 1 ? { portAddress: port.portAddress } : {}),
-      });
-    } else {
-      onNode({ device, port, portAddress: universe - 1, universe, alsoSend });
-    }
+    onApply({ ...portKeyOf(device, port), universe, addOutput: missing && addOutput });
   };
   return (
     <form onSubmit={submit} noValidate className={styles.dialogBody}>
       <Field
-        label={t('artnet.assign.universe')}
-        error={valid ? undefined : t('artnet.assign.invalid')}
+        label={t('artnet.override.universe')}
+        error={valid ? undefined : t('artnet.override.invalid')}
       >
         <input
           className={controls.input}
@@ -196,66 +126,35 @@ function AssignForm(props: {
           onChange={(event) => setText(event.target.value)}
         />
       </Field>
-      <fieldset className={styles.methods}>
-        <legend className="sr-only">{t('artnet.assign.method')}</legend>
-        <label className={styles.method} data-selected={method === 'beacon'}>
-          <input
-            type="radio"
-            name="artnet-method"
-            checked={method === 'beacon'}
-            onChange={() => setMethod('beacon')}
-          />
-          <span>
-            <strong>{t('artnet.assign.beacon.title')}</strong>
-            <span className={styles.note}>
-              {t('artnet.assign.beacon.text', {
-                universe: valid ? universe : '?',
-                ip: device.ip,
-                address: port.address,
-              })}
-            </span>
-          </span>
-        </label>
-        <label
-          className={styles.method}
-          data-selected={method === 'node'}
-          data-disabled={!canProgram}
-        >
-          <input
-            type="radio"
-            name="artnet-method"
-            checked={method === 'node'}
-            disabled={!canProgram}
-            onChange={() => setMethod('node')}
-          />
-          <span>
-            <strong>{t('artnet.assign.node.title')}</strong>
-            <span className={styles.note}>
-              {canProgram
-                ? t('artnet.assign.node.text', {
-                    port: port.number,
-                    universe: valid ? universe : '?',
-                  })
-                : t(
-                    !device.online
-                      ? 'artnet.assign.node.offline'
-                      : device.remoteConfig === 'panel'
-                        ? 'artnet.assign.node.panel'
-                        : 'artnet.assign.node.unknown',
-                  )}
-            </span>
-          </span>
-        </label>
-      </fieldset>
-      {method === 'node' && canProgram ? (
-        <label className={controls.checkbox}>
-          <input
-            type="checkbox"
-            checked={alsoSend}
-            onChange={(event) => setAlsoSend(event.target.checked)}
-          />
-          {t('artnet.assign.alsoSend', { universe: valid ? universe : '?' })}
-        </label>
+      <p className={styles.note}>
+        {t('artnet.override.explain', {
+          universe: valid ? universe : '?',
+          ip: device.ip,
+          address: port.address,
+          node: port.universe,
+        })}
+      </p>
+      {missing ? (
+        <>
+          <label className={controls.checkbox}>
+            <input
+              type="checkbox"
+              checked={addOutput}
+              onChange={(event) => setAddOutput(event.target.checked)}
+            />
+            {t('artnet.override.addOutput', { universe })}
+          </label>
+          {!addOutput ? (
+            <p className={styles.warning} role="note">
+              {t('artnet.override.noOutput', { universe })}
+            </p>
+          ) : null}
+        </>
+      ) : null}
+      {!routing ? (
+        <p className={styles.warning} role="note">
+          {t('artnet.override.routingOff')}
+        </p>
       ) : null}
       <div className={styles.row}>
         <span className={styles.grow} />
@@ -264,12 +163,12 @@ function AssignForm(props: {
         </Button>
         <Button
           size="touch"
-          variant={method === 'node' ? 'danger' : 'primary'}
+          variant="primary"
           type="submit"
           disabled={busy || !valid}
-          data-testid="artnet-assign-submit"
+          data-testid="artnet-override-submit"
         >
-          {method === 'node' ? t('artnet.assign.continue') : t('artnet.assign.apply')}
+          {t('artnet.override.apply')}
         </Button>
       </div>
     </form>
@@ -278,7 +177,7 @@ function AssignForm(props: {
 
 // ---- flags ----------------------------------------------------------------------------------
 
-function fixLabel(t: T, fix: ArtnetFix, flag: ArtnetFlag) {
+function fixLabel(t: T, fix: ArtnetFix) {
   switch (fix.kind) {
     case 'beacon-send':
       return fix.portAddress === undefined
@@ -287,13 +186,39 @@ function fixLabel(t: T, fix: ArtnetFix, flag: ArtnetFlag) {
             universe: fix.universe,
             address: `${(fix.portAddress >> 8) & 0x7f}:${(fix.portAddress >> 4) & 0xf}:${fix.portAddress & 0xf}`,
           });
-    case 'node-program':
-      return t('artnet.fix.nodeProgram', { port: fix.port, universe: fix.universe });
     case 'beacon-remove':
       return fix.universe === undefined
         ? t('artnet.fix.beaconRemoveAll', { ip: fix.address })
-        : t('artnet.fix.beaconRemove', { universe: fix.universe, ip: flag.address ?? fix.address });
+        : t('artnet.fix.beaconRemove', { universe: fix.universe, ip: fix.address });
+    case 'add-output':
+      return t('artnet.fix.addOutput', { universe: fix.universe });
+    case 'override-clear':
+      return t('artnet.fix.overrideClear', { port: fix.port });
   }
+}
+
+const FLAG_KEYS = {
+  'port-unfed': 'artnet.flag.portUnfed',
+  'route-unheard': 'artnet.flag.routeUnheard',
+  'duplicate-output': 'artnet.flag.duplicateOutput',
+  'node-offline': 'artnet.flag.offlineUnicast',
+  'universe-held': 'artnet.flag.universeHeld',
+  'override-no-output': 'artnet.flag.overrideNoOutput',
+  'override-unreachable': 'artnet.flag.overrideUnreachable',
+  'override-conflict': 'artnet.flag.overrideConflict',
+  'override-shared': 'artnet.flag.overrideShared',
+  'override-replaces-unicast': 'artnet.flag.overrideReplaces',
+} as const;
+
+/** The sentence of a flag. */
+function flagMessage(t: T, flag: ArtnetFlag): string {
+  if (flag.kind === 'node-offline' && flag.variant === 'auto') {
+    return t('artnet.flag.offlineAuto', flag.params);
+  }
+  if (flag.kind === 'node-offline' && flag.variant === 'missing') {
+    return t('artnet.flag.offlineMissing', flag.params);
+  }
+  return t(FLAG_KEYS[flag.kind], flag.params);
 }
 
 function FlagItem(props: {
@@ -317,20 +242,19 @@ function FlagItem(props: {
       <div className={styles.flagBody}>
         <span className={styles.flagMessage}>
           <span className="sr-only">{t(`artnet.severity.${flag.severity}`)}: </span>
-          {flag.message}
+          {flagMessage(t, flag)}
         </span>
-        {flag.hint ? <span className={styles.note}>{flag.hint}</span> : null}
         {flag.fixes.length > 0 || (flag.deviceId && onForget && flag.kind === 'node-offline') ? (
           <div className={styles.fixes}>
             {flag.fixes.map((fix, index) => (
               <Button
                 key={index}
                 disabled={busy}
-                variant={fix.kind === 'node-program' ? 'default' : 'primary'}
+                variant={fix.kind === 'override-clear' ? 'default' : 'primary'}
                 data-testid={`artnet-fix-${fix.kind}`}
                 onClick={() => onFix(fix)}
               >
-                {fixLabel(t, fix, flag)}
+                {fixLabel(t, fix)}
               </Button>
             ))}
             {flag.deviceId && onForget && flag.kind === 'node-offline' ? (
@@ -351,19 +275,27 @@ function PortRow(props: {
   device: ArtnetDeviceView;
   port: ArtnetPortView;
   flagged: boolean;
-  canAssign: boolean;
-  onAssign: () => void;
+  routing: boolean;
+  canEdit: boolean;
+  busy: boolean;
+  onOverride: () => void;
+  onClear: () => void;
 }) {
-  const { device, port, flagged, canAssign, onAssign } = props;
+  const { device, port, flagged, routing, canEdit, busy, onOverride, onClear } = props;
   const { t } = useTranslation();
   const output = port.direction === 'output';
+  const dmx = output && port.protocol === 'dmx' && !port.sacn;
   const fed = port.feeds.length > 0;
-  const state = !output || port.sacn || !device.online ? 'muted' : fed ? 'ok' : 'warn';
+  const override = port.override;
+  const canOverride = dmx && !device.excluded;
+  const state = !canOverride || !device.online ? 'muted' : fed ? 'ok' : 'warn';
+  const named = { port: port.number, name: deviceLabel(device) };
   return (
     <li
       className={styles.port}
       data-state={state}
       data-flagged={flagged}
+      data-overridden={override !== null}
       data-testid={`artnet-port-${device.id}-${port.number}-${port.direction}`}
     >
       <span className={styles.portNumber} aria-label={t('artnet.port.number', { n: port.number })}>
@@ -374,7 +306,9 @@ function PortRow(props: {
       </span>
       <span className={styles.portUniverse}>
         <span data-testid="artnet-port-universe">
-          {t('artnet.port.universe', { universe: port.universe })}
+          {override
+            ? t('artnet.port.override', { universe: override.universe, node: port.universe })
+            : t('artnet.port.universe', { universe: port.universe })}
         </span>
         <span className={styles.mono}>{port.address}</span>
       </span>
@@ -393,27 +327,48 @@ function PortRow(props: {
                   .join(', ')
               : t('artnet.port.notFed')
           : t('artnet.port.input')}
+        {override && !routing ? (
+          <span className={styles.note}>{t('artnet.port.notApplied')}</span>
+        ) : null}
       </span>
-      {output && !port.sacn ? (
-        <span className={styles.portFlags}>
-          {port.shortCircuit ? (
-            <span className={`${controls.badge} ${styles.badBadge}`}>
-              {t('artnet.port.shortCircuit')}
-            </span>
+      <span className={styles.portFlags}>
+        {override ? (
+          <span className={`${controls.badge} ${styles.overrideBadge}`}>
+            <span aria-hidden="true">⇄</span> {t('artnet.port.overridden')}
+          </span>
+        ) : null}
+        {dmx && port.shortCircuit ? (
+          <span className={`${controls.badge} ${styles.badBadge}`}>
+            {t('artnet.port.shortCircuit')}
+          </span>
+        ) : null}
+        {dmx && port.merging ? (
+          <span className={controls.badge}>{t(`artnet.port.merge.${port.mergeMode}`)}</span>
+        ) : null}
+      </span>
+      {canEdit && output && (canOverride || override) ? (
+        <span className={styles.portAction}>
+          {override ? (
+            <Button
+              disabled={busy}
+              aria-label={t('artnet.override.clearOf', named)}
+              data-testid="artnet-override-clear"
+              onClick={onClear}
+            >
+              {t('artnet.override.clear')}
+            </Button>
           ) : null}
-          {port.merging ? (
-            <span className={controls.badge}>{t(`artnet.port.merge.${port.mergeMode}`)}</span>
+          {canOverride ? (
+            <Button
+              variant={override ? 'ghost' : 'default'}
+              aria-label={t('artnet.override.open', named)}
+              data-testid="artnet-override-open"
+              onClick={onOverride}
+            >
+              {override ? t('artnet.override.change') : t('artnet.override.button')}
+            </Button>
           ) : null}
         </span>
-      ) : null}
-      {canAssign && output && !port.sacn ? (
-        <Button
-          className={styles.portAction}
-          aria-label={t('artnet.assign.open', { port: port.number, name: deviceLabel(device) })}
-          onClick={onAssign}
-        >
-          {t('artnet.assign.button')}
-        </Button>
       ) : null}
     </li>
   );
@@ -433,7 +388,6 @@ function Facts({ device }: { device: ArtnetDeviceView }) {
     [t('artnet.facts.oem'), hexCode(device.oem)],
     [t('artnet.facts.style'), t(styleKey(device.style))],
     [t('artnet.facts.bind'), device.bindIndexes.join(', ') || '—'],
-    [t('artnet.facts.remote'), t(`artnet.remote.${device.remoteConfig}`)],
   ];
   const features = [
     device.rdmCapable ? t('artnet.facts.rdm') : null,
@@ -476,13 +430,17 @@ function DeviceCard(props: {
   device: ArtnetDeviceView;
   flags: readonly ArtnetFlag[];
   seen: number;
-  canAssign: boolean;
+  routing: boolean;
+  canEdit: boolean;
+  busy: boolean;
   open: boolean;
   onToggle: () => void;
-  onAssign: (port: ArtnetPortView) => void;
+  onOverride: (port: ArtnetPortView) => void;
+  onClear: (port: ArtnetPortView) => void;
   onForget: (deviceId: string) => void;
 }) {
-  const { device, flags, seen, canAssign, open, onToggle, onAssign, onForget } = props;
+  const { device, flags, seen, routing, canEdit, busy, open, onToggle } = props;
+  const { onOverride, onClear, onForget } = props;
   const { t } = useTranslation();
   const mine = flags.filter((flag) => flag.deviceId === device.id);
   return (
@@ -506,11 +464,12 @@ function DeviceCard(props: {
         {device.style !== 'node' ? (
           <span className={controls.badge}>{t(styleKey(device.style))}</span>
         ) : null}
-        {device.configuredInBeacon ? (
+        {device.receivesUnicast ? (
           <span className={`${controls.badge} ${controls.badgeAccent}`}>
-            {t('artnet.inBeacon')}
+            {t('artnet.receivesUnicast')}
           </span>
         ) : null}
+        {device.excluded ? <span className={controls.badge}>{t('artnet.excluded')}</span> : null}
         <span className={styles.grow} />
         <span className={styles.seen} data-testid="artnet-seen">
           {device.online
@@ -533,8 +492,11 @@ function DeviceCard(props: {
               device={device}
               port={port}
               flagged={flagsOfPort(flags, device, port).length > 0}
-              canAssign={canAssign}
-              onAssign={() => onAssign(port)}
+              routing={routing}
+              canEdit={canEdit}
+              busy={busy}
+              onOverride={() => onOverride(port)}
+              onClear={() => onClear(port)}
             />
           ))}
         </ul>
@@ -553,6 +515,53 @@ function DeviceCard(props: {
   );
 }
 
+// ---- overrides of ports that are not there --------------------------------------------------
+
+type StoredOverride = ArtnetSnapshot['overrides'][number];
+
+function AwayOverrides(props: {
+  overrides: readonly StoredOverride[];
+  canEdit: boolean;
+  busy: boolean;
+  onClear: (override: StoredOverride) => void;
+}) {
+  const { overrides, canEdit, busy, onClear } = props;
+  const { t } = useTranslation();
+  if (overrides.length === 0) return null;
+  return (
+    <section aria-labelledby="artnet-away" className={panel.section} data-testid="artnet-away">
+      <h2 id="artnet-away" className={panel.sectionTitle}>
+        {t('artnet.away.title')}
+      </h2>
+      <ul className={styles.away}>
+        {overrides.map((override) => (
+          <li key={override.id} className={styles.row}>
+            <span className={styles.grow}>
+              {t('artnet.away.item', {
+                name: override.deviceName,
+                port: override.port,
+                universe: override.universe,
+              })}
+            </span>
+            {canEdit ? (
+              <Button
+                disabled={busy}
+                aria-label={t('artnet.override.clearOf', {
+                  port: override.port,
+                  name: override.deviceName,
+                })}
+                onClick={() => onClear(override)}
+              >
+                {t('artnet.override.clear')}
+              </Button>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 // ---- the panel ------------------------------------------------------------------------------
 
 function ArtnetDevicesPanel() {
@@ -563,78 +572,59 @@ function ArtnetDevicesPanel() {
   const devices = useArtnetDevices();
   const poll = useArtnetPoll();
   const assign = useArtnetAssign();
+  const override = useArtnetOverride();
   const forget = useArtnetForget();
   const now = useNow();
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
-  const [assignFor, setAssignFor] = useState<{
-    device: ArtnetDeviceView;
-    port: ArtnetPortView;
-  } | null>(null);
-  const [confirm, setConfirm] = useState<ProgramRequest | null>(null);
+  const [overrideFor, setOverrideFor] = useState<PortTarget | null>(null);
 
   const snapshot = devices.data;
-  const canAssign = can('output.configure');
-  const busy = assign.isPending;
+  const canEdit = can('output.configure');
+  const busy = assign.isPending || override.isPending;
   const fail = (error: unknown) => toast.push({ kind: 'error', message: errorMessage(t, error) });
+  const succeed = (message: string) => toast.push({ kind: 'success', message });
 
-  const sendBeacon = (body: Extract<ArtnetAssign, { mode: 'beacon' | 'beacon-remove' }>) =>
+  const change = (body: ArtnetAssign) =>
     assign.mutate(body, {
-      onSuccess: () => {
-        setAssignFor(null);
-        toast.push({
-          kind: 'success',
-          message:
-            body.mode === 'beacon'
-              ? t('artnet.toast.beacon', { universe: body.universe, ip: body.address })
+      onSuccess: () =>
+        succeed(
+          body.mode === 'beacon'
+            ? t('artnet.toast.beacon', { universe: body.universe, ip: body.address })
+            : body.mode === 'add-output'
+              ? t('artnet.toast.outputAdded', { universe: body.universe })
               : t('artnet.toast.removed', { ip: body.address }),
-        });
-      },
+        ),
       onError: fail,
     });
 
-  const program = (request: ProgramRequest) =>
-    assign.mutate(
-      {
-        mode: 'node',
-        deviceId: request.device.id,
-        bindIndex: request.port.bindIndex,
-        slot: request.port.slot,
-        portAddress: request.portAddress,
-        confirm: true,
-      },
-      {
-        onSuccess: (result) => {
-          setConfirm(null);
-          setAssignFor(null);
-          const name = deviceLabel(request.device);
-          toast.push(
-            result.verified
-              ? {
-                  kind: 'success',
-                  message: t('artnet.toast.nodeSet', {
-                    port: request.port.number,
-                    name,
-                    universe: request.universe,
-                  }),
-                }
-              : { kind: 'warning', message: t('artnet.toast.nodeIgnored', { name }) },
-          );
-          if (result.verified && request.alsoSend) {
-            sendBeacon({ mode: 'beacon', universe: request.universe, address: request.device.ip });
-          }
-        },
-        onError: (error) => {
-          setConfirm(null);
-          fail(error);
-        },
-      },
+  const clear = ({ deviceId, bindIndex, slot }: ArtnetPortKey, port: number) =>
+    override.mutate(
+      { deviceId, bindIndex, slot, universe: null },
+      { onSuccess: () => succeed(t('artnet.toast.cleared', { port })), onError: fail },
     );
 
+  const setOverride = (request: OverrideRequest) => {
+    const target = overrideFor;
+    if (!target) return;
+    override.mutate(request, {
+      onSuccess: () => {
+        setOverrideFor(null);
+        succeed(
+          t('artnet.toast.overridden', {
+            port: target.port.number,
+            name: deviceLabel(target.device),
+            universe: request.universe,
+          }),
+        );
+      },
+      onError: fail,
+    });
+  };
+
   const runFix = (fix: ArtnetFix) => {
-    if (!snapshot) return;
     switch (fix.kind) {
       case 'beacon-send':
-        sendBeacon({
+        change({
           mode: 'beacon',
           universe: fix.universe,
           address: fix.address,
@@ -642,31 +632,18 @@ function ArtnetDevicesPanel() {
         });
         return;
       case 'beacon-remove':
-        sendBeacon({
+        change({
           mode: 'beacon-remove',
           address: fix.address,
           ...(fix.universe !== undefined ? { universe: fix.universe } : {}),
         });
         return;
-      case 'node-program': {
-        const device = snapshot.devices.find((candidate) => candidate.id === fix.deviceId);
-        const port = device?.ports.find(
-          (candidate) =>
-            candidate.direction === 'output' &&
-            candidate.bindIndex === fix.bindIndex &&
-            candidate.slot === fix.slot,
-        );
-        if (device && port) {
-          setConfirm({
-            device,
-            port,
-            portAddress: fix.portAddress,
-            universe: fix.universe,
-            alsoSend: false,
-          });
-        }
+      case 'add-output':
+        change({ mode: 'add-output', universe: fix.universe });
         return;
-      }
+      case 'override-clear':
+        clear(fix, fix.port);
+        return;
     }
   };
 
@@ -680,7 +657,7 @@ function ArtnetDevicesPanel() {
 
   const onlineCount = snapshot?.devices.filter((device) => device.online).length ?? 0;
   const flags = snapshot?.flags ?? [];
-  const forgetDevice = canAssign ? (id: string) => forget.mutate(id, { onError: fail }) : null;
+  const forgetDevice = canEdit ? (id: string) => forget.mutate(id, { onError: fail }) : null;
   // A flag with no device (an address nothing answers at) is listed with the rest.
   return (
     <div className={panel.root} data-testid="artnet-panel">
@@ -693,7 +670,7 @@ function ArtnetDevicesPanel() {
         >
           {poll.isPending ? t('artnet.polling') : t('artnet.pollNow')}
         </Button>
-        {can('output.configure') ? (
+        {canEdit ? (
           <Button variant="ghost" onClick={() => openSettings('outputSettings')}>
             {t('artnet.outputSettings')}
           </Button>
@@ -716,6 +693,11 @@ function ArtnetDevicesPanel() {
       {snapshot?.error ? <ErrorBanner title={snapshot.error} /> : null}
       {devices.isError ? <ErrorBanner title={errorMessage(t, devices.error)} /> : null}
       {devices.isPending ? <p className={panel.muted}>{t('common.loading')}</p> : null}
+      {snapshot && !snapshot.routing ? (
+        <p className={styles.warning} role="status" data-testid="artnet-routing-off">
+          {t('artnet.routingOff')}
+        </p>
+      ) : null}
 
       {flags.length > 0 ? (
         <section aria-labelledby="artnet-attention" className={styles.attention}>
@@ -727,7 +709,7 @@ function ArtnetDevicesPanel() {
               <FlagItem
                 key={flag.id}
                 flag={flag}
-                busy={busy || !canAssign}
+                busy={busy || !canEdit}
                 onFix={runFix}
                 onForget={forgetDevice}
               />
@@ -775,28 +757,33 @@ function ArtnetDevicesPanel() {
               device={device}
               flags={flags}
               seen={ageSeconds(device.ageMs, devices.receivedAt, now)}
-              canAssign={canAssign}
+              routing={snapshot.routing}
+              canEdit={canEdit}
+              busy={busy}
               open={open.has(device.id)}
               onToggle={() => toggle(device.id)}
-              onAssign={(port) => setAssignFor({ device, port })}
+              onOverride={(port) => setOverrideFor({ device, port })}
+              onClear={(port) => clear(portKeyOf(device, port), port.number)}
               onForget={(id) => forget.mutate(id, { onError: fail })}
             />
           ))}
         </div>
       ) : null}
 
-      <AssignDialog
-        target={assignFor}
+      <AwayOverrides
+        overrides={snapshot?.overrides.filter((entry) => !entry.present) ?? []}
+        canEdit={canEdit}
         busy={busy}
-        onClose={() => setAssignFor(null)}
-        onBeacon={sendBeacon}
-        onNode={setConfirm}
+        onClear={(entry) => clear(entry, entry.port)}
       />
-      <ConfirmProgramDialog
-        request={confirm}
+
+      <OverrideDialog
+        target={overrideFor}
+        universes={snapshot?.universes ?? []}
+        routing={snapshot?.routing ?? true}
         busy={busy}
-        onClose={() => setConfirm(null)}
-        onConfirm={program}
+        onClose={() => setOverrideFor(null)}
+        onApply={setOverride}
       />
     </div>
   );

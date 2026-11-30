@@ -23,6 +23,8 @@ export interface OutputTransport {
   open(): Promise<void>;
   /** Send one universe. Throws RangeError for an invalid universe or data length. */
   send(universe: number, data: Uint8Array): void;
+  /** Send the extra streams that carry `source`'s data (Art-Net port overrides). */
+  sendRemapped?(source: number, data: Uint8Array): void;
   /** Release synchronised output (E1.31 sync / ArtSync), if the transport is configured for it. */
   sync?(): void;
   close(): Promise<void>;

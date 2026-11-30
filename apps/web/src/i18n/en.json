@@ -649,7 +649,8 @@
     "settings": "settings",
     "plan": "2D plan",
     "roomObject": "room object",
-    "scene": "3D scene"
+    "scene": "3D scene",
+    "artnetOverride": "Art-Net override"
   },
   "changes": {
     "verb": {
@@ -1121,7 +1122,11 @@
     "useForUniverse": "Add to",
     "useNode": "Add as unicast output",
     "nodeAdded": "Added {{ip}} to universe {{universe}}. Apply to use it.",
-    "artnetDevices": "Art-Net devices…"
+    "artnetDevices": "Art-Net devices…",
+    "automatic": "Automatic (found nodes, else broadcast)",
+    "artnetRouting": "Art-Net routing",
+    "artnetDiscovery": "Send Art-Net to discovered nodes automatically",
+    "artnetDiscoveryHint": "Beacon asks the network which node ports listen to which universe and sends to those nodes directly. A universe no node listens to is broadcast. Unicast outputs are not changed. When off, outputs send exactly as set up and port overrides are not applied."
   },
   "channelTest": {
     "universe": "Universe",
@@ -2923,7 +2928,7 @@
   },
   "artnet": {
     "panelTitle": "Art-Net Devices",
-    "panelDescription": "Nodes found on the network, what each output port listens to, and what Beacon sends it",
+    "panelDescription": "Nodes found on the network, what each output port receives, and per-port universe overrides",
     "pollNow": "Poll now",
     "polling": "Polling…",
     "outputSettings": "Output settings",
@@ -2931,12 +2936,11 @@
     "every": "polling every {{seconds}} s ({{targets}})",
     "notPolling": "not polling",
     "attention": "Needs attention ({{count}})",
-    "allGood": "Every output port matches what Beacon sends.",
+    "allGood": "Nothing needs attention.",
     "empty": "No Art-Net devices have answered yet.",
-    "emptyHint": "Beacon asks the network every {{seconds}} seconds while this panel is open. Check that the node is on the same network as the output interface.",
+    "emptyHint": "Beacon asks the network every {{seconds}} seconds while Art-Net output is in use or this panel is open. Check that the node is on the same network as the output interface.",
     "online": "Online",
     "offline": "Offline",
-    "inBeacon": "In Beacon output",
     "lastSeen": "seen {{seconds}} s ago",
     "offlineSince_one": "offline: no answer for {{count}} poll (last seen {{seconds}} s ago)",
     "offlineSince_other": "offline: no answer for {{count}} polls (last seen {{seconds}} s ago)",
@@ -2953,7 +2957,9 @@
       "notice": "Note"
     },
     "via": {
+      "override": "override",
       "unicast": "unicast",
+      "auto": "automatic",
       "broadcast": "broadcast"
     },
     "style": {
@@ -2966,11 +2972,6 @@
       "visual": "Visualizer",
       "unknown": "Unknown"
     },
-    "remote": {
-      "network": "Can be set from here",
-      "panel": "Set on the device",
-      "unknown": "Not stated"
-    },
     "facts": {
       "mac": "MAC address",
       "firmware": "Firmware",
@@ -2978,7 +2979,6 @@
       "oem": "OEM code",
       "style": "Type",
       "bind": "Bind index",
-      "remote": "Port addresses",
       "features": "Features",
       "rdm": "RDM",
       "web": "Web configuration",
@@ -2999,50 +2999,62 @@
       "merge": {
         "htp": "Merging (HTP)",
         "ltp": "Merging (LTP)"
-      }
+      },
+      "override": "Override: universe {{universe}} · Node: universe {{node}}",
+      "overridden": "Overridden",
+      "notApplied": "Override not applied: automatic node routing is off"
     },
     "fix": {
       "beaconSend": "Send universe {{universe}} here",
       "beaconSendAs": "Send universe {{universe}} as {{address}}",
-      "nodeProgram": "Set port {{port}} to universe {{universe}}",
       "beaconRemove": "Stop sending universe {{universe}} to {{ip}}",
-      "beaconRemoveAll": "Stop sending to {{ip}}"
-    },
-    "assign": {
-      "button": "Assign",
-      "open": "Assign a universe to port {{port}} of {{name}}",
-      "title": "Port {{port}} of {{name}}",
-      "intro": "Choose the Beacon universe this port should output, and how to set it up.",
-      "universe": "Beacon universe",
-      "invalid": "A whole number from 1 to 32768",
-      "method": "How to set it",
-      "apply": "Apply",
-      "continue": "Continue…",
-      "alsoSend": "Also send universe {{universe}} to this device from Beacon",
-      "beacon": {
-        "title": "Change what Beacon sends",
-        "text": "Universe {{universe}} goes to {{ip}} by unicast as {{address}}. The device is not changed."
-      },
-      "node": {
-        "title": "Set the port on the device",
-        "text": "Tells the device to listen to universe {{universe}} on port {{port}}. This changes the device.",
-        "offline": "The device is offline.",
-        "panel": "This device says its addresses are set on the device itself.",
-        "unknown": "This device does not say whether it accepts remote changes."
-      }
-    },
-    "confirm": {
-      "title": "Change {{name}}?",
-      "button": "Change the device",
-      "change": "Port {{port}} of {{ip}} will be set from universe {{from}} to universe {{to}} on the device itself.",
-      "warning": "This changes the device, and it keeps the new address. Some devices ignore the request; Beacon checks the answer and tells you.",
-      "moves": "The device shares the net and sub-net between its ports, so ports {{ports}} move with it."
+      "beaconRemoveAll": "Stop sending to {{ip}}",
+      "addOutput": "Add an Art-Net output for universe {{universe}}",
+      "overrideClear": "Clear override on port {{port}}"
     },
     "toast": {
       "beacon": "Beacon now sends universe {{universe}} to {{ip}}.",
       "removed": "Beacon no longer sends to {{ip}}.",
-      "nodeSet": "Port {{port}} of {{name}} is set to universe {{universe}}.",
-      "nodeIgnored": "{{name}} did not take the change. Set it on the device."
+      "outputAdded": "Added an Art-Net output for universe {{universe}}.",
+      "overridden": "Port {{port}} of {{name}} now gets universe {{universe}}.",
+      "cleared": "Override cleared on port {{port}}."
+    },
+    "routingOff": "Automatic node routing is off in Output Settings. Beacon sends Art-Net exactly as the outputs are set up, and port overrides are not applied.",
+    "excluded": "Not sent to automatically",
+    "receivesUnicast": "Receives unicast",
+    "override": {
+      "button": "Override…",
+      "change": "Change…",
+      "clear": "Clear override",
+      "open": "Override the universe of port {{port}} of {{name}}",
+      "clearOf": "Clear the override of port {{port}} of {{name}}",
+      "title": "Port {{port}} of {{name}}",
+      "intro": "Send this port a different universe from the one set on the node.",
+      "universe": "Universe to send",
+      "invalid": "A whole number from 1 to 32768",
+      "explain": "Beacon sends universe {{universe}} to {{ip}} as {{address}}, the address the port listens to (universe {{node}} on the node). The node is not changed.",
+      "addOutput": "Also add an Art-Net output for universe {{universe}}",
+      "noOutput": "Beacon has no Art-Net output for universe {{universe}}, so the port would get nothing.",
+      "routingOff": "The override is saved, but not applied while automatic node routing is off.",
+      "apply": "Set override"
+    },
+    "away": {
+      "title": "Overrides of ports that are not on the network",
+      "item": "{{name}} port {{port}}: universe {{universe}}"
+    },
+    "flag": {
+      "portUnfed": "{{name}} port {{port}} listens to universe {{universe}}; Beacon sends it nothing.",
+      "routeUnheard": "Beacon sends universe {{universe}} to {{name}}, but none of its ports listens to it.",
+      "duplicateOutput": "Universe {{universe}} is output by more than one port: {{ports}}.",
+      "offlineUnicast": "{{name}} ({{ip}}) is offline; Beacon sends universe {{universes}} to it.",
+      "offlineAuto": "{{name}} ({{ip}}) is offline; Beacon no longer unicasts universe {{universes}} to it.",
+      "offlineMissing": "No Art-Net device answers at {{ip}}; Beacon sends universe {{universes}} to it.",
+      "universeHeld": "Universe {{universe}} is not broadcast: {{name}} port {{port}} listens to its address and gets universe {{other}}.",
+      "overrideNoOutput": "{{name}} port {{port}}: Beacon has no Art-Net output for universe {{universe}}, so the port gets nothing.",
+      "overrideUnreachable": "{{name}} port {{port}}: the Art-Net outputs of universe {{universe}} use a network interface that does not reach this node.",
+      "overrideConflict": "{{name}}: ports {{other}} and {{port}} listen to the same address, so port {{port}} gets universe {{otherUniverse}}, not {{universe}}.",
+      "overrideShared": "{{name}}: port {{ports}} listens to the same address as port {{port}}, so the override applies there too.",
+      "overrideReplaces": "{{name}} port {{port}}: the override replaces universe {{replaced}}, which a unicast output sends to this node."
     }
   },
   "pendingConsoles": {

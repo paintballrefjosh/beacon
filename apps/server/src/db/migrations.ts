@@ -201,6 +201,16 @@ export const SYSTEM_MIGRATIONS: readonly Migration[] = [
       db.prepare('DELETE FROM settings WHERE key = ?').run('programmer.clearAfterRecord');
     },
   },
+  {
+    version: 8,
+    name: 'Art-Net port universe overrides',
+    up(db) {
+      // Per-port overrides (SPEC §8.1.1) belong to the output configuration of this server, so
+      // they live here: `(id, data JSON)` documents validated with `artnetOverrideSchema`, so
+      // they take part in undo and change events.
+      db.exec(`CREATE TABLE artnet_overrides (id TEXT PRIMARY KEY, data TEXT NOT NULL);`);
+    },
+  },
 ];
 
 /**

@@ -103,6 +103,13 @@ export const outputConfigSchema = z
   .object({
     /** Engine frame rate in Hz. */
     frameRateHz: z.number().int().min(1).max(44).default(44),
+    /**
+     * Art-Net discovery routing (SPEC §8.1.1): Beacon finds Art-Net nodes and sends each output
+     * port its universe by unicast; an Art-Net output in `broadcast` mode broadcasts only while
+     * no node takes its universe. Off: outputs send exactly as configured and per-port overrides
+     * are ignored.
+     */
+    artnetDiscovery: z.boolean().default(true),
     universes: z.array(universeOutputSchema).default([]),
   })
   .superRefine((cfg, ctx) => {

@@ -46,7 +46,11 @@ describe('M6 exit: a tempo-locked color chase across a group, recorded in a cue'
     const h = await harness({
       server: { engine },
       prepare: (s) => {
-        s.services.system.settings.set('outputs', { frameRateHz: 44, universes: [] });
+        s.services.system.settings.set('outputs', {
+          frameRateHz: 44,
+          artnetDiscovery: true,
+          universes: [],
+        });
       },
     });
     const pars = await addFixtures(h, rgbwPar(), { count: 8, universe: 1, startAddress: 1 }, 1);

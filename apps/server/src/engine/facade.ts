@@ -1,3 +1,4 @@
+import type { ArtnetRouteTable } from './output-plan.js';
 import type {
   CuelistRuntimeState,
   EngineEvent,
@@ -8,6 +9,9 @@ import type {
   ProgramEffect,
   SlotValues,
 } from '@beacon/core';
+
+/** How Art-Net destinations differ from `config` right now (SPEC §8.1.1). Must not throw. */
+export type ArtnetRouter = (config: OutputConfig) => ArtnetRouteTable;
 
 /** Number of DMX slots in a universe. */
 export const DMX_CHANNELS = 512;
@@ -193,6 +197,13 @@ export interface EngineFacade {
    * configuration running, if the new one cannot be applied.
    */
   applyOutputConfig?(outputs: OutputConfig): Promise<void>;
+  /**
+   * Say how discovery and per-port overrides change Art-Net destinations. The engine asks for
+   * every configuration it starts, and again on {@link refreshArtnetRoutes}.
+   */
+  setArtnetRouter?(router: ArtnetRouter): void;
+  /** The router's answer changed: take the new destinations without restarting output. */
+  refreshArtnetRoutes?(): void;
   /** Subscribe to engine errors and restarts. Returns an unsubscribe function. */
   onEvent?(listener: (event: EngineFacadeEvent) => void): () => void;
 }

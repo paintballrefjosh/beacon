@@ -15,7 +15,14 @@ Work through these in order. Items that don't touch the same code can run in par
 
 ## Done, not released yet
 
-_Nothing yet._
+- [x] **Art-Net output follows discovery, with per-port universe overrides** (§8.1.1): Beacon polls
+      continuously while Art-Net output is in use and unicasts each node port the universe it
+      listens to; universes no node listens to are still broadcast; unicast outputs set up by hand
+      work as before. An Admin can send any single port a different universe (keyed by MAC, bind
+      and port; undoable and audited), shown as "Override: universe 17 · Node: universe 1".
+      Programming the node (ArtAddress) is removed. New switch in Output Settings, on by default.
+      **Upgrade note for the release:** broadcast Art-Net outputs now unicast to discovered nodes;
+      receivers that do not answer ArtPoll need a unicast output (or turn the switch off)
 
 ## Released in 0.0.12
 
@@ -224,9 +231,6 @@ All Faster programming items are done (see "Done, not released yet").
 - [ ] Recording presets with several cuelists controlling the same fixture: the level before the
       masters is estimated. Making it exact needs the engine to publish pre-master values.
 
-- [ ] Art-Net Devices: programming a node (ArtAddress) changes the device permanently, and changing
-      its net/sub-net moves every port on it. Should Beacon remember the old address and offer
-      Restore? Should it need its own permission instead of output settings?
 - [ ] Pause: add it to the ProPresenter trigger actions and the Service panel? Give it a keyboard
       shortcut?
 

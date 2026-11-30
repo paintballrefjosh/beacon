@@ -18,6 +18,7 @@ import { adminCommands } from './definitions/admin.js';
 import { layoutCommands } from './definitions/layout.js';
 import { surfaceCommands } from './definitions/surface.js';
 import { inputCommands } from './definitions/input.js';
+import { artnetCommands } from './definitions/artnet.js';
 import { rdmCommands } from './definitions/rdm.js';
 import { pcoCommands } from './definitions/pco.js';
 import { propresenterCommands } from './definitions/propresenter.js';
@@ -49,6 +50,7 @@ export * from './definitions/admin.js';
 export * from './definitions/layout.js';
 export * from './definitions/surface.js';
 export * from './definitions/input.js';
+export * from './definitions/artnet.js';
 export * from './definitions/rdm.js';
 export * from './definitions/pco.js';
 export * from './definitions/propresenter.js';
@@ -78,6 +80,7 @@ export const ALL_COMMAND_DEFINITIONS = [
   ...layoutCommands,
   ...surfaceCommands,
   ...inputCommands,
+  ...artnetCommands,
   ...rdmCommands,
   ...pcoCommands,
   ...propresenterCommands,

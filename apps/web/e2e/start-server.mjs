@@ -5,7 +5,13 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { FAKE_DEV_DEVICES, FakeEngine, FakeMidiDriver, createServer } from '@beacon/server';
+import {
+  FAKE_DEV_DEVICES,
+  FakeArtnetNetwork,
+  FakeEngine,
+  FakeMidiDriver,
+  createServer,
+} from '@beacon/server';
 
 // M7: a simulated RDM line with three devices (`createServer` reads BEACON_SIM_RDM) and the
 // fake MIDI driver with its virtual dev ports (the same ones `BEACON_FAKE_MIDI=1` gives the CLI).
@@ -21,6 +27,8 @@ const server = createServer({
   logLevel: 'warn',
   engine: new FakeEngine(),
   surfaces: { midiDriver: new FakeMidiDriver(FAKE_DEV_DEVICES) },
+  // Art-Net discovery polls while an Art-Net output exists: never on the real network.
+  hardware: { artnetSocket: new FakeArtnetNetwork('10.255.0.1').createSocket },
 });
 await server.app.ready();
 await server.services.auth.bootstrapAdmin({

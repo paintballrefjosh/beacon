@@ -1,33 +1,44 @@
-import { BeaconError } from '@beacon/core';
-import type { ArtnetDeviceView, ArtnetSnapshot } from '@beacon/core';
+import { BeaconError, artnetOverrideId } from '@beacon/core';
+import type {
+  ArtnetDeviceView,
+  ArtnetOverride,
+  ArtnetPortKey,
+  ArtnetSnapshot,
+  OutputConfig,
+} from '@beacon/core';
 import {
   ARTNET_OFFLINE_AFTER_MISSED_POLLS,
   ARTNET_POLL_INTERVAL_MS,
   ARTNET_POLL_PACKET_LENGTH,
   ARTNET_PORT,
-  ARTNET_ADDRESS_PACKET_LENGTH,
   ArtNetDeviceRegistry,
   artnetManufacturerName,
   artnetStyleName,
   decodeArtNetPacket,
-  encodeArtAddress,
   encodeArtPoll,
 } from '@beacon/protocols';
 import type { ArtNetDevice } from '@beacon/protocols';
 import type { FastifyBaseLogger } from 'fastify';
+import type { EngineFacade } from '../engine/facade.js';
 import { resolveInterface } from '../engine/output-plan.js';
+import type { ArtnetRouteTable } from '../engine/output-plan.js';
 import type { EventBus } from '../events/bus.js';
 import type { NetworkServices } from '../services.js';
+import type { ArtnetOverrideStore } from '../system/artnet-override-store.js';
 import type { SettingsStore } from '../system/settings-store.js';
 import type { ArtnetHub } from './artnet-hub.js';
-import { analyze, beaconRoutes, planNodeProgram, portView } from './artnet-assignments.js';
+import { analyze, portView } from './artnet-assignments.js';
+import { computeRouting, isDmxOutput, isExcluded } from './artnet-routing.js';
+import type { Routing } from './artnet-routing.js';
 
 /** The WebSocket topic of the Art-Net device list. */
 export const ARTNET_TOPIC = 'artnet';
 
 export interface ArtnetDeviceServiceOptions {
   hub: ArtnetHub;
+  engine: Pick<EngineFacade, 'setArtnetRouter' | 'refreshArtnetRoutes'>;
   settings: SettingsStore;
+  overrides: ArtnetOverrideStore;
   network: NetworkServices;
   bus: EventBus;
   logger: FastifyBaseLogger;
@@ -36,20 +47,21 @@ export interface ArtnetDeviceServiceOptions {
   offlineAfterMissedPolls?: number;
   /** How long a one-off poll waits for replies (default 1000 ms). */
   settleMs?: number;
-  /** How long to wait for a node to report a new address after ArtAddress (default 1500 ms). */
-  verifyMs?: number;
+  /** UDP port DMX is sent to on discovered nodes (tests). Default 6454. */
+  nodePort?: number;
   now?: () => number;
 }
 
 /**
- * Continuous Art-Net discovery (SPEC §8.1.1). While anyone watches (a client subscribed to the
- * `artnet` topic) it sends ArtPoll every few seconds on the output interface(s), merges the
- * ArtPollReply packets into devices (one device per MAC, one reply per bind index), and pushes a
- * snapshot with the port assignments and mismatch flags whenever something changed and every
- * poll. Nothing goes on the network while nobody watches.
+ * Art-Net discovery and routing (SPEC §8.1.1). While Art-Net output is in use (discovery routing
+ * on and an enabled Art-Net output), or while anyone watches the `artnet` topic, it sends ArtPoll
+ * every few seconds on the output interface(s) and merges the ArtPollReply packets into devices
+ * (one device per MAC, one reply per bind index). From the devices, the output configuration and
+ * the port overrides it tells the engine where Art-Net goes, and pushes a snapshot with the port
+ * assignments and flags to watchers. It never changes a node.
  *
  * It shares the Art-Net socket (the {@link ArtnetHub}) with DMX input and RDM, so ArtPollReply
- * packets, which nodes broadcast to port 6454, reach it.
+ * packets, which nodes send to port 6454, reach it.
  */
 export class ArtnetDeviceService {
   readonly #o: ArtnetDeviceServiceOptions;
@@ -57,15 +69,18 @@ export class ArtnetDeviceService {
   readonly #now: () => number;
   readonly #intervalMs: number;
   readonly #offBus: () => void;
+  readonly #offMessages: () => void;
+  #started = false;
   #watching = false;
-  #holds = 0;
-  #opening: Promise<void> | null = null;
-  #offMessages: (() => void) | null = null;
-  #timer: NodeJS.Timeout | null = null;
-  #pushTimer: NodeJS.Timeout | null = null;
-  #error: string | null = null;
-  #targets: string[] = [];
   #closed = false;
+  /** Set while polling. Only nodes heard since `#since` take part in routing. */
+  #timer: NodeJS.Timeout | null = null;
+  #since = 0;
+  /** The hold on the shared socket while polling. */
+  #socket: Promise<boolean> | null = null;
+  #releasing: Promise<void> = Promise.resolve();
+  #changeTimer: NodeJS.Timeout | null = null;
+  #error: string | null = null;
 
   constructor(options: ArtnetDeviceServiceOptions) {
     this.#o = options;
@@ -74,223 +89,250 @@ export class ArtnetDeviceService {
     this.#registry = new ArtNetDeviceRegistry({
       offlineAfterMissedPolls: options.offlineAfterMissedPolls ?? ARTNET_OFFLINE_AFTER_MISSED_POLLS,
     });
-    // A changed output configuration changes every assignment and flag.
+    this.#offMessages = options.hub.onMessage((data, from) => this.#onMessage(data, from.address));
+    // A changed output configuration or override changes the routing and every flag.
     this.#offBus = options.bus.subscribe((event) => {
       if (event.topic !== 'show.changes') return;
       const data = event.data as { entity?: string; ids?: string[] } | null;
-      if (data?.entity === 'settings' && data.ids?.includes('outputs')) this.#push();
+      const outputs = data?.entity === 'settings' && data.ids?.includes('outputs');
+      if (!outputs && data?.entity !== 'artnetOverride') return;
+      this.#update();
+      this.#changed();
     });
   }
 
-  // ---- watching ----------------------------------------------------------------------------
+  // ---- lifecycle ---------------------------------------------------------------------------
 
-  /** Start or stop continuous polling. The hub calls this as clients subscribe and leave. */
+  /** Take part in output: give the engine the router and poll if Art-Net output is in use. */
+  start(): void {
+    if (this.#closed || this.#started) return;
+    this.#started = true;
+    this.#o.engine.setArtnetRouter?.((config) => this.routes(config));
+    this.#update();
+  }
+
+  /** Someone subscribed to the topic, or the last one left. */
   setWatching(active: boolean): void {
     if (this.#closed || active === this.#watching) return;
     this.#watching = active;
-    if (active) {
-      void this.#open()
-        .then(() => {
-          if (!this.#watching) return;
-          this.#timer = setInterval(() => this.#tick(), this.#intervalMs);
-          this.#timer.unref();
-          this.#tick();
-        })
-        .catch(() => undefined); // #open recorded the error
-      this.#holds++;
-    } else {
-      if (this.#timer) clearInterval(this.#timer);
-      this.#timer = null;
-      void this.#release();
-    }
+    this.#update();
   }
 
   get watching(): boolean {
     return this.#watching;
   }
 
-  async close(): Promise<void> {
-    this.#closed = true;
-    this.#offBus();
+  /** Is discovery needed to send the saved output configuration? */
+  #inUse(): boolean {
+    const config = this.#o.settings.outputs;
+    return (
+      config.artnetDiscovery &&
+      config.universes.some((u) => u.enabled && u.outputs.some((o) => o.protocol === 'artnet'))
+    );
+  }
+
+  /** Start or stop polling to match who needs it. */
+  #update(): void {
+    if (this.#closed) return;
+    const wanted = this.#watching || (this.#started && this.#inUse());
+    if (wanted && !this.#timer) {
+      this.#since = this.#now();
+      this.#timer = setInterval(() => void this.#tick(), this.#intervalMs);
+      this.#timer.unref();
+      void this.#tick();
+    } else if (!wanted && this.#timer) {
+      this.#stopPolling();
+    }
+  }
+
+  #stopPolling(): void {
     if (this.#timer) clearInterval(this.#timer);
     this.#timer = null;
-    if (this.#pushTimer) clearTimeout(this.#pushTimer);
-    this.#pushTimer = null;
-    if (this.#watching) {
-      this.#watching = false;
-      await this.#release();
+    const held = this.#socket;
+    this.#socket = null;
+    if (held) {
+      this.#releasing = held.then((open) => (open ? this.#o.hub.release() : undefined));
     }
   }
 
-  // ---- socket ------------------------------------------------------------------------------
-
-  async #open(): Promise<void> {
-    this.#opening ??= (async () => {
-      try {
-        await this.#o.hub.acquire();
-      } catch (error) {
-        this.#error = `Cannot listen for Art-Net devices: ${error instanceof Error ? error.message : String(error)}`;
-        this.#opening = null;
-        this.#push();
-        throw error;
-      }
-      this.#error = null;
-      this.#offMessages = this.#o.hub.onMessage((data, from) =>
-        this.#onMessage(data, from.address),
-      );
-    })();
-    await this.#opening;
-  }
-
-  async #release(): Promise<void> {
-    this.#holds = Math.max(0, this.#holds - 1);
-    if (this.#holds > 0) return;
-    this.#offMessages?.();
-    this.#offMessages = null;
-    const opening = this.#opening;
-    this.#opening = null;
-    if (!opening) return;
-    try {
-      await opening;
-      await this.#o.hub.release();
-    } catch {
-      // never opened
-    }
-  }
-
-  /** Hold the socket for the duration of `work` (a one-off poll or an ArtAddress). */
-  async #withSocket<T>(work: () => Promise<T>): Promise<T> {
-    this.#holds++;
-    try {
-      await this.#open();
-      return await work();
-    } finally {
-      await this.#release();
-    }
-  }
-
-  #onMessage(data: Buffer, sourceAddress: string): void {
-    const packet = decodeArtNetPacket(data);
-    if (packet?.type !== 'pollReply') return;
-    this.#registry.ingest(packet, sourceAddress, this.#now());
-    this.#schedulePush();
+  async close(): Promise<void> {
+    if (this.#closed) return;
+    this.#closed = true;
+    this.#offBus();
+    this.#offMessages();
+    if (this.#changeTimer) clearTimeout(this.#changeTimer);
+    this.#changeTimer = null;
+    this.#stopPolling();
+    await this.#releasing;
   }
 
   // ---- polling -----------------------------------------------------------------------------
 
-  /** The broadcast addresses ArtPoll goes to: the configured Art-Net interfaces, else every NIC. */
+  async #acquire(): Promise<boolean> {
+    try {
+      await this.#o.hub.acquire();
+    } catch (error) {
+      const message = `Cannot listen for Art-Net devices: ${error instanceof Error ? error.message : String(error)}`;
+      if (message !== this.#error) this.#o.logger.warn({ err: error }, message);
+      this.#error = message;
+      throw error;
+    }
+    this.#error = null;
+    return true;
+  }
+
+  /** One poll round. A socket that cannot be bound is tried again on the next one. */
+  async #tick(): Promise<void> {
+    const holding = (this.#socket ??= this.#acquire().catch(() => false));
+    const open = await holding;
+    if (holding !== this.#socket) return; // stopped meanwhile
+    if (!open) {
+      this.#socket = null;
+      this.#push();
+      return;
+    }
+    this.#registry.pollSent();
+    this.#sendPoll();
+    this.#changed();
+  }
+
+  /**
+   * The broadcast addresses ArtPoll goes to: the interfaces Art-Net outputs name, and every NIC
+   * when some output names none (or there is no output).
+   */
   pollTargets(): string[] {
     const interfaces = this.#o.network.listInterfaces();
     const targets = new Set<string>();
+    let unnamed = false;
     for (const entry of this.#o.settings.outputs.universes) {
       if (!entry.enabled) continue;
       for (const output of entry.outputs) {
-        if (output.protocol !== 'artnet' || !output.interface) continue;
+        if (output.protocol !== 'artnet') continue;
         const nic = resolveInterface(output.interface, interfaces);
         const match = interfaces.find((i) => i.address === nic.address);
         if (match) targets.add(match.broadcast);
+        else unnamed = true;
       }
     }
-    if (targets.size === 0) {
+    if (unnamed || targets.size === 0) {
       for (const nic of interfaces) if (!nic.internal) targets.add(nic.broadcast);
     }
     return targets.size > 0 ? [...targets] : ['255.255.255.255'];
   }
 
   #sendPoll(): void {
-    this.#targets = this.pollTargets();
     const poll = Buffer.alloc(ARTNET_POLL_PACKET_LENGTH);
     encodeArtPoll(poll);
-    for (const target of this.#targets) {
+    for (const target of this.pollTargets()) {
       this.#o.hub.send(poll, ARTNET_PORT, target).catch((error: unknown) => {
         this.#o.logger.debug({ err: error, target }, 'ArtPoll could not be sent');
       });
     }
   }
 
-  #tick(): void {
-    this.#registry.pollSent();
-    this.#sendPoll();
-    this.#push();
-  }
-
   /** Poll now and wait a moment for the replies (the Poll button). */
   async pollNow(): Promise<ArtnetSnapshot> {
-    await this.#withSocket(async () => {
-      if (!this.#watching) this.#registry.pollSent(); // while watching, the ticks count the polls
+    await this.#acquire();
+    try {
+      // While polling, the timer's rounds are the counted ones.
+      if (!this.#timer) this.#registry.pollSent();
       this.#sendPoll();
-      await sleep(this.#o.settleMs ?? 1000);
-    });
+      await new Promise((resolve) => setTimeout(resolve, this.#o.settleMs ?? 1000));
+    } finally {
+      await this.#o.hub.release();
+    }
     return this.snapshot();
   }
 
-  // ---- ArtAddress --------------------------------------------------------------------------
+  #onMessage(data: Buffer, sourceAddress: string): void {
+    const packet = decodeArtNetPacket(data);
+    if (packet?.type !== 'pollReply') return;
+    this.#registry.ingest(packet, sourceAddress, this.#now());
+    this.#scheduleChanged();
+  }
 
-  /**
-   * Program a node's output port with ArtAddress, then poll and report whether the node now says
-   * the port has the new Port-Address. Refuses a node that is offline or does not say it accepts
-   * network programming.
-   */
-  async programPort(
-    deviceId: string,
-    bindIndex: number,
-    slot: number,
-    portAddress: number,
-  ): Promise<boolean> {
-    const device = this.#registry.device(deviceId);
-    if (!device) throw BeaconError.notFound(`No Art-Net device ${deviceId}`);
-    if (!device.online) throw BeaconError.conflict(`${device.shortName || device.ip} is offline`);
-    if (device.programmingAuthority !== 'network') {
-      throw BeaconError.conflict(
-        `${device.shortName || device.ip} does not accept universe changes over the network: set it on the device`,
+  // ---- routing -----------------------------------------------------------------------------
+
+  /** The devices routing may use: while polling, only those heard since it started. */
+  #devices(): ArtNetDevice[] {
+    const devices = this.#registry.devices();
+    return this.#timer ? devices.filter((d) => d.lastSeen >= this.#since) : devices;
+  }
+
+  #routing(config: OutputConfig, devices: readonly ArtNetDevice[]): Routing {
+    return computeRouting({
+      config,
+      interfaces: this.#o.network.listInterfaces(),
+      devices,
+      overrides: this.#o.overrides.list(),
+      nodePort: this.#o.nodePort,
+    });
+  }
+
+  /** Where Art-Net goes for `config` right now (the engine's router). */
+  routes(config: OutputConfig): ArtnetRouteTable {
+    try {
+      // Without polling nothing is known to be current: send as configured.
+      return this.#routing(config, this.#timer ? this.#devices() : []).table;
+    } catch (error) {
+      this.#o.logger.error({ err: error }, 'Art-Net routing failed; sending as configured');
+      return {};
+    }
+  }
+
+  // ---- overrides ---------------------------------------------------------------------------
+
+  /** The override `artnet.setOverride` would store. Refuses what cannot work. */
+  planOverride(input: ArtnetPortKey & { universe: number }): ArtnetOverride {
+    const id = artnetOverrideId(input);
+    const existing = this.#o.overrides.get(id);
+    const device = this.#registry.device(input.deviceId);
+    const port = device?.ports.find(
+      (p) => p.direction === 'output' && p.bindIndex === input.bindIndex && p.slot === input.slot,
+    );
+    if (!device || !port) {
+      // The override of a node that is away can still be changed.
+      if (existing) return { ...existing, universe: input.universe };
+      throw BeaconError.notFound(
+        device
+          ? `Device ${input.deviceId} has no output port ${input.slot + 1} on bind ${input.bindIndex}`
+          : `No Art-Net device ${input.deviceId}`,
       );
     }
-    const plan = planNodeProgram(device, bindIndex, slot, portAddress);
-    if (!plan)
-      throw BeaconError.notFound(
-        `Device ${deviceId} has no output port ${slot + 1} on bind ${bindIndex}`,
+    const name = device.shortName || device.longName || device.ip;
+    const local = new Set(this.#o.network.listInterfaces().map((i) => i.address));
+    if (isExcluded(device, local)) {
+      throw BeaconError.conflict(`Beacon does not send to ${name}: it is not a node`);
+    }
+    if (!isDmxOutput(port)) {
+      throw BeaconError.conflict(`Port ${port.number} of ${name} does not output Art-Net as DMX`);
+    }
+    for (const other of device.ports) {
+      if (other === port || !isDmxOutput(other)) continue;
+      if (other.ip !== port.ip || other.portAddress !== port.portAddress) continue;
+      const theirs = this.#o.overrides.get(
+        artnetOverrideId({ ...input, bindIndex: other.bindIndex, slot: other.slot }),
       );
-    const packet = Buffer.alloc(ARTNET_ADDRESS_PACKET_LENGTH);
-    encodeArtAddress(packet, {
-      bindIndex: plan.bindIndex,
-      net: plan.net,
-      subNet: plan.subNet,
-      swOut: plan.swOut,
-    });
-    return this.#withSocket(async () => {
-      try {
-        await this.#o.hub.send(packet, ARTNET_PORT, device.ip);
-      } catch (error) {
+      if (theirs && theirs.universe !== input.universe) {
         throw BeaconError.conflict(
-          `Could not reach ${device.ip}: ${error instanceof Error ? error.message : String(error)}`,
+          `Ports ${other.number} and ${port.number} of ${name} listen to the same address, so they cannot get different universes (port ${other.number} is overridden to universe ${theirs.universe})`,
         );
       }
-      // Ask everyone again (the node answers an ArtAddress with an ArtPollReply too), then look.
-      const verifyMs = this.#o.verifyMs ?? 1500;
-      const step = Math.min(250, Math.max(10, verifyMs / 6));
-      // Count rounds rather than read a clock: the injected clock may stand still in tests.
-      const rounds = Math.max(1, Math.ceil(verifyMs / (2 * step)));
-      for (let round = 0; round < rounds; round++) {
-        await sleep(step);
-        this.#sendPoll(); // not a counted poll: it must not make quiet devices look missing
-        await sleep(step);
-        const now = this.#registry.device(deviceId);
-        const port = now?.ports.find(
-          (p) => p.direction === 'output' && p.bindIndex === bindIndex && p.slot === slot,
-        );
-        if (port?.portAddress === portAddress) {
-          this.#push();
-          return true;
-        }
-      }
-      this.#push();
-      return false;
-    });
+    }
+    return {
+      id,
+      deviceId: input.deviceId,
+      bindIndex: input.bindIndex,
+      slot: input.slot,
+      universe: input.universe,
+      deviceName: name.slice(0, 100),
+      port: port.number,
+    };
   }
 
   forget(deviceId: string): boolean {
     const removed = this.#registry.forget(deviceId);
-    if (removed) this.#push();
+    if (removed) this.#changed();
     return removed;
   }
 
@@ -298,36 +340,89 @@ export class ArtnetDeviceService {
 
   snapshot(): ArtnetSnapshot {
     const now = this.#now();
-    const devices = this.#registry.devices();
-    const interfaces = this.#o.network.listInterfaces();
-    const routes = beaconRoutes(this.#o.settings.outputs, interfaces);
+    const config = this.#o.settings.outputs;
+    const devices = this.#devices();
+    const stored = this.#o.overrides.list();
+    const routing = this.#routing(config, devices);
+    const localAddresses = new Set(this.#o.network.listInterfaces().map((i) => i.address));
     const { flags, missing } = analyze({
       devices,
-      routes,
+      routing,
+      overrides: stored,
+      localAddresses,
       pollsSent: this.#registry.pollsSent,
       offlineAfterMissedPolls: this.#registry.offlineAfterMissedPolls,
     });
-    const unicast = new Set(routes.flatMap((r) => (r.mode === 'unicast' ? r.addresses : [])));
+    const overrides = new Map(stored.map((o) => [o.id, o]));
+    const present = new Set(
+      devices.flatMap((device) =>
+        device.ports
+          .filter((p) => p.direction === 'output')
+          .map((p) =>
+            artnetOverrideId({ deviceId: device.id, bindIndex: p.bindIndex, slot: p.slot }),
+          ),
+      ),
+    );
     return {
       at: new Date(now).toISOString(),
-      polling: this.#watching,
+      polling: this.#timer !== null,
+      routing: config.artnetDiscovery,
       pollIntervalMs: this.#intervalMs,
       offlineAfterMissedPolls: this.#registry.offlineAfterMissedPolls,
       pollsSent: this.#registry.pollsSent,
-      targets: this.#watching ? this.#targets : this.pollTargets(),
+      targets: this.pollTargets(),
       error: this.#error,
-      devices: devices.map((device) => deviceView(device, routes, unicast, now)),
+      universes: [...new Set(routing.routes.map((r) => r.universe))].sort((a, b) => a - b),
+      devices: devices.map((device): ArtnetDeviceView => {
+        const ports = device.ports.map((port) => portView(device, port, routing, overrides));
+        return {
+          id: device.id,
+          ip: device.ip,
+          mac: device.mac,
+          shortName: device.shortName,
+          longName: device.longName,
+          nodeReport: device.nodeReport,
+          firmware: `${device.versionInfo >> 8}.${device.versionInfo & 0xff}`,
+          oem: device.oem,
+          estaManufacturer: device.estaManufacturer,
+          manufacturer: artnetManufacturerName(device.estaManufacturer),
+          style: artnetStyleName(device.style),
+          online: device.online,
+          lastSeenAt: new Date(device.lastSeen).toISOString(),
+          ageMs: Math.max(0, now - device.lastSeen),
+          missedPolls: device.missedPolls,
+          rdmCapable: device.rdmCapable,
+          supports15Bit: device.supports15Bit,
+          webConfig: device.webConfig,
+          dhcp: device.dhcp,
+          bindIndexes: device.bindIndexes,
+          ports,
+          excluded: isExcluded(device, localAddresses),
+          receivesUnicast:
+            device.online &&
+            (ports.some((p) => p.feeds.some((f) => f.via !== 'broadcast')) ||
+              routing.routes.some((r) => r.addresses.includes(device.ip))),
+        };
+      }),
+      overrides: stored.map((o) => ({ ...o, present: present.has(o.id) })),
       flags,
       missing,
     };
   }
 
-  #push(): void {
+  /** Something changed: re-route the engine and tell the watchers. */
+  #changed(): void {
     if (this.#closed) return;
-    if (this.#pushTimer) {
-      clearTimeout(this.#pushTimer);
-      this.#pushTimer = null;
+    if (this.#changeTimer) {
+      clearTimeout(this.#changeTimer);
+      this.#changeTimer = null;
     }
+    if (this.#started) this.#o.engine.refreshArtnetRoutes?.();
+    this.#push();
+  }
+
+  #push(): void {
+    if (this.#closed || !this.#watching) return;
     this.#o.bus.publish({
       topic: ARTNET_TOPIC,
       data: this.snapshot(),
@@ -335,50 +430,13 @@ export class ArtnetDeviceService {
     });
   }
 
-  /** Replies of one poll arrive in a burst: one push for the lot. */
-  #schedulePush(): void {
-    if (this.#pushTimer || this.#closed) return;
-    this.#pushTimer = setTimeout(() => {
-      this.#pushTimer = null;
-      this.#push();
+  /** Replies of one poll arrive in a burst: one update for the lot. */
+  #scheduleChanged(): void {
+    if (this.#changeTimer || this.#closed) return;
+    this.#changeTimer = setTimeout(() => {
+      this.#changeTimer = null;
+      this.#changed();
     }, 80);
-    this.#pushTimer.unref();
+    this.#changeTimer.unref();
   }
-}
-
-function deviceView(
-  device: ArtNetDevice,
-  routes: ReturnType<typeof beaconRoutes>,
-  unicast: ReadonlySet<string>,
-  now: number,
-): ArtnetDeviceView {
-  return {
-    id: device.id,
-    ip: device.ip,
-    mac: device.mac,
-    shortName: device.shortName,
-    longName: device.longName,
-    nodeReport: device.nodeReport,
-    firmware: `${device.versionInfo >> 8}.${device.versionInfo & 0xff}`,
-    oem: device.oem,
-    estaManufacturer: device.estaManufacturer,
-    manufacturer: artnetManufacturerName(device.estaManufacturer),
-    style: artnetStyleName(device.style),
-    online: device.online,
-    lastSeenAt: new Date(device.lastSeen).toISOString(),
-    ageMs: Math.max(0, now - device.lastSeen),
-    missedPolls: device.missedPolls,
-    remoteConfig: device.programmingAuthority,
-    rdmCapable: device.rdmCapable,
-    supports15Bit: device.supports15Bit,
-    webConfig: device.webConfig,
-    dhcp: device.dhcp,
-    bindIndexes: device.bindIndexes,
-    ports: device.ports.map((port) => portView(port, routes, device.ip)),
-    configuredInBeacon: unicast.has(device.ip),
-  };
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
 }

@@ -47,6 +47,8 @@ export interface SacnPlan {
 
 export interface ArtNetPlan {
   protocol: 'artnet';
+  /** Stable for one configuration; keys this transport in an {@link ArtnetRouteTable}. */
+  id: string;
   mode: 'broadcast' | 'unicast';
   interfaceAddress: string | undefined;
   sync: boolean;
@@ -57,6 +59,36 @@ export interface ArtNetPlan {
 }
 
 export type TransportPlan = SacnPlan | ArtNetPlan;
+
+/** Unicast destinations that replace the configured ones for a wire universe of a transport. */
+export interface ArtnetDestinations {
+  /** May be empty: the universe is then not sent by this transport. */
+  addresses: string[];
+  /** Destination UDP port; undefined = the transport's. */
+  port?: number | undefined;
+}
+
+/** A Beacon universe sent to a node port that listens to another Port-Address (an override). */
+export interface ArtnetRemapRoute {
+  /** The Beacon universe whose values are sent. */
+  universe: number;
+  /** The Port-Address the packet carries: the one the node's port listens to. */
+  portAddress: number;
+  addresses: string[];
+  port?: number | undefined;
+}
+
+export interface ArtnetTransportRouting {
+  /** By wire universe (Port-Address + 1). Absent: the configured destinations. */
+  destinations: Record<number, ArtnetDestinations>;
+  remaps: ArtnetRemapRoute[];
+}
+
+/**
+ * Where discovery and per-port overrides change Art-Net output (SPEC §8.1.1), by
+ * {@link ArtNetPlan.id}. A transport without an entry sends as configured.
+ */
+export type ArtnetRouteTable = Record<string, ArtnetTransportRouting>;
 
 /** One Enttec USB DMX widget and the universe it sends (port 1). */
 export interface EnttecPlan {
@@ -272,6 +304,7 @@ export function planOutputs(
           groups,
           () => ({
             protocol: 'artnet',
+            id: `${key}#${groups.length}`,
             mode: output.mode,
             interfaceAddress: nic.address,
             sync: output.sync,

@@ -244,3 +244,109 @@ describe('discoverArtNetNodes', () => {
     expect(nodes).toEqual([]);
   });
 });
+
+describe('ArtNetTransport runtime routing', () => {
+  type Sent = [address: string, port: number, portAddress: number, sequence: number];
+
+  /** Record what leaves the socket, without a network. */
+  function spy(): { sent: Sent[]; buffers: Set<Buffer> } {
+    const sent: Sent[] = [];
+    const buffers = new Set<Buffer>();
+    vi.spyOn(Socket.prototype, 'send').mockImplementation(((
+      msg: Buffer,
+      port: number,
+      address: string,
+    ) => {
+      buffers.add(msg);
+      const dmx = msg.length > 14;
+      sent.push([address, port, dmx ? msg.readUInt16LE(14) : -1, dmx ? (msg[12] as number) : -1]);
+    }) as never);
+    return { sent, buffers };
+  }
+  const data = new Uint8Array(512);
+
+  async function open(options: ConstructorParameters<typeof ArtNetTransport>[0]) {
+    const tx = new ArtNetTransport(options);
+    CLOSEABLE.push(tx);
+    await tx.open();
+    return tx;
+  }
+
+  it('replaces the broadcast of a universe, keeps its sequence, and restores it', async () => {
+    const tx = await open({ mode: 'broadcast', broadcastAddress: '10.0.0.255' });
+    const { sent, buffers } = spy();
+    tx.send(1, data);
+    tx.setRouting({ destinations: { 1: { addresses: ['10.0.0.5', '10.0.0.6'] } } });
+    tx.send(1, data);
+    tx.send(2, data); // not named: still broadcast
+    tx.setRouting({ destinations: { 1: { addresses: [] } } });
+    tx.send(1, data); // silent
+    tx.setRouting({});
+    tx.send(1, data);
+    expect(sent).toEqual([
+      ['10.0.0.255', 6454, 0, 1],
+      ['10.0.0.5', 6454, 0, 2],
+      ['10.0.0.6', 6454, 0, 2],
+      ['10.0.0.255', 6454, 1, 1],
+      ['10.0.0.255', 6454, 0, 3],
+    ]);
+    // One packet buffer per universe, whatever the routing.
+    expect(buffers.size).toBe(2);
+  });
+
+  it('routes a universe that has not been sent yet', async () => {
+    const tx = await open({ mode: 'broadcast', broadcastAddress: '10.0.0.255' });
+    const { sent } = spy();
+    tx.setRouting({ destinations: { 3: { addresses: ['10.0.0.5'], port: 7000 } } });
+    tx.send(3, data);
+    expect(sent).toEqual([['10.0.0.5', 7000, 2, 1]]);
+  });
+
+  it('sends a universe as other Port-Addresses with a sequence of their own', async () => {
+    const tx = await open({ mode: 'broadcast', broadcastAddress: '10.0.0.255' });
+    const { sent, buffers } = spy();
+    tx.sendRemapped(17, data); // no remap: nothing
+    expect(sent).toEqual([]);
+    const remaps = [{ source: 17, portAddress: 4, addresses: ['10.0.0.6'] }];
+    tx.setRouting({ remaps });
+    tx.sendRemapped(17, data);
+    tx.setRouting({ remaps: [...remaps, { source: 17, portAddress: 5, addresses: ['10.0.0.7'] }] });
+    tx.sendRemapped(17, data);
+    expect(sent).toEqual([
+      ['10.0.0.6', 6454, 4, 1],
+      ['10.0.0.6', 6454, 4, 2],
+      ['10.0.0.7', 6454, 5, 1],
+    ]);
+    expect(buffers.size).toBe(2);
+    tx.setRouting({});
+    tx.sendRemapped(17, data);
+    expect(sent).toHaveLength(3);
+  });
+
+  it('syncs the destinations of a unicast output as they change', async () => {
+    const tx = await open({ mode: 'unicast', unicastDestinations: { 1: ['10.0.0.5'] } });
+    const { sent } = spy();
+    tx.setRouting({
+      destinations: { 1: { addresses: [] } },
+      remaps: [{ source: 9, portAddress: 0, addresses: ['10.0.0.6'] }],
+    });
+    tx.sync();
+    tx.setRouting({});
+    tx.sync();
+    expect(sent.map((s) => s[0])).toEqual(['10.0.0.6', '10.0.0.5']);
+  });
+
+  it('delivers the new routing over loopback without reopening', async () => {
+    const rx = await listener();
+    const tx = await transport(rx.port);
+    tx.setRouting({
+      destinations: { 1: { addresses: [] } },
+      remaps: [{ source: 1, portAddress: 40, addresses: ['127.0.0.1'] }],
+    });
+    const frame = rampSlots();
+    tx.send(1, frame);
+    tx.sendRemapped(1, frame);
+    await vi.waitFor(() => expect(rx.packets).toHaveLength(1), { timeout: 2000 });
+    expect(rx.packets[0]).toMatchObject({ type: 'dmx', portAddress: 40, data: frame });
+  });
+});

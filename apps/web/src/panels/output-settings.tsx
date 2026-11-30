@@ -98,6 +98,8 @@ interface OutputEditorProps {
   basePath: (string | number)[];
   issues: IssueMap;
   interfaces: readonly NetworkInterface[];
+  /** Art-Net outputs follow node discovery (`artnetDiscovery`). */
+  discovery: boolean;
   onChange: (output: OutputTarget) => void;
   onRemove: () => void;
 }
@@ -139,6 +141,7 @@ function OutputEditor({
   basePath,
   issues,
   interfaces,
+  discovery,
   onChange,
   onRemove,
 }: OutputEditorProps) {
@@ -197,7 +200,9 @@ function OutputEditor({
                     onChange({ ...output, mode: event.target.value as 'broadcast' | 'unicast' })
                   }
                 >
-                  <option value="broadcast">{t('outputSettings.broadcast')}</option>
+                  <option value="broadcast">
+                    {discovery ? t('outputSettings.automatic') : t('outputSettings.broadcast')}
+                  </option>
                   <option value="unicast">{t('outputSettings.unicast')}</option>
                 </select>
               </Field>
@@ -329,6 +334,7 @@ interface UniverseCardProps {
   index: number;
   issues: IssueMap;
   interfaces: readonly NetworkInterface[];
+  discovery: boolean;
   expanded: boolean;
   onToggle: () => void;
   onChange: (universe: UniverseOutput) => void;
@@ -337,7 +343,8 @@ interface UniverseCardProps {
 
 function UniverseCard(props: UniverseCardProps) {
   const { t } = useTranslation();
-  const { universe, index, issues, interfaces, expanded, onToggle, onChange, onRemove } = props;
+  const { universe, index, issues, interfaces, discovery, expanded } = props;
+  const { onToggle, onChange, onRemove } = props;
   const path = ['universes', index];
   const panelId = `universe-panel-${index}`;
   const errorsInside = [...issues.keys()].some((key) => key.startsWith(`universes.${index}.`));
@@ -413,6 +420,7 @@ function UniverseCard(props: UniverseCardProps) {
               basePath={[...path, 'outputs', outputIndex]}
               issues={issues}
               interfaces={interfaces}
+              discovery={discovery}
               onChange={(next) =>
                 onChange({
                   ...universe,
@@ -688,6 +696,7 @@ function OutputSettingsPanel() {
                 index={index}
                 issues={issueMap}
                 interfaces={nics}
+                discovery={draft.artnetDiscovery}
                 expanded={expanded.has(index)}
                 onToggle={() => toggle(index)}
                 onChange={(next) => setUniverse(index, next)}
@@ -698,6 +707,24 @@ function OutputSettingsPanel() {
             ))}
           </ul>
         )}
+      </section>
+
+      <section className={panel.section} aria-labelledby="artnet-routing-title">
+        <h2 id="artnet-routing-title" className={panel.sectionTitle}>
+          {t('outputSettings.artnetRouting')}
+        </h2>
+        <label className={controls.checkbox}>
+          <input
+            type="checkbox"
+            checked={draft.artnetDiscovery}
+            aria-describedby="artnet-discovery-hint"
+            onChange={(event) => update({ ...draft, artnetDiscovery: event.target.checked })}
+          />
+          {t('outputSettings.artnetDiscovery')}
+        </label>
+        <p id="artnet-discovery-hint" className={panel.muted}>
+          {t('outputSettings.artnetDiscoveryHint')}
+        </p>
       </section>
 
       <NodeDiscovery

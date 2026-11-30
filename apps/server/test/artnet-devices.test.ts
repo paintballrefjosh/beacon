@@ -2,9 +2,10 @@ import { outputConfigSchema } from '@beacon/core';
 import type { ArtnetAssignResult, ArtnetSnapshot, OutputConfig } from '@beacon/core';
 import type { Ipv4Interface } from '@beacon/protocols';
 import { afterEach, describe, expect, it } from 'vitest';
+import { FakeEngine } from '../src/engine/fake-engine.js';
 import { FakeArtnetNetwork } from '../src/hardware/fake-artnet.js';
 import type { FakeArtnetNode, FakeArtnetNodeSpec } from '../src/hardware/fake-artnet.js';
-import { api, disposeAll, onDispose, v1 } from './helpers.js';
+import { api, disposeAll, makeServer, makeTempDir, onDispose, v1 } from './helpers.js';
 import { harness } from './rig-helpers.js';
 import type { Harness } from './rig-helpers.js';
 import { TestSocket, closeSockets, sleep } from './ws-helpers.js';
@@ -29,8 +30,15 @@ const unicast = (...addresses: string[]) => ({
   mode: 'unicast',
   unicastAddresses: addresses,
 });
+const automatic = { protocol: 'artnet' };
 
-const FAST = { pollIntervalMs: 60, settleMs: 150, verifyMs: 600, offlineAfterMissedPolls: 3 };
+const FAST = { pollIntervalMs: 60, settleMs: 150, offlineAfterMissedPolls: 3 };
+
+const options = (fake: FakeArtnetNetwork, engine: FakeEngine) => ({
+  engine,
+  network: { listInterfaces: () => [LAN], discoverArtNetNodes: () => Promise.resolve([]) },
+  hardware: { artnetSocket: fake.createSocket, artnetDevices: FAST },
+});
 
 /** A server whose Art-Net socket is a fake network with the given nodes on it. */
 async function setup(nodes: FakeArtnetNodeSpec[]) {
@@ -38,13 +46,9 @@ async function setup(nodes: FakeArtnetNodeSpec[]) {
   onDispose(() => fake.stop());
   const started: FakeArtnetNode[] = [];
   for (const spec of nodes) started.push(await fake.addNode(spec));
-  const h = await harness({
-    server: {
-      network: { listInterfaces: () => [LAN], discoverArtNetNodes: () => Promise.resolve([]) },
-      hardware: { artnetSocket: fake.createSocket, artnetDevices: FAST },
-    },
-  });
-  return { fake, nodes: started, h };
+  const engine = new FakeEngine();
+  const h = await harness({ server: options(fake, engine) });
+  return { fake, nodes: started, h, engine };
 }
 
 const BOX_A: FakeArtnetNodeSpec = {
@@ -53,28 +57,30 @@ const BOX_A: FakeArtnetNodeSpec = {
   shortName: 'Stage Box',
   longName: 'Stage left DMX box',
   estaManufacturer: 0x454e,
-  remoteConfig: 'network',
   outputs: [0, 4],
 };
 const BOX_B: FakeArtnetNodeSpec = {
   address: '10.0.0.6',
   mac: 'aa:bb:cc:00:00:06',
   shortName: 'FOH Box',
-  remoteConfig: 'panel',
   outputs: [1],
 };
 
-async function putOutputs(h: Harness, universes: unknown[]): Promise<OutputConfig> {
+async function putOutputs(h: Harness, universes: unknown[], extra: object = {}) {
   const res = await api<OutputConfig>(h.server, 'PUT', v1('/outputs'), {
     cookie: h.admin.cookie,
-    body: outputConfigSchema.parse({ universes }),
+    body: outputConfigSchema.parse({ ...extra, universes }),
   });
   expect(res.status).toBe(200);
   return res.body;
 }
 
-const snapshot = (h: Harness) =>
-  api<ArtnetSnapshot>(h.server, 'GET', v1('/outputs/artnet/devices'), { cookie: h.admin.cookie });
+const snapshot = async (h: Harness) =>
+  (
+    await api<ArtnetSnapshot>(h.server, 'GET', v1('/outputs/artnet/devices'), {
+      cookie: h.admin.cookie,
+    })
+  ).body;
 
 async function watch(h: Harness): Promise<TestSocket> {
   const url = await h.server.listen();
@@ -94,73 +100,114 @@ async function until(
   return message.data as ArtnetSnapshot;
 }
 
-describe('Art-Net device discovery', () => {
-  it('sends nothing until a client watches, then polls and pushes the device list', async () => {
-    const { fake, h } = await setup([BOX_A, BOX_B]);
-    await putOutputs(h, [
-      { universe: 1, outputs: [unicast('10.0.0.5')] },
-      { universe: 2, outputs: [unicast('10.0.0.6')] },
-    ]);
-    await sleep(200);
-    expect(fake.network.sent.filter((d) => d.from === '10.0.0.2')).toEqual([]);
-    expect((await snapshot(h)).body).toMatchObject({ polling: false, devices: [] });
+/** Wait until `test` holds. */
+async function eventually(test: () => boolean | Promise<boolean>): Promise<void> {
+  for (let i = 0; i < 200; i++) {
+    if (await test()) return;
+    await sleep(20);
+  }
+  throw new Error('condition not met in time');
+}
 
-    const socket = await watch(h);
-    const snap = await until(socket, (s) => s.devices.length === 2);
-    expect(snap.polling).toBe(true);
-    expect(snap.targets).toEqual(['10.0.0.255']);
-    const [a, b] = snap.devices;
-    expect(a).toMatchObject({
+/** What the engine was last told, across its transports. */
+function told(engine: FakeEngine) {
+  const entries = Object.values(engine.artnetRoutes);
+  return {
+    destinations: Object.fromEntries(
+      entries.flatMap((e) => Object.entries(e.destinations).map(([u, d]) => [u, d.addresses])),
+    ),
+    remaps: entries.flatMap((e) => e.remaps.map((r) => [r.universe, r.portAddress, r.addresses])),
+  };
+}
+const routesAre = (engine: FakeEngine, expected: ReturnType<typeof told>) =>
+  eventually(() => JSON.stringify(told(engine)) === JSON.stringify(expected));
+
+const polls = (fake: FakeArtnetNetwork) =>
+  fake.network.sent.filter((d) => d.from === '10.0.0.2').length;
+
+describe('Art-Net discovery', () => {
+  it('runs while Art-Net output is in use, with nobody watching', async () => {
+    const { fake, h, engine } = await setup([BOX_A, BOX_B]);
+    await sleep(150);
+    expect(polls(fake)).toBe(0);
+    expect(await snapshot(h)).toMatchObject({ polling: false, routing: true, devices: [] });
+
+    await putOutputs(h, [
+      { universe: 1, outputs: [automatic] },
+      { universe: 2, outputs: [automatic] },
+    ]);
+    await routesAre(engine, {
+      destinations: { 1: ['10.0.0.5'], 2: ['10.0.0.6'] },
+      remaps: [],
+    });
+    const snap = await snapshot(h);
+    expect(snap).toMatchObject({ polling: true, targets: ['10.0.0.255'], universes: [1, 2] });
+    expect(snap.devices[0]).toMatchObject({
       id: 'aa:bb:cc:00:00:05',
       ip: '10.0.0.5',
       shortName: 'Stage Box',
-      longName: 'Stage left DMX box',
       manufacturer: 'ENTTEC',
       firmware: '1.2',
       online: true,
-      remoteConfig: 'network',
-      configuredInBeacon: true,
+      excluded: false,
+      receivesUnicast: true,
     });
-    expect(a?.ports.map((p) => [p.number, p.direction, p.portAddress, p.address])).toEqual([
-      [1, 'output', 0, '0:0:0'],
-      [2, 'output', 4, '0:0:4'],
-    ]);
-    // Universe 1 is sent to port 1 by unicast; nothing sends universe 5 to port 2.
-    expect(a?.ports[0]?.feeds).toEqual([{ universe: 1, via: 'unicast' }]);
-    expect(a?.ports[1]?.feeds).toEqual([]);
-    expect(b).toMatchObject({ remoteConfig: 'panel', ip: '10.0.0.6' });
-    // Universe 2 is Port-Address 1, which is what this node's port listens to.
-    expect(b?.ports[0]?.feeds).toEqual([{ universe: 2, via: 'unicast' }]);
-    // Beacon sent ArtPoll to the broadcast address, from the controller.
+    expect(snap.devices[0]?.ports[0]?.feeds).toEqual([{ universe: 1, via: 'auto' }]);
     expect(fake.network.sent.some((d) => d.from === '10.0.0.2' && d.to === '10.0.0.255:6454')).toBe(
       true,
     );
+    // Only ArtPoll ever leaves Beacon here: nodes are never programmed.
+    expect(
+      fake.network.sent.filter((d) => d.from === '10.0.0.2').every((d) => d.to.endsWith(':6454')),
+    ).toBe(true);
   });
 
-  it('stops polling when the last watcher leaves', async () => {
-    const { fake, h } = await setup([BOX_A]);
+  it('stops when the last Art-Net output goes, or routing is switched off', async () => {
+    const { fake, h, engine } = await setup([BOX_A]);
+    await putOutputs(h, [{ universe: 1, outputs: [automatic] }]);
+    await routesAre(engine, { destinations: { 1: ['10.0.0.5'] }, remaps: [] });
+
+    await putOutputs(h, [{ universe: 1, outputs: [automatic] }], { artnetDiscovery: false });
+    await routesAre(engine, { destinations: {}, remaps: [] });
+    await sleep(100);
+    const count = polls(fake);
+    await sleep(200);
+    expect(polls(fake)).toBe(count);
+    expect(await snapshot(h)).toMatchObject({ polling: false, routing: false });
+  });
+
+  it('polls while watched, without routing anything it has no output for', async () => {
+    const { fake, h, engine } = await setup([BOX_A]);
     const socket = await watch(h);
-    await until(socket, (s) => s.devices.length === 1);
+    const snap = await until(socket, (s) => s.devices.length === 1);
+    expect(snap.polling).toBe(true);
+    expect(snap.flags.map((f) => f.kind)).toEqual(['port-unfed', 'port-unfed']);
+    expect(told(engine)).toEqual({ destinations: {}, remaps: [] });
     socket.ws.close();
     await sleep(150);
-    const count = fake.network.sent.length;
+    const count = polls(fake);
     await sleep(250);
-    expect(fake.network.sent.length).toBe(count);
+    expect(polls(fake)).toBe(count);
   });
 
   it('keeps the topic and the endpoints to people who may configure outputs', async () => {
     const { h } = await setup([BOX_A]);
+    const key = { deviceId: 'aa:bb:cc:00:00:05', bindIndex: 1, slot: 0 };
     for (const [method, path, body] of [
       ['GET', '/outputs/artnet/devices'],
       ['POST', '/outputs/artnet/poll'],
       ['DELETE', '/outputs/artnet/devices/aa:bb:cc:00:00:05'],
-      ['POST', '/outputs/artnet/assign', { mode: 'beacon', universe: 1, address: '10.0.0.5' }],
+      ['POST', '/outputs/artnet/assign', { mode: 'add-output', universe: 1 }],
+      ['POST', '/commands/artnet.setOverride', { ...key, universe: 3 }],
+      ['POST', '/commands/artnet.clearOverride', key],
     ] as const) {
-      const res = await api(h.server, method, v1(path), {
-        cookie: h.operator.cookie,
-        ...(body ? { body } : {}),
-      });
-      expect(res.status, `${method} ${path}`).toBe(403);
+      for (const cookie of [h.operator.cookie, h.programmer.cookie]) {
+        const res = await api(h.server, method, v1(path), {
+          cookie,
+          ...(body ? { body } : {}),
+        });
+        expect(res.status, `${method} ${path}`).toBe(403);
+      }
     }
     const url = await h.server.listen();
     const socket = await TestSocket.connect(url, { cookie: h.operator.cookie });
@@ -168,7 +215,7 @@ describe('Art-Net device discovery', () => {
     expect(result.type).toBe('error');
   });
 
-  it('polls on request when nobody watches', async () => {
+  it('polls on request when nobody needs it otherwise', async () => {
     const { h } = await setup([BOX_A]);
     const res = await api<ArtnetSnapshot>(h.server, 'POST', v1('/outputs/artnet/poll'), {
       cookie: h.admin.cookie,
@@ -179,47 +226,49 @@ describe('Art-Net device discovery', () => {
   });
 
   it('merges the replies of a multi-bind node into one device', async () => {
-    const { h } = await setup([{ ...BOX_A, outputs: [0, 1, 2, 3, 4, 5], shortName: 'Six Port' }]);
+    const { h } = await setup([{ ...BOX_A, outputs: [0, 1, 2, 3, 4, 5] }]);
     const socket = await watch(h);
     const snap = await until(socket, (s) => (s.devices[0]?.ports.length ?? 0) === 6);
     expect(snap.devices).toHaveLength(1);
     expect(snap.devices[0]?.bindIndexes).toEqual([1, 2]);
-    expect(snap.devices[0]?.ports.map((p) => [p.bindIndex, p.slot, p.number])).toEqual([
-      [1, 0, 1],
-      [1, 1, 2],
-      [1, 2, 3],
-      [1, 3, 4],
-      [2, 0, 5],
-      [2, 1, 6],
-    ]);
   });
 
-  it('marks a node offline after missed polls and forgets it on request', async () => {
-    const { nodes, h } = await setup([BOX_A, BOX_B]);
-    await putOutputs(h, [{ universe: 1, outputs: [unicast('10.0.0.5')] }]);
+  it('broadcasts again once a node is offline, and forgets it on request', async () => {
+    const { nodes, h, engine } = await setup([BOX_A, BOX_B]);
+    await putOutputs(h, [
+      { universe: 1, outputs: [automatic] },
+      { universe: 2, outputs: [unicast('10.0.0.6')] },
+    ]);
     const socket = await watch(h);
     await until(socket, (s) => s.devices.length === 2);
+    await routesAre(engine, { destinations: { 1: ['10.0.0.5'] }, remaps: [] });
 
     nodes[0]!.online = false;
     const snap = await until(
       socket,
       (s) => s.devices.find((d) => d.ip === '10.0.0.5')?.online === false,
     );
-    const gone = snap.devices.find((d) => d.ip === '10.0.0.5');
-    expect(gone?.missedPolls).toBeGreaterThanOrEqual(3);
-    const flag = snap.flags.find((f) => f.kind === 'node-offline');
-    expect(flag).toMatchObject({
+    expect(snap.devices[0]?.missedPolls).toBeGreaterThanOrEqual(3);
+    expect(snap.flags.find((f) => f.kind === 'node-offline')).toMatchObject({
+      variant: 'auto',
       deviceId: 'aa:bb:cc:00:00:05',
-      message: 'Stage Box (10.0.0.5) is offline; Beacon sends universe 1 to it',
-      fixes: [{ kind: 'beacon-remove', address: '10.0.0.5' }],
     });
+    // Nothing replaces the configuration any more: universe 1 is broadcast.
+    await routesAre(engine, { destinations: {}, remaps: [] });
 
     // It comes back when it answers again.
     nodes[0]!.online = true;
-    await until(socket, (s) => s.devices.find((d) => d.ip === '10.0.0.5')?.online === true);
+    await routesAre(engine, { destinations: { 1: ['10.0.0.5'] }, remaps: [] });
 
     nodes[1]!.online = false;
-    await until(socket, (s) => s.devices.find((d) => d.ip === '10.0.0.6')?.online === false);
+    const gone = await until(
+      socket,
+      (s) => s.devices.find((d) => d.ip === '10.0.0.6')?.online === false,
+    );
+    expect(gone.flags.find((f) => f.deviceId === 'aa:bb:cc:00:00:06')).toMatchObject({
+      variant: 'unicast',
+      fixes: [{ kind: 'beacon-remove', address: '10.0.0.6' }],
+    });
     const forgotten = await api<ArtnetSnapshot>(
       h.server,
       'DELETE',
@@ -235,6 +284,120 @@ describe('Art-Net device discovery', () => {
   });
 });
 
+describe('Art-Net port overrides', () => {
+  const KEY = { deviceId: 'aa:bb:cc:00:00:05', bindIndex: 1, slot: 0 };
+  const OUTPUTS = [
+    { universe: 1, outputs: [automatic] },
+    { universe: 17, outputs: [automatic] },
+  ];
+  const AUTO = { destinations: { 1: ['10.0.0.5'] }, remaps: [] };
+  const OVERRIDDEN = {
+    destinations: { 1: [], 17: [] },
+    remaps: [[17, 0, ['10.0.0.5']]],
+  };
+
+  async function ready(nodes: FakeArtnetNodeSpec[] = [BOX_A]) {
+    const s = await setup(nodes);
+    await putOutputs(s.h, OUTPUTS);
+    await routesAre(s.engine, AUTO);
+    return s;
+  }
+
+  it('re-routes a port, and is undoable and audited', async () => {
+    const { h, engine } = await ready();
+    const stored = await h.ok('artnet.setOverride', { ...KEY, universe: 17 });
+    expect(stored).toMatchObject({
+      id: 'aa:bb:cc:00:00:05/1/0',
+      universe: 17,
+      deviceName: 'Stage Box',
+      port: 1,
+    });
+    await routesAre(engine, OVERRIDDEN);
+    const snap = await snapshot(h);
+    expect(snap.devices[0]?.ports[0]).toMatchObject({
+      universe: 1,
+      override: { universe: 17 },
+      feeds: [{ universe: 17, via: 'override' }],
+    });
+    expect(snap.overrides).toMatchObject([{ universe: 17, present: true }]);
+
+    await h.ok('undo', {});
+    await routesAre(engine, AUTO);
+    expect((await snapshot(h)).overrides).toEqual([]);
+    await h.ok('redo', {});
+    await routesAre(engine, OVERRIDDEN);
+
+    await h.ok('artnet.clearOverride', KEY);
+    await routesAre(engine, AUTO);
+    await h.ok('undo', {});
+    await routesAre(engine, OVERRIDDEN);
+
+    for (const command of ['artnet.setOverride', 'artnet.clearOverride']) {
+      const audit = await api<{ command: string }[]>(h.server, 'GET', v1('/audit'), {
+        cookie: h.admin.cookie,
+        query: { command },
+      });
+      expect(audit.body, command).toHaveLength(1);
+    }
+  });
+
+  it('refuses what cannot work', async () => {
+    const { h } = await ready([
+      { ...BOX_A, outputs: [0, 0], inputs: [3] },
+      { ...BOX_B, style: 1 },
+    ]);
+    const set = (body: object) => h.run('artnet.setOverride', { ...KEY, universe: 17, ...body });
+    expect((await set({ deviceId: 'aa:bb:cc:00:00:99' })).status).toBe(404);
+    expect((await set({ slot: 2 })).status).toBe(404); // an input
+    expect((await set({ universe: 0 })).status).toBe(400);
+    expect((await set({ universe: 32769 })).status).toBe(400);
+    expect((await set({ deviceId: 'aa:bb:cc:00:00:06' })).status).toBe(409); // a controller
+    expect((await set({})).status).toBe(200);
+    // Both ports listen to the same address: they cannot get different universes.
+    expect((await set({ slot: 1, universe: 1 })).status).toBe(409);
+    expect((await set({ slot: 1 })).status).toBe(200);
+    expect((await h.run('artnet.clearOverride', { ...KEY, slot: 3 })).status).toBe(404);
+  });
+
+  it('survives a change of IP address and a restart', async () => {
+    const fake = new FakeArtnetNetwork('10.0.0.2');
+    onDispose(() => fake.stop());
+    const node = await fake.addNode(BOX_A);
+    const dataDir = makeTempDir();
+    const engine = new FakeEngine();
+    const first = await harness({ server: { ...options(fake, engine), dataDir } });
+    await putOutputs(first, OUTPUTS);
+    await routesAre(engine, AUTO);
+    await first.ok('artnet.setOverride', { ...KEY, universe: 17 });
+    await routesAre(engine, OVERRIDDEN);
+    await first.server.close();
+
+    node.online = false;
+    await fake.addNode({ ...BOX_A, address: '10.0.0.44' });
+    const restarted = new FakeEngine();
+    await makeServer({ ...options(fake, restarted), dataDir });
+    await routesAre(restarted, {
+      destinations: { 1: [], 17: [] },
+      remaps: [[17, 0, ['10.0.0.44']]],
+    });
+  });
+
+  it('keeps the override of a node that is away or forgotten, and lets it be cleared', async () => {
+    const { nodes, h, engine } = await ready();
+    await h.ok('artnet.setOverride', { ...KEY, universe: 17 });
+    nodes[0]!.online = false;
+    await routesAre(engine, { destinations: {}, remaps: [] });
+    // Still editable while the node is away.
+    await h.ok('artnet.setOverride', { ...KEY, universe: 1 });
+    await api(h.server, 'DELETE', v1(`/outputs/artnet/devices/${KEY.deviceId}`), {
+      cookie: h.admin.cookie,
+    });
+    expect((await snapshot(h)).overrides).toMatchObject([{ universe: 1, present: false }]);
+    await h.ok('artnet.clearOverride', KEY);
+    expect((await snapshot(h)).overrides).toEqual([]);
+  });
+});
+
 describe('Art-Net assignments', () => {
   const assign = (h: Harness, body: unknown) =>
     api<ArtnetAssignResult>(h.server, 'POST', v1('/outputs/artnet/assign'), {
@@ -242,46 +405,15 @@ describe('Art-Net assignments', () => {
       body,
     });
 
-  it('flags a mismatch and fixes it from Beacon: universe -> node IP, unicast', async () => {
-    const { h } = await setup([BOX_A]);
-    // Port 2 listens to universe 5; Beacon sends universe 3 to the node.
-    await putOutputs(h, [
-      { universe: 1, outputs: [unicast('10.0.0.5')] },
-      { universe: 3, outputs: [unicast('10.0.0.5')] },
-    ]);
-    const socket = await watch(h);
-    const snap = await until(socket, (s) => s.flags.length > 0);
-    const flag = snap.flags[0];
-    expect(flag).toMatchObject({
-      kind: 'universe-mismatch',
-      message: 'Port 2 is set to universe 5 on the device; Beacon sends universe 3 to it',
+  it('adds the Art-Net output a port is waiting for', async () => {
+    const { h, engine } = await setup([BOX_A]);
+    await putOutputs(h, [{ universe: 1, outputs: [automatic] }]);
+    const res = await assign(h, { mode: 'add-output', universe: 5 });
+    expect(res.body).toEqual({ mode: 'add-output' });
+    await routesAre(engine, {
+      destinations: { 1: ['10.0.0.5'], 5: ['10.0.0.5'] },
+      remaps: [],
     });
-    const fix = flag?.fixes.find((f) => f.kind === 'beacon-send');
-    // Beacon keeps universe 3 and sends it as the Port-Address the port listens to (0:0:4).
-    expect(fix).toEqual({
-      kind: 'beacon-send',
-      universe: 3,
-      address: '10.0.0.5',
-      portAddress: 4,
-    });
-
-    const res = await assign(h, { mode: 'beacon', ...fix, kind: undefined });
-    expect(res.status).toBe(200);
-    expect(res.body).toEqual({ mode: 'beacon', verified: null });
-    const saved = h.server.services.system.settings.outputs;
-    expect(saved.universes.map((u) => [u.universe, u.outputs.length])).toEqual([
-      [1, 1],
-      [3, 1],
-    ]);
-    expect(saved.universes[1]?.outputs[0]).toMatchObject({
-      protocol: 'artnet',
-      unicastAddresses: ['10.0.0.5'],
-      portAddress: 4,
-    });
-    // The new configuration clears the flag and the snapshot arrives without a poll.
-    const clean = await until(socket, (s) => s.flags.length === 0 && s.devices.length === 1);
-    expect(clean.devices[0]?.ports[1]?.feeds).toEqual([{ universe: 3, via: 'unicast' }]);
-
     const audit = await api<{ command: string }[]>(h.server, 'GET', v1('/audit'), {
       cookie: h.admin.cookie,
       query: { command: 'outputs.artnet.assign' },
@@ -289,122 +421,21 @@ describe('Art-Net assignments', () => {
     expect(audit.body).toHaveLength(1);
   });
 
-  it('programs the node with ArtAddress after confirmation, and checks the node took it', async () => {
-    const { nodes, h } = await setup([BOX_A]);
-    await putOutputs(h, [
-      { universe: 1, outputs: [unicast('10.0.0.5')] },
-      { universe: 3, outputs: [unicast('10.0.0.5')] },
-    ]);
-    const socket = await watch(h);
-    const snap = await until(socket, (s) => s.flags.length > 0);
-    const fix = snap.flags[0]?.fixes.find((f) => f.kind === 'node-program');
-    expect(fix).toMatchObject({ portAddress: 2, universe: 3, slot: 1, bindIndex: 1 });
-
-    // Not without the confirmation.
-    const unconfirmed = await assign(h, {
-      mode: 'node',
-      deviceId: 'aa:bb:cc:00:00:05',
-      bindIndex: 1,
-      slot: 1,
-      portAddress: 2,
-    });
-    expect(unconfirmed.status).toBe(400);
-    const falsy = await assign(h, {
-      mode: 'node',
-      deviceId: 'aa:bb:cc:00:00:05',
-      bindIndex: 1,
-      slot: 1,
-      portAddress: 2,
-      confirm: false,
-    });
-    expect(falsy.status).toBe(400);
-    expect(nodes[0]?.addressed).toEqual([]);
-
-    const res = await assign(h, {
-      mode: 'node',
-      deviceId: 'aa:bb:cc:00:00:05',
-      bindIndex: 1,
-      slot: 1,
-      portAddress: 2,
-      confirm: true,
-    });
-    expect(res.status).toBe(200);
-    expect(res.body).toEqual({ mode: 'node', verified: true });
-    // One ArtAddress: port 2 of bind 1 to universe nibble 2; net and sub-net untouched.
-    expect(nodes[0]?.addressed).toHaveLength(1);
-    expect(nodes[0]?.addressed[0]).toMatchObject({
-      bindIndex: 1,
-      netSwitch: 0x7f,
-      subSwitch: 0x7f,
-      swOut: [0x7f, 0x82, 0x7f, 0x7f],
-    });
-    expect(nodes[0]?.outputAddress(1)).toBe(2);
-    await until(socket, (s) => s.flags.length === 0 && s.devices[0]?.ports[1]?.portAddress === 2);
-
-    const audit = await api<{ command: string }[]>(h.server, 'GET', v1('/audit'), {
-      cookie: h.admin.cookie,
-      query: { command: 'outputs.artnet.assign' },
-    });
-    expect(audit.body).toHaveLength(1);
-  });
-
-  it('reports a node that ignores ArtAddress as not verified', async () => {
-    const { h } = await setup([{ ...BOX_A, ignoresAddress: true }]);
-    const socket = await watch(h);
-    await until(socket, (s) => s.devices.length === 1);
-    const res = await assign(h, {
-      mode: 'node',
-      deviceId: 'aa:bb:cc:00:00:05',
-      bindIndex: 1,
-      slot: 1,
-      portAddress: 2,
-      confirm: true,
-    });
-    expect(res.status).toBe(200);
-    expect(res.body).toEqual({ mode: 'node', verified: false });
-  });
-
-  it('refuses to program a node that is set on the device, one that is offline, and unknown ones', async () => {
-    const { nodes, h } = await setup([BOX_A, BOX_B]);
-    const socket = await watch(h);
-    await until(socket, (s) => s.devices.length === 2);
-    const node = (id: string, over: object = {}) => ({
-      mode: 'node',
-      deviceId: id,
-      bindIndex: 1,
-      slot: 0,
-      portAddress: 7,
-      confirm: true,
-      ...over,
-    });
-    const panel = await assign(h, node('aa:bb:cc:00:00:06'));
-    expect(panel.status).toBe(409);
-    expect(nodes[1]?.addressed).toEqual([]); // nothing was sent
-    expect((await assign(h, node('aa:bb:cc:00:00:99'))).status).toBe(404);
-    expect((await assign(h, node('aa:bb:cc:00:00:05', { slot: 3 }))).status).toBe(404);
-
-    nodes[0]!.online = false;
-    await until(socket, (s) => s.devices.find((d) => d.ip === '10.0.0.5')?.online === false);
-    expect((await assign(h, node('aa:bb:cc:00:00:05'))).status).toBe(409);
-    expect(nodes[0]?.addressed).toEqual([]);
-  });
-
-  it('stops sending to an address on request', async () => {
+  it('changes what Beacon sends by unicast, and stops sending on request', async () => {
     const { h } = await setup([BOX_A]);
-    await putOutputs(h, [
-      { universe: 1, outputs: [unicast('10.0.0.5')] },
-      { universe: 2, outputs: [unicast('10.0.0.5', '10.0.0.9')] },
-    ]);
-    const res = await assign(h, { mode: 'beacon-remove', address: '10.0.0.5' });
-    expect(res.body).toEqual({ mode: 'beacon-remove', verified: null });
+    await putOutputs(h, [{ universe: 2, outputs: [unicast('10.0.0.9')] }]);
+    const res = await assign(h, { mode: 'beacon', universe: 3, address: '10.0.0.5' });
+    expect(res.body).toEqual({ mode: 'beacon' });
+    await assign(h, { mode: 'beacon-remove', address: '10.0.0.9' });
     const saved = h.server.services.system.settings.outputs;
     expect(saved.universes.map((u) => u.outputs.length)).toEqual([0, 1]);
-    expect(saved.universes[1]?.outputs[0]).toMatchObject({ unicastAddresses: ['10.0.0.9'] });
+    expect(saved.universes[1]?.outputs[0]).toMatchObject({ unicastAddresses: ['10.0.0.5'] });
   });
 
-  it('rejects an assignment that makes an unusable configuration', async () => {
+  it('refuses unusable requests, including programming a node', async () => {
     const { h } = await setup([BOX_A]);
-    const res = await assign(h, { mode: 'beacon', universe: 1, address: 'not-an-ip' });
-    expect(res.status).toBe(400);
+    expect((await assign(h, { mode: 'beacon', universe: 1, address: 'nope' })).status).toBe(400);
+    const node = { mode: 'node', ...{ deviceId: 'x', bindIndex: 1, slot: 0 }, portAddress: 2 };
+    expect((await assign(h, { ...node, confirm: true })).status).toBe(400);
   });
 });
