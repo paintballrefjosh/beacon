@@ -99,6 +99,14 @@ test('Pause on the Service panel pauses and resumes, on a tablet and a narrow sc
   expect(await paused()).toBe(true);
 
   const fits = async () => {
+    // The dock takes a new window size a frame or two after the resize.
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        ),
+      )
+      .toBeLessThanOrEqual(0);
     const boxes = await Promise.all(
       [go, button('Back'), button('Resume')].map((b) => b.boundingBox()),
     );
@@ -112,11 +120,6 @@ test('Pause on the Service panel pauses and resumes, on a tablet and a narrow sc
     // All three are on screen without scrolling.
     const height = page.viewportSize()?.height ?? 0;
     for (const b of [g, back, pause]) expect(b.y + b.height).toBeLessThanOrEqual(height);
-    expect(
-      await page.evaluate(
-        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-      ),
-    ).toBeLessThanOrEqual(0);
   };
   const shots = async (name: string) => {
     for (const theme of ['dark', 'light']) {
