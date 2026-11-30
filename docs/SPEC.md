@@ -528,7 +528,7 @@ Cue {
   running. A paused cuelist is marked on its tab, on the running row and in the cue strip, and its
   Pause button reads Resume. The keyboard shortcut **P** (rebindable; the same cuelist, permission
   and Show Lock rules as Space for GO) pauses or resumes it. A user whose saved shortcuts already
-  use P for another action keeps that, and Pause has no key for them until they pick one. Pause is on the Cuelists panel, the Playback panel, the phone remote,
+  use P for another action keeps that, and Pause has no key for them until they pick one. Pause is on the Cuelists panel, the Playback panel, the Service panel, the phone remote,
   the MCP (`pause`, `beacon_cuelist_pause`), control-surface bindings and the Companion module. The
   paused state is runtime only: it is lost when the program is reloaded or the worker restarts.
 - **Release** fades the cuelist out over `releaseTimeSec` and restores lower layers. It starts from
@@ -1149,7 +1149,7 @@ when; the change is pushed as `settings` events (`showLock`, `showLockedBy`).
 | **Timecode** | Timecode sources, triggers and the running clock |
 | **Shows** | Shows and venues: open, create, duplicate, delete; and the open show's snapshots and restore points (§13): the latest "before service" one in a highlighted "Restore to before this morning" card, then the list of every snapshot with a Restore… button (`show.manage`) |
 | **Control Surfaces** | MIDI/OSC devices with their connection status, templates, mappings and MIDI learn; the main panel of the Consoles page (§12). Needs `surfaces.configure` |
-| **Service (Operator)** | Large GO/Back, the current cue (number, name, notes, fade progress) and the next cue (number, name, notes and a small look preview: a swatch for each distinct color the next cue records), masters, blackout, Restore House Look, Release All, Show Lock. Now and Next sit side by side on a wide panel, so the cue to come is in view with GO on a 1024 x 768 tablet |
+| **Service (Operator)** | Large GO, with Back and **Pause** stacked beside it (GO is by far the biggest; Pause pauses or resumes the Service cuelist, reads **Resume** while it is paused, is off when nothing in it is fading, releasing or waiting to follow, and needs the same permission as GO and Back, §5.3), the current cue (number, name, notes, fade progress, and **Paused** while paused) and the next cue (number, name, notes and a small look preview: a swatch for each distinct color the next cue records), masters, blackout, Restore House Look, Release All, Show Lock. Now and Next sit side by side on a wide panel, so the cue to come is in view with GO on a 1024 x 768 tablet |
 
 ### 10.3 Operator ("Sunday") Mode
 - A pre-built role layout using the **Service** panel, which is the **Custom** page of an Operator (an

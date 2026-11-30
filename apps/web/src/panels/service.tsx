@@ -1,6 +1,7 @@
 import {
   cuelistBack,
   cuelistGo,
+  cuelistPause,
   cuelistReleaseAll,
   cuelistSetMaster,
   masterBlackoutToggle,
@@ -31,7 +32,7 @@ import { ConfirmDialog } from '../ui/dialog.js';
 import { Fader } from '../ui/fader.js';
 import { HoldButton } from '../ui/hold-button.js';
 import { HomeIcon, LockIcon, ServiceIcon, UnlockIcon } from '../ui/icons.js';
-import { BackIcon, PlayIcon, StopIcon } from '../ui/program-icons.js';
+import { BackIcon, PauseIcon, PlayIcon, StopIcon } from '../ui/program-icons.js';
 import { definePanel } from './panel-definition.js';
 import styles from './service.module.css';
 import { TempoControls } from './tempo-controls.js';
@@ -105,6 +106,7 @@ export function stripAround(
 }
 
 function statusOf(live: CuelistLive | undefined) {
+  if (live?.paused) return 'paused' as const;
   if (!live || live.activeCueNumber === null) return 'idle' as const;
   if (live.releasing) return 'releasing' as const;
   if (live.progress < 1) return 'fading' as const;
@@ -112,7 +114,17 @@ function statusOf(live: CuelistLive | undefined) {
 }
 
 /**
- * Service (SPEC §10.2, §10.3): the Operator's "Sunday" screen. Big GO and Back, what is on
+ * Whether Pause / Resume would do anything: the cuelist is paused, or something in it moves (a
+ * fade, a release or a waiting follow), which is all the engine can pause.
+ */
+function canPauseOrResume(live: CuelistLive | undefined): boolean {
+  if (!live) return false;
+  if (live.paused || live.releasing) return true;
+  return live.activeCueNumber !== null && (live.progress < 1 || live.pendingTriggerSec != null);
+}
+
+/**
+ * Service (SPEC §10.2, §10.3): the Operator's "Sunday" screen. Big GO, Back and Pause, what is on
  * stage and what comes next, the masters, Blackout, Restore House Look, Release All and Show
  * Lock, and nothing that edits the show. Everything is touch-sized, and a lost server
  * connection is a banner you cannot miss, with GO disabled and the reason given.
@@ -182,6 +194,7 @@ function ServicePanel() {
   );
   const status = statusOf(state);
   const progress = active ? active.progress : 0;
+  const paused = state?.paused ?? false;
 
   const reason = !canRun
     ? t('service.reasonNoPermission')
@@ -192,9 +205,10 @@ function ServicePanel() {
         : null;
   const controlsOff = !canRun || !connected;
 
-  const transport = (kind: 'go' | 'back') => {
+  const transport = (kind: 'go' | 'back' | 'pause') => {
     if (!selectedId || reason) return;
-    void run(kind === 'go' ? cuelistGo : cuelistBack, { cuelistId: selectedId });
+    const command = { go: cuelistGo, back: cuelistBack, pause: cuelistPause }[kind];
+    void run(command, { cuelistId: selectedId });
   };
 
   const toggleBlackout = () => {
@@ -341,6 +355,18 @@ function ServicePanel() {
           >
             <BackIcon size={28} />
             {t('service.back')}
+          </Button>
+          <Button
+            size="touch"
+            className={`${styles.pause} ${paused ? styles.pauseOn : ''}`}
+            disabled={controlsOff || !selected || !canPauseOrResume(state)}
+            aria-pressed={paused}
+            aria-describedby={reason ? 'service-go-reason' : undefined}
+            title={t('cuelists.pauseTitle')}
+            onClick={() => transport('pause')}
+          >
+            {paused ? <PlayIcon size={28} /> : <PauseIcon size={28} />}
+            {paused ? t('cuelists.resume') : t('cuelists.pause')}
           </Button>
           <Button
             size="touch"

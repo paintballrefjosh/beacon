@@ -34,6 +34,10 @@ Work through these in order. Items that don't touch the same code can run in par
       is written, with a notice when both changed the same setting. `cue.update` gained
       `effectsPatch` and `stopEffectsPatch`
 
+- [x] **Pause on the Service panel** (§10.2): pauses or resumes the Service cuelist, reads Resume
+      and shows Paused while paused, off when nothing is moving; same permission as GO and Back.
+      GO stays the largest button
+
 ## Released in 0.0.12
 
 - [x] **Patch page: selecting and deselecting** (§10.2): the selection bar of the Patch grid

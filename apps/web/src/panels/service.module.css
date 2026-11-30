@@ -206,7 +206,8 @@
   color: var(--accent);
 }
 
-.chip[data-status='releasing'] {
+.chip[data-status='releasing'],
+.chip[data-status='paused'] {
   border-color: var(--warn);
   color: var(--warn);
 }
@@ -290,10 +291,34 @@
   gap: var(--space-3);
 }
 
+/* Back over Pause on the left, GO beside both: by far the biggest and easiest to hit. */
+.transport {
+  --go-height: clamp(140px, 24vh, 220px);
+}
+
 .go,
-.back {
-  min-height: clamp(120px, 22vh, 220px);
+.back,
+.pause {
   border-radius: var(--radius-lg);
+}
+
+.back {
+  grid-area: 1 / 1;
+}
+
+.pause {
+  grid-area: 2 / 1;
+}
+
+.go {
+  grid-area: 1 / 2 / span 2;
+  min-height: var(--go-height);
+}
+
+.back,
+.pause {
+  min-width: 0;
+  min-height: calc((var(--go-height) - var(--space-3)) / 2);
 }
 
 .go {
@@ -302,13 +327,31 @@
   letter-spacing: 0.1em;
 }
 
-.back {
-  font-size: clamp(1.25rem, 3.5cqw, 1.75rem);
+.back,
+.pause {
+  font-size: clamp(1.125rem, 3.5cqw, 1.75rem);
   font-weight: 800;
 }
 
+.pauseOn {
+  background: var(--warn-bg);
+  border-color: var(--warn);
+  color: var(--warn);
+}
+
+.pauseOn:hover:not(:disabled) {
+  background: var(--warn-bg);
+}
+
+.go svg,
+.back svg,
+.pause svg {
+  flex: none;
+}
+
 .go:disabled,
-.back:disabled {
+.back:disabled,
+.pause:disabled {
   opacity: 0.4;
 }
 
@@ -323,6 +366,16 @@
   font-size: var(--text-lg);
   font-weight: 600;
   text-align: center;
+}
+
+/* A phone-width panel: icon over word, so "Resume" keeps its margins. */
+@container service (max-width: 520px) {
+  .back,
+  .pause {
+    flex-direction: column;
+    gap: var(--space-1);
+    padding-inline: var(--space-1);
+  }
 }
 
 /* ---- next + strip ------------------------------------------------------------------------- */

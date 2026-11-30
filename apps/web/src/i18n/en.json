@@ -2267,7 +2267,7 @@
   },
   "service": {
     "panelTitle": "Service",
-    "panelDescription": "Big GO and Back, current and next cue, masters, Blackout and Restore House Look for running a service",
+    "panelDescription": "Big GO, Back and Pause, current and next cue, masters, Blackout and Restore House Look for running a service",
     "go": "GO",
     "back": "Back",
     "now": "Now",
@@ -2281,7 +2281,8 @@
       "idle": "Not running",
       "running": "Running",
       "fading": "Fading",
-      "releasing": "Releasing…"
+      "releasing": "Releasing…",
+      "paused": "Paused"
     },
     "fading": "Fading {{percent}}",
     "progress": "Fade progress",
