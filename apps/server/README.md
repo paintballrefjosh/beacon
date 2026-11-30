@@ -105,8 +105,8 @@ later only changes how the id is resolved (`commands/rig-support.ts`).
 | `fixture.add`, `.update`, `.patch`, `.unpatch`, `.move`, `.delete`, `.renumber` | `patch.edit`   | yes      |
 | `undo`, `redo`                                                                  | `show.view`    | no       |
 
-By default Programmers can manage profiles but not the patch; only Admins patch. All are
-`showEdit` (blocked by Show Lock for API/MCP callers).
+By default the Editor role (key `programmer`) can manage profiles but not the patch; only
+Admins patch. All are `showEdit` (blocked by Show Lock for API/MCP callers).
 
 | Endpoint                                                                                       | Permission      |
 | ---------------------------------------------------------------------------------------------- | --------------- |

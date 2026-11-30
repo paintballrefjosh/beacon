@@ -36,8 +36,8 @@ API-first, and AI-ready through a built-in MCP server.
 
 | Persona | Description | Primary role |
 |---|---|---|
-| Lighting Director / Engineer | Knows DMX, builds the rig and programs services | Admin or Programmer |
-| Trained volunteer | Knows lighting basics and edits looks week to week | Programmer |
+| Lighting Director / Engineer | Knows DMX, builds the rig and programs services | Admin or Editor |
+| Trained volunteer | Knows lighting basics and edits looks week to week | Editor |
 | Sunday volunteer | Runs the service and presses GO | Operator |
 
 ### 2.1 Roles & Permissions
@@ -45,7 +45,7 @@ API-first, and AI-ready through a built-in MCP server.
 Users have a **name + PIN** (or password) and one role. Admins can toggle individual permissions per
 role. The defaults are below.
 
-| Permission key | Description | Operator | Programmer | Admin |
+| Permission key | Description | Operator | Editor | Admin |
 |---|---|:-:|:-:|:-:|
 | `show.view` | View show data, cues and preview | ✅ | ✅ | ✅ |
 | `playback.run` | GO/Back/Pause/Jump, release, masters, blackout, tempo tap | ✅ | ✅ | ✅ |
@@ -66,7 +66,13 @@ role. The defaults are below.
 | `system.settings` | Server settings, network binding, updates | ❌ | ❌ | ✅ |
 | `show.lock` | Toggle Show Lock (see §11.4) | ✅ | ✅ | ✅ |
 
-"Programmer (open only)" means a Programmer can open/switch shows but not delete or overwrite them.
+"Editor (open only)" means the Editor role can open/switch shows but not delete or overwrite them.
+
+The **Editor** role was called "Programmer" up to 0.0.12. Only the name people see changed: the
+role's key is still `programmer` in the database, the API, token and user records, saved and
+published layouts and exports, so existing users, tokens and layouts keep working without a
+migration. The `programmer.*` permission keys and commands (§5) keep their names too. The Editor
+role is not the **Cue Editor** panel.
 
 ---
 
@@ -301,7 +307,7 @@ Fixture {
   all", "Fit model to stage" and the AI's stage words (`describe_rig`) follow the `stage` objects.
   A `line` has exactly 2 `points` and a `polyline` 2 or more (plan coordinates, rotation 0); their
   size is derived from the points. Commands (all undoable, need `patch.edit` like fixture positions,
-  so Operators and Programmers can see but not change): `room.create`, `room.update`, `room.move`
+  so Operators and Editors can see but not change): `room.create`, `room.update`, `room.move`
   (position and rotation of several objects at once; consecutive drags coalesce into one undo
   step), `room.delete`. Read: `GET /room-objects`, MCP resource `beacon://room`, and `describe_rig`
   includes them. A change emits `show.changes` with entity `roomObject`.
@@ -1417,7 +1423,7 @@ Each milestone ends with something usable. The 3D visualizer is deliberately las
 | 5 | Undo scope | **Per user** (and per API/MCP token) | §9.5 |
 | 6 | GDTF-Share | File import only until the access terms are verified; in-app download later if allowed | §7 |
 | 7 | House look | Created by default for new venues; **configurable** setting | §4.1 |
-| 8 | Patch permission | Patching stays **Admin-only**; Programmers do not get `patch.edit` | §2.1 |
+| 8 | Patch permission | Patching stays **Admin-only**; the Editor role does not get `patch.edit` | §2.1 |
 | 9 | Audit log access | **Admin-only** (via `users.manage`); no separate permission | §2.1, §9.3 |
 | 10 | Pan/tilt offsets with swap | Offsets follow the **attribute** (logical control): with swap on, the pan offset lands on the tilt motor, scaled by the tilt range. Revisit later (option: follow the physical motor) | §4.3 |
 

@@ -38,6 +38,9 @@ Work through these in order. Items that don't touch the same code can run in par
       and shows Paused while paused, off when nothing is moving; same permission as GO and Back.
       GO stays the largest button
 
+- [x] **The "Programmer" role is now "Editor"** (§2.1) everywhere a person sees it; the internal
+      key stays `programmer`, so existing users, tokens and layouts need no migration
+
 ## Released in 0.0.12
 
 - [x] **Patch page: selecting and deselecting** (§10.2): the selection bar of the Patch grid
@@ -235,7 +238,6 @@ All Faster programming items are done (see "Done, not released yet").
 - [ ] Blind mode: Live can still end up blind (set by the AI assistant, a remote or the API). The
       BLIND banner has a **Go live** button. Auto-switching to live was avoided because it would put
       staged values on stage. Is the button enough?
-- [ ] The "Programmer" role keeps its name (it is a role, not the old programmer layer). Rename it?
 - [ ] Recording presets with several cuelists controlling the same fixture: the level before the
       masters is estimated. Making it exact needs the engine to publish pre-master values.
 

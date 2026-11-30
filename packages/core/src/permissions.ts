@@ -3,7 +3,7 @@ import { z } from 'zod';
 /**
  * Permission keys (SPEC §2.1).
  *
- * `show.open` is the one addition to the spec table: the table gives Programmers
+ * `show.open` is the one addition to the spec table: the table gives the Editor role (`programmer`)
  * "show.manage (open only)", which we model as a separate key. `show.manage` implies
  * `show.open` (see {@link hasPermission}).
  */

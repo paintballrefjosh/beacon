@@ -131,7 +131,7 @@
     "unsaved": "{{name}} (not saved yet)",
     "noShow": "No show is open. Open a show to edit its fixture types.",
     "emptyEdit": "Pick a fixture type of this venue to edit, or start a new one. Fixture types from the library can be copied from the Fixture Library panel.",
-    "emptyView": "You can look at fixture types here, but changing them needs a Programmer or Admin account.",
+    "emptyView": "You can look at fixture types here, but changing them needs the Editor or Admin role.",
     "revert": "Undo my edits",
     "saveToMine": "Save to my library",
     "save": "Save changes",
@@ -459,7 +459,7 @@
   },
   "roles": {
     "operator": "Operator",
-    "programmer": "Programmer",
+    "programmer": "Editor",
     "admin": "Admin",
     "token": "API token"
   },
@@ -2303,7 +2303,7 @@
     "restoreHouseMessage": "Every running cuelist is released and the house look comes on.",
     "houseRestored": "House look restored.",
     "pickCuelist": "Service cuelist",
-    "noCuelists": "No cuelists yet. Ask someone with a Programmer account to set one up.",
+    "noCuelists": "No cuelists yet. Ask someone with the Editor or Admin role to set one up.",
     "reasonNoPermission": "You do not have permission to run playback.",
     "reasonDisconnected": "Not connected to the server. GO is off until the connection is back.",
     "reasonNoCuelist": "No cuelist selected.",
@@ -2675,7 +2675,7 @@
       "programmer": "Can build looks and record cues. It cannot change users, settings or API tokens. This is the right choice for most churches.",
       "admin": "Can do everything an Admin can."
     },
-    "adminWarning": "Careful: an Admin token lets the assistant change users, settings and tokens. Only choose this if you are sure. Programmer is enough for building looks.",
+    "adminWarning": "Careful: an Admin token lets the assistant change users, settings and tokens. Only choose this if you are sure. The Editor role is enough for building looks.",
     "createToken": "Create token",
     "askAdmin": "Ask an Admin to create a token for you, then paste it in place of the placeholder below.",
     "secretWarning": "Token \"{{name}}\" is ready. Copy it now: it is shown only once and cannot be looked up later.",
@@ -3421,7 +3421,7 @@
     },
     "noAccess": {
       "title": "Ask an admin for edit access",
-      "body": "Your account cannot edit fixture values, so the focus remote is off. An administrator can give you the Programmer role. You can still use the Playback tab."
+      "body": "Your account cannot edit fixture values, so the focus remote is off. An administrator can give you the Editor role. You can still use the Playback tab."
     },
     "picker": {
       "title": "Fixture",

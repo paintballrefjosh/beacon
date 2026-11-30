@@ -4,7 +4,7 @@ import { fixtureProfileIdSchema } from '../../ids.js';
 import { fixtureProfileSchema } from '../../schemas/profile.js';
 
 // Profile commands manage the profile copies embedded in the open show's venue. They need
-// `library.edit` (Programmer and Admin by default): adding or tweaking a profile does not move
+// `library.edit` (Editor and Admin by default): adding or tweaking a profile does not move
 // anything in the patch. `profile.update` is the one exception that can affect the patch (a
 // longer mode may overflow or overlap); overflow is rejected and new overlaps are reported as
 // warnings. All three operate on the venue of the currently open show.
