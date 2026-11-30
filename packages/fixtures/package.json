@@ -1,6 +1,6 @@
 {
   "name": "@beacon/fixtures",
-  "version": "0.0.12",
+  "version": "0.0.13",
   "private": true,
   "description": "Beacon fixture profiles: native profile format, OFL / GDTF / QLC+ importers and the fixture library. The main entry is pure TypeScript (browser-safe); Node-only code lives under @beacon/fixtures/node.",
   "license": "GPL-3.0-only",

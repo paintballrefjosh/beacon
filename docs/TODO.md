@@ -15,6 +15,10 @@ Work through these in order. Items that don't touch the same code can run in par
 
 ## Done, not released yet
 
+_Nothing yet._
+
+## Released in 0.0.13
+
 - [x] **AI Review timing problem found and fixed** (§9.6): a request already on its way when a change
       arrived could be kept as current (a cuelist still loading for the first time, or hidden while it
       was refetched), because TanStack Query reuses or ignores such a request and then clears the
