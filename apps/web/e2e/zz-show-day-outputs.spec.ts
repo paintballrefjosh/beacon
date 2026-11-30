@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { BeaconClient } from '@beacon/client';
 import { outputConfigSchema } from '@beacon/core';
-import { RealEngine, createServer } from '@beacon/server';
+import { FakeArtnetNetwork, RealEngine, createServer } from '@beacon/server';
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { dockTab } from './dock.js';
@@ -45,6 +45,8 @@ test.beforeAll(async () => {
     port: PORT,
     logLevel: 'warn',
     engine: new RealEngine(),
+    // Art-Net discovery polls while an Art-Net output exists: never on the real network.
+    hardware: { artnetSocket: new FakeArtnetNetwork('10.255.0.1').createSocket },
   });
   await server.app.ready();
   await server.services.auth.bootstrapAdmin({

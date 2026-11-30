@@ -1,5 +1,8 @@
 import {
   BeaconError,
+  artnetClearOverride,
+  artnetOverrideId,
+  artnetSetOverride,
   fixtureSchema,
   inputCreate,
   inputDelete,
@@ -20,6 +23,8 @@ import type { RdmProfileMatch } from '@beacon/fixtures';
 import { findMode } from '../catalog/rig.js';
 import { modeFor, venueProfileFor } from '../hardware/rdm-view.js';
 import type { ServerContext } from '../services.js';
+import { EntityWriter } from '../undo/doc-tables.js';
+import { SYSTEM_SCOPE_ID } from '../undo/recorder.js';
 import {
   assertUniqueNumbers,
   checkPatch,
@@ -71,6 +76,31 @@ export function registerHardwareHandlers(registry: CommandRegistry<ServerContext
   registry.register(inputDelete, async (input, { services, actor }) => {
     await services.inputs.delete(input.inputId, actor);
     return { inputId: input.inputId, deleted: true as const };
+  });
+
+  // ---- Art-Net port overrides --------------------------------------------------------------
+
+  const overrideWriter = (ctx: ServerContext): EntityWriter =>
+    new EntityWriter(ctx.recorder, 'system', SYSTEM_SCOPE_ID, ctx.services.system.db);
+
+  registry.register(artnetSetOverride, (input, ctx) => {
+    const override = ctx.services.artnetDevices.planOverride(input);
+    ctx.services.system.db.transaction(() => {
+      overrideWriter(ctx).put('artnet_overrides', override);
+    })();
+    ctx.recorder.summary = `Override ${override.deviceName} port ${override.port}: universe ${override.universe}`;
+    return override;
+  });
+
+  registry.register(artnetClearOverride, (input, ctx) => {
+    const id = artnetOverrideId(input);
+    const existing = ctx.services.system.artnetOverrides.get(id);
+    if (!existing) throw BeaconError.notFound('That port has no universe override');
+    ctx.services.system.db.transaction(() => {
+      overrideWriter(ctx).remove('artnet_overrides', [{ id }]);
+    })();
+    ctx.recorder.summary = `Clear the override of ${existing.deviceName} port ${existing.port}`;
+    return { ...input, cleared: true as const };
   });
 
   // ---- RDM ---------------------------------------------------------------------------------

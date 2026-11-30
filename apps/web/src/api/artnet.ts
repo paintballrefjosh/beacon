@@ -1,6 +1,8 @@
-import type { ArtnetAssign, ArtnetSnapshot } from '@beacon/core';
+import { artnetClearOverride, artnetSetOverride } from '@beacon/core';
+import type { ArtnetAssign, ArtnetPortKey, ArtnetSnapshot } from '@beacon/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef } from 'react';
+import { queryKeys } from '../lib/changes.js';
 import { setPushedData } from './query-client.js';
 import { useClient, useTopic } from './session.js';
 
@@ -10,9 +12,9 @@ export const artnetKeys = {
 
 /**
  * The Art-Net device list. The first snapshot comes from `GET /outputs/artnet/devices`; the
- * `artnet` topic then pushes a fresh one on every change and about every poll, and that is also
- * what makes the server poll: nothing goes on the network while no panel watches. `receivedAt`
- * is when the latest snapshot arrived, so a "last seen" can keep counting between pushes.
+ * `artnet` topic then pushes a fresh one on every change and about every poll. The server polls
+ * while Art-Net output is in use, and while a panel watches. `receivedAt` is when the latest
+ * snapshot arrived, so a "last seen" can keep counting between pushes.
  */
 export function useArtnetDevices() {
   const client = useClient();
@@ -42,7 +44,7 @@ export function useArtnetPoll() {
   });
 }
 
-/** Assign a universe: configure Beacon's output, or program the node. */
+/** A one-click change of Beacon's output configuration. */
 export function useArtnetAssign() {
   const client = useClient();
   const queryClient = useQueryClient();
@@ -50,8 +52,31 @@ export function useArtnetAssign() {
     mutationFn: (body: ArtnetAssign) => client.artnetAssign(body),
     onSettled: () => queryClient.invalidateQueries({ queryKey: artnetKeys.devices }),
     // The output configuration changed: other views of it are stale.
-    onSuccess: (_result, body) => {
-      if (body.mode !== 'node') void queryClient.invalidateQueries({ queryKey: ['outputs'] });
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: queryKeys.outputs }),
+  });
+}
+
+/**
+ * Set (`universe`) or clear (`universe: null`) the override of one output port. With
+ * `addOutput`, the universe first gets an Art-Net output, so the override has something to send.
+ */
+export function useArtnetOverride() {
+  const client = useClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: ArtnetPortKey & { universe: number | null; addOutput?: boolean }) => {
+      const { deviceId, bindIndex, slot, universe } = input;
+      const key = { deviceId, bindIndex, slot };
+      if (universe === null) {
+        await client.command(artnetClearOverride, key);
+        return;
+      }
+      if (input.addOutput) await client.artnetAssign({ mode: 'add-output', universe });
+      await client.command(artnetSetOverride, { ...key, universe });
+    },
+    onSettled: (_data, _error, input) => {
+      void queryClient.invalidateQueries({ queryKey: artnetKeys.devices });
+      if (input.addOutput) void queryClient.invalidateQueries({ queryKey: queryKeys.outputs });
     },
   });
 }

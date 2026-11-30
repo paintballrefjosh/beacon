@@ -130,6 +130,7 @@ describe('M1 exit: API -> real engine -> network', () => {
     const server = await makeServer({ engine: new RealEngine() }, (s) => {
       s.services.system.settings.set('outputs', {
         frameRateHz: 44,
+        artnetDiscovery: true,
         universes: [sacnConfig(sacn.port)],
       });
     });
@@ -167,6 +168,7 @@ describe('M1 exit: API -> real engine -> network', () => {
     const server = await makeServer({ engine: new RealEngine() }, (s) => {
       s.services.system.settings.set('outputs', {
         frameRateHz: 44,
+        artnetDiscovery: true,
         // Beacon universe 3 -> Art-Net port-address 2 (universe - 1).
         universes: [artnetConfig(artnet.port, 3)],
       });
@@ -186,6 +188,7 @@ describe('M1 exit: API -> real engine -> network', () => {
     const server = await makeServer({ engine: new RealEngine() }, (s) => {
       s.services.system.settings.set('outputs', {
         frameRateHz: 44,
+        artnetDiscovery: true,
         universes: [
           sacnConfig(sacn.port, 1),
           {
@@ -210,6 +213,7 @@ describe('M1 exit: API -> real engine -> network', () => {
     const server = await makeServer({ engine: new RealEngine() }, (s) => {
       s.services.system.settings.set('outputs', {
         frameRateHz: 44,
+        artnetDiscovery: true,
         universes: [sacnConfig(oldProbe.port)],
       });
     });
@@ -243,6 +247,7 @@ describe('M1 exit: API -> real engine -> network', () => {
     const server = await makeServer({ engine: new RealEngine() }, (s) => {
       s.services.system.settings.set('outputs', {
         frameRateHz: 44,
+        artnetDiscovery: true,
         universes: [sacnConfig(probe.port)],
       });
     });
@@ -289,6 +294,7 @@ describe('M1 exit: API -> real engine -> network', () => {
     const server = await makeServer({ engine: new RealEngine() }, (s) => {
       s.services.system.settings.set('outputs', {
         frameRateHz: 44,
+        artnetDiscovery: true,
         universes: [sacnConfig(sacn.port)],
       });
     });

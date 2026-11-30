@@ -1,4 +1,5 @@
 import { flattenOutputStatus } from '@beacon/core';
+import type { ArtnetRouteTable } from './output-plan.js';
 import type {
   CuelistRuntimeState,
   EnttecOutputStatus,
@@ -13,6 +14,7 @@ import type {
 } from '@beacon/core';
 import { DMX_CHANNELS } from './facade.js';
 import type {
+  ArtnetRouter,
   EngineCueEvent,
   EngineFacade,
   EngineFacadeEvent,
@@ -242,6 +244,20 @@ export class FakeEngine implements EngineFacade {
   /** Every `setProgrammer` / `clearProgrammer` call (for tests: blind edits must add none). */
   readonly programmerCalls: { kind: 'set' | 'clear'; slots: number; fadeSec: number }[] = [];
 
+  /** The Art-Net routing in effect, as the real engine would hand it to its sinks (for tests). */
+  artnetRoutes: ArtnetRouteTable = {};
+  #artnetRouter: ArtnetRouter | null = null;
+
+  setArtnetRouter(router: ArtnetRouter): void {
+    this.#artnetRouter = router;
+    this.refreshArtnetRoutes();
+  }
+
+  refreshArtnetRoutes(): void {
+    const config = this.appliedConfigs.at(-1);
+    if (config && this.#artnetRouter) this.artnetRoutes = this.#artnetRouter(config);
+  }
+
   start(outputs: OutputConfig): Promise<void> {
     if (this.failNextStart) {
       const error = this.failNextStart;
@@ -250,6 +266,7 @@ export class FakeEngine implements EngineFacade {
     }
     this.started = true;
     this.appliedConfigs.push(outputs);
+    this.refreshArtnetRoutes();
     return Promise.resolve();
   }
 
@@ -265,6 +282,7 @@ export class FakeEngine implements EngineFacade {
       return Promise.reject(error);
     }
     this.appliedConfigs.push(outputs);
+    this.refreshArtnetRoutes();
     return Promise.resolve();
   }
 

@@ -185,12 +185,13 @@ export function outputRoutes(deps: RouteDeps): RouteDef[] {
       path: '/outputs/artnet/devices',
       summary: 'Art-Net devices',
       description:
-        'The Art-Net devices found by continuous discovery: IP, MAC, names, firmware, manufacturer, ' +
-        'every port with its direction, Port-Address and status, online state and missed polls, ' +
-        'which Beacon universes reach each output port, and the mismatches between the devices and ' +
-        "Beacon's output configuration (each flag lists the one-click fixes). Beacon polls every " +
-        '3 seconds while a client is subscribed to the `artnet` WebSocket topic, which pushes the ' +
-        'same snapshot on every change; this returns the latest one.',
+        'The Art-Net devices found by discovery: IP, MAC, names, firmware, manufacturer, every ' +
+        'port with its direction, Port-Address and status, online state and missed polls, which ' +
+        'Beacon universes reach each output port (and how), the per-port universe overrides ' +
+        '(change them with the `artnet.setOverride` and `artnet.clearOverride` commands) and the ' +
+        'flags with their one-click fixes. Beacon polls every 3 seconds while Art-Net output is ' +
+        'in use or a client is subscribed to the `artnet` WebSocket topic, which pushes the same ' +
+        'snapshot on every change; this returns the latest one.',
       tags: ['Output'],
       auth: { permission: 'output.configure' },
       response: artnetSnapshotSchema,
@@ -222,38 +223,22 @@ export function outputRoutes(deps: RouteDeps): RouteDef[] {
     defineRoute({
       method: 'POST',
       path: '/outputs/artnet/assign',
-      summary: 'Assign a universe to an Art-Net device',
+      summary: 'Change what Beacon sends over Art-Net',
       description:
-        "Two ways. `mode: beacon` changes Beacon's output configuration so universe N goes to the " +
-        "device's IP address by unicast, as Art-Net Port-Address `portAddress` (default N-1: give " +
-        "the port's own address to match a device whose universe is set on the device); " +
-        '`beacon-remove` stops sending to it. `mode: node` programs the device: it sends ArtAddress ' +
-        'to set one output port to a Port-Address, and reports whether the node then said so. ' +
-        'Programming a node changes the device, so it needs `confirm: true`, and it is refused ' +
-        'unless the node says its Port-Addresses can be set over the network. Some nodes ignore ' +
-        'ArtAddress anyway (`verified: false`).',
+        "One-click changes of Beacon's output configuration (Art-Net devices are never changed). " +
+        "`mode: beacon` sends universe N to a device's IP address by unicast, as Art-Net " +
+        'Port-Address `portAddress` (default N-1); `beacon-remove` stops sending to the address; ' +
+        '`add-output` enables a universe and gives it an Art-Net output in broadcast (automatic) ' +
+        'mode if it has none.',
       tags: ['Output'],
       auth: { permission: 'output.configure' },
       body: artnetAssignSchema,
       response: artnetAssignResultSchema,
-      responses: {
-        404: 'No such device or port',
-        409: 'The device is offline or cannot be programmed over the network',
-      },
       async handler({ actor, body }) {
         const user = actor as Actor;
         return audited(services, user, 'outputs.artnet.assign', body, async () => {
-          if (body.mode === 'node') {
-            const verified = await artnetDevices.programPort(
-              body.deviceId,
-              body.bindIndex,
-              body.slot,
-              body.portAddress,
-            );
-            return { mode: 'node' as const, verified };
-          }
           await saveOutputs(user, applyBeaconAssignment(system.settings.outputs, body));
-          return { mode: body.mode, verified: null };
+          return { mode: body.mode };
         });
       },
     }),

@@ -840,7 +840,8 @@ EffectInstance {
 - Beacon universes (1…n) map to one or more **outputs**:
   - **sACN (E1.31):** multicast (default) or unicast, per-universe priority (default 100),
     source name, optional E1.31 sync, preview-data flag for preview streams.
-  - **Art-Net 4:** broadcast or unicast. ArtPoll discovery lists nodes. ArtSync is optional.
+  - **Art-Net 4:** unicast, or automatic (the stored mode `broadcast`): unicast to the nodes
+    discovery finds for the universe, broadcast when there are none (§8.1.1). ArtSync is optional.
   - **USB DMX:** Enttec DMX USB Pro / Pro Mk2 (and protocol-compatible DMXking ultraDMX).
 - A network interface can be selected per protocol. Keep-alive resend is supported for static universes.
 - **Output monitor panel:** live channel values per universe, with highlighting of the fixture that owns each channel.
@@ -868,44 +869,100 @@ EffectInstance {
     is a plain readout.
 
 #### 8.1.1 Art-Net devices
-Beacon keeps a live list of the Art-Net nodes on the network, shows which universe feeds each output
-port, and flags where that does not match what Beacon sends.
+Art-Net output follows discovery: Beacon reads from each node which Port-Address every port listens
+to and sends that universe to the node by unicast, with nothing to set up. An Admin can send any
+single port a different universe. **Beacon never changes a node** (it sends only ArtPoll, ArtDmx and
+ArtSync, plus RDM when RDM is used; there is no ArtAddress).
 
-- **Discovery.** While a client watches the `artnet` WebSocket topic (the Art-Net Devices panel is
-  open) the server sends **ArtPoll** every 3 seconds to the broadcast address of each Art-Net output
-  interface (or of every non-loopback interface when none is set) and collects the **ArtPollReply**
-  packets. Nothing is sent while nobody watches. Replies from one device (one per bind index) are
-  merged into a single device keyed by MAC address (IP address when the node reports none); its ports
-  are numbered 1.. across the binds. A device is **offline** after 4 polls without a reply and is kept
-  in the list (with its last known ports) until it is forgotten. The list also shows the node's
-  names, firmware, manufacturer (ESTA code), type (style), RDM / web configuration / DHCP support
-  and whether its Port-Addresses can be set over the network.
-- **Port-Address.** A port's address is shown as `net:sub-net:universe` and as a Beacon universe: the
-  Port-Address plus one, the default mapping of §8.1 (an output with its own `portAddress`
-  overrides it). A port shows the Beacon universes that reach it and how (unicast to the device's IP,
-  or broadcast); ports switched to sACN are ignored.
-- **Mismatch flags** (short sentences, each with one-click fixes where one exists):
-  - *universe mismatch*: a port listens to a universe Beacon does not send, and Beacon sends a
-    different universe to that device by unicast. Fixes: send the universe the port listens to, or
-    set the port to the universe Beacon sends;
-  - *port not fed* / *universe not heard*: the same problem without a counterpart;
-  - *duplicate output* (a notice only): two ports listen to a universe Beacon sends;
-  - *node offline*: a device Beacon sends to has stopped answering (or no device answers at an
-    address Beacon sends to).
-- **Two ways to assign a universe to a port.** (1) **Configure Beacon's output:** universe N goes to
-  the device's IP by unicast as the Port-Address the port listens to. The device is not changed.
-  (2) **Program the node** with **ArtAddress** (opcode 0x6000): net, sub-net and the port's universe
-  switch are written to the node, which keeps them. This is offered only when the node reports that
-  its Port-Addresses can be set over the network (programming authority), only while it is online,
-  and only after a confirmation that says it changes the device, that some nodes ignore the request,
-  and which other ports share the net and sub-net and move with it. Beacon then polls again and
-  reports whether the node took the change. The request needs `confirm: true` and is audited.
-- **Permission:** `output.configure` for the topic, the panel and the endpoints.
+- **Discovery.** The server sends **ArtPoll** every 3 seconds while Art-Net output is in use
+  (automatic node routing on and an enabled universe with an Art-Net output) or a client watches the
+  `artnet` WebSocket topic (the Art-Net Devices panel). Otherwise it sends nothing. ArtPoll goes to
+  the broadcast address of each Art-Net output interface (of every non-loopback interface when an
+  output names none, or there is no output). Replies from one device (one per bind index) are merged
+  into a single device keyed by MAC address (IP address when the node reports none); its ports are
+  numbered 1.. across the binds. A device is **offline** after 4 polls without a reply (one missed
+  reply changes nothing) and is kept in the list, with its last known ports, until it is forgotten.
+  Routing uses only devices heard since polling started.
+- **Port-Address.** A Beacon universe is sent as Port-Address universe minus one, unless its output
+  sets its own `portAddress`. The same mapping is read backwards for discovery and overrides: a
+  node port's universe is the lowest universe whose Art-Net output sets the port's Port-Address,
+  else the Port-Address plus one. The page shows the Port-Address as `net:sub-net:universe` too.
+- **Which ports are sent to automatically.** Online nodes only; output ports that carry DMX only
+  (not input ports, not ports switched to sACN, not other protocols); never a device of style
+  **StController** (0x01) or **StConfig** (0x05), and never this computer (any address of its own
+  interfaces). Beacon sends only universes that have an enabled Art-Net output: a node asking for
+  another universe never starts it.
+- **Routing rules.** What can differ is decided per (IP address, Port-Address), which is all an
+  ArtDmx packet names. Each pair gets its data from the first of:
+  1. an **override** of one of its ports (the lowest numbered overridden port wins);
+  2. the **unicast** outputs that list the address, exactly as configured (interface, custom
+     `portAddress` and UDP port included);
+  3. **discovery**: one universe whose automatic output uses that Port-Address and whose interface
+     reaches the node (an output with no interface reaches every node). Of several, an output that
+     sets that `portAddress` itself comes before the default mapping, then the lowest universe, then
+     the output bound to an interface.
+
+  The same data never goes twice to one IP address and Port-Address: a node that a unicast output
+  already covers is not added again by discovery.
+- **Automatic outputs** (mode `broadcast`), per output:
+  - sends by unicast to the nodes rule 3 gave it;
+  - with no such node, sends **nothing** when a node it reaches already takes its universe another
+    way (a unicast output or an override), or when a node it reaches gets something else on that
+    Port-Address (the page then says the universe **is not broadcast**);
+  - otherwise **broadcasts**, as configured. So a universe no node listens to is broadcast, and so
+    is one whose nodes have all gone offline.
+- **Unicast outputs are honored as configured.** They are never extended to other nodes, never fall
+  back to broadcast, and keep being sent to an offline address. The one exception is an override
+  that takes over the same IP address and Port-Address (the page says so).
+- **Port overrides.** An Admin sets "send universe N to this port instead". Beacon sends universe
+  N's data by unicast to the port's IP address as the Port-Address the port listens to, through an
+  Art-Net output of universe N that reaches the node (an automatic one before a unicast one, one
+  without a custom UDP port before one with); nothing is added when a unicast output of N already
+  sends exactly that. The node's own universe is not sent to that IP address and Port-Address, and
+  its automatic output is not broadcast while nothing else takes it. Ports of one node that listen
+  to the same Port-Address cannot get different universes (`artnet.setOverride` refuses with a
+  conflict; if the node is re-addressed so that two overrides collide, the lowest port wins and the
+  page says so). If universe N has no Art-Net output (or none that reaches the node) the port gets
+  **nothing** until it does; the page says so and offers **Add an Art-Net output** (not added by
+  itself: starting to transmit a universe is the Admin's decision, and the override dialog has the
+  box checked by default). While the node is offline the override does nothing; it applies again
+  when the node answers.
+  - Stored in the server's system database with the output configuration (table `artnet_overrides`),
+    keyed by the node's **MAC address** (IP address only for a node that reports none), bind index
+    and port slot, so it survives a change of IP address, restarts and forgetting the device.
+    Commands `artnet.setOverride` and `artnet.clearOverride`: `output.configure`, undoable,
+    audited, UI-only under Show Lock like other configuration, not offered over MCP.
+- **Switch.** Output Settings > Art-Net routing > **Send Art-Net to discovered nodes
+  automatically** (`artnetDiscovery` in the output configuration, default **on**). Off: outputs send
+  exactly as configured (`broadcast` broadcasts), overrides are kept but not applied, and discovery
+  runs only while the panel is watched. A `PUT /outputs` that omits the field turns it on.
+- **Runtime changes** reach the running output between two frames: no restart, no gap, and packet
+  sequence numbers continue. The send path allocates nothing per frame.
+- **Upgrading** from 0.0.12 or earlier: existing Art-Net outputs in broadcast mode now unicast to
+  the nodes that answer ArtPoll. A receiver that does not answer ArtPoll (some software receivers
+  and monitors) stops getting a universe once a node takes it: list it in a unicast output of that
+  universe, or turn the switch off. Right after the server starts, before the first replies, a
+  broadcast universe is still broadcast, so an overridden port can briefly receive the broadcast of
+  its node universe.
+- **Page.** A port shows its universe, and the Beacon universes that reach it and how (override,
+  unicast, automatic, broadcast). An overridden port reads **"Override: universe 17 · Node:
+  universe 1"**, carries an "Overridden" badge and a double bar (not color alone), and has **Clear
+  override**. Overrides of ports that are not on the network are listed with Clear override.
+- **Flags** (short sentences, with one-click fixes where one exists):
+  - *port not fed*: a DMX output port gets nothing (add an Art-Net output, or add the node to the
+    universe's unicast output);
+  - *universe not heard*: a unicast output to a node none of whose ports listens to it;
+  - *universe not broadcast* (notice): see the automatic output rules;
+  - *duplicate output* (notice): two ports output a universe Beacon sends;
+  - *node offline*: a device Beacon sends to has stopped answering (or no device answers at a
+    unicast address);
+  - override problems: no Art-Net output, not reachable, collides with another port's override; and
+    notices when it also applies to a port sharing the address or replaces a unicast output.
+- **Permission:** `output.configure` for the topic, the panel, the commands and the endpoints.
 - **Panel placement.** **Art-Net Devices** is a tab next to the Library on the Patch page (inactive by
   default), a **Setup** menu item (which goes to the Patch page and shows the tab), and is linked
   from Setup > Output Settings > Art-Net nodes.
 
-### 8.2 Input
 - **sACN/Art-Net input**, mappable to:
   - A merge source (HTP/LTP/priority) so an existing console can feed Beacon.
   - Triggers (channel value thresholds → commands).
@@ -950,7 +1007,7 @@ interactive docs at `/api/docs`.
 | Cues | `GET/POST /cuelists/{id}/cues`, `GET/PATCH/DELETE /cuelists/{id}/cues/{cueId}`, `GET …/state` |
 | Effects | `GET/POST /effects`, `GET/PATCH/DELETE /effects/{id}` |
 | Outputs | `GET/PUT /outputs`, `GET /outputs/nodes` (discovered) |
-| Art-Net devices | `GET /outputs/artnet/devices` (snapshot: devices, ports, flags), `POST /outputs/artnet/poll`, `POST /outputs/artnet/assign` (`mode: beacon`, `beacon-remove` or `node` with `confirm: true`), `DELETE /outputs/artnet/devices/{id}` (forget). All need `output.configure` |
+| Art-Net devices | `GET /outputs/artnet/devices` (snapshot: devices, ports, flags), `POST /outputs/artnet/poll`, `POST /outputs/artnet/assign` (`mode: beacon`, `beacon-remove` or `add-output`), `DELETE /outputs/artnet/devices/{id}` (forget). Overrides: the `artnet.setOverride` and `artnet.clearOverride` commands. All need `output.configure` |
 | RDM | `POST /rdm/discover`, `GET /rdm/devices`, `GET/PATCH /rdm/devices/{uid}` |
 | Surfaces | `GET/POST /surfaces`, `GET/PATCH/DELETE /surfaces/{id}`, `GET /surfaces/devices` |
 | Layouts | `GET/POST /layouts`, `GET/PATCH/DELETE /layouts/{id}` |
@@ -1019,7 +1076,8 @@ when; the change is pushed as `settings` events (`showLock`, `showLockedBy`).
 - `output:N` streams raw DMX for the output monitor. `GET /outputs/{universe}/values` returns the
   current 512 values once.
 - `artnet` pushes the Art-Net device snapshot (§8.1.1: devices, ports, flags) on every change and
-  after every poll (`output.configure`). Subscribing starts the polling; the last unsubscribe stops it.
+  after every poll (`output.configure`). Subscribing starts the polling; the last unsubscribe stops it
+  unless Art-Net output is in use (§8.1.1).
 - The `playback` topic also carries `{ "type": "masters", "grandMaster": 1, "blackout": false }`
   events (the current values arrive right after subscribing).
 
@@ -1175,7 +1233,7 @@ when; the change is pushed as `settings` events (`showLock`, `showLockedBy`).
 | **Playback / Faders** | Cuelist masters, grand master, blackout, tempo/tap |
 | **Output Monitor** | Universe channel grid |
 | **RDM** | Device discovery, identify, addressing, status |
-| **Art-Net Devices** | Live list of Art-Net nodes (§8.1.1): online state and last seen, details (MAC, firmware, manufacturer, type, bind index, remote configuration), and per output port its `net:sub:universe`, the Beacon universe and what Beacon sends it. A "Needs attention" list shows mismatches with one-click fixes (change what Beacon sends, or program the node after a confirmation), a per-port **Assign** dialog offers both ways, offline devices can be forgotten. A tab next to the Library on the Patch page and a Setup menu item. Needs `output.configure` |
+| **Art-Net Devices** | Live list of Art-Net nodes (§8.1.1): online state and last seen, details (MAC, firmware, manufacturer, type, bind index), and per output port its `net:sub:universe`, the node universe and what Beacon sends it. A per-port **Override** dialog sends the port another universe (shown as "Override: ... · Node: ...", with **Clear override**); a "Needs attention" list has one-click fixes that change Beacon only; offline devices can be forgotten. A tab next to the Library on the Patch page and a Setup menu item. Needs `output.configure` |
 | **Channel Test** | Raise single channels to test wiring and patch |
 | **Timecode** | Timecode sources, triggers and the running clock |
 | **Shows** | Shows and venues: open, create, duplicate, delete; and the open show's snapshots and restore points (§13): the latest "before service" one in a highlighted "Restore to before this morning" card, then the list of every snapshot with a Restore… button (`show.manage`) |

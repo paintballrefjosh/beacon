@@ -1,20 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
-  ARTNET_ADDRESS_PACKET_LENGTH,
   ARTNET_POLL_REPLY_LENGTH,
   ArtNetDeviceRegistry,
   artnetManufacturerName,
   artnetStyleName,
   decodeArtNetPacket,
-  encodeArtAddress,
   encodeArtPollReply,
-  type ArtAddressPacket,
   type ArtPollReplyOptions,
   type ArtPollReplyPacket,
 } from '../src/index.js';
-import { bytes } from './util.js';
-
-const ART_ID = [0x41, 0x72, 0x74, 0x2d, 0x4e, 0x65, 0x74, 0x00];
 
 function reply(opts: ArtPollReplyOptions): ArtPollReplyPacket {
   const buf = Buffer.alloc(ARTNET_POLL_REPLY_LENGTH);
@@ -92,11 +86,8 @@ describe('ArtPollReply ports', () => {
     ]);
   });
 
-  it('reads who may program the Port-Addresses, and the capability bits', () => {
+  it('reads the capability bits', () => {
     const base = { ip: '10.0.0.7', shortName: 'Node', mac: 'aa:bb:cc:00:00:01' };
-    expect(reply({ ...base, status1: 0x20 }).programmingAuthority).toBe('network');
-    expect(reply({ ...base, status1: 0x10 }).programmingAuthority).toBe('panel');
-    expect(reply({ ...base, status1: 0x00 }).programmingAuthority).toBe('unknown');
     expect(reply({ ...base, status1: 0x02 }).rdmCapable).toBe(true);
     const status2 = reply({ ...base, status2: 0x01 | 0x02 | 0x08 });
     expect(status2).toMatchObject({ webConfig: true, dhcp: true, supports15Bit: true });
@@ -150,91 +141,6 @@ describe('ArtPollReply ports', () => {
   });
 });
 
-describe('ArtAddress encoding', () => {
-  it('matches the Art-Net 4 layout byte for byte', () => {
-    const buf = Buffer.alloc(ARTNET_ADDRESS_PACKET_LENGTH);
-    const n = encodeArtAddress(buf, {
-      bindIndex: 2,
-      net: 3,
-      subNet: 4,
-      swOut: [undefined, 9, undefined, undefined],
-    });
-    expect(n).toBe(107);
-    const expected = bytes(
-      ART_ID, // ID
-      0x00,
-      0x60, // OpCode OpAddress 0x6000, low byte first
-      0x00,
-      0x0e, // ProtVer 14
-      0x83, // NetSwitch: program net 3
-      0x02, // BindIndex
-      new Array(18).fill(0), // PortName: empty = no change
-      new Array(64).fill(0), // LongName: empty = no change
-      0x7f,
-      0x7f,
-      0x7f,
-      0x7f, // SwIn: no change
-      0x7f,
-      0x89,
-      0x7f,
-      0x7f, // SwOut: port 2 programmed to universe 9
-      0x84, // SubSwitch: program sub-net 4
-      0x00, // SwVideo
-      0x00, // Command: AcNone
-    );
-    expect(buf.equals(expected)).toBe(true);
-  });
-
-  it('marks everything "no change" by default', () => {
-    const buf = Buffer.alloc(ARTNET_ADDRESS_PACKET_LENGTH);
-    encodeArtAddress(buf);
-    expect(buf[12]).toBe(0x7f);
-    expect(buf[13]).toBe(1);
-    expect([...buf.subarray(96, 104)]).toEqual(new Array(8).fill(0x7f));
-    expect(buf[104]).toBe(0x7f);
-  });
-
-  it('can hand a switch back to the panel (0x00) and write names', () => {
-    const buf = Buffer.alloc(ARTNET_ADDRESS_PACKET_LENGTH);
-    encodeArtAddress(buf, {
-      net: 'reset',
-      subNet: 'reset',
-      swOut: ['reset'],
-      swIn: [0],
-      shortName: 'Stage',
-      longName: 'Stage left box',
-    });
-    expect(buf[12]).toBe(0x00);
-    expect(buf[104]).toBe(0x00);
-    expect(buf[100]).toBe(0x00);
-    expect(buf[96]).toBe(0x80); // universe 0 is a programmed value, not a reset
-    expect(buf.subarray(14, 19).toString('latin1')).toBe('Stage');
-    expect(buf.subarray(32, 46).toString('latin1')).toBe('Stage left box');
-  });
-
-  it('rejects out-of-range values', () => {
-    const buf = Buffer.alloc(ARTNET_ADDRESS_PACKET_LENGTH);
-    expect(() => encodeArtAddress(buf, { net: 128 })).toThrow(RangeError);
-    expect(() => encodeArtAddress(buf, { subNet: 16 })).toThrow(RangeError);
-    expect(() => encodeArtAddress(buf, { swOut: [16] })).toThrow(RangeError);
-    expect(() => encodeArtAddress(buf, { swIn: [-1] })).toThrow(RangeError);
-    expect(() => encodeArtAddress(Buffer.alloc(50))).toThrow(RangeError);
-  });
-
-  it('decodes back what it wrote', () => {
-    const buf = Buffer.alloc(ARTNET_ADDRESS_PACKET_LENGTH);
-    encodeArtAddress(buf, { bindIndex: 3, net: 1, swOut: [5] });
-    expect(decodeArtNetPacket(buf)).toMatchObject({
-      type: 'address',
-      bindIndex: 3,
-      netSwitch: 0x81,
-      swOut: [0x85, 0x7f, 0x7f, 0x7f],
-      subSwitch: 0x7f,
-      command: 0,
-    } satisfies Partial<ArtAddressPacket>);
-  });
-});
-
 describe('ArtNetDeviceRegistry', () => {
   const BOX = { ip: '10.0.0.7', shortName: 'Box', mac: 'aa:bb:cc:00:00:07' };
 
@@ -263,6 +169,8 @@ describe('ArtNetDeviceRegistry', () => {
       [2, 0, 3, 2],
       [2, 1, 4, 3],
     ]);
+    // Each port carries the IP address of the bind index it belongs to.
+    expect(device?.ports.map((p) => p.ip)).toEqual(new Array(4).fill('10.0.0.7'));
   });
 
   it('keys devices by MAC, falling back to the IP for a node with no MAC', () => {

@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Role, Show, Venue } from '@beacon/core';
+import { FakeUdpNetwork } from '@beacon/protocols';
 import { createServer } from '../src/server.js';
 import type { BeaconServer, ServerOptions } from '../src/server.js';
 
@@ -43,12 +44,21 @@ export async function makeServer(
   prepare?: (server: BeaconServer) => void,
 ): Promise<TestServer> {
   const dataDir = options.dataDir ?? makeTempDir();
+  const udp = new FakeUdpNetwork();
   const server = createServer({
     dataDir,
     logLevel: 'silent',
     // A free port, so tests that really listen don't collide when files run in parallel.
     port: 0,
     ...options,
+    hardware: {
+      // Art-Net discovery polls by itself: never let a test reach the real network. A test that
+      // names an `artnetPort` talks to a real socket on it (and configures no Art-Net output).
+      ...(options.hardware?.artnetPort === undefined
+        ? { artnetSocket: () => udp.createSocket('10.255.0.1') }
+        : {}),
+      ...options.hardware,
+    },
   });
   prepare?.(server);
   await server.app.ready();

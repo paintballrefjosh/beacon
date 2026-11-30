@@ -1,8 +1,4 @@
-import type {
-  ArtNetPortInfo,
-  ArtNetProgrammingAuthority,
-  ArtPollReplyPacket,
-} from './artnet-packet.js';
+import type { ArtNetPortInfo, ArtPollReplyPacket } from './artnet-packet.js';
 
 /** Art-Net 4 asks controllers to poll every 2.5 to 3 seconds. */
 export const ARTNET_POLL_INTERVAL_MS = 3000;
@@ -13,6 +9,8 @@ export const ARTNET_OFFLINE_AFTER_MISSED_POLLS = 4;
 export interface ArtNetDevicePort extends ArtNetPortInfo {
   number: number;
   bindIndex: number;
+  /** The IP address of the bind the port belongs to. */
+  ip: string;
 }
 
 /** One Art-Net node, merged from the ArtPollReply of every one of its bind indexes. */
@@ -28,7 +26,6 @@ export interface ArtNetDevice {
   oem: number;
   estaManufacturer: number;
   style: number;
-  programmingAuthority: ArtNetProgrammingAuthority;
   rdmCapable: boolean;
   supports15Bit: boolean;
   webConfig: boolean;
@@ -149,7 +146,7 @@ export class ArtNetDeviceRegistry {
     let offset = 0;
     for (const [bindIndex, bind] of shown) {
       for (const port of bind.reply.ports) {
-        ports.push({ ...port, number: offset + port.slot + 1, bindIndex });
+        ports.push({ ...port, number: offset + port.slot + 1, bindIndex, ip: bind.ip });
       }
       offset += bind.reply.numPorts;
     }
@@ -164,7 +161,6 @@ export class ArtNetDeviceRegistry {
       oem: reply.oem,
       estaManufacturer: reply.estaManufacturer,
       style: reply.style,
-      programmingAuthority: reply.programmingAuthority,
       rdmCapable: reply.rdmCapable,
       supports15Bit: reply.supports15Bit,
       webConfig: reply.webConfig,

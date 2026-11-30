@@ -1,101 +1,21 @@
 import { outputConfigSchema, outputTargetSchema } from '@beacon/core';
 import type {
   ArtnetAssign,
-  ArtnetFix,
   ArtnetFlag,
-  ArtnetFeed,
+  ArtnetOverride,
   ArtnetPortView,
   OutputConfig,
 } from '@beacon/core';
-import { ipv4ToInt, splitPortAddress } from '@beacon/protocols';
+import { splitPortAddress } from '@beacon/protocols';
 import type { ArtNetDevice, ArtNetDevicePort } from '@beacon/protocols';
-import { resolveInterface } from '../engine/output-plan.js';
+import { isDmxOutput, isExcluded, portKey, universeOfAddress } from './artnet-routing.js';
+import type { PortRef, Routing } from './artnet-routing.js';
 
 /**
- * The Art-Net device list laid against Beacon's output configuration: which Beacon universe each
- * output port receives, and the mismatches (SPEC §8.1.1). Pure: no sockets, no clock.
+ * The Art-Net device list laid against what Beacon sends: the port views, the flags
+ * (SPEC §8.1.1) and the one-click changes of the output configuration. Pure: no sockets, no
+ * clock.
  */
-
-/** A local network interface, enough to tell whether a broadcast reaches a node. */
-export interface RouteInterface {
-  name: string;
-  address: string;
-  netmask: string;
-}
-
-/** Where one Beacon universe goes over Art-Net. */
-export interface BeaconRoute {
-  /** The Beacon universe. */
-  universe: number;
-  /** The Art-Net Port-Address it is sent as (default: universe - 1). */
-  portAddress: number;
-  mode: 'broadcast' | 'unicast';
-  /** Unicast destinations. */
-  addresses: string[];
-  /** The local interface the output is bound to, when it names one. */
-  interfaceAddress: string | undefined;
-  netmask: string | undefined;
-}
-
-/** The Art-Net routes of the enabled universes of a configuration. */
-export function beaconRoutes(
-  config: OutputConfig,
-  interfaces: readonly RouteInterface[],
-): BeaconRoute[] {
-  const routes: BeaconRoute[] = [];
-  for (const entry of config.universes) {
-    if (!entry.enabled) continue;
-    for (const output of entry.outputs) {
-      if (output.protocol !== 'artnet') continue;
-      const nic = resolveInterface(output.interface, interfaces);
-      const matched = interfaces.find((i) => i.address === nic.address);
-      routes.push({
-        universe: entry.universe,
-        portAddress: output.portAddress ?? entry.universe - 1,
-        mode: output.mode,
-        addresses: output.mode === 'unicast' ? [...output.unicastAddresses] : [],
-        interfaceAddress: nic.address,
-        netmask: matched?.netmask,
-      });
-    }
-  }
-  return routes;
-}
-
-function sameSubnet(a: string, b: string, netmask: string): boolean {
-  const x = ipv4ToInt(a);
-  const y = ipv4ToInt(b);
-  const m = ipv4ToInt(netmask);
-  if (x === null || y === null || m === null) return false;
-  return (x & m) >>> 0 === (y & m) >>> 0;
-}
-
-/** Does Beacon's send of `route` arrive at the node at `ip`? */
-export function routeReaches(route: BeaconRoute, ip: string): 'unicast' | 'broadcast' | null {
-  if (route.mode === 'unicast') return route.addresses.includes(ip) ? 'unicast' : null;
-  // A broadcast reaches the nodes on the segment of the interface it leaves by; without a named
-  // interface the system chooses, which cannot be told from here: assume it reaches.
-  if (route.netmask === undefined || route.interfaceAddress === undefined) return 'broadcast';
-  return sameSubnet(route.interfaceAddress, ip, route.netmask) ? 'broadcast' : null;
-}
-
-/** Beacon universes that reach `ip` as `portAddress`. */
-export function feedsOf(
-  routes: readonly BeaconRoute[],
-  ip: string,
-  portAddress: number,
-): ArtnetFeed[] {
-  const feeds = new Map<number, ArtnetFeed>();
-  for (const route of routes) {
-    if (route.portAddress !== portAddress) continue;
-    const via = routeReaches(route, ip);
-    if (!via) continue;
-    const known = feeds.get(route.universe);
-    // A unicast send is the stronger statement when both are configured.
-    if (!known || via === 'unicast') feeds.set(route.universe, { universe: route.universe, via });
-  }
-  return [...feeds.values()].sort((a, b) => a.universe - b.universe);
-}
 
 /** `net:sub-net:universe` of a Port-Address. */
 export function formatPortAddress(portAddress: number): string {
@@ -103,12 +23,15 @@ export function formatPortAddress(portAddress: number): string {
   return `${net}:${subNet}:${universe}`;
 }
 
-/** A device port as the API shows it, with the Beacon universes that feed it. */
+/** A device port as the API shows it, with its override and the universes that reach it. */
 export function portView(
+  device: ArtNetDevice,
   port: ArtNetDevicePort,
-  routes: readonly BeaconRoute[],
-  ip: string,
+  routing: Routing,
+  overrides: ReadonlyMap<string, ArtnetOverride>,
 ): ArtnetPortView {
+  const output = port.direction === 'output';
+  const override = output ? overrides.get(portKey(device, port)) : undefined;
   return {
     number: port.number,
     slot: port.slot,
@@ -117,7 +40,8 @@ export function portView(
     protocol: port.protocol,
     portAddress: port.portAddress,
     address: formatPortAddress(port.portAddress),
-    universe: port.portAddress + 1,
+    universe: universeOfAddress(routing.routes, port.portAddress),
+    override: override ? { universe: override.universe } : null,
     active: port.active,
     merging: port.merging,
     shortCircuit: port.shortCircuit,
@@ -125,7 +49,7 @@ export function portView(
     sacn: port.sacn,
     disabled: port.disabled,
     receiveErrors: port.receiveErrors,
-    feeds: port.direction === 'output' && !port.sacn ? feedsOf(routes, ip, port.portAddress) : [],
+    feeds: output ? (routing.feeds.get(portKey(device, port)) ?? []) : [],
   };
 }
 
@@ -133,20 +57,19 @@ function deviceName(device: ArtNetDevice): string {
   return device.shortName || device.longName || device.ip;
 }
 
-function list(numbers: readonly number[]): string {
+function list(numbers: readonly (number | string)[]): string {
   return numbers.join(', ');
 }
 
-/** "universe 3", or "universe 3 (Art-Net 0:0:7)" when Beacon sends it as another Port-Address. */
-function beaconUniverseText(route: BeaconRoute): string {
-  return route.portAddress === route.universe - 1
-    ? `universe ${route.universe}`
-    : `universe ${route.universe} (Art-Net ${formatPortAddress(route.portAddress)})`;
-}
+const sortedUnique = (numbers: Iterable<number>): number[] =>
+  [...new Set(numbers)].sort((a, b) => a - b);
 
 export interface AnalysisInput {
   devices: readonly ArtNetDevice[];
-  routes: readonly BeaconRoute[];
+  routing: Routing;
+  overrides: readonly ArtnetOverride[];
+  /** This computer's addresses. */
+  localAddresses: ReadonlySet<string>;
   /** Polls sent so far: nobody is "missing" before every device has had a fair chance to answer. */
   pollsSent: number;
   offlineAfterMissedPolls: number;
@@ -158,141 +81,263 @@ export interface Analysis {
   missing: { address: string; universes: number[] }[];
 }
 
-const NOT_OUTPUT_STYLES = new Set([1, 5, 6]); // controller, config, visual
+type FlagInit = Pick<ArtnetFlag, 'id' | 'kind' | 'message' | 'params'> &
+  Partial<Pick<ArtnetFlag, 'severity' | 'variant' | 'deviceId' | 'address' | 'port' | 'fixes'>>;
+
+function flag(init: FlagInit): ArtnetFlag {
+  return {
+    severity: 'warning',
+    deviceId: null,
+    address: null,
+    port: null,
+    fixes: [],
+    ...init,
+  };
+}
+
+/** The flags of one port that has an override. */
+function overrideFlags(ref: PortRef, override: ArtnetOverride, routing: Routing): ArtnetFlag[] {
+  const status = routing.overrides.get(override.id);
+  const { device, port } = ref;
+  const name = deviceName(device);
+  const base = { deviceId: device.id, address: port.ip, port: port.number };
+  const params = { name, port: port.number, universe: override.universe };
+  const clear = {
+    kind: 'override-clear' as const,
+    deviceId: override.deviceId,
+    bindIndex: override.bindIndex,
+    slot: override.slot,
+    port: port.number,
+  };
+  const target = routing.targets.find((t) => t.ports.some((r) => r.port === port));
+  if (status === 'no-output') {
+    return [
+      flag({
+        ...base,
+        id: `override-no-output:${override.id}`,
+        kind: 'override-no-output',
+        message: `${name} port ${port.number}: Beacon has no Art-Net output for universe ${override.universe}, so the port gets nothing`,
+        params,
+        fixes: [{ kind: 'add-output', universe: override.universe }, clear],
+      }),
+    ];
+  }
+  if (status === 'unreachable') {
+    return [
+      flag({
+        ...base,
+        id: `override-unreachable:${override.id}`,
+        kind: 'override-unreachable',
+        message: `${name} port ${port.number}: the Art-Net outputs of universe ${override.universe} use a network interface that does not reach this node`,
+        params,
+        fixes: [clear],
+      }),
+    ];
+  }
+  if (!target?.override) return [];
+  const winner = target.override;
+  if (status === 'shadowed') {
+    return [
+      flag({
+        ...base,
+        id: `override-conflict:${override.id}`,
+        kind: 'override-conflict',
+        message: `${name}: ports ${winner.ref.port.number} and ${port.number} listen to the same address, so port ${port.number} gets universe ${winner.override.universe}, not ${override.universe}`,
+        params: {
+          ...params,
+          other: winner.ref.port.number,
+          otherUniverse: winner.override.universe,
+        },
+        fixes: [clear],
+      }),
+    ];
+  }
+  if (winner.override.id !== override.id) return [];
+  const flags: ArtnetFlag[] = [];
+  const overridden = new Set(
+    target.ports.filter((r) => routing.overrides.has(portKey(r.device, r.port))),
+  );
+  const shared = target.ports.filter((r) => r.port !== port && !overridden.has(r));
+  if (shared.length > 0) {
+    const ports = list(shared.map((r) => r.port.number));
+    flags.push(
+      flag({
+        ...base,
+        id: `override-shared:${override.id}`,
+        kind: 'override-shared',
+        severity: 'notice',
+        message: `${name}: port ${ports} listens to the same address as port ${port.number}, so the override applies there too`,
+        params: { ...params, ports },
+      }),
+    );
+  }
+  for (const universe of sortedUnique(target.replaced)) {
+    flags.push(
+      flag({
+        ...base,
+        id: `override-replaces:${override.id}:${universe}`,
+        kind: 'override-replaces-unicast',
+        severity: 'notice',
+        message: `${name} port ${port.number}: the override replaces universe ${universe}, which a unicast output sends to this node`,
+        params: { ...params, replaced: universe },
+        fixes: [{ kind: 'beacon-remove', universe, address: port.ip }],
+      }),
+    );
+  }
+  return flags;
+}
 
 /**
- * Compare the devices with the routes. Rules:
- * - an online node's output port that no Beacon universe reaches, paired with a unicast send to
- *   the same node that none of its ports listens to, is one `universe-mismatch`;
- * - the leftovers are `port-unfed` (the port listens to a universe Beacon does not send) and
- *   `route-unheard` (Beacon sends a universe to the node that none of its ports listens to);
- * - two ports on the network that output the same Port-Address Beacon sends is a `duplicate-output`
- *   notice (it may be intended);
- * - a node Beacon sends to by unicast that is offline, or that never answered, is `node-offline`.
- * Ports switched to sACN, nodes that are controllers, and universes of disabled outputs are left out.
+ * Compare the devices with what Beacon sends. Rules:
+ * - an offline node that Beacon sends to (a unicast output, an override or discovery) is
+ *   `node-offline`, as is a unicast address nothing has ever answered from;
+ * - a port override that cannot work as stored is `override-no-output`, `override-unreachable` or
+ *   `override-conflict`; `override-shared` and `override-replaces-unicast` are notices;
+ * - an output port that gets nothing is `port-unfed`; a unicast output to a node none of whose
+ *   ports listens to it is `route-unheard`;
+ * - an automatic output kept silent so as not to fight another universe is `universe-held`;
+ * - a universe two ports of the network output is a `duplicate-output` notice.
+ * Excluded devices, ports that do not output DMX and universes of disabled outputs are left out.
  */
 export function analyze(input: AnalysisInput): Analysis {
-  const { devices, routes } = input;
+  const { devices, routing, localAddresses } = input;
+  const { routes } = routing;
   const flags: ArtnetFlag[] = [];
-  const byAddress = new Map(devices.map((d) => [d.ip, d]));
+  const overrides = new Map(input.overrides.map((o) => [o.id, o]));
+  const byAddress = new Set(devices.map((d) => d.ip));
+  const hasOutput = new Set(routes.map((r) => r.universe));
+  const outputsOf = new Map<number, { device: ArtNetDevice; port: ArtNetDevicePort }[]>();
 
   for (const device of devices) {
+    const name = deviceName(device);
+    const excluded = isExcluded(device, localAddresses);
     const unicast = routes.filter((r) => r.mode === 'unicast' && r.addresses.includes(device.ip));
     if (!device.online) {
-      if (unicast.length === 0) continue;
-      const universes = [...new Set(unicast.map((r) => r.universe))].sort((a, b) => a - b);
-      flags.push({
-        id: `offline:${device.id}`,
-        kind: 'node-offline',
-        severity: 'warning',
-        message: `${deviceName(device)} (${device.ip}) is offline; Beacon sends universe ${list(universes)} to it`,
-        deviceId: device.id,
-        address: device.ip,
-        port: null,
-        fixes: [{ kind: 'beacon-remove', address: device.ip }],
-      });
+      const manual = sortedUnique(unicast.map((r) => r.universe));
+      const mine = input.overrides.filter((o) => o.deviceId === device.id);
+      const addresses = new Set(
+        excluded ? [] : device.ports.filter(isDmxOutput).map((p) => p.portAddress),
+      );
+      const automatic = sortedUnique([
+        ...routes
+          .filter((r) => r.mode === 'broadcast' && addresses.has(r.portAddress))
+          .map((r) => r.universe),
+        ...mine.map((o) => o.universe),
+      ]);
+      const universes = manual.length > 0 ? manual : routing.enabled ? automatic : [];
+      if (universes.length === 0) continue;
+      flags.push(
+        flag({
+          id: `offline:${device.id}`,
+          kind: 'node-offline',
+          variant: manual.length > 0 ? 'unicast' : 'auto',
+          message:
+            manual.length > 0
+              ? `${name} (${device.ip}) is offline; Beacon sends universe ${list(manual)} to it`
+              : `${name} (${device.ip}) is offline; Beacon no longer unicasts universe ${list(universes)} to it`,
+          params: { name, ip: device.ip, universes: list(universes) },
+          deviceId: device.id,
+          address: device.ip,
+          fixes: manual.length > 0 ? [{ kind: 'beacon-remove', address: device.ip }] : [],
+        }),
+      );
       continue;
     }
-    if (NOT_OUTPUT_STYLES.has(device.style)) continue;
+    if (excluded) continue;
 
-    const outputs = device.ports.filter((p) => p.direction === 'output' && !p.sacn);
-    const heard = new Set(outputs.map((p) => p.portAddress));
-    const unfed = outputs
-      .filter((p) => feedsOf(routes, device.ip, p.portAddress).length === 0)
-      .sort((a, b) => a.number - b.number);
-    const unheard = unicast
-      .filter((r) => !heard.has(r.portAddress))
-      .sort((a, b) => a.universe - b.universe);
-    const programmable = device.programmingAuthority === 'network';
-    const hint = programmable ? undefined : noRemoteHint(device);
-
-    const pairs = Math.min(unfed.length, unheard.length);
-    for (let i = 0; i < pairs; i++) {
-      const port = unfed[i] as ArtNetDevicePort;
-      const route = unheard[i] as BeaconRoute;
-      const fixes: ArtnetFix[] = [];
-      if (programmable) {
-        fixes.push({
-          kind: 'node-program',
-          deviceId: device.id,
-          bindIndex: port.bindIndex,
-          slot: port.slot,
-          port: port.number,
-          portAddress: route.portAddress,
-          universe: route.universe,
-        });
+    const outputs = device.ports.filter(isDmxOutput).sort((a, b) => a.number - b.number);
+    for (const port of outputs) {
+      const ref = { device, port };
+      const override = overrides.get(portKey(device, port));
+      const feeds = routing.feeds.get(portKey(device, port)) ?? [];
+      for (const feed of feeds) {
+        const group = outputsOf.get(feed.universe) ?? [];
+        group.push(ref);
+        outputsOf.set(feed.universe, group);
       }
-      // Keep the universe the show uses and send it as the Port-Address the device listens to.
-      fixes.push({
-        kind: 'beacon-send',
-        universe: route.universe,
-        address: device.ip,
-        portAddress: port.portAddress,
-      });
-      flags.push({
-        id: `mismatch:${device.id}:${port.bindIndex}:${port.slot}`,
-        kind: 'universe-mismatch',
-        severity: 'warning',
-        message: `Port ${port.number} is set to universe ${port.portAddress + 1} on the device; Beacon sends ${beaconUniverseText(route)} to it`,
-        deviceId: device.id,
-        address: device.ip,
-        port: port.number,
-        fixes,
-        ...(hint ? { hint } : {}),
-      });
+      if (override && routing.enabled) {
+        flags.push(...overrideFlags(ref, override, routing));
+        continue;
+      }
+      if (feeds.length > 0) continue;
+      const target = routing.targets.find((t) => t.ports.some((r) => r.port === port));
+      if (target?.override) continue; // another port's override decides, and is flagged
+      const universe = universeOfAddress(routes, port.portAddress);
+      if (universe > 32768) continue;
+      flags.push(
+        flag({
+          id: `unfed:${device.id}:${port.bindIndex}:${port.slot}`,
+          kind: 'port-unfed',
+          message: `${name} port ${port.number} listens to universe ${universe}; Beacon sends it nothing`,
+          params: { name, port: port.number, universe },
+          deviceId: device.id,
+          address: port.ip,
+          port: port.number,
+          fixes: [
+            hasOutput.has(universe)
+              ? {
+                  kind: 'beacon-send',
+                  universe,
+                  address: port.ip,
+                  ...(port.portAddress !== universe - 1 ? { portAddress: port.portAddress } : {}),
+                }
+              : { kind: 'add-output', universe },
+          ],
+        }),
+      );
     }
-    for (const port of unfed.slice(pairs)) {
-      flags.push({
-        id: `unfed:${device.id}:${port.bindIndex}:${port.slot}`,
-        kind: 'port-unfed',
-        severity: 'warning',
-        message: `Port ${port.number} listens to universe ${port.portAddress + 1}; Beacon does not send it to this node`,
-        deviceId: device.id,
-        address: device.ip,
-        port: port.number,
-        fixes: [{ kind: 'beacon-send', universe: port.portAddress + 1, address: device.ip }],
-      });
-    }
-    for (const route of unheard.slice(pairs)) {
-      flags.push({
-        id: `unheard:${device.id}:${route.universe}`,
-        kind: 'route-unheard',
-        severity: 'warning',
-        message: `Beacon sends ${beaconUniverseText(route)} to ${deviceName(device)}, but none of its ports listens to it`,
-        deviceId: device.id,
-        address: device.ip,
-        port: null,
-        fixes: [{ kind: 'beacon-remove', universe: route.universe, address: device.ip }],
-      });
+
+    const heard = new Set(outputs.map((p) => p.portAddress));
+    for (const route of unicast
+      .filter((r) => !heard.has(r.portAddress))
+      .sort((a, b) => a.universe - b.universe)) {
+      const id = `unheard:${device.id}:${route.universe}`;
+      if (flags.some((f) => f.id === id)) continue;
+      flags.push(
+        flag({
+          id,
+          kind: 'route-unheard',
+          message: `Beacon sends universe ${route.universe} to ${name}, but none of its ports listens to it`,
+          params: { name, universe: route.universe, address: formatPortAddress(route.portAddress) },
+          deviceId: device.id,
+          address: device.ip,
+          fixes: [{ kind: 'beacon-remove', universe: route.universe, address: device.ip }],
+        }),
+      );
     }
   }
 
-  // Two ports outputting the same Port-Address, when Beacon sends it to at least one of them.
-  const byPortAddress = new Map<number, { device: ArtNetDevice; port: ArtNetDevicePort }[]>();
-  for (const device of devices) {
-    if (!device.online || NOT_OUTPUT_STYLES.has(device.style)) continue;
-    for (const port of device.ports) {
-      if (port.direction !== 'output' || port.sacn) continue;
-      const group = byPortAddress.get(port.portAddress) ?? [];
-      group.push({ device, port });
-      byPortAddress.set(port.portAddress, group);
-    }
+  for (const held of routing.held) {
+    const { device, port } = held.ref;
+    const name = deviceName(device);
+    flags.push(
+      flag({
+        id: `held:${held.universe}`,
+        kind: 'universe-held',
+        severity: 'notice',
+        message: `Universe ${held.universe} is not broadcast: ${name} port ${port.number} listens to its address and gets universe ${held.instead}`,
+        params: { name, port: port.number, universe: held.universe, other: held.instead },
+        deviceId: device.id,
+        address: port.ip,
+        port: port.number,
+      }),
+    );
   }
-  for (const [portAddress, group] of byPortAddress) {
+
+  for (const [universe, group] of [...outputsOf].sort((a, b) => a[0] - b[0])) {
     if (group.length < 2) continue;
-    if (!group.some(({ device }) => feedsOf(routes, device.ip, portAddress).length > 0)) continue;
-    const names = group.map(({ device, port }) => `${deviceName(device)} port ${port.number}`);
-    flags.push({
-      id: `duplicate:${portAddress}`,
-      kind: 'duplicate-output',
-      severity: 'notice',
-      message: `Universe ${portAddress + 1} is output by ${names.join(' and ')}`,
-      deviceId: null,
-      address: null,
-      port: null,
-      fixes: [],
-      hint: 'Fine when you want the same look in two places; otherwise change one port.',
-    });
+    const ports = group
+      .map(({ device, port }) => `${deviceName(device)} ${port.number}`)
+      .join(', ');
+    flags.push(
+      flag({
+        id: `duplicate:${universe}`,
+        kind: 'duplicate-output',
+        severity: 'notice',
+        message: `Universe ${universe} is output by more than one port: ${ports}`,
+        params: { universe, ports },
+      }),
+    );
   }
 
   // Unicast destinations nobody has ever answered from.
@@ -309,29 +354,23 @@ export function analyze(input: AnalysisInput): Analysis {
   if (input.pollsSent >= input.offlineAfterMissedPolls) {
     for (const [address, universes] of unicastTargets) {
       if (byAddress.has(address)) continue;
-      const sorted = [...universes].sort((a, b) => a - b);
+      const sorted = sortedUnique(universes);
       missing.push({ address, universes: sorted });
-      flags.push({
-        id: `offline:${address}`,
-        kind: 'node-offline',
-        severity: 'warning',
-        message: `No Art-Net device answers at ${address}; Beacon sends universe ${list(sorted)} to it`,
-        deviceId: null,
-        address,
-        port: null,
-        fixes: [{ kind: 'beacon-remove', address }],
-        hint: 'A software receiver on this network may not answer ArtPoll; then this is fine.',
-      });
+      flags.push(
+        flag({
+          id: `offline:${address}`,
+          kind: 'node-offline',
+          variant: 'missing',
+          message: `No Art-Net device answers at ${address}; Beacon sends universe ${list(sorted)} to it`,
+          params: { ip: address, universes: list(sorted) },
+          address,
+          fixes: [{ kind: 'beacon-remove', address }],
+        }),
+      );
     }
   }
 
   return { flags, missing };
-}
-
-function noRemoteHint(device: ArtNetDevice): string {
-  return device.programmingAuthority === 'panel'
-    ? 'This node is set on the device itself: change the universe there.'
-    : 'This node does not say it can be set over the network: change the universe on the device, or in its own web page.';
 }
 
 // ---- changing Beacon's output configuration -------------------------------------------------
@@ -366,17 +405,23 @@ function removeAddress(
 }
 
 /**
- * The output configuration after a `beacon` or `beacon-remove` assignment. Never mutates `config`.
+ * The output configuration after an assignment. Never mutates `config`.
+ * `add-output`: the universe is enabled and gets an Art-Net output in broadcast (automatic) mode,
+ * unless it already has an enabled Art-Net output.
  * `beacon`: Beacon universe N goes to the node's IP by unicast as Port-Address P (default N-1),
  * next to the other outputs the universe has. Afterwards N reaches that IP only as P, and P at that
  * IP comes only from N. `beacon-remove`: the address is dropped from the unicast outputs of the
  * universe (of every universe when none is named).
  */
-export function applyBeaconAssignment(
-  config: OutputConfig,
-  assign: Extract<ArtnetAssign, { mode: 'beacon' | 'beacon-remove' }>,
-): OutputConfig {
+export function applyBeaconAssignment(config: OutputConfig, assign: ArtnetAssign): OutputConfig {
   const next = structuredClone(config);
+  if (assign.mode === 'add-output') {
+    const entry = entryFor(next, assign.universe);
+    const has = entry.outputs.some((output) => output.protocol === 'artnet');
+    if (!has) entry.outputs.push(outputTargetSchema.parse({ protocol: 'artnet' }));
+    entry.enabled = true;
+    return outputConfigSchema.parse(next);
+  }
   if (assign.mode === 'beacon-remove') {
     removeAddress(
       next,
@@ -417,49 +462,4 @@ export function applyBeaconAssignment(
     );
   }
   return outputConfigSchema.parse(next);
-}
-
-/** What ArtAddress must carry to move a port to `portAddress`. */
-export interface NodeProgram {
-  bindIndex: number;
-  net: number | undefined;
-  subNet: number | undefined;
-  swOut: (number | undefined)[];
-  /** Other ports of the same bind whose Port-Address moves with a net or sub-net change. */
-  alsoMoved: number[];
-}
-
-/**
- * Plan the ArtAddress for putting one output port of `device` on `portAddress`. Net and sub-net
- * are shared by the ports of one bind index, so they are only sent when they differ from the
- * port's now, and the other ports of that bind are named in `alsoMoved`.
- */
-export function planNodeProgram(
-  device: ArtNetDevice,
-  bindIndex: number,
-  slot: number,
-  portAddress: number,
-): NodeProgram | null {
-  const port = device.ports.find(
-    (p) => p.direction === 'output' && p.bindIndex === bindIndex && p.slot === slot,
-  );
-  if (!port) return null;
-  const from = splitPortAddress(port.portAddress);
-  const to = splitPortAddress(portAddress);
-  const netChanged = from.net !== to.net;
-  const subChanged = from.subNet !== to.subNet;
-  const swOut: (number | undefined)[] = [undefined, undefined, undefined, undefined];
-  swOut[slot] = to.universe;
-  return {
-    bindIndex: bindIndex === 0 ? 1 : bindIndex,
-    net: netChanged ? to.net : undefined,
-    subNet: subChanged ? to.subNet : undefined,
-    swOut,
-    alsoMoved:
-      netChanged || subChanged
-        ? device.ports
-            .filter((p) => p.bindIndex === bindIndex && p !== port && p.direction === 'output')
-            .map((p) => p.number)
-        : [],
-  };
 }

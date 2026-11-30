@@ -1,4 +1,4 @@
-import type { ArtnetDeviceView, ArtnetFix, ArtnetFlag, ArtnetPortView } from '@beacon/core';
+import type { ArtnetDeviceView, ArtnetFlag, ArtnetPortView } from '@beacon/core';
 
 /** The flags that belong to one device, worst first. */
 export function flagsOfDevice(
@@ -17,7 +17,7 @@ function rank(flag: ArtnetFlag): number {
   return flag.severity === 'warning' ? 0 : 1;
 }
 
-/** The flags about one port of a device (a mismatch names it), for marking its row. */
+/** The flags about one port of a device, for marking its row. */
 export function flagsOfPort(
   flags: readonly ArtnetFlag[],
   device: Pick<ArtnetDeviceView, 'id'>,
@@ -63,32 +63,4 @@ export function hexCode(code: number): string {
 export function estaInitials(code: number): string | null {
   const bytes = [code >> 8, code & 0xff];
   return bytes.every((b) => b >= 0x41 && b <= 0x7a) ? String.fromCharCode(...bytes) : null;
-}
-
-/**
- * Whether a fix changes a device (needs the confirmation) rather than Beacon's configuration.
- */
-export function changesDevice(fix: ArtnetFix): boolean {
-  return fix.kind === 'node-program';
-}
-
-/**
- * Net and sub-net are shared by the ports of one bind index: moving a port to another net or
- * sub-net moves its neighbors too. The numbers of those ports, for the confirmation.
- */
-export function portsMovedWith(
-  device: Pick<ArtnetDeviceView, 'ports'>,
-  port: Pick<ArtnetPortView, 'bindIndex' | 'slot' | 'portAddress' | 'number'>,
-  portAddress: number,
-): number[] {
-  const sameNetAndSub = (a: number, b: number) => a >> 4 === b >> 4;
-  if (sameNetAndSub(port.portAddress, portAddress)) return [];
-  return device.ports
-    .filter(
-      (other) =>
-        other.direction === 'output' &&
-        other.bindIndex === port.bindIndex &&
-        other.number !== port.number,
-    )
-    .map((other) => other.number);
 }

@@ -710,7 +710,7 @@ export class BeaconClient implements RawCommandRunner {
     return this.request('POST', '/outputs/artnet/poll', { schema: artnetSnapshotSchema });
   }
 
-  /** Assign a universe to a device: configure Beacon's output, or program the node (ArtAddress). */
+  /** One-click changes of Beacon's Art-Net output configuration. */
   artnetAssign(body: ArtnetAssign) {
     return this.request('POST', '/outputs/artnet/assign', {
       body,
