@@ -526,7 +526,9 @@ Cue {
   **GO while paused only resumes** (it does not advance; the next GO does), and Back, Jump and
   Release resume first and then act. Pause does nothing on a cuelist that is neither fading nor
   running. A paused cuelist is marked on its tab, on the running row and in the cue strip, and its
-  Pause button reads Resume. Pause is on the Cuelists panel, the Playback panel, the phone remote,
+  Pause button reads Resume. The keyboard shortcut **P** (rebindable; the same cuelist, permission
+  and Show Lock rules as Space for GO) pauses or resumes it. A user whose saved shortcuts already
+  use P for another action keeps that, and Pause has no key for them until they pick one. Pause is on the Cuelists panel, the Playback panel, the phone remote,
   the MCP (`pause`, `beacon_cuelist_pause`), control-surface bindings and the Companion module. The
   paused state is runtime only: it is lost when the program is reloaded or the worker restarts.
 - **Release** fades the cuelist out over `releaseTimeSec` and restores lower layers. It starts from
@@ -1114,7 +1116,7 @@ when; the change is pushed as `settings` events (`showLock`, `showLockedBy`).
   pop-out window lives on. Other browsers fall back to manual placement.
 - **Theme:** dark by default for booth use, with a dim/"stage-dark" mode and a light mode. Touch-friendly
   hit targets (≥ 44 px) in Operator layouts.
-- **Keyboard:** configurable shortcuts (GO = Space by default in Operator mode).
+- **Keyboard:** configurable shortcuts (GO = Space by default in Operator mode, Pause / resume = P).
 - **Menu bar and Settings window:** screens that are used rarely and never beside other panels
   are not panels. A desktop-style **menu bar** at the left of the top bar (see §10.4) opens them
   in a modal **Settings window**. Panels are for what a person keeps on screen while working. The menu
@@ -1159,7 +1161,7 @@ when; the change is pushed as `settings` events (`showLock`, `showLockedBy`).
   layout" on an Operator account. The page holds one service cuelist (the lowest-numbered one that is
   not House; a picker appears only when the show has several, and the choice is remembered in the
   browser), a big GO and Back (at least 120 px tall), Blackout (tap again to restore), Restore House
-  Look (hold) and Release All (asks first). Space is GO and the other shortcuts keep working. Every
+  Look (hold) and Release All (asks first). Space is GO, P pauses and the other shortcuts keep working. Every
   control is at least 56 px tall.
 - A panic action, **"Restore House Look"**, releases all cuelists and fires a configured house cue.
 - Confirmation prompts for destructive playback actions (Release All) are configurable.

@@ -62,6 +62,7 @@ describe('defaults and actions', () => {
     expect(DEFAULT_BINDINGS.go).toEqual(['Space']);
     expect(DEFAULT_BINDINGS.back).toEqual(['Shift+Space']);
     expect(DEFAULT_BINDINGS.clearSelection).toEqual(['Escape']);
+    expect(DEFAULT_BINDINGS.pause).toEqual(['P']);
     expect(DEFAULT_BINDINGS.release).toEqual([]);
     expect(DEFAULT_BINDINGS.blackout).toEqual([]);
     expect(DEFAULT_BINDINGS.highlight).toEqual([]);
@@ -134,6 +135,21 @@ describe('ShortcutStore', () => {
     store.set('back', ['Shift+Space']);
     expect(calls).toBe(1);
     expect(store.isCustom('back')).toBe(false);
+  });
+
+  it('gives saved settings the new Pause key, unless the user uses P for something else', () => {
+    storage.setItem('beacon.shortcuts.v1.u1', JSON.stringify({ go: ['G'] }));
+    expect(new ShortcutStore('u1', storage).get().pause).toEqual(['P']);
+    storage.setItem('beacon.shortcuts.v1.u2', JSON.stringify({ blackout: ['P'] }));
+    const taken = new ShortcutStore('u2', storage);
+    expect(taken.get().blackout).toEqual(['P']);
+    expect(taken.get().pause).toEqual([]);
+    expect(actionForEvent(press({ code: 'KeyP', key: 'p' }), taken.get(), 'global')).toBe(
+      'blackout',
+    );
+    // Freeing the key gives Pause its default back.
+    taken.reset('blackout');
+    expect(taken.get().pause).toEqual(['P']);
   });
 
   it('ignores corrupt stored data', () => {

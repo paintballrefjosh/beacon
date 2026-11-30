@@ -2172,7 +2172,7 @@
     }
   },
   "shortcuts": {
-    "help": "Keyboard: GO, Back and Clear selection have keys, and Ctrl+C / Ctrl+V copy and paste the selected fixtures' settings between cues and Live (see Keyboard shortcuts in the user menu). Shortcuts are off while typing, in dialogs, and when a button or slider has focus.",
+    "help": "Keyboard: GO, Back, Pause and Clear selection have keys, and Ctrl+C / Ctrl+V copy and paste the selected fixtures' settings between cues and Live (see Keyboard shortcuts in the user menu). Shortcuts are off while typing, in dialogs, and when a button or slider has focus.",
     "title": "Keyboard shortcuts",
     "description": "Choose Change, then press the keys you want. Shortcuts never fire while you type, in a dialog, or for a key a focused button or slider uses itself.",
     "open": "Keyboard shortcuts…",
@@ -2231,7 +2231,7 @@
       "page3d": "Show the 3D page: the visualizer with the open cuelists above it",
       "pageConsoles": "Show the Consoles page: control surfaces and mappings",
       "pageCustom": "Show the Custom page: your own arrangement of panels",
-      "pause": "Pause or resume the focused cuelist. No key by default.",
+      "pause": "Pause or resume the focused cuelist (the one GO acts on). Default: P.",
       "copyFixtures": "Copy the selected fixtures' values from the cue being edited, or from Live. In the cue sheet with cues selected, the same keys copy cues. Default: Ctrl+C.",
       "pasteFixtures": "Paste the copied fixture values into the cue being edited, or into Live, merged per attribute. Default: Ctrl+V."
     },

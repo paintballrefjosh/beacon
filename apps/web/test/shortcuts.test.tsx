@@ -27,6 +27,8 @@ describe('shortcutFor', () => {
     expect(press({ code: 'Space', key: ' ' })).toBe('go');
     expect(press({ code: 'Space', key: ' ', shiftKey: true })).toBe('back');
     expect(press({ key: 'Escape' })).toBe('clearSelection');
+    expect(press({ code: 'KeyP', key: 'p' })).toBe('pause');
+    expect(press({ code: 'KeyP', key: 'p', ctrlKey: true })).toBeNull();
     expect(press({ key: 'Backspace' })).toBeNull();
     expect(press({ key: 'b' })).toBeNull();
   });
@@ -39,6 +41,7 @@ describe('shortcutFor', () => {
     expect(press({ code: 'Space', key: ' ' }, input)).toBeNull();
     expect(press({ code: 'Space', key: ' ' }, button)).toBeNull();
     expect(press({ code: 'Space', key: ' ' }, slider)).toBeNull();
+    expect(press({ code: 'KeyP', key: 'p' }, input)).toBeNull();
     expect(press({ code: 'Space', key: ' ', ctrlKey: true })).toBeNull();
     expect(press({ code: 'Space', key: ' ', repeat: true })).toBeNull();
     const dialog = document.body.appendChild(document.createElement('div'));
@@ -96,6 +99,16 @@ describe('GlobalShortcuts', () => {
       { name: 'cuelist.go', input: { cuelistId: list.id } },
       { name: 'cuelist.back', input: { cuelistId: list.id } },
     ]);
+  });
+
+  it('P pauses or resumes the cuelist GO acts on, and not while typing', async () => {
+    const { program, list } = setup();
+    const input = await screen.findByLabelText('Type here');
+    cueFocus.focusCuelist(list.id);
+    fireEvent.keyDown(input, { code: 'KeyP', key: 'p' });
+    key({ code: 'KeyP', key: 'p' });
+    await waitFor(() => expect(program.calls).toHaveLength(1), { timeout: 5000 });
+    expect(program.calls).toEqual([{ name: 'cuelist.pause', input: { cuelistId: list.id } }]);
   });
 
   it('does not fire while typing or on a focused button', async () => {

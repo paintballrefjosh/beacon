@@ -21,6 +21,9 @@ Work through these in order. Items that don't touch the same code can run in par
       "stale" mark. The app's query cache now cancels those before refetching, for every panel; the
       AI Review panel's extra refetch is gone
 
+- [x] **Pause shortcut** (§5.3): **P** pauses or resumes the cuelist GO acts on; rebindable. Saved
+      shortcut settings that use P for something else keep it
+
 ## Released in 0.0.12
 
 - [x] **Patch page: selecting and deselecting** (§10.2): the selection bar of the Patch grid
@@ -229,8 +232,6 @@ All Faster programming items are done (see "Done, not released yet").
 - [ ] Art-Net Devices: programming a node (ArtAddress) changes the device permanently, and changing
       its net/sub-net moves every port on it. Should Beacon remember the old address and offer
       Restore? Should it need its own permission instead of output settings?
-- [ ] Pause: add it to the ProPresenter trigger actions and the Service panel? Give it a keyboard
-      shortcut?
 
 ## Small fixes
 
