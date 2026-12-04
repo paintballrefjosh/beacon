@@ -263,6 +263,11 @@ All Faster programming items are done (see "Done, not released yet").
 
 ## Small fixes
 
+- [ ] 2D plan: show the fixture rotation handle only in Edit layout (it appears to be drawn outside it
+      too, where dragging does nothing), and say what it does with a tooltip or a live angle readout
+      such as "Rotate: 90°"
+- [ ] Ctrl+Z doesn't seem to undo color or intensity changes in a cue. Fix, and check that the other
+      undo actions still work
 - [ ] Fixture Controls: the Position pad overflows below about 175px panel width
 - [ ] Unit test `shortcuts.test.tsx` (Space runs GO) failed once under full-suite load; passes alone
 - [ ] Edit layout: moving fixtures together with room objects is two undo steps (`fixture.move` and
