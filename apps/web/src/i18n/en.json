@@ -48,12 +48,12 @@
     "deleteMineTitle": "Delete from your library?",
     "deleteMineMessage": "{{name}} will be deleted from your own library on this server. Shows that already use it keep their copy.",
     "import": {
-      "title": "Import a fixture file",
-      "description": "Beacon reads GDTF, QLC+ and Open Fixture Library files. Nothing is saved until you choose where it goes.",
-      "drop": "Drop a fixture file here",
+      "title": "Import fixture files",
+      "description": "Beacon reads GDTF, QLC+ and Open Fixture Library files. One file is shown for review first. Several files can be imported all at once, without review.",
+      "drop": "Drop fixture files here",
       "formats": "GDTF (.gdtf), QLC+ (.qxf), Open Fixture Library (.json) or Beacon files",
-      "choose": "Choose a file…",
-      "fileInput": "Fixture file",
+      "choose": "Choose files…",
+      "fileInput": "Fixture files",
       "working": "Reading {{file}}…",
       "failed": "Could not read {{file}}: {{reason}}",
       "tryAnother": "Pick another file",
@@ -73,7 +73,26 @@
       "addedToVenue": "{{name}} was added to this venue.",
       "alreadyInVenue": "{{name}} is already in this venue.",
       "savedToMine": "{{name}} was saved to your library.",
-      "updatedInMine": "{{name}} was updated in your library."
+      "updatedInMine": "{{name}} was updated in your library.",
+      "batch": {
+        "chosen_one": "{{count}} file chosen.",
+        "chosen_other": "{{count}} files chosen. They are imported without review.",
+        "listLabel": "Files to import",
+        "saveAllToMine": "Import all to my library",
+        "addAllToVenue": "Add all to this venue",
+        "chooseOthers": "Pick other files",
+        "stop": "Stop",
+        "progress": "Importing… {{done}} of {{total}}",
+        "finished": "Finished: {{imported}} imported, {{failed}} failed.",
+        "outcome": {
+          "saved": "{{name}} was saved to your library.",
+          "updated": "{{name}} was updated in your library.",
+          "replacedInBatch": "{{name}} replaced an earlier file in this list with the same name.",
+          "addedToVenue": "{{name}} was added to this venue.",
+          "alreadyInVenue": "{{name}} is already in this venue.",
+          "failed": "Not imported: {{reason}}"
+        }
+      }
     }
   },
   "profileDetails": {

@@ -361,3 +361,47 @@ describe('Import flow', () => {
     expect(r.callsOf('profile.add')).toHaveLength(0);
   });
 });
+
+describe('Importing several files', () => {
+  const files = () => ['one.gdtf', 'two.gdtf'].map((name) => new File(['x'], name));
+
+  async function pickTwo(r: FakeRig) {
+    const user = userEvent.setup();
+    renderPanel(r);
+    await user.click(await screen.findByRole('button', { name: 'Import fixture file…' }));
+    await user.upload(await screen.findByTestId('import-file-input'), files());
+    return user;
+  }
+
+  it('imports them all to the venue without a review step', async () => {
+    const r = rig();
+    r.importResult = { profile: rogue, warnings: [], format: 'gdtf', categories: [] };
+    r.on('profile.add', () => ({ profile: rogue, created: true }));
+    const user = await pickTwo(r);
+    // Nothing is read or stored until a destination is chosen.
+    expect(r.requestsTo('POST', '/library/import')).toHaveLength(0);
+    await user.click(screen.getByRole('button', { name: 'Add all to this venue' }));
+    expect(await screen.findByText('Finished: 2 imported, 0 failed.')).toBeInTheDocument();
+    expect(r.requestsTo('POST', '/library/import')).toHaveLength(2);
+    expect(r.callsOf('profile.add')).toHaveLength(2);
+  });
+
+  it('saves them all to the user library', async () => {
+    const r = rig();
+    r.importResult = { profile: rogue, warnings: [], format: 'gdtf', categories: [] };
+    const user = await pickTwo(r);
+    await user.click(screen.getByRole('button', { name: 'Import all to my library' }));
+    expect(await screen.findByText('Finished: 2 imported, 0 failed.')).toBeInTheDocument();
+    expect(r.requestsTo('POST', '/library/user')).toHaveLength(2);
+  });
+
+  it('lists a reason for each file that cannot be read and carries on', async () => {
+    const r = rig();
+    r.importError = BeaconError.validation('Unsupported fixture file');
+    const user = await pickTwo(r);
+    await user.click(screen.getByRole('button', { name: 'Import all to my library' }));
+    expect(await screen.findByText('Finished: 0 imported, 2 failed.')).toBeInTheDocument();
+    expect(screen.getAllByText(/Not imported: Unsupported fixture file/)).toHaveLength(2);
+    expect(r.requestsTo('POST', '/library/user')).toHaveLength(0);
+  });
+});

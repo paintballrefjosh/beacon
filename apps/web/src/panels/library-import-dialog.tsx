@@ -16,6 +16,7 @@ import { Modal } from '../ui/dialog.js';
 import dialog from '../ui/dialog.module.css';
 import { UploadIcon } from '../ui/rig-icons.js';
 import { useToast } from '../ui/toast.js';
+import { LibraryImportBatch } from './library-import-batch.js';
 import styles from './library-import-dialog.module.css';
 import { ProfileDetails } from './profile-details.js';
 import { RigError } from './rig-error.js';
@@ -25,14 +26,15 @@ export const IMPORT_ACCEPT = '.gdtf,.qxf,.json,.xml';
 export interface LibraryImportDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** A file already chosen (dropped onto the panel); the dialog starts converting it. */
-  initialFile?: File | null;
+  /** Files already chosen (dropped onto the panel); the dialog starts with them. */
+  initialFiles?: readonly File[] | null;
   /** Called after "Edit first" so the panel can bring the Profile Editor forward. */
   onEditRequested: () => void;
 }
 
 type Phase =
   | { kind: 'choose' }
+  | { kind: 'batch'; files: readonly File[] }
   | { kind: 'working'; filename: string }
   | { kind: 'failed'; filename: string; error: DescribedError }
   | { kind: 'ready'; filename: string; preview: ImportPreview };
@@ -40,12 +42,12 @@ type Phase =
 /**
  * Import a GDTF, QLC+ (.qxf), Open Fixture Library (.json) or Beacon file. The server converts it
  * and nothing is stored until the user chooses where it goes: the venue, their own library, or the
- * editor for touch-ups first.
+ * editor for touch-ups first. Several files at once are imported without that review step.
  */
 export function LibraryImportDialog({
   open,
   onOpenChange,
-  initialFile,
+  initialFiles,
   onEditRequested,
 }: LibraryImportDialogProps) {
   const { t } = useTranslation();
@@ -71,19 +73,25 @@ export function LibraryImportDialog({
     }
   };
 
+  /** One file is previewed first; several go to the batch list. */
+  const choose = (files: readonly File[]) => {
+    const [first] = files;
+    if (files.length > 1) setPhase({ kind: 'batch', files });
+    else if (first) void convert(first);
+  };
+
   useEffect(() => {
     if (!open) return;
     setPhase({ kind: 'choose' });
     setActionError(null);
-    if (initialFile) void convert(initialFile);
+    if (initialFiles) choose(initialFiles);
     // Start over each time the dialog opens.
-  }, [open, initialFile]);
+  }, [open, initialFiles]);
 
   const onDrop = (event: DragEvent) => {
     event.preventDefault();
     setDragging(false);
-    const file = event.dataTransfer.files[0];
-    if (file) void convert(file);
+    choose(Array.from(event.dataTransfer.files));
   };
 
   const guarded = async (action: (profile: FixtureProfile) => Promise<void> | void) => {
@@ -183,13 +191,14 @@ export function LibraryImportDialog({
                 ref={input}
                 type="file"
                 accept={IMPORT_ACCEPT}
+                multiple
                 className="sr-only"
                 aria-label={t('libraryPanel.import.fileInput')}
                 data-testid="import-file-input"
                 onChange={(event) => {
-                  const file = event.target.files?.[0];
+                  const files = Array.from(event.target.files ?? []);
                   event.target.value = '';
-                  if (file) void convert(file);
+                  choose(files);
                 }}
               />
             </div>
@@ -232,41 +241,51 @@ export function LibraryImportDialog({
           </>
         ) : null}
 
-        <div className={dialog.footer}>
-          <Button size="touch" onClick={() => onOpenChange(false)}>
-            {t('common.cancel')}
-          </Button>
-          {phase.kind === 'failed' ? (
-            <Button size="touch" onClick={() => setPhase({ kind: 'choose' })}>
-              {t('libraryPanel.import.tryAnother')}
+        {phase.kind === 'batch' ? (
+          <LibraryImportBatch
+            files={phase.files}
+            onChooseAgain={() => setPhase({ kind: 'choose' })}
+            onClose={() => onOpenChange(false)}
+          />
+        ) : null}
+
+        {phase.kind !== 'batch' ? (
+          <div className={dialog.footer}>
+            <Button size="touch" onClick={() => onOpenChange(false)}>
+              {t('common.cancel')}
             </Button>
-          ) : null}
-          {phase.kind === 'ready' ? (
-            <>
-              <Button size="touch" disabled={busy} onClick={() => setPhase({ kind: 'choose' })}>
+            {phase.kind === 'failed' ? (
+              <Button size="touch" onClick={() => setPhase({ kind: 'choose' })}>
                 {t('libraryPanel.import.tryAnother')}
               </Button>
-              {can('library.edit') ? (
-                <>
-                  <Button size="touch" disabled={busy} onClick={() => void editFirst()}>
-                    {t('libraryPanel.import.editFirst')}
-                  </Button>
-                  <Button size="touch" disabled={busy} onClick={() => void saveToMine()}>
-                    {t('libraryPanel.import.saveToMine')}
-                  </Button>
-                  <Button
-                    size="touch"
-                    variant="primary"
-                    disabled={busy}
-                    onClick={() => void addToVenue()}
-                  >
-                    {t('libraryPanel.import.addToVenue')}
-                  </Button>
-                </>
-              ) : null}
-            </>
-          ) : null}
-        </div>
+            ) : null}
+            {phase.kind === 'ready' ? (
+              <>
+                <Button size="touch" disabled={busy} onClick={() => setPhase({ kind: 'choose' })}>
+                  {t('libraryPanel.import.tryAnother')}
+                </Button>
+                {can('library.edit') ? (
+                  <>
+                    <Button size="touch" disabled={busy} onClick={() => void editFirst()}>
+                      {t('libraryPanel.import.editFirst')}
+                    </Button>
+                    <Button size="touch" disabled={busy} onClick={() => void saveToMine()}>
+                      {t('libraryPanel.import.saveToMine')}
+                    </Button>
+                    <Button
+                      size="touch"
+                      variant="primary"
+                      disabled={busy}
+                      onClick={() => void addToVenue()}
+                    >
+                      {t('libraryPanel.import.addToVenue')}
+                    </Button>
+                  </>
+                ) : null}
+              </>
+            ) : null}
+          </div>
+        ) : null}
       </div>
     </Modal>
   );

@@ -61,3 +61,36 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
 }
+
+.batch {
+  max-height: 340px;
+  overflow: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-sm);
+  background: var(--bg-sunken);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+}
+
+.batch > li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--border);
+}
+
+.batch > li:last-child {
+  border-bottom: 0;
+}
+
+.batchFile {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.batchFailed {
+  color: var(--danger);
+}
