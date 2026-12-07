@@ -15,6 +15,10 @@ Work through these in order. Items that don't touch the same code can run in par
 
 ## Done, not released yet
 
+_Nothing yet._
+
+## Released in 0.0.14
+
 - [x] **Import several fixture files at once** (Fixture Library): choosing or dropping more than one
       file imports them all into the user library or the venue, each with its own result; a single
       file is still previewed first.
