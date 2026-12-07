@@ -15,6 +15,10 @@ Work through these in order. Items that don't touch the same code can run in par
 
 ## Done, not released yet
 
+- [x] **What is set on the selected fixtures** (§10.2): the Presets, Groups and Effects panels mark the
+      presets the edited cue (or Live) uses for them, the groups they are in and the effects playing
+      on them, and the panel's tab (and a Presets category tab) gets an animated underline.
+
 - [x] **Versions have two numbers** (major.minor): the release after 0.0.14 is 0.15, and the server,
       About, the API docs, MCP and the installer zip say `0.14`, `0.15`… `pnpm version:set 0.15`
       writes `0.15.0` into every package.json (npm needs three numbers); the `.0` is never shown.

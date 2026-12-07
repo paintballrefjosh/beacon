@@ -196,6 +196,31 @@ describe('Effects panel: running effects', () => {
     return { program, fixtures, id };
   }
 
+  it('marks a running effect that plays on a selected fixture, and the tab', async () => {
+    const { program, fixtures } = withRunning();
+    const TabMark = effectsPanel.tabMark;
+    if (!TabMark) throw new Error('the Effects panel has no tab mark');
+    renderProgram(
+      <>
+        <TabMark>
+          <span>Effects</span>
+        </TabMark>
+        <EffectsPanel {...panelProps} />
+      </>,
+      { program },
+    );
+    const running = await screen.findByTestId('fx-running');
+    const row = await waitFor(() => {
+      const found = running.querySelector('[data-effect-id]');
+      if (!found) throw new Error('no running effect');
+      return found;
+    });
+    expect(row).not.toHaveAttribute('data-assigned');
+    act(() => fixtureSelection.set([fixtures[1]?.id ?? '']));
+    await waitFor(() => expect(row).toHaveAttribute('data-assigned', 'true'));
+    expect(screen.getByText('Effects').parentElement).toHaveAttribute('data-set', 'true');
+  });
+
   it('lists them with their rate and stops one', async () => {
     const user = userEvent.setup();
     const { program, id } = withRunning();

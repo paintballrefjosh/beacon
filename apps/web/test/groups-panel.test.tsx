@@ -561,3 +561,39 @@ describe('Groups panel', () => {
     });
   });
 });
+
+describe('Groups panel: groups of the selected fixtures', () => {
+  beforeEach(() => fixtureSelection.clear());
+
+  it('marks every group a selected fixture is in, nested groups included, and the tab', async () => {
+    const program = setup();
+    const front = program.groups[0] as Group;
+    program.groups.push({
+      ...makeGroup(4, 'Stage', []),
+      members: [{ groupId: front.id }],
+    });
+    const TabMark = groupsPanel.tabMark;
+    if (!TabMark) throw new Error('the Groups panel has no tab mark');
+    renderProgram(
+      <>
+        <TabMark>
+          <span>Groups</span>
+        </TabMark>
+        <GroupsPanel {...panelProps} />
+      </>,
+      { program },
+    );
+    await screen.findByRole('button', { name: /Front/ });
+    expect(tile(/Front/)).not.toHaveAttribute('data-assigned');
+
+    act(() => fixtureSelection.set([f1.id]));
+    await waitFor(() => expect(tile(/Front/)).toHaveAttribute('data-assigned', 'true'));
+    expect(tile(/Stage/)).toHaveAttribute('data-assigned', 'true');
+    expect(tile(/Back/)).not.toHaveAttribute('data-assigned');
+    expect(screen.getByText('Groups').parentElement).toHaveAttribute('data-set', 'true');
+
+    act(() => fixtureSelection.clear());
+    await waitFor(() => expect(tile(/Front/)).not.toHaveAttribute('data-assigned'));
+    expect(screen.getByText('Groups').parentElement).not.toHaveAttribute('data-set');
+  });
+});

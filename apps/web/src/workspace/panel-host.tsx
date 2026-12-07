@@ -147,6 +147,7 @@ export function PanelTab({ api }: IDockviewPanelHeaderProps) {
   const definition = getPanel(api.component);
   const Icon = definition?.icon;
   const Badge = definition?.tabBadge;
+  const Mark = definition?.tabMark;
   const locked = useContext(LayoutLockContext);
   const mainPanel = useContext(MainPanelContext);
   const required = mainPanel !== null && api.component === mainPanel;
@@ -166,7 +167,13 @@ export function PanelTab({ api }: IDockviewPanelHeaderProps) {
   return (
     <div className={styles.tab}>
       {Icon ? <Icon size={16} /> : null}
-      <span className={styles.tabTitle}>{title}</span>
+      {Mark ? (
+        <Mark>
+          <span className={styles.tabTitle}>{title}</span>
+        </Mark>
+      ) : (
+        <span className={styles.tabTitle}>{title}</span>
+      )}
       {Badge ? <Badge /> : null}
       {locked || required ? null : (
         <button

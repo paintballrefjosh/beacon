@@ -1,4 +1,7 @@
 {
+  "setMark": {
+    "label": "(set on the selected fixtures)"
+  },
   "app": {
     "name": "Beacon"
   },

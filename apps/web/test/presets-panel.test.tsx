@@ -352,3 +352,49 @@ describe('Presets panel', () => {
     }
   });
 });
+
+describe('Presets panel: what is set on the selected fixtures', () => {
+  beforeEach(() => fixtureSelection.clear());
+
+  it('marks the presets the edit target uses for a selected fixture, and underlines their tabs', async () => {
+    const user = userEvent.setup();
+    const program = setup();
+    const warm = program.presets.find((p) => p.name === 'Warm');
+    program.programmer.values = {
+      [f]: { Preset_Color: { kind: 'preset', presetId: warm?.id ?? '' } },
+    } as never;
+    const TabMark = presetsPanel.tabMark;
+    if (!TabMark) throw new Error('the Presets panel has no tab mark');
+    renderProgram(
+      <>
+        <TabMark>
+          <span>Presets</span>
+        </TabMark>
+        <PresetsPanel {...panelProps} />
+      </>,
+      { program },
+    );
+    await screen.findByRole('button', { name: /Full/ });
+    // Nothing selected: nothing marked.
+    const marked = () => document.querySelectorAll('[data-set="true"]');
+    expect(marked()).toHaveLength(0);
+
+    act(() => fixtureSelection.set([f]));
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole('tab', { name: /^Color/ })).getByText('Color'),
+      ).toHaveAttribute('data-set', 'true'),
+    );
+    expect(screen.getByRole('tab', { name: /^Intensity/ }).querySelector('[data-set]')).toBeNull();
+    // The panel's own tab (Presets) is underlined too.
+    expect(screen.getByText('Presets').parentElement).toHaveAttribute('data-set', 'true');
+
+    await user.click(screen.getByRole('tab', { name: /^Color/ }));
+    expect(screen.getByRole('button', { name: /Warm/ })).toHaveAttribute('data-assigned', 'true');
+    expect(screen.getByRole('button', { name: /Blue/ })).not.toHaveAttribute('data-assigned');
+
+    act(() => fixtureSelection.clear());
+    await waitFor(() => expect(marked()).toHaveLength(0));
+    expect(screen.getByRole('button', { name: /Warm/ })).not.toHaveAttribute('data-assigned');
+  });
+});

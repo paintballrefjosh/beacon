@@ -1,9 +1,10 @@
 import type { Group } from '@beacon/core';
 import { useMemo, useState } from 'react';
-import type { KeyboardEvent, MouseEvent } from 'react';
+import type { KeyboardEvent, MouseEvent, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HistoryButtons, useProgramHistory } from '../api/history.js';
 import { useGroups } from '../api/program.js';
+import { useSelectionAssignments } from '../api/selection-assignments.js';
 import { useFixtures } from '../api/rig.js';
 import { useCan } from '../api/session.js';
 import { groupFixtures, nestedGroupCount } from '../lib/groups.js';
@@ -15,6 +16,7 @@ import { PlusIcon } from '../ui/icons.js';
 import { useLongPress } from '../ui/long-press.js';
 import panel from '../ui/panel.module.css';
 import { GroupIcon } from '../ui/program-icons.js';
+import { SetMark } from '../ui/set-mark.js';
 import { RecordGroupDialog } from './group-dialogs.js';
 import { useGroupMenu } from './group-menu.js';
 import { definePanel } from './panel-definition.js';
@@ -34,6 +36,8 @@ interface TileProps {
   group: Group;
   count: number;
   active: boolean;
+  /** A selected fixture is in the group (nested groups included). */
+  assigned: boolean;
   canEdit: boolean;
   onSelect: (event: MouseEvent) => void;
   onMenu: (x: number, y: number) => void;
@@ -49,7 +53,10 @@ function GroupTile(props: TileProps) {
     <div role="listitem" style={{ display: 'contents' }}>
       <button
         type="button"
-        className={`${styles.tile} ${props.active ? styles.active : ''}`}
+        className={`${styles.tile} ${props.active ? styles.active : ''} ${
+          props.assigned ? styles.assigned : ''
+        }`}
+        data-assigned={props.assigned ? 'true' : undefined}
         aria-pressed={props.active}
         aria-haspopup={canEdit ? 'menu' : undefined}
         data-number={group.number}
@@ -101,6 +108,7 @@ function GroupsPanel() {
   const groups = useGroups();
   const fixtures = useFixtures();
   const selection = useFixtureSelection();
+  const assignments = useSelectionAssignments();
   const menu = useGroupMenu();
   const [recording, setRecording] = useState(false);
   const [open, setOpen] = useState<{ x: number; y: number; group: Group } | null>(null);
@@ -153,6 +161,7 @@ function GroupsPanel() {
             group={group}
             count={membersOf(group).length}
             active={isActive(group)}
+            assigned={assignments.groupIds.has(group.id)}
             canEdit={canEdit}
             onSelect={(event) => onTile(event, group)}
             onMenu={(x, y) => setOpen({ x, y, group })}
@@ -222,4 +231,11 @@ export const groupsPanel = definePanel({
   component: GroupsPanel,
   permission: 'program.edit',
   singleton: true,
+  tabMark: GroupsTabMark,
 });
+
+/** The Groups tab is underlined when a selected fixture is in a group (SPEC §10.2). */
+function GroupsTabMark(props: { children: ReactNode }) {
+  const assignments = useSelectionAssignments();
+  return <SetMark on={assignments.groupIds.size > 0}>{props.children}</SetMark>;
+}

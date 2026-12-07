@@ -1,6 +1,6 @@
 import type { Permission } from '@beacon/core';
 import type { IDockviewPanelProps } from 'dockview-react';
-import type { ComponentType } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 import type { TranslationKey } from '../i18n/index.js';
 import type { IconComponent } from '../ui/icons.js';
 
@@ -38,6 +38,11 @@ export interface PanelDefinition {
   dynamicTitle?: boolean;
   /** Rendered after the title in the panel's tab (a pending count); renders nothing for "none". */
   tabBadge?: ComponentType;
+  /**
+   * Wraps the title in the panel's tab: draws the animated underline (`SetMark`) when something
+   * in the panel is set on the selected fixtures.
+   */
+  tabMark?: ComponentType<{ children: ReactNode }>;
 }
 
 export function definePanel(definition: PanelDefinition): PanelDefinition {

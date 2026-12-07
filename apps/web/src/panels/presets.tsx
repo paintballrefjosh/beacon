@@ -9,7 +9,7 @@ import {
 } from '@beacon/core';
 import type { Preset, PresetCategory, PresetFamily } from '@beacon/core';
 import { useEffect, useMemo, useState } from 'react';
-import type { FormEvent, KeyboardEvent } from 'react';
+import type { FormEvent, KeyboardEvent, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HistoryButtons, useProgramHistory } from '../api/history.js';
 import {
@@ -19,6 +19,7 @@ import {
   useProgramRun,
 } from '../api/program.js';
 import { useEditTarget } from '../api/edit-target.js';
+import { useSelectionAssignments } from '../api/selection-assignments.js';
 import { useFixtures, useProfiles } from '../api/rig.js';
 import { useCan } from '../api/session.js';
 import { parsePoolNumber } from '../lib/cue-format.js';
@@ -44,6 +45,7 @@ import { Field } from '../ui/field.js';
 import { useLongPress } from '../ui/long-press.js';
 import panel from '../ui/panel.module.css';
 import { PresetIcon } from '../ui/program-icons.js';
+import { SetMark } from '../ui/set-mark.js';
 import { useToast } from '../ui/toast.js';
 import { definePanel } from './panel-definition.js';
 import { usePresetActions } from './preset-actions.js';
@@ -80,6 +82,8 @@ interface PresetTileProps {
   picked: boolean;
   /** Has values for the selected fixtures (else dimmed and not applied on a tap). */
   fits: boolean;
+  /** The edit target uses this preset for a selected fixture. */
+  assigned: boolean;
   canEdit: boolean;
   onSelect: () => void;
   onMenu: (x: number, y: number) => void;
@@ -96,7 +100,8 @@ function PresetTile(props: PresetTileProps) {
       type="button"
       className={`${styles.tile} ${styles.presetTile} ${props.picked ? styles.active : ''} ${
         props.fits ? '' : styles.unfit
-      }`}
+      } ${props.assigned ? styles.assigned : ''}`}
+      data-assigned={props.assigned ? 'true' : undefined}
       aria-pressed={props.picked}
       aria-disabled={props.fits ? undefined : true}
       title={props.fits ? undefined : t('presets.noValues')}
@@ -154,6 +159,7 @@ function PresetsPanel() {
   const actions = usePresetActions();
   const target = useEditTarget();
   const selection = useFixtureSelection();
+  const assignments = useSelectionAssignments();
   const [tab, setTab] = useState<string | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const [dialog, setDialog] = useState<DialogState>(null);
@@ -185,6 +191,11 @@ function PresetsPanel() {
       : []),
   ];
 
+  /** A tab with a preset the edit target uses for a selected fixture. */
+  const tabSet = (id: string): boolean =>
+    (id === UNCATEGORIZED ? orphans : (byCategory.get(id) ?? [])).some((p) =>
+      assignments.presetIds.has(p.id),
+    );
   const countOf = (id: string): number =>
     id === UNCATEGORIZED ? orphans.length : (byCategory.get(id)?.length ?? 0);
   const firstFilled = tabs.find((c) => countOf(c.id) > 0);
@@ -348,6 +359,7 @@ function PresetsPanel() {
             preview={previews.get(preset.id)}
             picked={preset.id === picked}
             fits={fits(preset)}
+            assigned={assignments.presetIds.has(preset.id)}
             canEdit={canEdit}
             onSelect={() => onTile(preset)}
             onMenu={(x, y) => canEdit && setMenu({ x, y, kind: 'preset', preset })}
@@ -432,7 +444,7 @@ function PresetsPanel() {
                 }
               }}
             >
-              {entry.name}
+              <SetMark on={tabSet(entry.id)}>{entry.name}</SetMark>
               <span className={styles.count}>{countOf(entry.id)}</span>
             </button>
           ))}
@@ -959,4 +971,11 @@ export const presetsPanel = definePanel({
   component: PresetsPanel,
   permission: 'program.edit',
   singleton: true,
+  tabMark: PresetsTabMark,
 });
+
+/** The Presets tab is underlined when a selected fixture uses a preset (SPEC §10.2). */
+function PresetsTabMark(props: { children: ReactNode }) {
+  const assignments = useSelectionAssignments();
+  return <SetMark on={assignments.presetIds.size > 0}>{props.children}</SetMark>;
+}

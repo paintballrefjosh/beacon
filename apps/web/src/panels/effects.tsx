@@ -1,6 +1,7 @@
 import { effectInstanceSchema, resolveGroupFixtures } from '@beacon/core';
 import type { AttributeCategory, EffectInstance, FixtureId } from '@beacon/core';
 import { useCallback, useMemo, useState } from 'react';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   useEffectLibrary,
@@ -10,6 +11,8 @@ import {
 import type { EffectLibraryEntry } from '../api/effects-contract.js';
 import { useGroups } from '../api/program.js';
 import { useProgrammer } from '../api/programmer.js';
+import { useSelectionAssignments } from '../api/selection-assignments.js';
+import { SetMark } from '../ui/set-mark.js';
 import { profileMap, useFixtures, useProfiles } from '../api/rig-queries.js';
 import { useCan } from '../api/session.js';
 import { useTempo } from '../api/tempo.js';
@@ -305,6 +308,7 @@ function EffectsPanel() {
   };
 
   const running = buffer?.effects ?? [];
+  const assignments = useSelectionAssignments();
   const sources = target === 'selection' ? 'selection' : 'effect';
   const fixtureCount = targetFixtures.length;
   const targetText = demo
@@ -806,7 +810,12 @@ function EffectsPanel() {
             {running.map((effect) => {
               const Icon = KIND_ICONS[effect.kind];
               return (
-                <li key={effect.id} className={styles.row} data-effect-id={effect.id}>
+                <li
+                  key={effect.id}
+                  className={`${styles.row} ${assignments.effectIds.has(effect.id) ? styles.assigned : ''}`}
+                  data-effect-id={effect.id}
+                  data-assigned={assignments.effectIds.has(effect.id) ? 'true' : undefined}
+                >
                   <Icon size={20} />
                   <span className={styles.rowName}>{effect.name}</span>
                   <span className={styles.rowMeta}>{summary(effect)}</span>
@@ -950,4 +959,11 @@ export const effectsPanel = definePanel({
   component: EffectsPanel,
   permission: 'program.edit',
   singleton: true,
+  tabMark: EffectsTabMark,
 });
+
+/** The Effects tab is underlined when a running effect plays on a selected fixture (SPEC §10.2). */
+function EffectsTabMark(props: { children: ReactNode }) {
+  const assignments = useSelectionAssignments();
+  return <SetMark on={assignments.effectIds.size > 0}>{props.children}</SetMark>;
+}
