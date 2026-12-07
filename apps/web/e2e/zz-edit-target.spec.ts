@@ -262,10 +262,14 @@ test('Edit target: a selected cue takes the edits, Live takes the Live values', 
   await shots(page, '2-cue-not-live');
   // ... the cue stores it ...
   const stored = (await cueOf('3')).values[fixtures[0]?.id ?? ''];
+  // As the fixture's channel values (SPEC §4.5).
   expect(stored).toMatchObject({
     Dimmer: { kind: 'raw', value: 1 },
-    Color: { kind: 'color', color: { r: 1, g: 0, b: 0 } },
+    ColorAdd_R: { kind: 'raw', value: 1 },
+    ColorAdd_G: { kind: 'raw', value: 0 },
+    ColorAdd_B: { kind: 'raw', value: 0 },
   });
+  expect(stored).not.toHaveProperty('Color');
   // ... and the output does not move.
   await page.waitForTimeout(400);
   expect((await readUniverse(page)).slice(0, 8)).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);

@@ -11,6 +11,7 @@ import {
   PREVIEW_MAX_COLORS,
   PREVIEW_MAX_DOTS,
   hasPreview,
+  presetFits,
   presetPreview,
   splitSwatchBackground,
 } from '../src/lib/preset-preview.js';
@@ -217,5 +218,25 @@ describe('splitSwatchBackground', () => {
     expect(splitSwatchBackground(['#ff0000', '#0000ff'])).toBe(
       'linear-gradient(90deg, #ff0000 0% 50%, #0000ff 50% 100%)',
     );
+  });
+});
+
+describe('presetFits', () => {
+  it('fits when a selected fixture, or its type, has values; FX presets always fit', () => {
+    const profile = makeProfile();
+    const a = makeFixture(profile, { number: 1, name: 'A' });
+    const b = makeFixture(profile, { number: 2, name: 'B' });
+    const fixtures = new Map([a, b].map((x) => [x.id as string, x]));
+    const own = makePreset('Color', 1, 'Own', { [a.id]: { ColorAdd_R: raw(1) } });
+    expect(presetFits(own, [a.id], fixtures)).toBe(true);
+    expect(presetFits(own, [b.id], fixtures)).toBe(false);
+    expect(presetFits(own, [], fixtures)).toBe(true);
+    const perType = makePreset('Color', 2, 'Type', {});
+    perType.values.byProfile = { [profile.id]: { ColorAdd_R: raw(1) } };
+    expect(presetFits(perType, [b.id], fixtures)).toBe(true);
+    const fx = makePreset('All', 3, 'Chase', {});
+    expect(presetFits(fx, [b.id], fixtures)).toBe(false);
+    fx.effects = [{} as never];
+    expect(presetFits(fx, [b.id], fixtures)).toBe(true);
   });
 });

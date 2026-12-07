@@ -363,14 +363,28 @@ Groups can be created from the current selection, by tag, or by drawing a select
 AttributeValue =
   | { kind: 'raw', value: number }                    // normalized 0..1
   | { kind: 'capability', id: string, value?: number }// discrete range on a channel, e.g. Gobo 3
-  | { kind: 'color', color: ColorIntent }             // resolved per fixture by the color engine
+  | { kind: 'color', color: ColorIntent }             // input only (see below); older data
   | { kind: 'preset', presetId: string }              // reference; resolved at playback
 ```
 
 **Color engine (v1):** a `ColorIntent` is RGB (linear, 0..1) plus an optional saturation-preserving
 "white boost" flag. The engine resolves it to RGB, RGBW, RGBA, RGBAW, RGBAL+UV (best-effort), CMY,
-and color wheels (nearest slot). Calibrated CIE-based matching using emitter xy data is a later
-enhancement.
+and color wheels (nearest slot). Amber is `ColorAdd_A`, or `ColorAdd_RY` when there is no `A`;
+lime is `ColorAdd_L`, or `ColorAdd_GY`. Calibrated CIE-based matching using emitter xy data is a
+later enhancement.
+
+**Colors are stored as channel values.** Matching a color across fixture types is never exact in
+person, so what a cue or Live holds is each fixture's own channel values, which can then be trimmed
+per fixture or type. A color intent is only an **input**: when one is set in Live or in a cue
+(`programmer.setColor`, the color picker, Color home, Fan, `programmer.setValue(s)` and
+`cue.setValues` / `cue.pasteValues` with a `color` value), the server resolves it for each fixture
+at that moment and stores the result: every color channel of the fixture is written (emitters the
+engine does not use for that color are written as 0, so the color replaces the fixture's earlier
+color completely), the fixture's other explicit color values are dropped, and no `color` value is
+kept. Cue and preset values that already hold a `color` value (older shows, `cue.create`,
+`cue.update`, `preset.record` input) still play back as before, resolved by the engine. The color
+picker shows the color the selected fixtures' channel values make (and a color preset's values when
+the fixture holds a preset reference), mixed as the 2D plan and preset tiles mix them.
 
 ### 4.6 Presets (Palettes)
 
@@ -390,8 +404,15 @@ PresetCategory {                      // stored in the show (table preset_catego
   families: ('Intensity'|'Color'|'Position'|'Beam'|'Other')[],   // at least one
 }
 ```
-Cues store **references** to presets. Updating a preset updates every cue that uses it. Recording
-offers "record by reference" (default) or "record as values".
+Cues store **references** to presets. Updating a preset updates every cue that uses it, and Live,
+wherever it was applied. Recording offers "record by reference" (default) or "record as values".
+
+**Presets per fixture type.** "Global: apply to any fixture of the same profile" in the Record
+preset dialog stores one set of values per fixture type (`byProfile`, from the first recorded
+fixture of each type) instead of per fixture. It is ticked by default when the category is Color.
+A preset applies only to fixtures it has values for (their own, or their type's); in the preset
+pool, a preset that has values for **none** of the selected fixtures is dimmed and Apply is
+disabled with the reason ("No values for the selected fixtures").
 
 **Categories are data.** The five defaults (Intensity, Position, Color, Beam, All) are seeded into
 every show by a migration under their old names as ids, so existing presets keep their category.
@@ -634,10 +655,10 @@ Live never records into a cue or a preset. Settings move between cues and Live b
      Beam (one `cue.pasteValues` or one `programmer.setValues`). Home sets Intensity, Position and
      Beam attributes to the profile channel's **default** (a multi-cell fixture gets one bare key
      when its cells agree, else a key per cell); control channels (reset, lamp, macros) are never
-     touched. **Color home is an open white color intent** (`r g b = 1`, white boosted), not the
-     emitters' raw defaults (those are 0, which is black): the engine resolves it per fixture type
-     (RGB full, CMY open, wheel white), replaces explicit color channels when merged, and only
-     fixtures with a color model get it. **Fan...** (two or more fixtures) opens the Fan dialog,
+     touched. **Color home is open white** (the intent `r g b = 1`, white boosted), not the
+     emitters' raw defaults (those are 0, which is black): it is resolved per fixture type
+     (RGB full, CMY open, wheel white) into channel values (§4.5), replaces the fixture's color,
+     and only fixtures with a color model get it. **Fan...** (two or more fixtures) opens the Fan dialog,
      described below.
   3. **Highlight** (toggle; needs `programmer.live`).
   4. **Create group...** (the Record group dialog, filled with the selection in its order),
@@ -681,8 +702,8 @@ selection in the Cuelists panel, the way a lighting console edits the cue you ha
   attributes and keeps every other value of the look. A *tracking* cue stores only what was
   changed; the controls still show the values it tracks from earlier cues, and later tracking
   cues that do not set the attribute follow the change (that is what tracking means).
-  Setting a color intent replaces explicit color channels of the same fixture in that cue, as in
-  Live. A fixture that does not have the attribute is skipped.
+  Setting a color replaces the fixture's color in that cue, as in Live: it is stored as the
+  fixture's channel values (§4.5). A fixture that does not have the attribute is skipped.
 - **Fan.** Spreads one attribute across the selected fixtures **in selection order** (a box
   select is left to right, a group is in member order, §4.4; Select tools keep that order). It is
   the **Fan...** item of the fixture menu (shown with `program.edit`, disabled with the reason when
@@ -1225,7 +1246,7 @@ when; the change is pushed as `settings` events (`showLock`, `showLockedBy`).
 | **3D Visualizer** | The 3D view of the rig and its output; the main panel of the 3D page. Room objects appear as simple low-poly solids at their height (the stage deck, flat at height 0 with an amber downstage edge; boxes for risers, cylinders for people, a lattice for trusses, drum kit and piano shapes); their names float above them as billboards (the view's Labels toggle). Editing them is 2D only |
 | **Fixture Controls** | Attribute controls for the selected fixtures (with the "Live holds these fixtures" warning, §5.4): intensity (fader, quick levels and a number box that applies on Enter or when it loses focus), color picker (wheel, RGB, swatches), position pad, beam controls; shows the selection and a small "→ Live" / "→ Cue 5" label, and a **Fan...** button (two or more fixtures, §5.4). Faders and the pad nudge with the arrow keys and, for a focused fader, the mouse wheel (§5.4). The controls edit the **edit target** (§5.4): Live, or the one selected cue. It has no Prev/Next, Highlight, Deselect, Live/Blind, Fade, Clear or Record buttons: Clear and Copy are on the Cuelists panel's Live tab. Ctrl+C / Ctrl+V copy and paste the selected fixtures' settings between cues and Live (§5.4). A blind buffer (made by an AI assistant or the API) shows a BLIND banner with **Clear** and **Go live** buttons. The cards (Intensity, Color, Position, Beam) always have the same 2 px border and the same size: a card that holds a value only changes its border color to the accent (no change of width, shape or height, even though its badge and Release button appear). Saved layouts still use the panel id `programmer` |
 | **Groups** | Group pool: one tile per group (number, name, color, the **resolved** fixture count, "Contains N groups" when it holds other groups, and "On plan" when it has an icon). Tap a tile to select the group's fixtures (all of them, depth first in member order, each once); Shift or Ctrl adds them to the selection. There is no Edit tiles button: **right-click a tile** (or long-press on a touch screen, or press the context-menu key / Shift+F10; F2 opens Edit) for the **group menu**, the same menu as the group's icon on the 2D plan: **Select fixtures**, **Edit...**, **Rename...**, **Color...**, **Duplicate**, **Add selected fixtures**, **Remove selected fixtures**, **Show on plan / Remove from plan** (needs `patch.edit`) and **Delete...** (asks first; parent groups lose the member, the fixtures stay). Everything but Select fixtures needs `program.edit`; an unavailable item stays and says why in its tooltip. **Duplicate** (`group.duplicate`, one undo step) makes "<name> copy" with the lowest free number, the same members and color, and no plan icon. **Edit...** opens the group's dialog: name, number, color, an ordered **member list** of fixtures and groups (Move up / Move down buttons, so it works from the keyboard, and Remove), **Add selected fixtures**, an **Add a group** list that offers only groups that would not make a loop (and says why when none can be added), **Show on plan / Remove from plan** (needs `patch.edit`) and Delete (asks first; the fixtures and parent groups stay). Record group makes a group from the selection, in selection order |
-| **Presets** | Preset pools, one tab per category (the show's own: defaults plus any an admin adds; an **Other** tab for presets whose category is gone): tap to apply, Record opens the Record preset dialog (source, value types, name, category, slot). There is no Edit tiles button: right-click a preset (or long-press on a touch screen, or press the context-menu key / Shift+F10) for **Apply** (disabled, with the reason as a tooltip, when no fixtures are selected, several cues are selected or Show Lock keeps the cue as it is), **Edit...** (F2: name, number, delete), **Update from current values...**, **Duplicate** and **Delete** (asks first, shows how many cues use it); each is one undo step, and no menu opens without `program.edit`. With `show.manage`, the **+** after the tabs adds a category, and right-clicking a tab offers Edit (name and families), Move left / right and Delete (asks where its presets go). Each tile previews what the preset holds, in the space of the tile's top row so tiles keep their size: **Color** a swatch of up to four distinct colors as stripes (emitters mixed with the visualizer's primaries, CMY subtracted, a color wheel shows its slot color, at full intensity), **Position** a small square with a dot per pan/tilt target (up to four), **Intensity** a thin level bar (two tones when the fixtures differ, lowest to highest). A mixed preset shows each part, a preset with none of them shows nothing extra, and every part has a text label for screen readers and the tooltip |
+| **Presets** | Preset pools, one tab per category (the show's own: defaults plus any an admin adds; an **Other** tab for presets whose category is gone): tap to apply, Record opens the Record preset dialog (source, value types, name, category, slot). There is no Edit tiles button: right-click a preset (or long-press on a touch screen, or press the context-menu key / Shift+F10) for **Apply** (disabled, with the reason as a tooltip, when no fixtures are selected, the preset has values for none of them (its tile is dimmed too, §4.6), several cues are selected or Show Lock keeps the cue as it is), **Edit...** (F2: name, number, delete), **Update from current values...**, **Duplicate** and **Delete** (asks first, shows how many cues use it); each is one undo step, and no menu opens without `program.edit`. With `show.manage`, the **+** after the tabs adds a category, and right-clicking a tab offers Edit (name and families), Move left / right and Delete (asks where its presets go). Each tile previews what the preset holds, in the space of the tile's top row so tiles keep their size: **Color** a swatch of up to four distinct colors as stripes (emitters mixed with the visualizer's primaries, CMY subtracted, a color wheel shows its slot color, at full intensity), **Position** a small square with a dot per pan/tilt target (up to four), **Intensity** a thin level bar (two tones when the fixtures differ, lowest to highest). A mixed preset shows each part, a preset with none of them shows nothing extra, and every part has a text label for screen readers and the tooltip |
 | **Cuelists** | One tab per cuelist plus a **Live** tab (Live shown like a cue, with Clear and Copy: Live never records, copy its values and paste them into a cue, §5.4); each tab has its own settings menu and a running dot (two bars while paused). The selected cuelist's cues in a table or a horizontal strip with timing (one Fade time), trigger and mode (blocked/tracking), GO/Back/Pause/Release (played cues solid green, a Back recedes the cue it leaves, Pause freezes the fills); selecting a cue drives Preview. Right-click a cue for Edit… (the cue's Edit dialog, below), Open in Cue Editor (the Cue Editor panel, which also stays in **Add panel**; needs `program.edit`), Copy, Cut, Paste, Paste Special (choose fade, trigger, link, mark, mode, notes, effects and the intensity/color/position/beam values), Delete, Insert cue before/after and Duplicate; Ctrl+C/X/V work on the selected cues, between cuelists too, and every change is one undo step (`cue.paste`); a clip copied from Live pastes as a merge of its values (`cue.pasteValues`). Drag a cue (or press Alt+Up/Down, Alt+Left/Right) to reorder it: it is renumbered between its new neighbours (3 and 4 give 3.5), and if no number fits the panel offers to renumber the cuelist first |
 | **Cue Editor** | Per-fixture values in a cue, with tracked/recorded/released coloring |
 | **Cue Edit dialog** | Right-click a cue (Cue Sheet table or strip, the Cuelists tabs of every page) and choose **Edit…**: a modal with every property of the cue in tabs. **General**: number (renumbering; a taken number is refused), name, mode (blocked/tracking), Mark (move in black), notes; read only: the Planning Center item the cue was made from and a pending AI review. **Timing**: the single Fade time and the fade curve (linear/ease/snap; no split timing), trigger (Go, Follow, Wait, Timecode) with its wait seconds or timecode frame (validated for the cuelist's frame rate), link to another cue and its loop count. **Contents**: the fixture values, the same editable table as the Cue Editor panel. **Effects**: the effects the cue runs or stops (remove, stop, resume). **Every tab is staged**: nothing changes the cue, the stage or Preview until **Apply** or **OK** writes everything changed on all tabs as **one** `cue.update` (one command, one undo step; an error such as a taken number keeps the dialog open with the changes still staged). The tabs, the effect count and the carried values (**Show carried values**) show the cue as it will be once saved, and an **Unsaved changes** marker shows while something is staged. **Cancel** discards; **Esc** or a click outside asks **Discard unsaved changes?** first (Esc inside a value cell only ends that edit). **Changes made meanwhile** (another user, the AI, a pop-out window or undo) show in the dialog at once, and only what you touched is written, on top of the cue as it is by then (single values by fixture and attribute, effects by id; trigger with its wait or frame, and link with its loop count, count as one setting each). If somebody else changed a setting you also changed, the dialog says that saving replaces theirs. If the cue is deleted the dialog closes and says so; if editing stops being allowed (Show Lock, role) the staged changes stay visible but cannot be saved. The dialog is modal, so Fixture Controls behind it cannot be used while it is open; a change they make to this cue from a pop-out window is saved at once, like anyone else's. The **Cue Editor panel** is not staged: it saves each edit as you make it. It needs `program.edit` to change anything; without it, or with Show Lock on, the dialog opens read only with a Close button. A **double-click** (or Enter / F2) on a strip card opens this dialog, and so does a double-click on a part of a table row that is not edited in place (a double-click on a number, name, fade, wait or notes cell still edits that cell). Both follow Edit…: read only without `program.edit` or with Show Lock on |

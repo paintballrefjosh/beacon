@@ -108,3 +108,9 @@ export const COLOR_SWATCHES = [
   { key: 'green', hex: '#18d33a' },
   { key: 'lime', hex: '#b7ff2a' },
 ] as const;
+
+/** The picker's HSV for a held color; greys and black keep the hue the picker was on. */
+export function followHsv(was: Hsv, rgb: Rgb): Hsv {
+  const next = rgbToHsv(rgb);
+  return { h: next.s === 0 || next.v === 0 ? was.h : next.h, s: next.s, v: next.v };
+}

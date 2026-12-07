@@ -1289,6 +1289,7 @@
     "deletedUnlinked": "Deleted preset {{name}}. Unlinked {{entries}} values in {{cues}} cues ({{lists}} cuelists).",
     "deletedDangling": "Deleted preset {{name}}. {{cues}} cues in {{lists}} cuelists still point at it.",
     "selectFirst": "Select fixtures first, then apply the preset.",
+    "noValues": "No values for the selected fixtures.",
     "applied": "Applied {{name}}",
     "uncategorized": "Other",
     "addCategory": "Add category",

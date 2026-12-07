@@ -77,6 +77,11 @@
   gap: var(--space-1) var(--space-2);
 }
 
+/* A preset with no values for the selected fixtures (SPEC §4.6): dimmed, not applied on a tap. */
+.unfit {
+  opacity: 0.45;
+}
+
 .presetTile .number {
   grid-area: number;
 }

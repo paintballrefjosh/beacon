@@ -15,7 +15,12 @@ Work through these in order. Items that don't touch the same code can run in par
 
 ## Done, not released yet
 
-_Nothing yet._
+- [x] Colors are stored as each fixture's channel values (SPEC §4.5): a picked color (picker, Home,
+      Fan, AI, API) is resolved per fixture when it is set, so it can be trimmed per fixture or
+      type. The color picker shows the color held channel values and presets make (it showed white
+      for converted and preset colors). Amber/lime use `ColorAdd_RY` / `ColorAdd_GY` when a
+      fixture has no `A` / `L`. Presets with no values for the selected fixtures are dimmed and not
+      applied; Color presets record per fixture type by default
 
 ## Released in 0.0.13
 

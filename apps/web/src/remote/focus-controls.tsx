@@ -2,17 +2,23 @@ import { programmerSetAttribute, programmerSetColor, programmerSetIntensity } fr
 import type { FixtureValues } from '@beacon/core';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useHeldColor } from '../api/held-color.js';
 import type { LiveCommand } from '../api/live-command.js';
 import {
   COLOR_SWATCHES,
+  followHsv,
   hsvToRgb,
   intentFromSrgb,
   parseHex,
   rgbToHsv,
-  srgbOfIntent,
 } from '../lib/color-math.js';
-import type { Hsv } from '../lib/color-math.js';
-import { percent, programmedValues, summarizeRaw } from '../lib/programmer-model.js';
+import type { Hsv, Rgb } from '../lib/color-math.js';
+import {
+  heldColorAttributes,
+  percent,
+  programmedValues,
+  summarizeRaw,
+} from '../lib/programmer-model.js';
 import { useOptimisticValue, useThrottledSender } from '../lib/use-live-value.js';
 import { Button } from '../ui/button.js';
 import { Fader } from '../ui/fader.js';
@@ -29,22 +35,6 @@ export interface ControlProps {
   run: LiveCommand;
   disabled: boolean;
 }
-
-const COLOR_ATTRIBUTES = [
-  'Color',
-  'ColorAdd_R',
-  'ColorAdd_G',
-  'ColorAdd_B',
-  'ColorAdd_W',
-  'ColorAdd_WW',
-  'ColorAdd_CW',
-  'ColorSub_C',
-  'ColorSub_M',
-  'ColorSub_Y',
-  'Color1',
-  'Color2',
-  'Color3',
-];
 
 /** Hold the picker's own value for this long after an edit before following the programmer. */
 const OWN_EDIT_MS = 1200;
@@ -111,17 +101,17 @@ export function IntensityControl({ values, ids, run, disabled }: ControlProps) {
 export function ColorControl(props: ControlProps & { controls: RemoteControls }) {
   const { values, ids, run, disabled, controls } = props;
   const { t } = useTranslation();
-  const held = programmedValues(values, ids, COLOR_ATTRIBUTES);
-  const programmed = held.find((value) => value.kind === 'color');
-  const programmedKey = programmed?.kind === 'color' ? JSON.stringify(programmed.color) : null;
+  const shown = useHeldColor(values, ids);
+  const held = programmedValues(values, ids, heldColorAttributes(values, ids));
   const [hsv, setHsv] = useState<Hsv>({ h: 30, s: 0, v: 1 });
   const lastEdit = useRef(0);
 
+  // Follow the color the fixtures hold (stored as channel values, SPEC §4.5) unless editing.
   useEffect(() => {
-    if (programmed?.kind !== 'color' || Date.now() - lastEdit.current < OWN_EDIT_MS) return;
-    setHsv(rgbToHsv(srgbOfIntent(programmed.color)));
-    // `programmedKey` is the programmed color's identity.
-  }, [programmedKey]);
+    if (!shown.rgb || Date.now() - lastEdit.current < OWN_EDIT_MS) return;
+    setHsv((was) => followHsv(was, shown.rgb as Rgb));
+    // `shown.key` is the held color's identity.
+  }, [shown.key]);
 
   const sendColor = (value: Hsv) => {
     void run(programmerSetColor, {

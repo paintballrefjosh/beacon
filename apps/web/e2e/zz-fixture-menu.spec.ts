@@ -115,6 +115,8 @@ const color = (r: number, g: number, b: number) => ({
 });
 const WHITE = color(1, 1, 1);
 const RED = color(1, 0, 0);
+/** Red as a cue stores a color set from the UI: the RGB par's channel values (SPEC §4.5). */
+const RED_CHANNELS = { ColorAdd_R: raw(1), ColorAdd_G: raw(0), ColorAdd_B: raw(0) };
 
 const idList = z.array(z.object({ id: z.string() }));
 const values = z.record(z.string(), z.record(z.string(), z.unknown()));
@@ -356,7 +358,7 @@ test('Copy settings then Paste in another cue, from the menu', async ({ page }) 
     .first()
     .click();
   await expect(page.getByText(/Pasted \d+ values into Cue 2/)).toBeVisible();
-  await expect.poll(async () => (await cueOf('2')).values[rig.f1]?.['Color']).toEqual(RED);
+  await expect.poll(async () => (await cueOf('2')).values[rig.f1]).toMatchObject(RED_CHANNELS);
   expect((await cueOf('2')).values[rig.f1]?.['Dimmer']).toEqual(raw(1));
 });
 
@@ -383,7 +385,8 @@ test('Paste special with only Color pastes only the color', async ({ page }) => 
   await dialog.getByRole('checkbox', { name: 'Color' }).check();
   await dialog.getByRole('button', { name: 'Paste', exact: true }).click();
   await expect(page.getByText(/Pasted \d+ values? into Cue 3/)).toBeVisible();
-  await expect.poll(async () => (await cueOf('3')).values[rig.f2]?.['Color']).toEqual(RED);
+  await expect.poll(async () => (await cueOf('3')).values[rig.f2]).toMatchObject(RED_CHANNELS);
+  expect((await cueOf('3')).values[rig.f2]?.['Color']).toBeUndefined();
   // The dimmer stayed as it was, and the copy was not given to the fixture it came from.
   expect((await cueOf('3')).values[rig.f2]?.['Dimmer']).toEqual(raw(0.3));
   expect((await cueOf('3')).values[rig.f1]).toBeUndefined();
@@ -436,9 +439,11 @@ test('Home, Intensity writes the default dimmer into the cue (one undo step), co
   await rightClickFixture(page, canvas, 3);
   await menuItem(page, /^Home/).click();
   await page.getByRole('menu', { name: 'Home' }).getByRole('menuitem', { name: 'Color' }).click();
+  // Stored as the fixture's channel values: open white on an RGB par is full R, G and B.
   await expect
-    .poll(async () => (await cueOf('1')).values[rig.f1]?.['Color'])
-    .toMatchObject({ kind: 'color', color: { r: 1, g: 1, b: 1, whiteBoost: true } });
+    .poll(async () => (await cueOf('1')).values[rig.f1])
+    .toMatchObject({ ColorAdd_R: raw(1), ColorAdd_G: raw(1), ColorAdd_B: raw(1) });
+  expect((await cueOf('1')).values[rig.f1]?.['Color']).toBeUndefined();
   // One undo step per action: Ctrl+Z brings the red back, a second the dimmer.
   await row(page, '1').getByRole('gridcell').first().click();
   await page.keyboard.press('Control+z');

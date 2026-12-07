@@ -333,16 +333,17 @@ test('Fan pan in degrees and color, from the Fixture Controls button', async ({ 
   await shots(page, 'dialog-color');
   await dialog.getByRole('button', { name: 'Apply' }).click();
   await expect(page.getByText(/Fanned color across 4 fixtures in Live/)).toBeVisible();
+  // Stored as each fixture's channel values (SPEC §4.5).
   await expect
-    .poll(async () => (await programmer()).values[rig.f2]?.['Color'])
-    .toMatchObject({ kind: 'color', color: { r: 0, g: 0, b: 1 } });
-  const color = async (id: string) =>
-    (((await programmer()).values[id]?.['Color'] ?? {}) as { color: { r: number; b: number } })
-      .color;
-  expect((await color(rig.f1)).b).toBeCloseTo(1, 9);
+    .poll(async () => (await programmer()).values[rig.f2]?.['ColorAdd_B'])
+    .toEqual(raw(1));
+  const channel = async (id: string, attribute: string) =>
+    rawOf((await programmer()).values[id]?.[attribute]);
+  expect(await channel(rig.f2, 'ColorAdd_R')).toBeCloseTo(0, 9);
+  expect(await channel(rig.f1, 'ColorAdd_B')).toBeCloseTo(1, 9);
   // The two middle fixtures are a third of the way from red to blue.
-  expect((await color(rig.f4)).r).toBeCloseTo(2 / 3, 9);
-  expect((await color(rig.f3)).b).toBeCloseTo(1 / 3, 9);
+  expect(await channel(rig.f4, 'ColorAdd_R')).toBeCloseTo(2 / 3, 9);
+  expect(await channel(rig.f3, 'ColorAdd_B')).toBeCloseTo(1 / 3, 9);
 });
 
 test('Fan into a cue is one undo step', async ({ page }) => {

@@ -63,6 +63,20 @@ const OPEN_WHITE = new Set([
   'ColorAdd_CW',
 ]);
 
+/**
+ * The keys an edit wrote: those of `incoming` that are still there, and those whose value is new
+ * (a color stored as channel values writes other keys than the one it came in under).
+ */
+function changedKeys(
+  before: AttributeValues,
+  after: AttributeValues,
+  incoming: AttributeValues,
+): string[] {
+  const keys = new Set(Object.keys(incoming).filter((key) => key in after));
+  for (const key of Object.keys(after)) if (after[key] !== before[key]) keys.add(key);
+  return [...keys];
+}
+
 /** How long output pushes wait for the next program load after a record (see `deferSync`). */
 const DEFER_MAX_MS = 2000;
 
@@ -307,8 +321,13 @@ export class ProgrammerService {
     const b = this.#buffer(actor);
     for (const [fixtureId, own] of Object.entries(accepted as Record<string, AttributeValues>)) {
       const profileId = compiled.ctx.fixtures.get(fixtureId)?.profileId;
-      b.values[fixtureId] = mergeOver(b.values[fixtureId] ?? {}, own, fixtureId, profileId, lookup);
-      for (const key of Object.keys(own)) b.stamps.set(stampKey(fixtureId, key), ++this.#stamp);
+      const before = b.values[fixtureId] ?? {};
+      const model = compiled.ctx.index.colorModel(fixtureId);
+      const next = mergeOver(before, own, fixtureId, profileId, lookup, model);
+      b.values[fixtureId] = next;
+      for (const key of changedKeys(before, next, own)) {
+        b.stamps.set(stampKey(fixtureId, key), ++this.#stamp);
+      }
     }
     for (const effect of effects) {
       b.effects.set(effect.id, structuredClone(effect));
@@ -369,14 +388,14 @@ export class ProgrammerService {
         next = value;
       }
       const profileId = compiled.ctx.fixtures.get(fixtureId)?.profileId;
-      b.values[fixtureId] = mergeOver(
-        b.values[fixtureId] ?? {},
-        { [key]: next },
-        fixtureId,
-        profileId,
-        lookup,
-      );
-      b.stamps.set(stampKey(fixtureId, key), ++this.#stamp);
+      const before = b.values[fixtureId] ?? {};
+      const own = { [key]: next };
+      const model = compiled.ctx.index.colorModel(fixtureId);
+      const merged = mergeOver(before, own, fixtureId, profileId, lookup, model);
+      b.values[fixtureId] = merged;
+      for (const changed of changedKeys(before, merged, own)) {
+        b.stamps.set(stampKey(fixtureId, changed), ++this.#stamp);
+      }
       applied.push(fixtureId);
     }
     this.#changed(actor, b, false);
