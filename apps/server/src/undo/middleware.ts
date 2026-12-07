@@ -5,6 +5,9 @@ import { diffDocs } from './doc-json.js';
 import type { EntityChange } from './recorder.js';
 import { SYSTEM_HISTORY } from './undo-service.js';
 
+/** How long after its last call an undo group still takes more calls (ms). */
+export const UNDO_GROUP_WINDOW_MS = 10_000;
+
 /** `call.scratch` key under which the call's `ChangeRecorder` is available to middleware. */
 export const CHANGES_SCRATCH_KEY = 'changes';
 
@@ -35,7 +38,11 @@ export function undoMiddleware(): CommandMiddleware<ServerContext> {
         command: call.def.name,
         summary: recorder.summary ?? call.def.title,
         changes: recorder.changes,
-        coalesce: recorder.coalesce,
+        // One gesture's calls share the caller's undo group: they merge into one entry.
+        coalesce: call.ctx.undoGroup
+          ? { key: `group:${call.ctx.undoGroup}`, windowMs: UNDO_GROUP_WINDOW_MS }
+          : recorder.coalesce,
+        ...(call.ctx.undoGroup ? { group: true } : {}),
       });
     },
   };

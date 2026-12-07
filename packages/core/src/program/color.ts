@@ -21,11 +21,12 @@ import type { ChannelDef, ColorIntent, FixtureProfile } from '../schemas/index.j
  *   `whiteBoost`. `w = min(r, g, b)`, subtracted from r/g/b (extraction), so hue and
  *   saturation are preserved and neutral colors move onto the white emitter. Without
  *   `whiteBoost` the white emitters get 0.
- * - **Amber** (`ColorAdd_A`, modelled as RGB (1, 0.5, 0)) is extracted when `r > g`:
- *   `a = min(r, 2g)`. **Lime** (`ColorAdd_L`, modelled as (0.5, 1, 0)) when `g > r`:
- *   `l = min(g, 2r)`. Both apply regardless of `whiteBoost` (they extend gamut rather than
- *   change appearance) and run after white extraction. Best effort: real emitter chromaticity
- *   is not used yet.
+ * - **Amber** (`ColorAdd_A`, modelled as RGB (1, 0.5, 0), or else `ColorAdd_RY`, modelled as
+ *   (1, 0.25, 0)) is extracted when `r > g`: `a = min(r, g / k)` with k its green share.
+ *   **Lime** (`ColorAdd_L`, (0.5, 1, 0), or else `ColorAdd_GY`, (0.6, 1, 0)) when `g > r`:
+ *   `l = min(g, r / k)` with k its red share. Both apply regardless of `whiteBoost` (they
+ *   extend gamut rather than change appearance) and run after white extraction. The models are
+ *   the 2D plan's primaries. Best effort: real emitter chromaticity is not used yet.
  * - **UV** (`ColorAdd_UV`) is output as 0: a color intent has no UV component.
  */
 
@@ -151,6 +152,17 @@ export function buildColorModel(
   return { cells };
 }
 
+/** Amber emitters in order of preference, with the green share of their color (red is 1). */
+const AMBERS: readonly (readonly [string, number])[] = [
+  ['ColorAdd_A', 0.5],
+  ['ColorAdd_RY', 0.25],
+];
+/** Lime emitters in order of preference, with the red share of their color (green is 1). */
+const LIMES: readonly (readonly [string, number])[] = [
+  ['ColorAdd_L', 0.5],
+  ['ColorAdd_GY', 0.6],
+];
+
 function resolveCell(intent: ColorIntent, cell: ColorCellModel, out: Record<string, number>): void {
   let r = clamp01(intent.r);
   let g = clamp01(intent.g);
@@ -167,16 +179,20 @@ function resolveCell(intent: ColorIntent, cell: ColorCellModel, out: Record<stri
     r -= w;
     g -= w;
     b -= w;
-    if (e.has('ColorAdd_A')) {
-      const a = r > g ? Math.min(r, 2 * g) : 0;
-      out[key('ColorAdd_A')] = a;
+    const amber = AMBERS.find(([attribute]) => e.has(attribute));
+    if (amber) {
+      const [attribute, share] = amber;
+      const a = r > g ? Math.min(r, g / share) : 0;
+      out[key(attribute)] = a;
       r -= a;
-      g -= a * 0.5;
+      g -= a * share;
     }
-    if (e.has('ColorAdd_L')) {
-      const l = g > r ? Math.min(g, 2 * r) : 0;
-      out[key('ColorAdd_L')] = l;
-      r -= l * 0.5;
+    const lime = LIMES.find(([attribute]) => e.has(attribute));
+    if (lime) {
+      const [attribute, share] = lime;
+      const l = g > r ? Math.min(g, r / share) : 0;
+      out[key(attribute)] = l;
+      r -= l * share;
       g -= l;
     }
     if (e.has('ColorAdd_R')) out[key('ColorAdd_R')] = clamp01(r);
@@ -222,6 +238,27 @@ export function resolveColor(
   for (const cell of model.cells) {
     if (onlyCell !== undefined && cell.cell !== onlyCell) continue;
     resolveCell(intent, cell, out);
+  }
+  return out;
+}
+
+/**
+ * {@link resolveColor} for storing a color as channel values (SPEC §4.5): additionally every
+ * `ColorAdd_*` emitter of the resolved cells that the color does not use is 0, so the result
+ * replaces the fixture's earlier color completely.
+ */
+export function resolveColorChannels(
+  intent: ColorIntent,
+  model: FixtureColorModel,
+  onlyCell?: number,
+): Record<string, number> {
+  const out = resolveColor(intent, model, onlyCell);
+  for (const cell of model.cells) {
+    if (onlyCell !== undefined && cell.cell !== onlyCell) continue;
+    for (const attribute of cell.emitters) {
+      const key = formatAttributeKey(attribute, cell.cell);
+      if (!(key in out)) out[key] = 0;
+    }
   }
   return out;
 }

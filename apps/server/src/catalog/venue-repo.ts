@@ -1,4 +1,11 @@
-import { BeaconError, newId, venueSchema, venueSettingsSchema } from '@beacon/core';
+import {
+  BeaconError,
+  STAGE_CAPTION_SIZE_M,
+  newId,
+  roomLabelWidth,
+  venueSchema,
+  venueSettingsSchema,
+} from '@beacon/core';
 import type { FixtureValues, HouseLookTarget, Venue, VenueId } from '@beacon/core';
 import type { Database as Db } from 'better-sqlite3';
 import { VENUE_MIGRATIONS } from '../db/migrations.js';
@@ -42,6 +49,11 @@ export interface NewVenue {
   name: string;
   notes?: string | undefined;
   createHouseLook: boolean;
+  /**
+   * The seeded stage captions in the creator's language (the migration that seeds them only
+   * knows the English UPSTAGE / AUDIENCE).
+   */
+  captions?: { upstage: string; audience: string } | undefined;
 }
 
 /** `<dataDir>/venues/<id>.sqlite`, one file per venue. */
@@ -81,6 +93,7 @@ export class VenueRepo extends FileRepo {
        VALUES (?, ?, ?, ?, NULL, ?, ?)`,
     ).run(id, input.name, input.notes ?? null, JSON.stringify(settings), at, at);
     if (input.createHouseLook) createHouseLightsPreset(db);
+    if (input.captions) translateCaptions(db, input.captions);
     return this.require(id);
   }
 
@@ -115,5 +128,22 @@ export class VenueRepo extends FileRepo {
   delete(id: string): void {
     this.require(id);
     this.removeFile(id);
+  }
+}
+
+/** Rename the freshly seeded UPSTAGE / AUDIENCE captions (their width follows the text). */
+function translateCaptions(db: Db, captions: { upstage: string; audience: string }): void {
+  const names: Record<string, string> = { UPSTAGE: captions.upstage, AUDIENCE: captions.audience };
+  const rows = db.prepare('SELECT id, data FROM room_objects').all() as {
+    id: string;
+    data: string;
+  }[];
+  const update = db.prepare('UPDATE room_objects SET data = ? WHERE id = ?');
+  for (const row of rows) {
+    const object = JSON.parse(row.data) as { type?: string; name?: string };
+    const name = object.type === 'label' && object.name ? names[object.name] : undefined;
+    if (!name || name === object.name) continue;
+    const next = { ...object, name, widthM: roomLabelWidth(name, STAGE_CAPTION_SIZE_M) };
+    update.run(JSON.stringify(next), row.id);
   }
 }

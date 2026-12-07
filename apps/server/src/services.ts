@@ -101,10 +101,21 @@ export interface ServerContext extends CommandContext {
    * changes (a published layout). Auto-save counts the call as a change.
    */
   countsAsEdit?: boolean;
+  /**
+   * The caller's undo group (`X-Beacon-Undo-Group`): undoable calls of one gesture that carry
+   * the same group become one undo step, even when they are different commands (a drag that
+   * moves fixtures and the room objects they carry).
+   */
+  undoGroup?: string;
 }
 
 /** Build the context for one command call: reads Show Lock and the open show once, up front. */
-export function createContext(services: Services, actor: Actor, requestId?: string): ServerContext {
+export function createContext(
+  services: Services,
+  actor: Actor,
+  requestId?: string,
+  undoGroup?: string,
+): ServerContext {
   const ctx: ServerContext = {
     actor,
     services,
@@ -113,5 +124,6 @@ export function createContext(services: Services, actor: Actor, requestId?: stri
     showId: services.system.settings.currentShowId,
   };
   if (requestId !== undefined) ctx.requestId = requestId;
+  if (undoGroup !== undefined) ctx.undoGroup = undoGroup;
   return ctx;
 }

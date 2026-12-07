@@ -1,7 +1,7 @@
 import * as Menu from '@radix-ui/react-dropdown-menu';
-import { cuelistDelete, cuelistDuplicate } from '@beacon/core';
+import { cuelistDelete, cuelistDuplicate, cuelistRelease } from '@beacon/core';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { KeyboardEvent } from 'react';
+import type { KeyboardEvent, MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useActiveCue } from '../api/playback.js';
 import { useCuelists, useProgramRun } from '../api/program.js';
@@ -9,8 +9,11 @@ import type { CuelistListItem } from '../api/program.js';
 import { useReviews } from '../api/reviews.js';
 import { useCan } from '../api/session.js';
 import { errorMessage } from '../lib/errors.js';
+import { useClosedCuelists, useCuelistTabRequest } from '../state/closed-cuelists.js';
 import { cueFocus, useCueFocus } from '../state/cue-focus.js';
 import { editTarget, useLiveRequests } from '../state/edit-target.js';
+import { ContextMenu } from '../ui/context-menu.js';
+import type { ContextMenuItem } from '../ui/context-menu.js';
 import { ConfirmDialog } from '../ui/dialog.js';
 import { Button } from '../ui/button.js';
 import { PlusIcon } from '../ui/icons.js';
@@ -20,6 +23,7 @@ import { PlayIcon } from '../ui/program-icons.js';
 import { useToast } from '../ui/toast.js';
 import menu from '../workspace/menu.module.css';
 import { CuelistDialog } from './cuelist-dialog.js';
+import { CuelistMidiDialog } from './cuelist-midi-dialog.js';
 import { CuelistTimecodeDialog } from './cuelist-timecode-dialog.js';
 import { CueSheetView } from './cue-sheet.js';
 import type { Layout } from './cue-sheet.js';
@@ -88,17 +92,19 @@ type DialogState =
   | { kind: 'edit'; cuelist: CuelistListItem }
   | { kind: 'delete'; cuelist: CuelistListItem }
   | { kind: 'timecode'; cuelist: CuelistListItem }
+  | { kind: 'midi'; cuelist: CuelistListItem }
   | { kind: 'import' }
   | null;
 
 interface CuelistTabProps {
   cuelist: CuelistListItem;
   selected: boolean;
-  canEdit: boolean;
   pending: number;
+  /** The tab menu: the ⋮ button of the selected tab, and a right-click on any tab. */
+  menuItems: readonly ContextMenuItem[];
   onSelect: () => void;
   onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => void;
-  onMenu: (action: 'edit' | 'duplicate' | 'timecode' | 'delete') => void;
+  onContextMenu: (event: MouseEvent<HTMLElement>) => void;
 }
 
 /** One tab: the cuelist's name, a green dot (and a thin bar while it fades) when it is running. */
@@ -127,6 +133,7 @@ function CuelistTab(props: CuelistTabProps) {
         title={t('cuelistTabs.tabTitle', { number: cuelist.number })}
         onClick={props.onSelect}
         onKeyDown={props.onKeyDown}
+        onContextMenu={props.onContextMenu}
       >
         {active?.paused ? (
           <span
@@ -158,7 +165,7 @@ function CuelistTab(props: CuelistTabProps) {
           </span>
         ) : null}
       </button>
-      {selected && props.canEdit ? (
+      {selected && props.menuItems.length > 0 ? (
         <Menu.Root>
           <Menu.Trigger asChild>
             <button
@@ -172,19 +179,21 @@ function CuelistTab(props: CuelistTabProps) {
           </Menu.Trigger>
           <Menu.Portal>
             <Menu.Content className={menu.content} align="start" sideOffset={4}>
-              <Menu.Item className={menu.item} onSelect={() => props.onMenu('edit')}>
-                {t('cuelistTabs.optionsEdit')}
-              </Menu.Item>
-              <Menu.Item className={menu.item} onSelect={() => props.onMenu('duplicate')}>
-                {t('cuelistTabs.optionsDuplicate')}
-              </Menu.Item>
-              <Menu.Item className={menu.item} onSelect={() => props.onMenu('timecode')}>
-                {t('cuelistTabs.optionsTimecode')}
-              </Menu.Item>
-              <Menu.Separator className={menu.separator} />
-              <Menu.Item className={menu.item} onSelect={() => props.onMenu('delete')}>
-                {t('cuelistTabs.optionsDelete')}
-              </Menu.Item>
+              {props.menuItems.map((item) => [
+                item.separatorBefore ? (
+                  <Menu.Separator key={`${item.id}-sep`} className={menu.separator} />
+                ) : null,
+                <Menu.Item
+                  key={item.id}
+                  className={menu.item}
+                  disabled={item.disabled === true}
+                  title={item.title}
+                  data-testid={`cuelist-menu-${item.id}`}
+                  onSelect={item.onSelect}
+                >
+                  {item.label}
+                </Menu.Item>,
+              ])}
             </Menu.Content>
           </Menu.Portal>
         </Menu.Root>
@@ -246,6 +255,11 @@ function CuelistTabsPanel(props: PanelProps) {
   const can = useCan();
   const canEdit = can('program.edit');
   const canLive = canEdit && can('programmer.live');
+  const canRun = can('playback.run');
+  const canSurfaces = can('surfaces.configure');
+  const { closed, close } = useClosedCuelists();
+  const tabRequest = useCuelistTabRequest();
+  const [tabMenu, setTabMenu] = useState<{ x: number; y: number; cuelistId: string } | null>(null);
   const toast = useToast();
   const run = useProgramRun();
   const cuelists = useCuelists();
@@ -256,8 +270,11 @@ function CuelistTabsPanel(props: PanelProps) {
   const [busy, setBusy] = useState(false);
   const strip = useRef<HTMLDivElement>(null);
 
-  const lists = cuelists.data;
+  const allLists = cuelists.data;
+  // Closed cuelists have no tab (they still exist and may still be playing).
+  const lists = useMemo(() => allLists?.filter((l) => !closed.includes(l.id)), [allLists, closed]);
   const ids = useMemo<string[]>(() => (lists ?? []).map((l) => l.id), [lists]);
+  const allIds = useMemo<string[]>(() => (allLists ?? []).map((l) => l.id), [allLists]);
 
   // The tab that is shown: the chosen one when it still exists, else the focused cuelist, the
   // first cuelist, or Live.
@@ -279,8 +296,19 @@ function CuelistTabsPanel(props: PanelProps) {
 
   // Forget a focused cuelist that is gone.
   useEffect(() => {
-    if (lists) cueFocus.retainCuelists(new Set(ids));
-  }, [lists, ids]);
+    if (allLists) cueFocus.retainCuelists(new Set(allIds));
+  }, [allLists, allIds]);
+
+  // File > Open cuelist… and File > New cuelist… bring a tab to the front.
+  const seenTabRequest = useRef(tabRequest);
+  useEffect(() => {
+    if (!tabRequest || tabRequest === seenTabRequest.current) return;
+    if (!ids.includes(tabRequest.cuelistId)) return;
+    seenTabRequest.current = tabRequest;
+    chooseTab(tabRequest.cuelistId);
+    cueFocus.focusCuelist(tabRequest.cuelistId);
+    // chooseTab only writes state and the panel parameters.
+  }, [tabRequest, ids]);
 
   // A cuelist focused elsewhere (a GO in the Playback panel, a cue picked in another panel)
   // brings its tab to the front, unless the user is on Live.
@@ -359,13 +387,67 @@ function CuelistTabsPanel(props: PanelProps) {
       toast.push({ kind: 'success', message: t('cuelists.deleted', { name: cuelist.name }) });
     });
 
-  const onMenu = (
-    cuelist: CuelistListItem,
-    action: 'edit' | 'duplicate' | 'timecode' | 'delete',
-  ) => {
-    if (action === 'duplicate') void duplicate(cuelist);
-    else setDialog({ kind: action, cuelist });
+  const releaseList = (cuelist: CuelistListItem) =>
+    guarded(async () => {
+      await run(cuelistRelease, { cuelistId: cuelist.id });
+    });
+
+  /** The tab menu of a cuelist (the ⋮ button and a right-click on the tab). */
+  const menuItemsOf = (cuelist: CuelistListItem): ContextMenuItem[] => {
+    const items: ContextMenuItem[] = [];
+    if (canEdit) {
+      items.push(
+        {
+          id: 'edit',
+          label: t('cuelistTabs.optionsEdit'),
+          onSelect: () => setDialog({ kind: 'edit', cuelist }),
+        },
+        {
+          id: 'duplicate',
+          label: t('cuelistTabs.optionsDuplicate'),
+          onSelect: () => void duplicate(cuelist),
+        },
+        {
+          id: 'timecode',
+          label: t('cuelistTabs.optionsTimecode'),
+          onSelect: () => setDialog({ kind: 'timecode', cuelist }),
+        },
+      );
+    }
+    if (canSurfaces) {
+      items.push({
+        id: 'midi',
+        label: t('cuelistTabs.optionsMidi'),
+        onSelect: () => setDialog({ kind: 'midi', cuelist }),
+      });
+    }
+    if (canRun) {
+      items.push({
+        id: 'release',
+        label: t('cuelistTabs.optionsRelease'),
+        title: t('cuelistTabs.optionsReleaseTitle'),
+        separatorBefore: items.length > 0,
+        onSelect: () => void releaseList(cuelist),
+      });
+    }
+    items.push({
+      id: 'close',
+      label: t('cuelistTabs.optionsClose'),
+      title: t('cuelistTabs.optionsCloseTitle'),
+      separatorBefore: items.length > 0 && !canRun,
+      onSelect: () => close(cuelist.id),
+    });
+    if (canEdit) {
+      items.push({
+        id: 'delete',
+        label: t('cuelistTabs.optionsDelete'),
+        separatorBefore: true,
+        onSelect: () => setDialog({ kind: 'delete', cuelist }),
+      });
+    }
+    return items;
   };
+  const menuList = tabMenu ? (lists?.find((l) => l.id === tabMenu.cuelistId) ?? null) : null;
 
   let body;
   if (cuelists.isError) {
@@ -386,6 +468,12 @@ function CuelistTabsPanel(props: PanelProps) {
         layout={layout}
         onLayout={chooseLayout}
       />
+    );
+  } else if ((allLists?.length ?? 0) > 0) {
+    body = (
+      <div className={panel.empty}>
+        <p>{t('cuelistTabs.allClosed')}</p>
+      </div>
     );
   } else {
     body = (
@@ -421,11 +509,14 @@ function CuelistTabsPanel(props: PanelProps) {
             key={cuelist.id}
             cuelist={cuelist}
             selected={selected === cuelist.id}
-            canEdit={canEdit}
             pending={(reviews.data ?? []).filter((r) => r.cuelistId === cuelist.id).length}
+            menuItems={menuItemsOf(cuelist)}
             onSelect={() => select(cuelist.id)}
             onKeyDown={onTabKeyDown}
-            onMenu={(action) => onMenu(cuelist, action)}
+            onContextMenu={(event) => {
+              event.preventDefault();
+              setTabMenu({ x: event.clientX, y: event.clientY, cuelistId: cuelist.id });
+            }}
           />
         ))}
         {canEdit ? (
@@ -464,7 +555,22 @@ function CuelistTabsPanel(props: PanelProps) {
       >
         {body}
       </div>
+      {tabMenu && menuList ? (
+        <ContextMenu
+          x={tabMenu.x}
+          y={tabMenu.y}
+          label={t('cuelistTabs.options', { name: menuList.name })}
+          items={menuItemsOf(menuList)}
+          onClose={() => setTabMenu(null)}
+        />
+      ) : null}
 
+      {canSurfaces ? (
+        <CuelistMidiDialog
+          cuelist={dialog?.kind === 'midi' ? dialog.cuelist : null}
+          onClose={() => setDialog(null)}
+        />
+      ) : null}
       {canEdit ? (
         <>
           <CuelistDialog

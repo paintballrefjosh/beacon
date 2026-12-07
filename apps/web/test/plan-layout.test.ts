@@ -1,3 +1,4 @@
+import { planGesture } from '../src/lib/plan/undo-group.js';
 import { roomObjectSchema } from '@beacon/core';
 import type { RoomObject, RoomObjectInput } from '@beacon/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -34,8 +35,11 @@ function rig(options: { layout: boolean; objects?: RoomObjectInput[] }) {
   const roomMoves: RoomMove[][] = [];
   const blocked = vi.fn();
   const settings = { gridM: 0.5, snap: true, canEdit: options.layout, tool: 'box' as const };
+  /** The undo group each sent command carried (fixture moves and room moves). */
+  const groups: (string | undefined)[] = [];
   const sender = new MoveSender((moves) => {
     sent.push(moves);
+    groups.push(planGesture.options().undoGroup);
     return Promise.resolve();
   });
   const editor = new RoomEditor({
@@ -67,6 +71,7 @@ function rig(options: { layout: boolean; objects?: RoomObjectInput[] }) {
         ),
       move: (moves) => {
         roomMoves.push(moves);
+        groups.push(planGesture.options().undoGroup);
         return Promise.resolve();
       },
       update: () => Promise.resolve(),
@@ -126,6 +131,7 @@ function rig(options: { layout: boolean; objects?: RoomObjectInput[] }) {
     roomSelection,
     sent,
     roomMoves,
+    groups,
     blocked,
     at,
     down,
@@ -273,6 +279,20 @@ describe('Edit layout', () => {
     expect(moved.find((m) => m.id === 'a')?.position).toEqual({ x: 0, y: 3 });
     expect(moved.find((m) => m.id === 'b')?.position).toEqual({ x: 2, y: 3 });
     expect(moved.some((m) => m.id === 'c')).toBe(false);
+  });
+
+  it('sends the fixtures and the room objects of one drag in one undo group', async () => {
+    const r = rig({ layout: true });
+    await r.drag([0, 3], [7, 1]);
+    r.groups.length = 0;
+    await r.drag([6, 2], [5, 3]);
+    expect(r.groups.length).toBeGreaterThanOrEqual(2);
+    expect(r.groups[0]).toMatch(/^plan-/);
+    expect(new Set(r.groups).size).toBe(1);
+    // The gesture is over: a later command carries no group.
+    expect(planGesture.options()).toEqual({});
+    await r.drag([5, 3], [6, 2]);
+    expect(r.groups.at(-1)).not.toBe(r.groups[0]);
   });
 
   it('a click on one of several selected things collapses to it, across both kinds', async () => {

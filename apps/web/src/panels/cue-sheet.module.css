@@ -20,7 +20,7 @@
     scrollbar-width: thin;
   }
 
-  .root > [role='toolbar'] > * {
+  .root > [role='toolbar'] > *:not(.spacer) {
     flex: none;
   }
 
@@ -97,6 +97,11 @@
   min-width: 76px;
   font-weight: 800;
   letter-spacing: 0.04em;
+}
+
+/* Pushes Undo/Redo and the layout buttons to the right end of the toolbar, also when it is short. */
+.spacer {
+  flex: 1 0 0;
 }
 
 .divider {

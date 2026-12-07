@@ -129,6 +129,9 @@ describe('labels and unplaced', () => {
     expect(labelFor(f, 'number')).toBe('101');
     expect(labelFor(f, 'name')).toBe('Front Wash');
     expect(labelFor(f, 'both')).toBe('101 Front Wash');
+    expect(labelFor(f, 'none')).toBe('');
+    expect(labelFor(f, 'number', 0.804)).toBe('101 80%');
+    expect(labelFor(f, 'none', 1)).toBe('100%');
   });
 
   it('treats an all-zero position as unplaced', () => {

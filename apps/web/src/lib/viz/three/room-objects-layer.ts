@@ -2,7 +2,10 @@ import { roomObjectCorners } from '@beacon/core';
 import type { RoomObject } from '@beacon/core';
 import {
   DoubleSide,
+  EdgesGeometry,
   Group,
+  LineBasicMaterial,
+  LineSegments,
   Mesh,
   MeshStandardMaterial,
   PlaneGeometry,
@@ -19,6 +22,8 @@ import type { ShapeSlot } from './room-shapes.js';
 /** Height of a name above the top of its object, and the text height, meters. */
 const LABEL_LIFT = 0.28;
 const LABEL_HEIGHT = 0.3;
+/** The outline of a stage deck: its edges stay visible against a dark floor and background. */
+const STAGE_EDGE_COLOR = '#8796a6';
 
 /** The venue's floor setting as the stage objects see it (`venueSceneSchema.floor`). */
 export interface DeckFloor {
@@ -210,6 +215,15 @@ export class RoomObjectsLayer implements SceneLayer {
     for (const [slot, geometry] of Object.entries(parts) as [ShapeSlot, BufferGeometry][]) {
       entry.geometries.push(geometry);
       group.add(new Mesh(geometry, this.#material(slot, object)));
+      if (object.type === 'stage' && slot === 'main') {
+        const edges = new EdgesGeometry(geometry, 30);
+        const material = new LineBasicMaterial({ color: STAGE_EDGE_COLOR });
+        entry.geometries.push(edges);
+        entry.disposables.push(material);
+        const outline = new LineSegments(edges, material);
+        outline.name = 'stage-outline';
+        group.add(outline);
+      }
     }
 
     const top = Math.max(object.heightM, object.type === 'person' ? 1.75 : 0.3);

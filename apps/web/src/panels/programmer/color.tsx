@@ -3,15 +3,16 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   COLOR_SWATCHES,
+  followHsv,
   hsvToRgb,
   intentFromSrgb,
   parseHex,
   rgbToHex,
   rgbToHsv,
-  srgbOfIntent,
 } from '../../lib/color-math.js';
-import type { Hsv } from '../../lib/color-math.js';
-import { programmedValues } from '../../lib/programmer-model.js';
+import type { Hsv, Rgb } from '../../lib/color-math.js';
+import { useHeldColor } from '../../api/held-color.js';
+import { heldColorAttributes, programmedValues } from '../../lib/programmer-model.js';
 import { useThrottledSender } from '../../lib/use-live-value.js';
 import { Button } from '../../ui/button.js';
 import controls from '../../ui/controls.module.css';
@@ -51,23 +52,24 @@ export function ColorSection(props: SectionProps) {
   const { t } = useTranslation();
   const color = layout.color;
   const ids = color?.fixtureIds ?? [];
-  const held = programmedValues(values, ids, COLOR_ATTRIBUTES);
-  const active = held.length > 0;
-  const programmed = held.find((v) => v.kind === 'color');
-  const programmedKey = programmed?.kind === 'color' ? JSON.stringify(programmed.color) : null;
+  const heldAttributes = heldColorAttributes(values, ids);
+  const held = programmedValues(values, ids, heldAttributes);
+  const active = heldAttributes.length > 0;
+  const shown = useHeldColor(values, ids);
 
   const [hsv, setHsv] = useState<Hsv>({ h: 30, s: 0, v: 1 });
   const [boost, setBoost] = useState(false);
   const lastEdit = useRef(0);
   const [hex, setHex] = useState('');
 
-  // Follow a color programmed elsewhere (another window, a preset) unless we are editing.
+  // Follow the color the fixtures hold (set elsewhere, a preset, another cue) unless we are
+  // editing.
   useEffect(() => {
-    if (programmed?.kind !== 'color' || Date.now() - lastEdit.current < OWN_EDIT_MS) return;
-    setHsv(rgbToHsv(srgbOfIntent(programmed.color)));
-    setBoost(programmed.color.whiteBoost);
-    // `programmedKey` is the programmed color's identity.
-  }, [programmedKey]);
+    if (!shown.rgb || Date.now() - lastEdit.current < OWN_EDIT_MS) return;
+    setHsv((was) => followHsv(was, shown.rgb as Rgb));
+    setBoost(shown.boost);
+    // `shown.key` is the held color's identity.
+  }, [shown.key]);
 
   const rgb = hsvToRgb(hsv);
   const hexText = hex !== '' ? hex : rgbToHex(rgb);
@@ -121,7 +123,7 @@ export function ColorSection(props: SectionProps) {
       title={t('programmer.color')}
       active={active}
       testId="color"
-      onRelease={() => release(COLOR_ATTRIBUTES, ids)}
+      onRelease={() => release(heldAttributes.length > 0 ? heldAttributes : COLOR_ATTRIBUTES, ids)}
     >
       {showPicker ? (
         <div className={styles.colorLayout}>

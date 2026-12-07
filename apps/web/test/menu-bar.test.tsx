@@ -30,19 +30,19 @@ const idsOf = (role: Role, layoutLocked = false) => {
 
 describe('menu model: what each role is offered', () => {
   it('gives an Operator no Setup or Admin menu', () => {
-    expect(idsOf('operator').map((menu) => menu.id)).toEqual(['view', 'help']);
+    expect(idsOf('operator').map((menu) => menu.id)).toEqual(['file', 'view', 'help']);
   });
 
   it('gives a Programmer the setup screens its permissions allow, and no Admin menu', () => {
     const menus = idsOf('programmer');
-    expect(menus.map((menu) => menu.id)).toEqual(['setup', 'view', 'help']);
-    expect(menus[0]?.entries).toEqual(['surfaces', 'propresenter', 'integrations']);
+    expect(menus.map((menu) => menu.id)).toEqual(['file', 'setup', 'view', 'help']);
+    expect(menus[1]?.entries).toEqual(['surfaces', 'propresenter', 'integrations']);
   });
 
   it('gives an Admin every section, grouped Setup and Admin', () => {
     const menus = idsOf('admin');
-    expect(menus.map((menu) => menu.id)).toEqual(['setup', 'admin', 'view', 'help']);
-    expect(menus[0]?.entries).toEqual([
+    expect(menus.map((menu) => menu.id)).toEqual(['file', 'setup', 'admin', 'view', 'help']);
+    expect(menus[1]?.entries).toEqual([
       'outputSettings',
       'artnetDevices',
       'surfaces',
@@ -50,11 +50,35 @@ describe('menu model: what each role is offered', () => {
       'integrations',
       'adminSettings',
     ]);
-    expect(menus[1]?.entries).toEqual(['adminUsers', 'adminRoles', 'adminTokens', 'adminAudit']);
+    expect(menus[2]?.entries).toEqual(['adminUsers', 'adminRoles', 'adminTokens', 'adminAudit']);
+  });
+
+  it('offers the File menu by role, and Save, Export and cuelists only with a show open', () => {
+    const file = (role: Role, showOpen = true) => {
+      const { actor } = makeMe(role);
+      const menus = buildMenus({
+        can: (permission) => actorCan(actor, permission),
+        layoutLocked: false,
+        showOpen,
+      });
+      const menu = menus.find((entry) => entry.id === 'file');
+      return menu?.entries.flatMap((entry) => (entry.kind === 'action' ? [entry.id] : [])) ?? [];
+    };
+    expect(file('admin')).toEqual([
+      'newShow',
+      'openShow',
+      'save',
+      'saveAs',
+      'export',
+      'newCuelist',
+      'openCuelist',
+    ]);
+    expect(file('admin', false)).toEqual(['newShow', 'openShow']);
+    expect(file('programmer')).toEqual(['openShow', 'save', 'newCuelist', 'openCuelist']);
   });
 
   it('leaves out the settings menus when an administrator locked the layout', () => {
-    expect(idsOf('admin', true).map((menu) => menu.id)).toEqual(['view', 'help']);
+    expect(idsOf('admin', true).map((menu) => menu.id)).toEqual(['file', 'view', 'help']);
   });
 
   it('hides a menu whose every item needs a permission the user lacks', () => {
@@ -106,10 +130,10 @@ describe('menu bar', () => {
     renderProgram(<Bar />, { program: new FakeProgram() });
     const bar = await screen.findByRole('menubar', { name: 'Main menu' });
     const titles = within(bar).getAllByRole('menuitem');
-    expect(titles.map((el) => el.textContent)).toEqual(['Setup', 'Admin', 'View', 'Help']);
+    expect(titles.map((el) => el.textContent)).toEqual(['File', 'Setup', 'Admin', 'View', 'Help']);
     for (const el of titles) expect(el).toHaveAttribute('aria-haspopup', 'menu');
     // Only the active title is in the tab order.
-    expect(titles.map((el) => el.tabIndex)).toEqual([0, -1, -1, -1]);
+    expect(titles.map((el) => el.tabIndex)).toEqual([0, -1, -1, -1, -1]);
 
     await user.click(title('Setup'));
     const menu = await screen.findByRole('menu');
@@ -133,19 +157,19 @@ describe('menu bar', () => {
     await screen.findByRole('menubar');
     await user.tab(); // "before"
     await user.tab();
-    expect(title('Setup')).toHaveFocus();
+    expect(title('File')).toHaveFocus();
     await user.keyboard('{ArrowRight}');
-    expect(title('Admin')).toHaveFocus();
-    expect(title('Admin').tabIndex).toBe(0);
-    expect(title('Setup').tabIndex).toBe(-1);
+    expect(title('Setup')).toHaveFocus();
+    expect(title('Setup').tabIndex).toBe(0);
+    expect(title('File').tabIndex).toBe(-1);
     await user.keyboard('{End}');
     expect(title('Help')).toHaveFocus();
     await user.keyboard('{ArrowRight}'); // wraps
-    expect(title('Setup')).toHaveFocus();
+    expect(title('File')).toHaveFocus();
     await user.keyboard('{ArrowLeft}');
     expect(title('Help')).toHaveFocus();
     await user.keyboard('{Home}');
-    expect(title('Setup')).toHaveFocus();
+    expect(title('File')).toHaveFocus();
     expect(screen.queryByRole('menu')).toBeNull();
   });
 
@@ -275,7 +299,7 @@ describe('menu bar', () => {
       within(bar)
         .getAllByRole('menuitem')
         .map((el) => el.textContent),
-    ).toEqual(['View', 'Help']);
+    ).toEqual(['File', 'View', 'Help']);
   });
 
   it('has no Setup or Admin menu for a locked layout, even for an Admin', async () => {
@@ -285,6 +309,6 @@ describe('menu bar', () => {
       within(bar)
         .getAllByRole('menuitem')
         .map((el) => el.textContent),
-    ).toEqual(['View', 'Help']);
+    ).toEqual(['File', 'View', 'Help']);
   });
 });

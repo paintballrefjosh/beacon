@@ -95,14 +95,31 @@ describe('Presets panel', () => {
   it('applies a tapped preset to the selected fixtures by reference', async () => {
     const user = userEvent.setup();
     const program = setup();
-    fixtureSelection.set(['fx-a', 'fx-b']);
+    fixtureSelection.set([f, 'fx-b']);
     renderProgram(<PresetsPanel {...panelProps} />, { program });
     await user.click(await screen.findByRole('button', { name: /Full/ }));
     await waitFor(() => expect(program.callsOf('programmer.applyPreset')).toHaveLength(1));
     expect(program.callsOf('programmer.applyPreset')[0]?.input).toEqual({
       presetId: program.presets[0]?.id,
-      fixtureIds: ['fx-a', 'fx-b'],
+      fixtureIds: [f, 'fx-b'],
     });
+  });
+
+  it('dims a preset with no values for the selected fixtures and does not apply it', async () => {
+    const user = userEvent.setup();
+    const program = setup();
+    fixtureSelection.set(['fx-a']);
+    renderProgram(<PresetsPanel {...panelProps} />, { program });
+    const full = await screen.findByRole('button', { name: /Full/ });
+    expect(full).toHaveAttribute('aria-disabled', 'true');
+    expect(full).toHaveAttribute('title', 'No values for the selected fixtures.');
+    await user.click(full);
+    await user.pointer({ keys: '[MouseRight]', target: full });
+    expect(await screen.findByRole('menuitem', { name: /^Apply/ })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    );
+    expect(program.callsOf('programmer.applyPreset')).toHaveLength(0);
   });
 
   it('asks for a selection instead of applying to nothing', async () => {
@@ -136,7 +153,8 @@ describe('Presets panel', () => {
       families: ['Color'],
       name: 'Sunset',
       merge: false,
-      global: false,
+      // Colors are recorded per fixture type by default.
+      global: true,
     });
   });
 

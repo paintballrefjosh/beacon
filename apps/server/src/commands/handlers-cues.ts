@@ -301,7 +301,8 @@ function setCueValues(
       continue;
     }
     const profileId = compiled.ctx.fixtures.get(fixtureId)?.profileId;
-    const next = mergeOver(released, accepted, fixtureId, profileId, lookup);
+    const model = compiled.ctx.index.colorModel(fixtureId);
+    const next = mergeOver(released, accepted, fixtureId, profileId, lookup, model);
     if (Object.keys(next).length > 0) values[fixtureId] = next;
     else delete values[fixtureId];
     applied.push(fixtureId);
@@ -460,7 +461,15 @@ export function registerCueHandlers(registry: CommandRegistry<ServerContext>): v
           accepted as Record<string, AttributeValues>,
         )) {
           const profileId = compiled.ctx.fixtures.get(fixtureId)?.profileId;
-          values[fixtureId] = mergeOver(values[fixtureId] ?? {}, own, fixtureId, profileId, lookup);
+          const model = compiled.ctx.index.colorModel(fixtureId);
+          values[fixtureId] = mergeOver(
+            values[fixtureId] ?? {},
+            own,
+            fixtureId,
+            profileId,
+            lookup,
+            model,
+          );
         }
         const merged = mergeEffectsById(current.effects, effects);
         return s.putCue(cueRecordSchema.parse({ ...current, values, effects: merged }), current);

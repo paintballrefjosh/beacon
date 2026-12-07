@@ -27,6 +27,8 @@ import {
   useProfiles,
   useRoomObjects,
 } from '../api/rig-queries.js';
+import { isTextEntry, useProgramHistory } from '../api/history.js';
+import { planGesture } from '../lib/plan/undo-group.js';
 import { useHistory } from '../api/rig.js';
 import { useGroupIcons } from '../api/group-icons.js';
 import { useGroups } from '../api/program.js';
@@ -47,6 +49,7 @@ import { queryKeys } from '../lib/changes.js';
 import { groupFixtures } from '../lib/groups.js';
 import type { PlanIconItem } from '../lib/plan/icons.js';
 import { stageArea } from '../lib/plan/framing.js';
+import { useEditTargetState } from '../state/edit-target.js';
 import { roomClipboard } from '../state/room-clipboard.js';
 import { labelWidth } from '../lib/plan/room-geometry.js';
 import { fixtureSelection, useFixtureSelection } from '../state/selection.js';
@@ -125,6 +128,8 @@ function Plan2dPanel() {
   const [iconSelection, setIconSelection] = useState<string[]>([]);
   const [iconMenu, setIconMenu] = useState<{ x: number; y: number; id: string } | null>(null);
   const layoutActive = layoutMode && hasEdit;
+  const editTargetKind = useEditTargetState().kind;
+  const programHistory = useProgramHistory();
   // Losing the right to edit leaves Edit layout.
   useEffect(() => {
     if (!hasEdit) setLayoutMode(false);
@@ -165,7 +170,7 @@ function Plan2dPanel() {
 
   const send = useCallback(
     async (moves: MoveEntry[]) => {
-      await client.command(fixtureMove, { moves });
+      await client.command(fixtureMove, { moves }, planGesture.options());
       // Do not wait for the show.changes echo: the cache already shows what the server saved.
       queryClient.setQueryData(rigKeys.fixtures, (current: typeof all) =>
         current ? applyMovesToFixtures(current, moves) : current,
@@ -250,9 +255,11 @@ function Plan2dPanel() {
   const iconCommands = useMemo<IconCommands>(
     () => ({
       move: async (moves) => {
-        await client.command(groupIconMove, {
-          moves: moves.map((m) => ({ groupId: m.id, x: m.x, y: m.y })),
-        });
+        await client.command(
+          groupIconMove,
+          { moves: moves.map((m) => ({ groupId: m.id, x: m.x, y: m.y })) },
+          planGesture.options(),
+        );
         const byId = new Map(moves.map((m) => [m.id, m]));
         queryClient.setQueryData<Group[]>(queryKeys.groups, (list) =>
           list?.map((g) => {
@@ -311,7 +318,7 @@ function Plan2dPanel() {
         return objects;
       },
       move: async (moves) => {
-        await client.command(roomMove, { moves: moves });
+        await client.command(roomMove, { moves: moves }, planGesture.options());
         const byId = new Map(moves.map((m) => [m.id, m]));
         setRoom((list) =>
           list.map((o) => {
@@ -396,15 +403,13 @@ function Plan2dPanel() {
     run().catch(onRoomError);
   };
   const onRoomKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
-    const target = event.target;
-    if (
-      !layoutActive ||
-      target instanceof HTMLInputElement ||
-      target instanceof HTMLTextAreaElement ||
-      target instanceof HTMLSelectElement
-    ) {
+    // Outside Edit layout the plan edits values: Ctrl+Z undoes a change to the cue being edited
+    // (Live values are not on the undo history).
+    if (!layoutActive) {
+      if (editTargetKind === 'cue') programHistory.onKeyDown(event);
       return;
     }
+    if (isTextEntry(event.target)) return;
     if ((event.ctrlKey || event.metaKey) && !event.altKey) {
       const key = event.key.toLowerCase();
       if (key === 'z' || key === 'y') {

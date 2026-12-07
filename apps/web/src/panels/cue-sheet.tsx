@@ -408,6 +408,16 @@ export function CueSheetView(props: CueSheetViewProps) {
 
   // The strip follows the running cue: bring its card into view whenever the cue changes.
   const liveCueId = active?.cueId ?? null;
+  // The selection follows playback (SPEC §10.2): when the selected cue was the running one, the
+  // next running cue becomes the selection. A later cue that is selected stays selected until it
+  // runs, and follows from then on; selecting another cue stops the following.
+  const previousLive = useRef(liveCueId);
+  useEffect(() => {
+    const before = previousLive.current;
+    previousLive.current = liveCueId;
+    if (!before || !liveCueId || before === liveCueId || !cueById.has(liveCueId)) return;
+    if (selection.length === 1 && selection[0] === before) selectRows([liveCueId]);
+  }, [liveCueId]);
   useEffect(() => {
     if (layout === 'horizontal' && liveCueId) {
       ensureVisible(liveCueId, { inline: 'center', behavior: 'smooth' });
@@ -1268,11 +1278,10 @@ export function CueSheetView(props: CueSheetViewProps) {
               <ListIcon size={16} />
               {t('cueSheet.renumber')}
             </Button>
-            <span className={styles.divider} aria-hidden="true" />
-            <HistoryButtons history={history} />
           </>
         ) : null}
-        <span className={panel.spacer} />
+        <span className={`${panel.spacer} ${styles.spacer}`} />
+        {canEdit && ready ? <HistoryButtons history={history} /> : null}
         {ready ? (
           <div className={styles.layoutToggle} role="group" aria-label={t('cueSheet.layout.label')}>
             {(['vertical', 'horizontal'] as const).map((choice) => (

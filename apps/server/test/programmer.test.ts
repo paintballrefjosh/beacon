@@ -137,6 +137,15 @@ describe('programmer (live)', () => {
     await h.ok('programmer.setColor', { color: { r: 1, g: 0, b: 0 } });
     expect(dmx(0, 1)).toBe(255);
     expect(dmx(0, 2)).toBe(0);
+    // Stored as the fixture's channel values, not as a color (SPEC §4.5).
+    const colored = await buffer(h);
+    expect(colored.values[ids[0] as never]).toMatchObject({
+      Dimmer: raw(0.5),
+      ColorAdd_R: raw(1),
+      ColorAdd_G: raw(0),
+      ColorAdd_B: raw(0),
+    });
+    expect(colored.values[ids[0] as never]).not.toHaveProperty('Color');
 
     // Relative changes add to the current value.
     await h.ok('programmer.setAttribute', {
@@ -205,6 +214,15 @@ describe('programmer (live)', () => {
     expect((await buffer(h)).values[ids[0] as never]).toEqual({
       Preset_Color: { kind: 'preset', presetId: red.id },
     });
+
+    // Updating the preset changes Live wherever it was applied.
+    await h.ok('preset.update', {
+      presetId: red.id,
+      values: { byFixture: { set: { [ids[0] as string]: { ColorAdd_R: raw(0.5) } } } },
+    });
+    h.server.services.program.ensureFresh();
+    await new Promise((r) => setTimeout(r, 50));
+    expect(dmx(0, 1)).toBe(128);
   });
 });
 

@@ -852,6 +852,10 @@
         "person": "Person",
         "label": "Label"
       },
+      "caption": {
+        "upstage": "UPSTAGE",
+        "audience": "AUDIENCE"
+      },
       "panel": {
         "title": "Room objects",
         "count_one": "{{count}} object",
@@ -966,10 +970,15 @@
       "grid": "Grid (m)",
       "snap": "Snap to grid while dragging (hold Alt to bypass)",
       "labels": "Fixture labels",
-      "labelMode": {
+      "labelValue": {
         "number": "Fixture number",
         "name": "Name",
-        "both": "Number and name"
+        "intensity": "Intensity"
+      },
+      "labelVisibility": "Show labels",
+      "labelShow": {
+        "always": "Always",
+        "focus": "Only on hovered or selected fixtures"
       },
       "background": "Background image",
       "uploadImage": "Upload image",
@@ -1308,6 +1317,7 @@
     "deletedUnlinked": "Deleted preset {{name}}. Unlinked {{entries}} values in {{cues}} cues ({{lists}} cuelists).",
     "deletedDangling": "Deleted preset {{name}}. {{cues}} cues in {{lists}} cuelists still point at it.",
     "selectFirst": "Select fixtures first, then apply the preset.",
+    "noValues": "No values for the selected fixtures.",
     "applied": "Applied {{name}}",
     "uncategorized": "Other",
     "addCategory": "Add category",
@@ -1491,6 +1501,12 @@
     "optionsDuplicate": "Duplicate",
     "optionsTimecode": "Timecode…",
     "optionsDelete": "Delete…",
+    "optionsRelease": "Release",
+    "optionsReleaseTitle": "Stop this cuelist and fade its lights out",
+    "optionsMidi": "MIDI controls…",
+    "optionsClose": "Close tab",
+    "optionsCloseTitle": "Hide this tab on this computer. The cuelist is kept and keeps playing; reopen it from File > Open cuelist…",
+    "allClosed": "Every cuelist tab is closed. Reopen one from File > Open cuelist….",
     "empty": "No cuelists yet. Add one with the + tab, then add cues to it.",
     "emptyView": "There are no cuelists in this show yet.",
     "paused": "Paused"
@@ -4093,8 +4109,45 @@
     "patchFixture": "Patch fixture",
     "patchFixtureHint": "Open Add fixtures with this type and mode filled in"
   },
+  "cuelistMidi": {
+    "title": "MIDI controls for {{name}}",
+    "intro": "Pick a control, press Learn, then press or move the control on your device. Controls are saved by cuelist number ({{number}}) and also appear on the Consoles page.",
+    "surface": "Device",
+    "offline": "not connected",
+    "noSurfaces": "No MIDI or OSC devices are set up yet. Add one on the Consoles page.",
+    "notMapped": "Not mapped",
+    "learn": "Learn {{control}}",
+    "remove": "Remove {{control}}",
+    "row": {
+      "go": "GO",
+      "back": "Back",
+      "release": "Release",
+      "cuelistMaster": "Master"
+    }
+  },
+  "fileMenu": {
+    "newShow": "New show…",
+    "openShow": "Open show…",
+    "save": "Save snapshot…",
+    "saveAs": "Save As…",
+    "export": "Export show",
+    "newCuelist": "New cuelist…",
+    "openCuelist": "Open cuelist…",
+    "saveTitle": "Save a snapshot of {{name}}",
+    "saveConfirm": "Save snapshot",
+    "saveAsTitle": "Save As a new show",
+    "saveAsName": "Name of the new show",
+    "saveAsConfirm": "Save and open",
+    "openShowTitle": "Open show",
+    "noShows": "There are no shows yet.",
+    "openCuelistTitle": "Open cuelist",
+    "openCuelistHint": "Pick a cuelist to show its tab in the Cuelists panel. Closed tabs are hidden on this computer only.",
+    "closedTab": "Tab closed",
+    "openTab": "Tab open"
+  },
   "menuBar": {
     "label": "Main menu",
+    "file": "File",
     "setup": "Setup",
     "admin": "Admin",
     "view": "View",

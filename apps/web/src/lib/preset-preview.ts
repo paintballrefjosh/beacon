@@ -194,3 +194,58 @@ export function splitSwatchBackground(colors: readonly string[]): string {
   const stops = colors.map((c, i) => `${c} ${i * step}% ${(i + 1) * step}%`);
   return `linear-gradient(90deg, ${stops.join(', ')})`;
 }
+
+const isColorKey = (key: string): boolean =>
+  attributeCategory(parseAttributeKey(key).attribute) === 'Color';
+
+/**
+ * The color one fixture's held values make, as `#rrggbb` (the color picker's readback, SPEC
+ * §4.5), or `null` when they hold no color. Colors are stored as channel values, so this mixes
+ * them like a preset tile does; the color values of a preset the fixture references come first
+ * and the fixture's own color values lay over them (as in playback).
+ */
+export function heldColor(
+  values: AttributeValues | undefined,
+  fixture: Fixture | undefined,
+  profiles: ReadonlyMap<string, FixtureProfile>,
+  presets: ReadonlyMap<string, Pick<Preset, 'values'>>,
+): string | null {
+  if (!values) return null;
+  const merged: AttributeValues = {};
+  for (const value of Object.values(values)) {
+    if (value.kind !== 'preset') continue;
+    const preset = presets.get(value.presetId);
+    const own =
+      (fixture && preset?.values.byFixture[fixture.id]) ??
+      (fixture && preset?.values.byProfile[fixture.profileId]);
+    for (const [key, v] of Object.entries(own ?? {})) {
+      if (v.kind !== 'preset' && isColorKey(key)) merged[key] = v;
+    }
+  }
+  for (const [key, value] of Object.entries(values)) {
+    if (value.kind !== 'preset' && isColorKey(key)) merged[key] = value;
+  }
+  if (Object.keys(merged).length === 0) return null;
+  const profile = fixture ? profiles.get(fixture.profileId) : undefined;
+  const mode = profile?.modes.find((m) => m.id === fixture?.modeId);
+  return sourceColor({ values: merged, profile, mode, order: 0 });
+}
+
+/**
+ * Whether a preset has values for at least one of the fixtures (their own, or their type's), so
+ * applying it would change something (SPEC §4.6). With no fixtures, every preset fits, and so
+ * does one with effects.
+ */
+export function presetFits(
+  preset: Pick<Preset, 'values' | 'effects'>,
+  fixtureIds: readonly string[],
+  fixtures: ReadonlyMap<string, Pick<Fixture, 'profileId'>>,
+): boolean {
+  // An FX preset brings its effects whatever its values.
+  if (fixtureIds.length === 0 || (preset.effects?.length ?? 0) > 0) return true;
+  return fixtureIds.some((id) => {
+    if (id in preset.values.byFixture) return true;
+    const profileId = fixtures.get(id)?.profileId;
+    return profileId !== undefined && profileId in preset.values.byProfile;
+  });
+}

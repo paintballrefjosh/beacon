@@ -21,7 +21,8 @@ export const SLOT_COLORS: Readonly<Record<Exclude<ShapeSlot, 'main'>, string>> =
 
 /** The color of an object that has none of its own. */
 export const DEFAULT_COLORS: Readonly<Record<RoomObjectType, string>> = {
-  stage: '#1c232c',
+  // A deck lighter than the near-black floor and background, so the stage reads in 3D.
+  stage: '#3a4552',
   rectangle: '#6f7c8a',
   ellipse: '#6f7c8a',
   line: '#9aa7b4',

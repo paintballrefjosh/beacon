@@ -1,5 +1,5 @@
-import { PLAN_LABEL_MODES } from '@beacon/core';
-import type { PlanChanges, PlanLabelMode, VenuePlan } from '@beacon/core';
+import { PLAN_LABEL_VISIBILITIES } from '@beacon/core';
+import type { PlanChanges, PlanLabelMode, PlanLabelVisibility, VenuePlan } from '@beacon/core';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '../../ui/button.js';
@@ -27,7 +27,10 @@ interface Draft {
   depthM: string;
   gridM: string;
   snap: boolean;
-  labels: PlanLabelMode;
+  labelNumber: boolean;
+  labelName: boolean;
+  labelIntensity: boolean;
+  labelVisibility: PlanLabelVisibility;
   opacity: number;
   bgX: string;
   bgY: string;
@@ -43,7 +46,10 @@ function toDraft(plan: VenuePlan): Draft {
     depthM: String(plan.depthM),
     gridM: String(plan.gridM),
     snap: plan.snap,
-    labels: plan.labels,
+    labelNumber: plan.labels === 'number' || plan.labels === 'both',
+    labelName: plan.labels === 'name' || plan.labels === 'both',
+    labelIntensity: plan.labelIntensity,
+    labelVisibility: plan.labelVisibility,
     opacity: bg?.opacity ?? 0.5,
     bgX: String(bg?.x ?? 0),
     bgY: String(bg?.y ?? 0),
@@ -52,6 +58,10 @@ function toDraft(plan: VenuePlan): Draft {
     rotation: String(bg?.rotationDeg ?? 0),
   };
 }
+
+/** The label mode for the Number and Name boxes. */
+const labelModeOf = (draft: Pick<Draft, 'labelNumber' | 'labelName'>): PlanLabelMode =>
+  draft.labelNumber ? (draft.labelName ? 'both' : 'number') : draft.labelName ? 'name' : 'none';
 
 const parse = (value: string): number => (value.trim() === '' ? Number.NaN : Number(value));
 
@@ -124,7 +134,13 @@ export function PlanSettingsDialog(props: PlanSettingsDialogProps) {
     if (parse(draft.depthM) !== plan.depthM) changes.depthM = parse(draft.depthM);
     if (parse(draft.gridM) !== plan.gridM) changes.gridM = parse(draft.gridM);
     if (draft.snap !== plan.snap) changes.snap = draft.snap;
-    if (draft.labels !== plan.labels) changes.labels = draft.labels;
+    if (labelModeOf(draft) !== plan.labels) changes.labels = labelModeOf(draft);
+    if (draft.labelIntensity !== plan.labelIntensity) {
+      changes.labelIntensity = draft.labelIntensity;
+    }
+    if (draft.labelVisibility !== plan.labelVisibility) {
+      changes.labelVisibility = draft.labelVisibility;
+    }
     if (bg) {
       const placement = {
         x: parse(draft.bgX),
@@ -199,15 +215,42 @@ export function PlanSettingsDialog(props: PlanSettingsDialogProps) {
           />
           {t('plan.settings.snap')}
         </label>
-        <Field label={t('plan.settings.labels')}>
+        <fieldset className={styles.labelValues}>
+          <legend>{t('plan.settings.labels')}</legend>
+          <label className={controls.checkbox}>
+            <input
+              type="checkbox"
+              checked={draft.labelNumber}
+              onChange={(event) => set('labelNumber', event.target.checked)}
+            />
+            {t('plan.settings.labelValue.number')}
+          </label>
+          <label className={controls.checkbox}>
+            <input
+              type="checkbox"
+              checked={draft.labelName}
+              onChange={(event) => set('labelName', event.target.checked)}
+            />
+            {t('plan.settings.labelValue.name')}
+          </label>
+          <label className={controls.checkbox}>
+            <input
+              type="checkbox"
+              checked={draft.labelIntensity}
+              onChange={(event) => set('labelIntensity', event.target.checked)}
+            />
+            {t('plan.settings.labelValue.intensity')}
+          </label>
+        </fieldset>
+        <Field label={t('plan.settings.labelVisibility')}>
           <select
             className={controls.select}
-            value={draft.labels}
-            onChange={(event) => set('labels', event.target.value as PlanLabelMode)}
+            value={draft.labelVisibility}
+            onChange={(event) => set('labelVisibility', event.target.value as PlanLabelVisibility)}
           >
-            {PLAN_LABEL_MODES.map((mode) => (
+            {PLAN_LABEL_VISIBILITIES.map((mode) => (
               <option key={mode} value={mode}>
-                {t(`plan.settings.labelMode.${mode}`)}
+                {t(`plan.settings.labelShow.${mode}`)}
               </option>
             ))}
           </select>

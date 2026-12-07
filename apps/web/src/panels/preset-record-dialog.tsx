@@ -87,7 +87,8 @@ export function RecordPresetDialog({ open, onClose, category, over }: RecordPres
     setNumber(over ? String(over.number) : '');
     setName(over?.name ?? '');
     setScope(over?.scope ?? '');
-    setGlobal(false);
+    // Colors are kept per fixture type by default (SPEC §4.6); an update keeps how it was stored.
+    setGlobal(over ? Object.keys(over.values.byProfile).length > 0 : start === 'Color');
     setMerge(false);
     setConfirming(false);
     setError(null);
@@ -96,6 +97,7 @@ export function RecordPresetDialog({ open, onClose, category, over }: RecordPres
 
   const chooseCategory = (id: string) => {
     setCat(id);
+    if (!over) setGlobal(id === 'Color');
     setFamilies(familiesOfCategory(id));
     if (!allowsVenuePresets(id)) setScope('show');
   };

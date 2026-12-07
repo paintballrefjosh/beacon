@@ -30,7 +30,7 @@ import {
   groupPresets,
 } from '../lib/preset-categories.js';
 import { countPresetReferences } from '../lib/preset-refs.js';
-import { presetPreview, splitSwatchBackground } from '../lib/preset-preview.js';
+import { presetFits, presetPreview, splitSwatchBackground } from '../lib/preset-preview.js';
 import type { PresetPreview } from '../lib/preset-preview.js';
 import { useWatchChanges } from '../state/change-watch.js';
 import { useFixtureSelection } from '../state/selection.js';
@@ -78,6 +78,8 @@ interface PresetTileProps {
   preset: Preset;
   preview: PresetPreview | undefined;
   picked: boolean;
+  /** Has values for the selected fixtures (else dimmed and not applied on a tap). */
+  fits: boolean;
   canEdit: boolean;
   onSelect: () => void;
   onMenu: (x: number, y: number) => void;
@@ -92,8 +94,12 @@ function PresetTile(props: PresetTileProps) {
   return (
     <button
       type="button"
-      className={`${styles.tile} ${styles.presetTile} ${props.picked ? styles.active : ''}`}
+      className={`${styles.tile} ${styles.presetTile} ${props.picked ? styles.active : ''} ${
+        props.fits ? '' : styles.unfit
+      }`}
       aria-pressed={props.picked}
+      aria-disabled={props.fits ? undefined : true}
+      title={props.fits ? undefined : t('presets.noValues')}
       aria-haspopup={canEdit ? 'menu' : undefined}
       data-number={preset.number}
       data-scope={preset.scope}
@@ -193,7 +199,14 @@ function PresetsPanel() {
       : (byCategory.get(current) ?? []);
   const pickedPreset = tiles.find((p) => p.id === picked) ?? null;
 
+  const fixtureMap = useMemo(
+    () => new Map((fixtures.data ?? []).map((f) => [f.id as string, f])),
+    [fixtures.data],
+  );
+  const fits = (preset: Preset) => presetFits(preset, selection, fixtureMap);
+
   const onTile = (preset: Preset) => {
+    if (!fits(preset)) return;
     if (actions.apply) {
       void actions.apply(preset);
     } else {
@@ -226,16 +239,17 @@ function PresetsPanel() {
   };
 
   /** Why Apply cannot run right now (a tooltip on the disabled item), if it cannot. */
-  const applyReason = (): string | undefined => {
+  const applyReason = (preset: Preset): string | undefined => {
     if (!actions.apply) return reason;
     if (selection.length === 0) return t('presets.selectFirst');
+    if (!fits(preset)) return t('presets.noValues');
     if (target.blocked === 'locked') return t('editTarget.locked');
     if (target.blocked === 'selectOne') return t('editTarget.many');
     return undefined;
   };
 
   const presetMenu = (preset: Preset): ContextMenuItem[] => {
-    const why = applyReason();
+    const why = applyReason(preset);
     return [
       {
         id: 'apply',
@@ -333,6 +347,7 @@ function PresetsPanel() {
             preset={preset}
             preview={previews.get(preset.id)}
             picked={preset.id === picked}
+            fits={fits(preset)}
             canEdit={canEdit}
             onSelect={() => onTile(preset)}
             onMenu={(x, y) => canEdit && setMenu({ x, y, kind: 'preset', preset })}

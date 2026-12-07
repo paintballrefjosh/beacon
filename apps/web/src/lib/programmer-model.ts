@@ -278,3 +278,16 @@ export function remainingProgrammerCalls(
 
 /** Do the two programmer modes allow editing live? (Highlight only has an effect live.) */
 export const isBlind = (mode: ProgrammerMode | undefined): boolean => mode === 'blind';
+
+/**
+ * The color attributes (cells folded) held for the fixtures: every channel of the Color
+ * category and the `Color` key of older color values, so Release takes the whole color out.
+ */
+export function heldColorAttributes(
+  values: FixtureValues | undefined,
+  fixtureIds: readonly string[],
+): string[] {
+  return [...programmedAttributes(values, fixtureIds)].filter(
+    (attribute) => attributeCategory(attribute) === 'Color',
+  );
+}

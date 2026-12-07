@@ -78,6 +78,7 @@ export function registerHandlers(registry: CommandRegistry<ServerContext>): void
       notes: input.notes,
       createHouseLook:
         input.createHouseLook ?? services.system.settings.get('venue.createHouseLook'),
+      captions: input.captions,
     }),
   );
 

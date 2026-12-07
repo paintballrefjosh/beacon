@@ -101,7 +101,7 @@ test('the menu bar offers Setup, Admin, View and Help to an Admin', async ({ pag
   await page.setViewportSize(DESKTOP);
   await signIn(page, 'Admin', '1234');
   const bar = page.getByRole('menubar', { name: 'Main menu' });
-  await expect(bar.getByRole('menuitem')).toHaveText(['Setup', 'Admin', 'View', 'Help']);
+  await expect(bar.getByRole('menuitem')).toHaveText(['File', 'Setup', 'Admin', 'View', 'Help']);
 
   await menuTitle(page, 'Setup').click();
   await expect(page.getByRole('menu').getByRole('menuitem')).toHaveText([

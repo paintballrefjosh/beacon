@@ -459,12 +459,14 @@ test.describe('cuelist default cue', () => {
       .getByRole('group', { name: /swatches/ })
       .getByRole('button', { name: 'Red' })
       .click();
+    // The color is stored as the par's channel values (SPEC §4.5).
     await expect
       .poll(
-        async () => (await cuelist(rig.listId)).cues[0]?.values[rig.pars[0] as string]?.['Color'],
+        async () =>
+          (await cuelist(rig.listId)).cues[0]?.values[rig.pars[0] as string]?.['ColorAdd_R'],
       )
       .toBeDefined();
-    expect((await programmer()).values[rig.pars[0] as string]?.['Color']).toBeUndefined();
+    expect((await programmer()).values[rig.pars[0] as string]?.['ColorAdd_R']).toBeUndefined();
 
     // Another cue, then away and back: the selection that exists is kept.
     await row('3').getByRole('gridcell').first().click();

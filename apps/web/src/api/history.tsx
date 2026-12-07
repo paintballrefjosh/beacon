@@ -11,6 +11,28 @@ import { useProgramRun } from './program.js';
 import { useHistory } from './rig.js';
 import { useCan, useMe } from './session.js';
 
+/** Input types that take no typed text: Ctrl+Z on them is the show's undo, not text undo. */
+const NON_TEXT_INPUTS = new Set([
+  'range',
+  'checkbox',
+  'radio',
+  'color',
+  'button',
+  'submit',
+  'reset',
+]);
+
+/**
+ * Focus is in a place where the browser's own text undo should win: a text box, a text area or
+ * an editable element. Sliders, checkboxes, colour inputs and selects are not (so Ctrl+Z after
+ * dragging an intensity fader undoes that change).
+ */
+export function isTextEntry(target: EventTarget | null): boolean {
+  if (target instanceof HTMLTextAreaElement) return true;
+  if (target instanceof HTMLInputElement) return !NON_TEXT_INPUTS.has(target.type);
+  return target instanceof HTMLElement && target.isContentEditable;
+}
+
 export interface ProgramHistory {
   undoSummary: string | null;
   redoSummary: string | null;
@@ -61,14 +83,7 @@ export function useProgramHistory(): ProgramHistory {
 
   const onKeyDown = useCallback(
     (event: KeyboardEvent<HTMLElement>) => {
-      const target = event.target;
-      if (
-        target instanceof HTMLInputElement ||
-        target instanceof HTMLTextAreaElement ||
-        target instanceof HTMLSelectElement
-      ) {
-        return;
-      }
+      if (isTextEntry(event.target)) return;
       if (!allowed || event.nativeEvent.repeat) return;
       const action = actionForEvent(event.nativeEvent, bindings, 'panel');
       if (!action) return;

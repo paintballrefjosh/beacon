@@ -8,8 +8,9 @@ import { LiveView } from '../src/panels/live-view.js';
 import { programmerPanel } from '../src/panels/programmer.js';
 import { cueClipboard } from '../src/state/cue-clipboard.js';
 import { cueFocus } from '../src/state/cue-focus.js';
+import { editTarget } from '../src/state/edit-target.js';
 import { fixtureSelection } from '../src/state/selection.js';
-import { FakeProgram, makeCue, makeCuelist, renderProgram } from './program-helpers.js';
+import { FakeProgram, makeCue, makeCuelist, makePreset, renderProgram } from './program-helpers.js';
 import { makeFixture } from './rig-fixtures.js';
 
 const ProgrammerPanel = programmerPanel.component;
@@ -340,6 +341,41 @@ describe('Programmer panel: intensity', () => {
 });
 
 describe('Programmer panel: color', () => {
+  it('shows the color the held channel values make, and a preset reference', async () => {
+    // Channel levels are linear light, shown as sRGB: 50 % is #bc, as the 2D plan shows it.
+    const rig = setup();
+    const purple = makePreset('Color', 1, 'Purple', {});
+    purple.values.byProfile = {
+      [par.id]: {
+        ColorAdd_R: { kind: 'raw', value: 0.5 },
+        ColorAdd_G: { kind: 'raw', value: 0 },
+        ColorAdd_B: { kind: 'raw', value: 1 },
+      },
+    };
+    rig.program.presets = [purple];
+    rig.program.programmer = {
+      ...rig.program.programmer,
+      values: {
+        [rig.par1.id]: {
+          ColorAdd_R: { kind: 'raw', value: 1 },
+          ColorAdd_G: { kind: 'raw', value: 0.5 },
+          ColorAdd_B: { kind: 'raw', value: 0 },
+        },
+        [rig.par2.id]: { Preset_Color: { kind: 'preset', presetId: purple.id } },
+      },
+    };
+    fixtureSelection.set([rig.par1.id]);
+    const view = renderProgram(<ProgrammerPanel {...panelProps} />, { program: rig.program });
+    const section = await screen.findByRole('region', { name: 'Color' });
+    await waitFor(() => expect(section).toHaveAttribute('data-active', 'true'));
+    await waitFor(() => expect(screen.getByLabelText('Hex color')).toHaveValue('#ffbc00'));
+    view.unmount();
+
+    fixtureSelection.set([rig.par2.id]);
+    renderProgram(<ProgrammerPanel {...panelProps} />, { program: rig.program });
+    await waitFor(() => expect(screen.getByLabelText('Hex color')).toHaveValue('#bc00ff'));
+  });
+
   it('sends a linear color intent for swatches, RGB inputs and the white boost', async () => {
     const user = userEvent.setup();
     const rig = setup();
@@ -746,5 +782,37 @@ describe('Programmer panel: mouse wheel, arrow keys and Fan', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Fan' });
     await user.click(within(dialog).getByRole('button', { name: 'Apply' }));
     await waitFor(() => expect(rig.program.callsOf('programmer.setValues')).toHaveLength(1));
+  });
+});
+
+describe('Programmer panel: Ctrl+Z', () => {
+  it('undoes a change to the cue being edited, also with focus on the fader', async () => {
+    const rig = setup();
+    rig.program.on('undo', () => ({ entries: [{ summary: 'Edit cue values' }], applied: 1 }));
+    const list = rig.program.cuelists[0];
+    const cue = list?.cues[0];
+    act(() => {
+      fixtureSelection.set([rig.par1.id]);
+      editTarget.setCues(list?.id ?? '', [cue?.id ?? '']);
+    });
+    renderProgram(<ProgrammerPanel {...panelProps} />, { program: rig.program });
+    const fader = await screen.findByRole('slider', { name: 'Intensity' });
+    fader.focus();
+    fireEvent.keyDown(fader, { key: 'z', code: 'KeyZ', ctrlKey: true });
+    await waitFor(() => expect(rig.program.callsOf('undo')).toHaveLength(1));
+    act(() => editTarget.setLive());
+  });
+
+  it('leaves the key alone while Live is the target (Live values are not on the history)', async () => {
+    const rig = setup();
+    act(() => {
+      editTarget.setLive();
+      fixtureSelection.set([rig.par1.id]);
+    });
+    renderProgram(<ProgrammerPanel {...panelProps} />, { program: rig.program });
+    const fader = await screen.findByRole('slider', { name: 'Intensity' });
+    fireEvent.keyDown(fader, { key: 'z', code: 'KeyZ', ctrlKey: true });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(rig.program.callsOf('undo')).toHaveLength(0);
   });
 });

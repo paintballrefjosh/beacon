@@ -15,7 +15,52 @@ Work through these in order. Items that don't touch the same code can run in par
 
 ## Done, not released yet
 
-_Nothing yet._
+- [x] **Import several fixture files at once** (Fixture Library): choosing or dropping more than one
+      file imports them all into the user library or the venue, each with its own result; a single
+      file is still previewed first.
+
+Cuelists, 2D plan and File menu (requested 2026-12-07):
+
+- [x] **Horizontal cue cards** (§10.2): no fade graphic; the cue name sits beside the number.
+- [x] **The selection follows playback** (§10.2): with the running cue selected, GO moves the
+      selection to the next running cue. A later cue that is selected stays selected until it runs,
+      then follows. Selecting another cue stops the following.
+- [x] **2D plan labels** (§10.2): Plan settings choose any of fixture number, name and intensity,
+      shown always or only on a hovered or selected fixture.
+- [x] **MIDI controls per cuelist** (§12.1): **MIDI controls…** in the cuelist's tab menu learns
+      GO, Back, Release and the master. They are ordinary surface bindings (by cuelist number),
+      also on the Consoles page.
+- [x] **File menu** (§10.1): New show…, Open show…, Save snapshot… (Beacon saves every edit at
+      once, so Save takes a named snapshot), Save As… (copies the show under a new name and opens
+      it), Export show (a `.beaconshow` download, `GET /shows/{id}/export`), New cuelist…, Open
+      cuelist….
+- [x] **Cuelist tabs** (§10.2): Close tab and Release in the tab menu, which also opens on a
+      right-click. A closed tab is hidden on this computer only (per show); the cuelist is kept and
+      keeps playing. File > Open cuelist… brings it back.
+
+Small fixes:
+
+- [x] The cue sheet's vertical/horizontal buttons stay at the right end of the toolbar when the area
+      is short; Undo/Redo sit just left of them.
+- [x] Ctrl+Z undoes colour and intensity changes to a cue from Fixture Controls and the 2D plan,
+      also with focus on a fader (Live values are not on the undo history, so the key is left alone
+      while Live is the target).
+- [x] The 2D plan rotation handle shows only in Edit layout, with the angle beside it.
+- [x] The Fixture Controls Position pad (and the colour wheel) fit panels narrower than 175 px.
+- [x] Moving fixtures together with room objects (and group icons) is one undo step: one plan
+      gesture's commands share an undo group (`X-Beacon-Undo-Group`).
+- [x] The UPSTAGE / AUDIENCE captions of a new venue are in the language of the person creating it.
+- [x] 3D: the stage deck is lighter than the floor and outlined, so it reads in the dark view.
+- [x] Flaky unit test: the status bar outputs test waits for its socket subscription.
+      Not done: the e2e flakes (`zz-m9-visualizer`, `m6-exit`, `propresenter-runtime`) need a
+      machine where Playwright runs.
+
+- [x] Colors are stored as each fixture's channel values (SPEC §4.5): a picked color (picker, Home,
+      Fan, AI, API) is resolved per fixture when it is set, so it can be trimmed per fixture or
+      type. The color picker shows the color held channel values and presets make (it showed white
+      for converted and preset colors). Amber/lime use `ColorAdd_RY` / `ColorAdd_GY` when a
+      fixture has no `A` / `L`. Presets with no values for the selected fixtures are dimmed and not
+      applied; Color presets record per fixture type by default
 
 ## Released in 0.0.13
 
@@ -263,17 +308,10 @@ All Faster programming items are done (see "Done, not released yet").
 
 ## Small fixes
 
-- [ ] 2D plan: show the fixture rotation handle only in Edit layout (it appears to be drawn outside it
-      too, where dragging does nothing), and say what it does with a tooltip or a live angle readout
-      such as "Rotate: 90°"
-- [ ] Ctrl+Z doesn't seem to undo color or intensity changes in a cue. Fix, and check that the other
-      undo actions still work
-- [ ] Fixture Controls: the Position pad overflows below about 175px panel width
 - [ ] Unit test `shortcuts.test.tsx` (Space runs GO) failed once under full-suite load; passes alone
-- [ ] Edit layout: moving fixtures together with room objects is two undo steps (`fixture.move` and
-      `room.move`). One command that moves both would make it one step
-- [ ] Stage and caption labels are created in English, not in the venue's language
-- [ ] 3D: the stage is hard to see in the dark theme
+      (did not fail in the full run of 2026-12-07)
 - [ ] e2e `zz-m9-visualizer` (3D render matches a cue) failed once under full-suite load; passes alone
 - [ ] Timing-sensitive server tests (`m6-exit` chase step rate, `propresenter-runtime`) fail now and
       then under full-suite load; pass alone. (The tempo and Art-Net failures were a fixed port, fixed.)
+- [ ] Server test `operator.test.ts` (deleting the open show with force) failed once under full-suite
+      load on 2026-12-07; passes alone

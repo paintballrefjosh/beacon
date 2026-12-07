@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { cuelistTabsPanel } from '../src/panels/cuelist-tabs.js';
 import type { PanelProps } from '../src/panels/panel-definition.js';
+import { closedCuelists, requestCuelistTab } from '../src/state/closed-cuelists.js';
 import { cueFocus } from '../src/state/cue-focus.js';
 import { pickCuelistOption } from './cuelist-tabs-helpers.js';
 import { FakeProgram, makeCue, makeCuelist, renderProgram } from './program-helpers.js';
@@ -61,6 +62,7 @@ const tabNames = () => screen.getAllByRole('tab').map((tab) => tab.textContent?.
 beforeEach(() => {
   cueFocus.clear();
   window.localStorage.clear();
+  closedCuelists.reset();
 });
 
 describe('Cuelists panel: the tab strip', () => {
@@ -192,9 +194,16 @@ describe('Cuelists panel: the tab strip', () => {
     await screen.findByRole('tab', { name: 'Worship Set' });
     expect(tabNames()).toEqual(['Worship Set', 'Offering', 'Walk-in']);
     expect(screen.queryByRole('button', { name: 'Add cuelist' })).toBeNull();
-    expect(screen.queryByRole('button', { name: /Options for cuelist/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Add cue' })).toBeNull();
     expect(await screen.findByRole('button', { name: 'GO Worship Set' })).toBeEnabled();
+    // The tab menu offers only what an Operator may do: Release and Close tab.
+    await userEvent
+      .setup()
+      .click(screen.getByRole('button', { name: 'Options for cuelist Worship Set' }));
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
+      'Release',
+      'Close tab',
+    ]);
   });
 
   it('says so when the show has no cuelists', async () => {
@@ -328,5 +337,51 @@ describe('Cuelists panel: the Live tab', () => {
     });
     await screen.findByRole('tab', { name: 'Worship Set' });
     expect(screen.queryByRole('tab', { name: /Live/ })).toBeNull();
+  });
+});
+
+describe('Cuelists panel: closing and releasing a tab', () => {
+  function open() {
+    const rig = setup();
+    rig.program.currentShowId = 'show-1';
+    renderProgram(<Panel {...props().props} />, { program: rig.program });
+    return rig;
+  }
+
+  it('closes a tab from a right-click; the cuelist is kept and Open brings it back', async () => {
+    const user = userEvent.setup();
+    const { program } = open();
+    const offering = await screen.findByRole('tab', { name: 'Offering' });
+    await user.pointer({ keys: '[MouseRight]', target: offering });
+    await user.click(await screen.findByRole('menuitem', { name: 'Close tab' }));
+    await waitFor(() => expect(tabNames()).toEqual(['Live', 'Worship Set', 'Walk-in']));
+    expect(program.calls.filter((c) => c.name.startsWith('cuelist.'))).toEqual([]);
+    expect(JSON.parse(window.localStorage.getItem('beacon.closedCuelists.show-1') ?? '[]')).toEqual(
+      [program.cuelists[1]?.id],
+    );
+
+    const id = program.cuelists[1]?.id ?? '';
+    act(() => {
+      closedCuelists.reopen('show-1', id);
+      requestCuelistTab(id);
+    });
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { name: 'Offering' })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      ),
+    );
+  });
+
+  it('releases the cuelist from the tab menu', async () => {
+    const user = userEvent.setup();
+    const { program } = open();
+    await screen.findByRole('tab', { name: 'Worship Set' });
+    await pickCuelistOption(user, 'Worship Set', 'Release');
+    await waitFor(() =>
+      expect(program.callsOf('cuelist.release')).toEqual([
+        expect.objectContaining({ input: { cuelistId: program.cuelists[0]?.id } }),
+      ]),
+    );
   });
 });

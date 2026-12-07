@@ -38,6 +38,10 @@ async function renderBar(role: 'admin' | 'programmer' | 'operator', layoutLocked
     { program: new FakeProgram(), role, layoutLocked },
   );
   await screen.findByText('Connected');
+  // Under load the bar may subscribe after the first render: an event sent before that is lost.
+  await waitFor(() =>
+    expect(view.socket.handlers.get('engine.stats')?.size ?? 0).toBeGreaterThan(0),
+  );
   return { view, opened };
 }
 

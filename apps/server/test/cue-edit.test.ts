@@ -14,6 +14,14 @@ const colorOf = (r: number, g: number, b: number) => ({
   color: { r, g, b, whiteBoost: false },
 });
 
+/** A color as the RGBW pars store it: channel values (SPEC §4.5). */
+const rgbw = (r: number, g: number, b: number, w = 0) => ({
+  ColorAdd_R: raw(r),
+  ColorAdd_G: raw(g),
+  ColorAdd_B: raw(b),
+  ColorAdd_W: raw(w),
+});
+
 /** An open show with three RGBW pars (Dimmer, R, G, B, W) at 1, 9 and 17 in universe 1. */
 async function rig() {
   const h = await harness();
@@ -44,8 +52,8 @@ describe('cue.setValues', () => {
       { cueId: cue.id, fixtureIds: [ids[0], ids[1]], set: { Color: colorOf(1, 0, 0) } },
     );
     expect(out.applied).toEqual([ids[0], ids[1]]);
-    expect(out.cue.values[ids[0] as never]).toEqual({ Dimmer: raw(1), Color: colorOf(1, 0, 0) });
-    expect(out.cue.values[ids[1] as never]).toEqual({ Color: colorOf(1, 0, 0) });
+    expect(out.cue.values[ids[0] as never]).toEqual({ Dimmer: raw(1), ...rgbw(1, 0, 0) });
+    expect(out.cue.values[ids[1] as never]).toEqual(rgbw(1, 0, 0));
     expect((await cueById(h, list.id, cue.id)).values).toEqual(out.cue.values);
     await sleep(150);
     expect([dmx(0), dmx(0, 1), dmx(1, 1)]).toEqual([0, 0, 0]);
@@ -91,18 +99,22 @@ describe('cue.setValues', () => {
     });
   });
 
-  it('a color intent replaces explicit color channels of the same fixture only', async () => {
+  it('a color replaces the color of the same fixture only, stored as channel values', async () => {
     const { h, ids, list } = await rig();
     const cue = await h.ok<CueRecord>('cue.create', {
       cuelistId: list.id,
-      values: { [ids[0] as string]: { Dimmer: raw(1), ColorAdd_R: raw(1), ColorAdd_G: raw(1) } },
+      values: {
+        [ids[0] as string]: { Dimmer: raw(1), ColorAdd_R: raw(1), Color: colorOf(0, 1, 0) },
+        [ids[1] as string]: { ColorAdd_R: raw(1) },
+      },
     });
     const out = await h.ok<{ cue: CueRecord }>('cue.setValues', {
       cueId: cue.id,
       fixtureIds: [ids[0]],
-      set: { Color: colorOf(0, 0, 1) },
+      set: { Color: { kind: 'color', color: { r: 0.5, g: 0.5, b: 1, whiteBoost: true } } },
     });
-    expect(out.cue.values[ids[0] as never]).toEqual({ Dimmer: raw(1), Color: colorOf(0, 0, 1) });
+    expect(out.cue.values[ids[0] as never]).toEqual({ Dimmer: raw(1), ...rgbw(0, 0, 0.5, 0.5) });
+    expect(out.cue.values[ids[1] as never]).toEqual({ ColorAdd_R: raw(1) });
   });
 
   it('releases values from a cue: one attribute, all cells, a whole fixture', async () => {
@@ -216,7 +228,7 @@ describe('cue.setValues', () => {
     await h.ok('redo');
     expect((await cueById(h, list.id, cue.id)).values[ids[0] as never]).toEqual({
       Dimmer: raw(1),
-      Color: colorOf(1, 0, 0),
+      ...rgbw(1, 0, 0),
     });
   });
 

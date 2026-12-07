@@ -385,3 +385,22 @@ describe('stage migration (version 7)', () => {
     upgraded.db.close();
   });
 });
+
+describe('stage captions', () => {
+  it('are seeded in the language the venue was created with', async () => {
+    const h = await harness();
+    const venue = await h.ok<{ id: string }>('venue.create', {
+      name: 'Kirche',
+      captions: { upstage: 'HINTERBÜHNE', audience: 'PUBLIKUM' },
+    });
+    const show = await h.ok<{ id: string }>('show.create', {
+      name: 'Gottesdienst',
+      venueId: venue.id,
+    });
+    await h.ok('show.open', { showId: show.id });
+    const labels = (await list(h)).filter((o) => o.type === 'label');
+    expect(labels.map((o) => o.name)).toEqual(['HINTERBÜHNE', 'PUBLIKUM']);
+    // The width follows the longer text.
+    expect(labels[0]?.widthM).toBeGreaterThan(labels[1]?.widthM ?? 0);
+  });
+});

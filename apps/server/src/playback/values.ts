@@ -1,7 +1,13 @@
-import { attributeCategory, attributeFamily, parseAttributeKey } from '@beacon/core';
+import {
+  attributeCategory,
+  attributeFamily,
+  parseAttributeKey,
+  resolveColorChannels,
+} from '@beacon/core';
 import type {
   AttributeValue,
   AttributeValues,
+  FixtureColorModel,
   FixtureValues,
   Preset,
   PresetCategoryId,
@@ -67,6 +73,11 @@ const isColorAttribute = (key: string): boolean => attributeCategory(attributeOf
  *   fixture (explicit values and color intents of its attributes, older references that
  *   gave the same attributes);
  * - an incoming color intent drops explicit color-category values of `base`.
+ *
+ * With the fixture's `colorModel`, an incoming color intent is **stored as channel values**
+ * (SPEC §4.5): it also drops older color intents, and in its place come the fixture's color
+ * channels as resolved now (unused emitters 0). A cell-scoped intent (`Color.2`) only touches
+ * that cell. Without a model (older callers, previews) the intent is kept as it is.
  */
 export function mergeOver(
   base: AttributeValues,
@@ -74,6 +85,7 @@ export function mergeOver(
   fixtureId: string,
   profileId: string | undefined,
   lookup: PresetLookup,
+  colorModel?: FixtureColorModel,
 ): AttributeValues {
   const out: AttributeValues = { ...base };
   for (const key in incoming) {
@@ -88,6 +100,17 @@ export function mergeOver(
           if (k !== key && isCovered(covered, k, out[k] as AttributeValue)) delete out[k];
         }
       }
+    } else if (value.kind === 'color' && colorModel) {
+      const cell = parseAttributeKey(key).cell;
+      for (const k in out) {
+        const existing = out[k] as AttributeValue;
+        if (existing.kind === 'preset') continue;
+        if (cell !== undefined && parseAttributeKey(k).cell !== cell) continue;
+        if (existing.kind === 'color' || isColorAttribute(k)) delete out[k];
+      }
+      const channels = resolveColorChannels(value.color, colorModel, cell);
+      for (const [k, v] of Object.entries(channels)) out[k] = { kind: 'raw', value: v };
+      continue;
     } else if (value.kind === 'color') {
       for (const k in out) {
         const existing = out[k] as AttributeValue;

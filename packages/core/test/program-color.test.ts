@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildColorModel, resolveColor } from '../src/index.js';
+import { buildColorModel, resolveColor, resolveColorChannels } from '../src/index.js';
 import type { ChannelDef, ColorIntent, FixtureProfile } from '../src/index.js';
 import { ch, profile, wheel } from './program-helpers.js';
 
@@ -71,6 +71,22 @@ describe('resolveColor', () => {
     expect(orange['ColorAdd_G']).toBeCloseTo(0);
     const blue = resolveColor(rgb(0, 0, 1), m);
     expect(blue).toEqual({ ColorAdd_A: 0, ColorAdd_R: 0, ColorAdd_G: 0, ColorAdd_B: 1 });
+  });
+
+  it('uses ColorAdd_RY as amber and ColorAdd_GY as lime when there is no A or L', () => {
+    const m = model([...RGB, ch(3, 'ColorAdd_GY'), ch(4, 'ColorAdd_RY')]);
+    const orange = resolveColor(rgb(1, 0.25, 0), m);
+    expect(orange['ColorAdd_RY']).toBeCloseTo(1);
+    expect(orange['ColorAdd_R']).toBeCloseTo(0);
+    expect(orange['ColorAdd_G']).toBeCloseTo(0);
+    expect(orange['ColorAdd_GY']).toBe(0);
+    const mint = resolveColor(rgb(0.6, 1, 0), m);
+    expect(mint['ColorAdd_GY']).toBeCloseTo(1);
+    expect(mint['ColorAdd_R']).toBeCloseTo(0);
+    expect(mint['ColorAdd_RY']).toBe(0);
+    const a = model([...RGB, ch(3, 'ColorAdd_A'), ch(4, 'ColorAdd_RY')]);
+    expect(resolveColor(rgb(1, 0.5, 0), a)).toMatchObject({ ColorAdd_A: 1 });
+    expect(resolveColor(rgb(1, 0.5, 0), a)['ColorAdd_RY']).toBeUndefined();
   });
 
   it('RGBAL+UV: lime on the green side, UV always 0, residuals never negative', () => {
@@ -190,5 +206,23 @@ describe('resolveColor', () => {
     expect(Object.keys(all)).toHaveLength(3 + 4);
     expect(Object.keys(resolveColor(rgb(1, 0, 0), m, 1)).every((k) => k.endsWith('.1'))).toBe(true);
     expect(resolveColor(rgb(1, 0, 0), m, 5)).toEqual({});
+  });
+});
+
+describe('resolveColorChannels', () => {
+  it('writes 0 to the emitters the color does not use', () => {
+    const m = model([...RGB, ch(3, 'ColorAdd_GY'), ch(4, 'ColorAdd_RY'), ch(5, 'ColorAdd_CTO')]);
+    expect(resolveColorChannels(rgb(0, 0, 1), m)).toEqual({
+      ColorAdd_R: 0,
+      ColorAdd_G: 0,
+      ColorAdd_B: 1,
+      ColorAdd_GY: 0,
+      ColorAdd_RY: 0,
+      ColorAdd_CTO: 0,
+    });
+  });
+
+  it('gives nothing for a fixture without color', () => {
+    expect(resolveColorChannels(rgb(1, 0, 0), model([ch(0, 'Dimmer')]))).toEqual({});
   });
 });

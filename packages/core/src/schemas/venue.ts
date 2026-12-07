@@ -48,9 +48,14 @@ export type VenueSettings = z.infer<typeof venueSettingsSchema>;
  * The stage outline spans `x` in `[-widthM / 2, widthM / 2]` and `y` in `[0, depthM]`.
  */
 export const PLAN_ORIGINS = ['downstage-center'] as const;
-export const PLAN_LABEL_MODES = ['number', 'name', 'both'] as const;
+/** Which of number and name a fixture label shows (`none`: neither; intensity is separate). */
+export const PLAN_LABEL_MODES = ['number', 'name', 'both', 'none'] as const;
 export const planLabelModeSchema = z.enum(PLAN_LABEL_MODES);
 export type PlanLabelMode = z.infer<typeof planLabelModeSchema>;
+/** When fixture labels show: always, or only on a hovered or selected fixture. */
+export const PLAN_LABEL_VISIBILITIES = ['always', 'focus'] as const;
+export const planLabelVisibilitySchema = z.enum(PLAN_LABEL_VISIBILITIES);
+export type PlanLabelVisibility = z.infer<typeof planLabelVisibilitySchema>;
 
 /** A floor-plan image under the fixtures, placed in meters (plan coordinates). */
 export const planBackgroundSchema = z.object({
@@ -80,6 +85,9 @@ export const venuePlanSchema = z.object({
   origin: z.enum(PLAN_ORIGINS).default('downstage-center'),
   background: planBackgroundSchema.optional(),
   labels: planLabelModeSchema.default('number'),
+  /** Add the fixture's intensity (percent) to its label. */
+  labelIntensity: z.boolean().default(false),
+  labelVisibility: planLabelVisibilitySchema.default('always'),
 });
 export type VenuePlan = z.infer<typeof venuePlanSchema>;
 
