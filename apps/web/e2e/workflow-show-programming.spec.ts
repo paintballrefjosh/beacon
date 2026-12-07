@@ -227,6 +227,8 @@ test('programs a cuelist: create, add cues, edit timing and mode, see tracked va
     .getByRole('button', { name: 'Add cue' });
   for (let i = 1; i <= 3; i++) {
     await addCue.click();
+    // With a cue selected, Add cue asks where the new one goes.
+    if (i > 1) await page.getByRole('menuitem', { name: 'At the end of the cuelist' }).click();
     await expect(page.locator(`[role="row"][data-number="${i}"]`)).toBeVisible();
   }
 

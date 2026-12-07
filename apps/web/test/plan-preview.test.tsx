@@ -306,6 +306,55 @@ describe('Plan2d follows the edit target', () => {
     );
   });
 
+  it('draws the output while the shown cue fades in after GO, then the cue again', async () => {
+    const { socket } = setup({ activeCueId: cue5?.id ?? null });
+    await screen.findByLabelText('2D plan of the stage');
+    act(() => editTarget.setCues(list.id, [cue5?.id ?? '']));
+    await waitFor(() => expect(row(front.id)).toHaveAttribute('data-intensity', '1'));
+    expect(socket.handlers.get('state:fixtures')?.size ?? 0).toBe(0);
+
+    const playback = (progress: number) => ({
+      cuelistId: list.id,
+      activeCue: '5',
+      progress,
+      activeCueId: cue5?.id ?? null,
+      activeCueName: 'Bridge',
+      nextCue: '6',
+      master: 1,
+      releasing: false,
+      pendingTriggerSec: null,
+      programVersion: 4,
+    });
+    // GO: cue 5 starts fading in. The plan streams the output, fixture by fixture as it ramps.
+    act(() => socket.emit('playback', playback(0.3)));
+    await waitFor(() => expect(socket.handlers.get('state:fixtures')?.size).toBe(1));
+    expect(screen.getByTestId('plan-view-label')).toHaveTextContent('on stage');
+    act(() =>
+      socket.emit('state:fixtures', {
+        programVersion: 4,
+        full: true,
+        fixtures: [
+          { fixtureId: front.id, intensity: 0.3, color: { r: 1, g: 0, b: 0 } },
+          { fixtureId: back.id, intensity: 0.25, color: { r: 0, g: 0, b: 1 } },
+        ],
+      }),
+    );
+    await waitFor(() => expect(row(front.id)).toHaveAttribute('data-intensity', '0.3'));
+    act(() =>
+      socket.emit('state:fixtures', {
+        programVersion: 4,
+        full: false,
+        fixtures: [{ fixtureId: front.id, intensity: 0.7, color: { r: 1, g: 0, b: 0 } }],
+      }),
+    );
+    await waitFor(() => expect(row(front.id)).toHaveAttribute('data-intensity', '0.7'));
+
+    // The fade ends: back to the cue's own look, without the stream.
+    act(() => socket.emit('playback', playback(1)));
+    await waitFor(() => expect(socket.handlers.get('state:fixtures')?.size ?? 0).toBe(0));
+    await waitFor(() => expect(row(front.id)).toHaveAttribute('data-intensity', '1'));
+  });
+
   it('refetches on show.changes for the shown cuelist only', async () => {
     const { stateCalls, socket } = setup();
     await screen.findByLabelText('2D plan of the stage');

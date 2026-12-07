@@ -192,23 +192,25 @@ describe('Cue Sheet panel', () => {
     expect(program.callsOf('cue.update')[1]?.input).toEqual({ cueId: ids[2], markEnabled: false });
   });
 
-  it('adds a cue at the end and inserts one after the selected cue', async () => {
+  it('Add cue asks: after the selected cue or at the end (no Insert after button)', async () => {
     const user = userEvent.setup();
     const program = setup();
     const created = makeCue(program.cuelists[0]?.id ?? ('' as never), '4');
     program.on('cue.create', () => created);
     renderProgram(<CueSheetPanel {...panelProps} />, { program });
     await screen.findByRole('grid', { name: 'Cues' });
-    expect(screen.getByRole('button', { name: 'Insert after' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Insert after' })).toBeNull();
 
     await user.click(screen.getByRole('button', { name: 'Add cue' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'At the end of the cuelist' }));
     await waitFor(() => expect(program.callsOf('cue.create')).toHaveLength(1));
     expect(program.callsOf('cue.create')[0]?.input).toEqual({
       cuelistId: program.cuelists[0]?.id,
     });
 
     await user.click(cellOf('2', 'number'));
-    await user.click(screen.getByRole('button', { name: 'Insert after' }));
+    await user.click(screen.getByRole('button', { name: 'Add cue' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'After cue 2' }));
     await waitFor(() => expect(program.callsOf('cue.create')).toHaveLength(2));
     expect(program.callsOf('cue.create')[1]?.input).toEqual({
       cuelistId: program.cuelists[0]?.id,
@@ -233,13 +235,16 @@ describe('Cue Sheet panel', () => {
     });
   });
 
-  it('renumbers all cues from a start number and step', async () => {
+  it('renumbers all cues from a start number and step, from the tab menu', async () => {
     const user = userEvent.setup();
     const program = setup();
     renderProgram(<CueSheetPanel {...panelProps} />, { program });
     await screen.findByRole('grid', { name: 'Cues' });
-    await user.click(screen.getByRole('button', { name: 'Renumber…' }));
+    expect(screen.queryByRole('button', { name: 'Renumber…' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: /Options for cuelist Worship Set/ }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Renumber cues…' }));
     const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent('Renumber all 3 cues');
     const start = within(dialog).getByLabelText('First cue number');
     await user.clear(start);
     await user.type(start, '10');

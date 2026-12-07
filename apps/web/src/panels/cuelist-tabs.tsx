@@ -26,6 +26,7 @@ import { CuelistDialog } from './cuelist-dialog.js';
 import { CuelistMidiDialog } from './cuelist-midi-dialog.js';
 import { CuelistTimecodeDialog } from './cuelist-timecode-dialog.js';
 import { CueSheetView } from './cue-sheet.js';
+import { RenumberDialog } from './renumber-dialog.js';
 import type { Layout } from './cue-sheet.js';
 import { LiveView, useProgrammerHeld } from './live-view.js';
 import { definePanel } from './panel-definition.js';
@@ -93,6 +94,7 @@ type DialogState =
   | { kind: 'delete'; cuelist: CuelistListItem }
   | { kind: 'timecode'; cuelist: CuelistListItem }
   | { kind: 'midi'; cuelist: CuelistListItem }
+  | { kind: 'renumber'; cuelist: CuelistListItem }
   | { kind: 'import' }
   | null;
 
@@ -408,6 +410,11 @@ function CuelistTabsPanel(props: PanelProps) {
           onSelect: () => void duplicate(cuelist),
         },
         {
+          id: 'renumber',
+          label: t('cuelistTabs.optionsRenumber'),
+          onSelect: () => setDialog({ kind: 'renumber', cuelist }),
+        },
+        {
           id: 'timecode',
           label: t('cuelistTabs.optionsTimecode'),
           onSelect: () => setDialog({ kind: 'timecode', cuelist }),
@@ -573,6 +580,10 @@ function CuelistTabsPanel(props: PanelProps) {
       ) : null}
       {canEdit ? (
         <>
+          <RenumberDialog
+            cuelistId={dialog?.kind === 'renumber' ? dialog.cuelist.id : null}
+            onClose={() => setDialog(null)}
+          />
           <CuelistDialog
             state={dialog?.kind === 'create' || dialog?.kind === 'edit' ? dialog : null}
             onClose={() => setDialog(null)}

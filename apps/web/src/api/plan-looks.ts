@@ -26,6 +26,10 @@ import { useTempoClock } from './tempo.js';
  *   staged values on top.
  * - `requested`: "Preview this change" (AI Review, Cue Editor) shows a cue until the edit
  *   target changes or the user asks for the stage.
+ *
+ * While the cue shown is the one fading in on stage (after GO or Back), the view draws the real
+ * output instead of the cue's finished look, so the fade is seen as it happens; at the end of the
+ * fade it goes back to the cue's own look.
  */
 export type PlanViewKind = 'stage' | 'cue' | 'blind' | 'requested';
 
@@ -79,6 +83,11 @@ export function usePlanLooks() {
   const previewing = kind !== 'stage';
   const cuelistId = cue?.cuelistId ?? null;
   const cueId = cue?.cueId ?? null;
+  const live = cuelistId ? playback.cuelists.get(cuelistId) : undefined;
+  const onStage = cueId !== null && live?.activeCueId === cueId && !live.releasing;
+  /** The cue shown is fading in on stage: draw the output so the fade is seen. */
+  const fadingOnStage = kind === 'cue' && onStage && (live?.progress ?? 1) < 1;
+  const showPreview = previewing && !fadingOnStage;
   const source = useMemo<PreviewSource | null>(() => {
     if (kind === 'blind') return { kind: 'programmer' };
     return cuelistId && cueId ? { kind: 'cue', cuelistId, cueId } : null;
@@ -86,9 +95,10 @@ export function usePlanLooks() {
   const mergeLive = kind === 'blind';
 
   const looks = useMemo(() => new FixtureLookStore(), []);
-  useFixtureStateStream(looks, !previewing);
   const preview = usePlanPreview({ enabled: previewing, source, mergeLive });
   const previewData = preview.data;
+  // At the end of a fade the cue's look replaces every look at once: no need to clear first.
+  useFixtureStateStream(looks, !showPreview, { clearOnStop: !previewData });
   useEffect(() => {
     if (!previewing) return;
     return () => looks.clear();
@@ -102,7 +112,7 @@ export function usePlanLooks() {
   );
   useEffect(() => () => animator.stop(), [animator]);
   useEffect(() => {
-    if (!previewing) {
+    if (!showPreview) {
       animator.stop();
       return;
     }
@@ -118,13 +128,11 @@ export function usePlanLooks() {
         animatedEffects(previewData.programEffects ?? []),
       );
     }
-  }, [looks, animator, previewing, source, previewData]);
+  }, [looks, animator, showPreview, source, previewData]);
 
   // The label.
   const cuelist = useCuelist(cuelistId);
   const shownCue = cuelist.data?.cues.find((c) => c.id === cue?.cueId);
-  const live = cue ? playback.cuelists.get(cue.cuelistId) : undefined;
-  const onStage = cue !== null && live?.activeCueId === cue.cueId && !live.releasing;
   const error = previewing && preview.isError;
   let label: string;
   let tone: PlanView['tone'] = 'info';

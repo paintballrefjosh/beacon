@@ -15,7 +15,17 @@ Work through these in order. Items that don't touch the same code can run in par
 
 ## Done, not released yet
 
-_Nothing yet._
+Cuelists and 2D fades (requested 2026-12-07):
+
+- [x] **Strip cards** (§10.2): number, name and the Block / M pills on the top row; no FX tags; tighter
+      padding; the selected card's plain text is yellow.
+- [x] **Edit in place on a strip card** (§10.2): with the card selected, a slow second click on the
+      number, name, fade or follow/wait time edits it; Enter or clicking away saves. A double-click
+      still opens the Edit dialog.
+- [x] **Add cue asks where** (§10.2): After cue N or At the end of the cuelist. The Insert after button
+      is gone, and Renumber moved to the cuelist tab menu (Renumber cues…).
+- [x] **The 2D plan and 3D view show the fade** (§5.4): after GO or Back, while the shown cue fades in,
+      the view draws the output as it ramps, then the cue's own look again.
 
 ## Released in 0.0.14
 

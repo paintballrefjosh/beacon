@@ -129,8 +129,10 @@ describe('layout toggle', () => {
     expect(first).toHaveTextContent('Fade');
     expect(first).toHaveTextContent('3 s');
     expect(first).not.toHaveTextContent('Delay');
-    expect(card('3')).toHaveTextContent('Follow 4 s');
-    expect(card('2')).toHaveTextContent('Tracking');
+    expect(card('3')).toHaveTextContent(/Follow\s*4 s/);
+    // A blocked cue says Block on its top row; a tracking one says nothing.
+    expect(card('1')).toHaveTextContent('Block');
+    expect(card('2')).not.toHaveTextContent('Block');
 
     await user.click(vertical);
     expect(await screen.findByRole('grid', { name: 'Cues' })).toBeInTheDocument();
@@ -462,5 +464,121 @@ describe('the selection follows playback', () => {
     act(() => socket.emit('playback', event(list, 1)));
     await waitFor(() => expect(row('2')).toHaveAttribute('data-live', 'true'));
     expect(selected()).toEqual(['3']);
+  });
+});
+
+describe('strip cards: top row and editing in place', () => {
+  async function horizontal(program: FakeProgram) {
+    window.localStorage.setItem('beacon.cueSheet.layout', 'horizontal');
+    renderProgram(<CueSheetPanel {...panelProps} />, { program });
+    await screen.findByRole('listbox', { name: 'Cues, left to right' });
+  }
+  const fieldOf = (number: string, name: string) => {
+    const found = card(number).querySelector<HTMLElement>(`[data-field="${name}"]`);
+    if (!found) throw new Error(`no ${name} on cue ${number}`);
+    return found;
+  };
+
+  it('shows the number, name, Block and M on the top row, and no FX tags', async () => {
+    const program = new FakeProgram();
+    program.cuelists = [
+      makeCuelist(1, 'Set', (id) => [
+        makeCue(id, '1', { name: 'Intro', markEnabled: true }),
+        makeCue(id, '2', { name: 'Song', mode: 'tracking', markEnabled: false }),
+      ]),
+    ];
+    await horizontal(program);
+    const head = card('1').firstElementChild as HTMLElement;
+    expect(head).toHaveTextContent(/^1\s*Intro\s*Block\s*M/);
+    expect(card('2').firstElementChild).not.toHaveTextContent(/Block|M$/);
+    expect(card('1')).not.toHaveTextContent('FX');
+  });
+
+  it('edits the name on a slow second click of the selected card, and saves on Enter', async () => {
+    const user = userEvent.setup();
+    const { program } = setup();
+    await horizontal(program);
+    await user.click(card('1'));
+    expect(card('1')).toHaveAttribute('aria-selected', 'true');
+    await user.click(fieldOf('1', 'name'));
+    const input = await screen.findByRole('textbox', { name: 'Edit Name of cue 1' });
+    expect(input).toHaveValue('Intro');
+    await user.clear(input);
+    await user.type(input, 'Opener{Enter}');
+    await waitFor(() =>
+      expect(program.callsOf('cue.update').map((c) => c.input)).toContainEqual(
+        expect.objectContaining({ name: 'Opener' }),
+      ),
+    );
+  });
+
+  it('saves the fade time when the field loses focus', async () => {
+    const user = userEvent.setup();
+    const { program } = setup();
+    await horizontal(program);
+    await user.click(card('1'));
+    await user.click(fieldOf('1', 'fade'));
+    const input = await screen.findByRole('textbox', { name: 'Edit Fade of cue 1' });
+    await user.clear(input);
+    await user.type(input, '5');
+    await user.click(card('2'));
+    await waitFor(() =>
+      expect(program.callsOf('cue.setTiming').map((c) => c.input)).toContainEqual(
+        expect.objectContaining({ timing: { fadeSec: 5 } }),
+      ),
+    );
+  });
+
+  it('edits the number and the follow time too', async () => {
+    const user = userEvent.setup();
+    const { program } = setup();
+    await horizontal(program);
+    await user.click(card('3'));
+    await user.click(fieldOf('3', 'wait'));
+    const wait = await screen.findByRole('textbox', { name: 'Edit Time of cue 3' });
+    await user.clear(wait);
+    await user.type(wait, '2{Enter}');
+    await waitFor(() =>
+      expect(program.callsOf('cue.setTiming').map((c) => c.input)).toContainEqual(
+        expect.objectContaining({ trigger: { kind: 'follow', waitSec: 2 } }),
+      ),
+    );
+    await user.click(fieldOf('3', 'number'));
+    const number = await screen.findByRole('textbox', { name: 'Edit Cue of cue 3' });
+    await user.clear(number);
+    await user.type(number, '7{Enter}');
+    await waitFor(() =>
+      expect(program.callsOf('cue.move').map((c) => c.input)).toContainEqual(
+        expect.objectContaining({ number: '7' }),
+      ),
+    );
+  });
+
+  it('does not edit on the first click, nor on a double-click (that opens the dialog)', async () => {
+    const user = userEvent.setup();
+    const { program } = setup();
+    await horizontal(program);
+    // The first click only selects.
+    await user.click(fieldOf('2', 'name'));
+    await new Promise((resolve) => setTimeout(resolve, 650));
+    expect(screen.queryByRole('textbox')).toBeNull();
+    // A double-click on the selected card opens its settings instead.
+    await user.dblClick(fieldOf('2', 'name'));
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    await new Promise((resolve) => setTimeout(resolve, 650));
+    expect(screen.queryByRole('textbox', { name: /^Edit Name/ })).toBeNull();
+    expect(program.callsOf('cue.update')).toHaveLength(0);
+  });
+
+  it('is read only for an Operator', async () => {
+    const user = userEvent.setup();
+    const program = setup().program;
+    window.localStorage.setItem('beacon.cueSheet.layout', 'horizontal');
+    renderProgram(<CueSheetPanel {...panelProps} />, { program, role: 'operator' });
+    await screen.findByRole('listbox', { name: 'Cues, left to right' });
+    await user.click(card('1'));
+    await user.click(fieldOf('1', 'name'));
+    await new Promise((resolve) => setTimeout(resolve, 650));
+    expect(screen.queryByRole('textbox')).toBeNull();
   });
 });

@@ -14,8 +14,9 @@ import {
   cuelistRelease,
 } from '@beacon/core';
 import type { CueRecord, CueTrigger } from '@beacon/core';
+import * as Menu from '@radix-ui/react-dropdown-menu';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { FormEvent, KeyboardEvent, MouseEvent, ReactNode } from 'react';
+import type { KeyboardEvent, MouseEvent, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HistoryButtons, useProgramHistory } from '../api/history.js';
 import { useActiveCue, useLeavingCue } from '../api/playback.js';
@@ -36,17 +37,14 @@ import { cueFocus, useCueFocus } from '../state/cue-focus.js';
 import { fixtureClipboard } from '../state/fixture-clipboard.js';
 import { editTarget } from '../state/edit-target.js';
 import { Button } from '../ui/button.js';
-import controls from '../ui/controls.module.css';
 import { ContextMenu } from '../ui/context-menu.js';
 import type { ContextMenuItem } from '../ui/context-menu.js';
-import { ConfirmDialog, Modal } from '../ui/dialog.js';
-import dialogStyles from '../ui/dialog.module.css';
-import { Field } from '../ui/field.js';
+import { ConfirmDialog } from '../ui/dialog.js';
 import { HelpTip } from '../ui/help-tip.js';
 import { PlusIcon, RefreshIcon } from '../ui/icons.js';
 import { ClockIcon, ImportIcon, LinkIcon } from '../ui/m8-icons.js';
 import panel from '../ui/panel.module.css';
-import { BackIcon, ListIcon, PauseIcon, PlayIcon, StopIcon } from '../ui/program-icons.js';
+import { BackIcon, PauseIcon, PlayIcon, StopIcon } from '../ui/program-icons.js';
 import { TrashIcon } from '../ui/rig-icons.js';
 import { BRIEF_TOAST_MS, useToast } from '../ui/toast.js';
 import { countValues } from '../lib/fixture-clipboard.js';
@@ -67,11 +65,14 @@ import { PcoBadge, PcoSyncDialog, isRemovedCue } from './pco-sync.js';
 import { AiBadge, ReviewButtons } from './review-ui.js';
 import { TimecodeTriggerDialog } from './timecode-trigger-dialog.js';
 import type { TimecodeTriggerTarget } from './timecode-trigger-dialog.js';
+import menuStyles from '../workspace/menu.module.css';
 import styles from './cue-sheet.module.css';
 import tcStyles from './timecode.module.css';
 
 type Col = 'number' | 'name' | 'fade' | 'wait' | 'notes';
 const COLS: readonly Col[] = ['number', 'name', 'fade', 'wait', 'notes'];
+/** The values a strip card edits in place, in Tab order. */
+const STRIP_COLS: readonly Col[] = ['number', 'name', 'fade', 'wait'];
 
 /** The columns that have help text (`cueSheet.help.*`). */
 type HelpKey = Col | 'review' | 'mode' | 'fx' | 'trigger' | 'timecode' | 'link' | 'mark';
@@ -139,7 +140,7 @@ export function CueSheetView(props: CueSheetViewProps) {
   const pause = useCommand(cuelistPause);
   const release = useCommand(cuelistRelease);
   const [selection, setSelection] = useState<readonly string[]>([]);
-  const [dialog, setDialog] = useState<'delete' | 'renumber' | 'import' | 'sync' | null>(null);
+  const [dialog, setDialog] = useState<'delete' | 'import' | 'sync' | null>(null);
   const [timecodeTarget, setTimecodeTarget] = useState<TimecodeTriggerTarget | null>(null);
   const [busy, setBusy] = useState(false);
   const [menu, setMenu] = useState<{ x: number; y: number; cueId: string } | null>(null);
@@ -254,16 +255,17 @@ export function CueSheetView(props: CueSheetViewProps) {
       return canEdit && cue ? textOf(cue, col) : null;
     },
     neighbour: (id, col, direction) => {
+      const cols = layout === 'horizontal' ? STRIP_COLS : COLS;
       let r = orderedIds.indexOf(id);
-      let c = COLS.indexOf(col);
+      let c = cols.indexOf(col);
       for (;;) {
         c += direction;
-        if (c < 0 || c >= COLS.length) {
+        if (c < 0 || c >= cols.length) {
           r += direction;
-          c = direction > 0 ? 0 : COLS.length - 1;
+          c = direction > 0 ? 0 : cols.length - 1;
         }
         const nextId = orderedIds[r];
-        const nextCol = COLS[c];
+        const nextCol = cols[c];
         if (nextId === undefined || nextCol === undefined) return null;
         const cue = cueById.get(nextId);
         if (cue && textOf(cue, nextCol) !== null) return { rowId: nextId, col: nextCol };
@@ -385,6 +387,19 @@ export function CueSheetView(props: CueSheetViewProps) {
     anchor.current = result.anchor;
     selectRows(result.selection, id);
   };
+
+  /** The input of a cell (or card field) being edited, or `null`. */
+  const cellInput = (cue: CueRecord, col: Col): ReactNode =>
+    editor.isEditing(cue.id, col)
+      ? editor.input(cue.id, col, {
+          label: t('cueSheet.editing', {
+            field: t(`cueSheet.column.${col}`),
+            number: cue.number,
+          }),
+          inputMode: col === 'name' || col === 'notes' ? 'text' : 'decimal',
+          maxLength: col === 'notes' ? 5000 : col === 'name' ? 200 : 12,
+        })
+      : null;
 
   /** Editing starts on a double-click (or Enter / F2): a click only selects the row. */
   const startEdit = (id: string, col: Col) => {
@@ -912,6 +927,12 @@ export function CueSheetView(props: CueSheetViewProps) {
         onOpen={openCue}
         onKeyDown={onGridKeyDown}
         interaction={interaction}
+        editable={editable}
+        fieldEditor={(id, col) => {
+          const cue = cueById.get(id);
+          return cue ? cellInput(cue, col) : null;
+        }}
+        onEditField={startEdit}
       />
     );
   } else {
@@ -976,16 +997,7 @@ export function CueSheetView(props: CueSheetViewProps) {
                 }}
                 onDoubleClick={() => startEdit(cue.id, col)}
               >
-                {editor.isEditing(cue.id, col)
-                  ? editor.input(cue.id, col, {
-                      label: t('cueSheet.editing', {
-                        field: t(`cueSheet.column.${col}`),
-                        number: cue.number,
-                      }),
-                      inputMode: col === 'name' || col === 'notes' ? 'text' : 'decimal',
-                      maxLength: col === 'notes' ? 5000 : col === 'name' ? 200 : 12,
-                    })
-                  : content}
+                {editor.isEditing(cue.id, col) ? cellInput(cue, col) : content}
               </div>
             );
             return (
@@ -1255,17 +1267,35 @@ export function CueSheetView(props: CueSheetViewProps) {
         ) : null}
         {canEdit && ready ? (
           <>
-            <Button variant="primary" disabled={busy} onClick={() => void addCue()}>
-              <PlusIcon size={16} />
-              {t('cueSheet.addCue')}
-            </Button>
-            <Button
-              disabled={busy || !focusedCue}
-              title={t('cueSheet.insertAfterTitle')}
-              onClick={() => focusedCue && void addCue(focusedCue.id)}
-            >
-              {t('cueSheet.insertAfter')}
-            </Button>
+            {focusedCue ? (
+              // With a cue selected, Add cue asks where: after it, or at the end.
+              <Menu.Root>
+                <Menu.Trigger asChild>
+                  <Button variant="primary" disabled={busy}>
+                    <PlusIcon size={16} />
+                    {t('cueSheet.addCue')}
+                  </Button>
+                </Menu.Trigger>
+                <Menu.Portal>
+                  <Menu.Content className={menuStyles.content} align="start" sideOffset={4}>
+                    <Menu.Item
+                      className={menuStyles.item}
+                      onSelect={() => void addCue(focusedCue.id)}
+                    >
+                      {t('cueSheet.addAfter', { number: focusedCue.number })}
+                    </Menu.Item>
+                    <Menu.Item className={menuStyles.item} onSelect={() => void addCue()}>
+                      {t('cueSheet.addAtEnd')}
+                    </Menu.Item>
+                  </Menu.Content>
+                </Menu.Portal>
+              </Menu.Root>
+            ) : (
+              <Button variant="primary" disabled={busy} onClick={() => void addCue()}>
+                <PlusIcon size={16} />
+                {t('cueSheet.addCue')}
+              </Button>
+            )}
             <Button
               variant="danger"
               disabled={busy || selectedCues.length === 0}
@@ -1273,10 +1303,6 @@ export function CueSheetView(props: CueSheetViewProps) {
             >
               <TrashIcon size={16} />
               {t('cueSheet.delete')}
-            </Button>
-            <Button disabled={busy || cues.length === 0} onClick={() => setDialog('renumber')}>
-              <ListIcon size={16} />
-              {t('cueSheet.renumber')}
             </Button>
           </>
         ) : null}
@@ -1412,108 +1438,8 @@ export function CueSheetView(props: CueSheetViewProps) {
             onClose={() => setDialog(null)}
           />
           <TimecodeTriggerDialog target={timecodeTarget} onClose={() => setTimecodeTarget(null)} />
-          <RenumberDialog
-            open={dialog === 'renumber'}
-            onOpenChange={(open) => setDialog(open ? 'renumber' : null)}
-            cuelistId={cuelistId}
-            count={cues.length}
-          />
         </>
       ) : null}
     </div>
-  );
-}
-
-function RenumberDialog(props: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  cuelistId: string | null;
-  count: number;
-}) {
-  const { t } = useTranslation();
-  const run = useProgramRun();
-  const [start, setStart] = useState('1');
-  const [step, setStep] = useState('1');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    if (props.open) {
-      setStart('1');
-      setStep('1');
-      setError(null);
-    }
-  }, [props.open]);
-
-  const startNumber = parseCueNumber(start);
-  const stepNumber = parseCueNumber(step);
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!props.cuelistId || startNumber === null || stepNumber === null) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await run(cueRenumber, {
-        cuelistId: props.cuelistId,
-        start: startNumber,
-        step: stepNumber,
-      });
-      props.onOpenChange(false);
-    } catch (e) {
-      setError(errorMessage(t, e));
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <Modal
-      open={props.open}
-      onOpenChange={props.onOpenChange}
-      title={t('cueSheet.renumberTitle')}
-      description={t('cueSheet.renumberMessage', { count: props.count })}
-    >
-      <form className={dialogStyles.form} onSubmit={(event) => void submit(event)}>
-        <Field
-          label={t('cueSheet.renumberStart')}
-          error={startNumber === null ? t('cueSheet.numberInvalid') : undefined}
-        >
-          <input
-            className={controls.input}
-            value={start}
-            inputMode="decimal"
-            autoFocus
-            onChange={(event) => setStart(event.target.value)}
-          />
-        </Field>
-        <Field
-          label={t('cueSheet.renumberStep')}
-          error={stepNumber === null ? t('cueSheet.numberInvalid') : undefined}
-        >
-          <input
-            className={controls.input}
-            value={step}
-            inputMode="decimal"
-            onChange={(event) => setStep(event.target.value)}
-          />
-        </Field>
-        {error ? (
-          <div className={controls.errorBanner} role="alert">
-            {error}
-          </div>
-        ) : null}
-        <div className={dialogStyles.footer}>
-          <Button size="touch" onClick={() => props.onOpenChange(false)}>
-            {t('common.cancel')}
-          </Button>
-          <Button
-            size="touch"
-            variant="primary"
-            type="submit"
-            disabled={busy || startNumber === null || stepNumber === null}
-          >
-            {t('cueSheet.renumber')}
-          </Button>
-        </div>
-      </form>
-    </Modal>
   );
 }

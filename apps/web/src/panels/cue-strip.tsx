@@ -1,13 +1,23 @@
 import type { CueRecord } from '@beacon/core';
-import type { KeyboardEvent, MouseEvent, RefObject } from 'react';
+import { useEffect, useRef } from 'react';
+import type { KeyboardEvent, MouseEvent, ReactNode, RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
-import { stopEffectsOf } from '../api/effects-contract.js';
 import { formatSeconds, triggerWait } from '../lib/cue-format.js';
 import { CueFill } from './cue-fill.js';
 import { interactionProps } from './cue-dnd.js';
 import type { CueInteraction } from './cue-dnd.js';
 import type { CueFillState } from './cue-fill.js';
 import styles from './cue-strip.module.css';
+
+/** The values a card edits in place. */
+export type StripField = 'number' | 'name' | 'fade' | 'wait';
+
+/**
+ * A second click on a field of the selected card edits it, once this long has passed without the
+ * click becoming a double-click (which opens the Edit dialog instead). Windows' default
+ * double-click time is 500 ms.
+ */
+export const SLOW_CLICK_MS = 500;
 
 export interface CueStripProps {
   cues: readonly CueRecord[];
@@ -25,16 +35,42 @@ export interface CueStripProps {
   onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void;
   /** Drag and drop to reorder, and the right-click menu. */
   interaction: CueInteraction;
+  /** Whether fields can be edited in place (a slow click on the selected card). */
+  editable: boolean;
+  /** The input of the field being edited, or `null` for a field that shows its value. */
+  fieldEditor: (id: string, field: StripField) => ReactNode;
+  /** Start editing a field in place. */
+  onEditField: (id: string, field: StripField) => void;
 }
 
 /**
  * The cues of a cuelist laid out left to right as cards on a scrolling strip, like a timeline:
- * number and name on the top row, then timing. The same state as the table's rows: selected
- * (yellow border), running (green, filling during the fade), next, and being released.
+ * number, name and the Block / M pills on the top row, then timing. The same state as the table's
+ * rows: selected (yellow border and yellow text), running (green, filling during the fade), next,
+ * and being released. A slow second click on the number, name, fade or follow/wait time of the
+ * selected card edits it in place (Enter or clicking away saves, Escape cancels).
  */
 export function CueStrip(props: CueStripProps) {
   const { t } = useTranslation();
   const secs = (seconds: number) => t('cueSheet.strip.seconds', { time: formatSeconds(seconds) });
+  const slowClick = useRef<number | null>(null);
+
+  const cancelSlowClick = () => {
+    if (slowClick.current !== null) window.clearTimeout(slowClick.current);
+    slowClick.current = null;
+  };
+  useEffect(() => cancelSlowClick, []);
+
+  /** Click #2 on a field of the card that was already the only selected one: edit it, later. */
+  const onFieldClick = (event: MouseEvent, id: string, field: StripField) => {
+    if (!props.editable || event.detail > 1) return;
+    if (event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (props.selection.length !== 1 || props.selection[0] !== id) return;
+    slowClick.current = window.setTimeout(() => {
+      slowClick.current = null;
+      props.onEditField(id, field);
+    }, SLOW_CLICK_MS);
+  };
 
   return (
     <div
@@ -46,6 +82,9 @@ export function CueStrip(props: CueStripProps) {
       aria-label={props.label}
       tabIndex={0}
       onKeyDown={props.onKeyDown}
+      // Any other click, or a drag, calls off a pending slow-click edit.
+      onClickCapture={cancelSlowClick}
+      onDragStartCapture={cancelSlowClick}
     >
       {props.cues.map((cue) => {
         const selected = props.selection.includes(cue.id);
@@ -58,13 +97,35 @@ export function CueStrip(props: CueStripProps) {
         const releasing = fill?.kind === 'out';
         const paused = live && fill?.paused === true;
         const wait = triggerWait(cue.trigger);
-        const stops = stopEffectsOf(cue).length;
-        const trigger =
+        let editing = false;
+        /** A value that a slow click edits in place. */
+        const field = (name: StripField, content: ReactNode, className = '') => {
+          const input = props.fieldEditor(cue.id, name);
+          if (input) editing = true;
+          return (
+            <span
+              className={`${styles.field} ${className}`}
+              data-field={name}
+              data-editing={input ? 'true' : undefined}
+              onClick={(event) => onFieldClick(event, cue.id, name)}
+            >
+              {input ?? content}
+            </span>
+          );
+        };
+        const number = field('number', cue.number, styles.number);
+        const name = field('name', cue.name || t('cueSheet.strip.unnamed'), styles.name);
+        const fade = field('fade', secs(cue.timing.fadeSec));
+        const triggerLabel =
+          cue.trigger.kind === 'go'
+            ? t('cueSheet.column.trigger')
+            : t(`cueSheet.trigger.${cue.trigger.kind}`);
+        const triggerValue =
           cue.trigger.kind === 'go'
             ? t('cueSheet.trigger.go')
             : cue.trigger.kind === 'timecode'
               ? cue.trigger.frame
-              : `${t(`cueSheet.trigger.${cue.trigger.kind}`)} ${secs(wait ?? 0)}`;
+              : field('wait', secs(wait ?? 0));
         return (
           <div
             key={cue.id}
@@ -83,16 +144,30 @@ export function CueStrip(props: CueStripProps) {
             data-paused={paused ? 'true' : undefined}
             data-fading={fading ? 'true' : undefined}
             data-removed={removed ? 'true' : undefined}
+            data-editing={editing ? 'true' : undefined}
             title={live ? t('cueSheet.liveTitle') : next ? t('cueSheet.nextTitle') : undefined}
             onClick={(event) => props.onCardClick(event, cue.id)}
-            onDoubleClick={() => props.onOpen(cue.id)}
+            onDoubleClick={() => {
+              cancelSlowClick();
+              props.onOpen(cue.id);
+            }}
             {...interactionProps(props.interaction, cue.id)}
           >
             {fill ? <CueFill fill={fill} /> : null}
             <div className={styles.head}>
-              <span className={styles.number}>{cue.number}</span>
-              <span className={styles.name}>{cue.name || t('cueSheet.strip.unnamed')}</span>
+              {number}
+              {name}
               <span className={styles.tags}>
+                {cue.mode === 'blocked' ? (
+                  <span className={styles.pill} title={t('cueSheet.modeTitle')}>
+                    {t('cueSheet.strip.block')}
+                  </span>
+                ) : null}
+                {cue.markEnabled ? (
+                  <span className={styles.pill} title={t('cueSheet.help.mark')}>
+                    {t('cueSheet.markShort')}
+                  </span>
+                ) : null}
                 {live ? (
                   <span className={`${styles.tag} ${styles.tagLive}`}>
                     {t('cueSheet.strip.live')}
@@ -116,31 +191,20 @@ export function CueStrip(props: CueStripProps) {
               </span>
             </div>
             <dl className={styles.timing}>
-              <div className={styles.wide}>
+              <div>
                 <dt>{t('cueSheet.column.fade')}</dt>
-                <dd>{secs(cue.timing.fadeSec)}</dd>
+                <dd>{fade}</dd>
+              </div>
+              <div>
+                <dt>{triggerLabel}</dt>
+                <dd>{triggerValue}</dd>
               </div>
             </dl>
-            <div className={styles.meta}>
-              <span className={styles.chip} data-kind={cue.mode}>
-                {t(`cueSheet.mode.${cue.mode}`)}
-              </span>
-              <span className={styles.chip}>{trigger}</span>
-              {cue.effects.length > 0 ? (
-                <span className={styles.chip}>
-                  {t('cueSheet.fx.badge', { count: cue.effects.length })}
-                </span>
-              ) : null}
-              {stops > 0 ? (
-                <span className={styles.chip}>{t('cueSheet.fx.stops', { count: stops })}</span>
-              ) : null}
-              {cue.link ? <span className={styles.chip}>{t('cueSheet.strip.linked')}</span> : null}
-              {cue.markEnabled ? (
-                <span className={styles.chip} title={t('cueSheet.help.mark')}>
-                  {t('cueSheet.markShort')}
-                </span>
-              ) : null}
-            </div>
+            {cue.link ? (
+              <div className={styles.meta}>
+                <span className={styles.chip}>{t('cueSheet.strip.linked')}</span>
+              </div>
+            ) : null}
           </div>
         );
       })}

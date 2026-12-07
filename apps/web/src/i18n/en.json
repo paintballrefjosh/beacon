@@ -1503,6 +1503,7 @@
     "optionsDelete": "Delete…",
     "optionsRelease": "Release",
     "optionsReleaseTitle": "Stop this cuelist and fade its lights out",
+    "optionsRenumber": "Renumber cues…",
     "optionsMidi": "MIDI controls…",
     "optionsClose": "Close tab",
     "optionsCloseTitle": "Hide this tab on this computer. The cuelist is kept and keeps playing; reopen it from File > Open cuelist…",
@@ -1584,8 +1585,8 @@
     "cuelist": "Cuelist",
     "pickCuelist": "Choose a cuelist",
     "addCue": "Add cue",
-    "insertAfter": "Insert after",
-    "insertAfterTitle": "Add a cue after the selected one; Beacon picks the number",
+    "addAfter": "After cue {{number}}",
+    "addAtEnd": "At the end of the cuelist",
     "delete": "Delete",
     "renumber": "Renumber…",
     "summary": "{{count}} cues, {{selected}} selected",
@@ -1652,7 +1653,7 @@
     "timecodeTitle": "The time at which the cuelist timecode fires this cue",
     "timecodeOf": "Timecode of cue {{number}}: {{frame}}. Press to change.",
     "timecodeEdit": "Change the timecode trigger",
-    "editHintStrip": "Click a card to select it. Double-click it (or press Enter) for all of its settings; right-click it for Edit…, Open in Cue Editor and more. Use the arrow keys to move between cues.",
+    "editHintStrip": "Click a card to select it, then click its number, name or a time again to change it. Double-click it (or press Enter) for all of its settings; right-click it for Edit…, Open in Cue Editor and more. Use the arrow keys to move between cues.",
     "layout": {
       "label": "Cue sheet layout",
       "vertical": "Vertical",
@@ -1669,7 +1670,8 @@
       "next": "Next",
       "releasing": "Releasing",
       "linked": "Link",
-      "paused": "Paused"
+      "paused": "Paused",
+      "block": "Block"
     },
     "help": {
       "number": "The cue's number. Cues play in number order. A number with a decimal, like 5.5, puts a cue between 5 and 6.",
