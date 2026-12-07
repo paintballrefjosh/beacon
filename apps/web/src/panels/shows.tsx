@@ -258,11 +258,19 @@ function ShowsPanel() {
 interface CreateShowDialogProps {
   open: boolean;
   onClose: () => void;
+  /** Called with the new show (File > New show… opens it). */
+  onCreated?: (show: Show) => void;
   venues: readonly { id: string; name: string }[];
   refresh: readonly (readonly string[])[];
 }
 
-function CreateShowDialog({ open, onClose, venues, refresh }: CreateShowDialogProps) {
+export function CreateShowDialog({
+  open,
+  onClose,
+  onCreated,
+  venues,
+  refresh,
+}: CreateShowDialogProps) {
   const { t } = useTranslation();
   const [name, setName] = useState('');
   const [venueChoice, setVenueChoice] = useState<string>('');
@@ -286,10 +294,20 @@ function CreateShowDialog({ open, onClose, venues, refresh }: CreateShowDialogPr
     if (!valid) return;
     try {
       const venueId = makingVenue
-        ? (await createVenue.mutateAsync({ name: newVenueName.trim() })).id
+        ? (
+            await createVenue.mutateAsync({
+              name: newVenueName.trim(),
+              // The stage captions are seeded in the language of the person creating the venue.
+              captions: {
+                upstage: t('plan.room.caption.upstage'),
+                audience: t('plan.room.caption.audience'),
+              },
+            })
+          ).id
         : (venueChoice as Show['venueId']);
-      await createShow.mutateAsync({ name: name.trim(), venueId });
+      const created = await createShow.mutateAsync({ name: name.trim(), venueId });
       onClose();
+      onCreated?.(created);
     } catch {
       // The mutations already reported the error as a toast.
     }

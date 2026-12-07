@@ -292,20 +292,8 @@ test('Cue Sheet: double-click edit, layouts, progress, column help and colors', 
   await expect(page.getByRole('grid')).toHaveCount(0);
   await expect(card(2)).toContainText('Song one');
   await expect(card(2)).toContainText('4 s');
-  await expect(card(2).getByTestId('cue-shape')).toBeVisible();
-  // A longer fade is a wider ramp.
-  const ramp = async (n: number) => {
-    const shape = card(n).getByTestId('cue-shape');
-    return [
-      Number(await shape.getAttribute('data-start')),
-      Number(await shape.getAttribute('data-end')),
-    ] as const;
-  };
-  const [s2, e2] = await ramp(2);
-  const [s3, e3] = await ramp(3);
-  expect(s2).toBe(0);
-  expect(s3).toBe(0);
-  expect(e2).toBeGreaterThan(e3);
+  // The name sits beside the number; there is no fade graphic.
+  await expect(card(2).getByTestId('cue-shape')).toHaveCount(0);
   await card(5).click();
   await expect(card(5)).toHaveAttribute('aria-selected', 'true');
   expect(await card(5).evaluate((el) => getComputedStyle(el).borderColor)).toBe(yellow);

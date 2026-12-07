@@ -266,6 +266,17 @@ interface RequestOptions<S extends z.ZodType | undefined> {
   signal?: AbortSignal;
   /** Called with the response headers of a successful request (e.g. `X-Next-Cursor`). */
   onHeaders?: (headers: Headers) => void;
+  /** Extra request headers. */
+  headers?: Record<string, string>;
+}
+
+/** Options of one command call. */
+export interface CommandOptions {
+  /**
+   * Undoable calls with the same group (1-64 letters, digits, `-`, `_`) within a few seconds
+   * become one undo step: one gesture that runs several commands is undone at once.
+   */
+  undoGroup?: string;
 }
 
 type Parsed<S> = S extends z.ZodType ? z.output<S> : undefined;
@@ -350,7 +361,7 @@ export class BeaconClient implements RawCommandRunner {
     const query = search.size > 0 ? `?${search.toString()}` : '';
     const target = `${this.baseUrl}${full}${query}`;
 
-    const headers: Record<string, string> = { accept: 'application/json' };
+    const headers: Record<string, string> = { accept: 'application/json', ...options.headers };
     if (options.body !== undefined) headers['content-type'] = 'application/json';
     else if (options.rawBody !== undefined) {
       headers['content-type'] = options.contentType ?? 'application/octet-stream';
@@ -937,10 +948,11 @@ export class BeaconClient implements RawCommandRunner {
 
   // ---- commands -----------------------------------------------------------------------------
 
-  rawCommand(name: string, input: unknown = {}): Promise<unknown> {
+  rawCommand(name: string, input: unknown = {}, options: CommandOptions = {}): Promise<unknown> {
     return this.request('POST', `/commands/${encodeURIComponent(name)}`, {
       body: input ?? {},
       schema: z.unknown(),
+      ...(options.undoGroup ? { headers: { 'x-beacon-undo-group': options.undoGroup } } : {}),
     });
   }
 
@@ -951,8 +963,9 @@ export class BeaconClient implements RawCommandRunner {
   async command<D extends AnyCommandDefinition>(
     def: D,
     input: CommandRawInput<D>,
+    options: CommandOptions = {},
   ): Promise<CommandOutput<D>> {
-    return parseOutput(def, await this.rawCommand(def.name, input));
+    return parseOutput(def, await this.rawCommand(def.name, input, options));
   }
 
   /** Like {@link command}, looking the definition up by name (`'show.create'`). */

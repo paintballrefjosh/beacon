@@ -19,8 +19,13 @@ export function executeCommand(
   name: string,
   input: unknown,
   requestId?: string,
+  undoGroup?: string,
 ): Promise<unknown> {
-  return deps.registry.execute(name, input, createContext(deps.services, actor, requestId));
+  return deps.registry.execute(
+    name,
+    input,
+    createContext(deps.services, actor, requestId, undoGroup),
+  );
 }
 
 /**

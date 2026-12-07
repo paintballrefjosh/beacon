@@ -365,11 +365,20 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(
           y: item.y,
           yaw: item.yaw,
           glyph: item.glyph,
-          label: labelFor(fixture, current.plan.labels),
+          label: '',
           selected: selected.has(item.id),
         };
-        if (current.liveHeld?.has(item.id)) render.liveHeld = true;
         const look = looks?.get(item.id);
+        // Labels show always, or (SPEC §10.2 2D Plan) only on a hovered or selected fixture.
+        const { plan } = current;
+        if (plan.labelVisibility !== 'focus' || render.selected || controller.hover === item.id) {
+          render.label = labelFor(
+            fixture,
+            plan.labels,
+            plan.labelIntensity ? (look?.intensity ?? null) : null,
+          );
+        }
+        if (current.liveHeld?.has(item.id)) render.liveHeld = true;
         if (look) {
           render.look = look;
           if (item.glyph.kind === 'moving') {
@@ -438,6 +447,7 @@ export const PlanCanvas = forwardRef<PlanCanvasHandle, PlanCanvasProps>(
         calibration: current.calibration?.points ?? [],
         theme: themeRef.current,
         labels: true,
+        rotationHandle: current.canEdit,
         captions: { meters: (value) => t('plan.meters', { value }) },
       });
       const mode = controller.mode;

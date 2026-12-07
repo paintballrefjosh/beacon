@@ -71,11 +71,20 @@ export function glyphFor(
   return { kind: 'par', cells: 1, sizeM: size, widthM: size };
 }
 
-/** The text drawn next to a fixture for a label mode. */
-export function labelFor(fixture: Pick<Fixture, 'number' | 'name'>, mode: PlanLabelMode): string {
-  if (mode === 'name') return fixture.name;
-  if (mode === 'both') return `${fixture.number} ${fixture.name}`;
-  return String(fixture.number);
+/**
+ * The text drawn under a fixture: its number and/or name as the label mode says, then its
+ * intensity in percent when asked for and known (`intensity` 0..1, `null` when there is no look).
+ */
+export function labelFor(
+  fixture: Pick<Fixture, 'number' | 'name'>,
+  mode: PlanLabelMode,
+  intensity: number | null = null,
+): string {
+  const parts: string[] = [];
+  if (mode === 'number' || mode === 'both') parts.push(String(fixture.number));
+  if (mode === 'name' || mode === 'both') parts.push(fixture.name);
+  if (intensity !== null) parts.push(`${Math.round(intensity * 100)}%`);
+  return parts.join(' ');
 }
 
 /** A fixture that was never positioned: every coordinate is still the default 0. */

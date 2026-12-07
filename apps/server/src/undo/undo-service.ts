@@ -18,6 +18,8 @@ export interface HistoryEntry {
   lastAt: number;
   changes: EntityChange[];
   coalesceKey?: string | undefined;
+  /** An undo group: the summary of each command that merged in, in order. */
+  parts?: Map<string, string>;
 }
 
 export interface HistorySummary {
@@ -45,6 +47,8 @@ export interface RecordInput {
   summary: string;
   changes: EntityChange[];
   coalesce?: CoalesceHint | undefined;
+  /** The call belongs to a caller's undo group: the entry's summary names every command. */
+  group?: boolean;
 }
 
 interface History {
@@ -141,7 +145,14 @@ export class UndoService {
       }
       top.changes = [...merged.values()];
       top.lastAt = now;
-      top.summary = input.summary;
+      if (input.group) {
+        const parts = top.parts ?? new Map([[top.command, top.summary]]);
+        parts.set(input.command, input.summary);
+        top.parts = parts;
+        top.summary = [...parts.values()].join('; ');
+      } else {
+        top.summary = input.summary;
+      }
       if (top.changes.length === 0) history.undo.pop();
       return;
     }

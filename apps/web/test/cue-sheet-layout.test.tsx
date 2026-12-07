@@ -240,18 +240,13 @@ describe('horizontal layout', () => {
     expect(within(dialog).getByLabelText('Name', { exact: true })).toBeDisabled();
   });
 
-  it('draws the fade time as the width of the ramp, from the start', async () => {
-    const user = userEvent.setup();
+  it('puts the cue name beside the number and draws no fade graphic', async () => {
     const { program } = setup();
     await horizontal(program);
-    const shape = (n: string) => within(card(n)).getByTestId('cue-shape');
-    // Cue 1 fades 3 s, cue 2 the default 2 s; both ramps start at once (there are no delays).
-    expect(Number(shape('1').getAttribute('data-start'))).toBe(0);
-    expect(Number(shape('2').getAttribute('data-start'))).toBe(0);
-    const width = (n: string) =>
-      Number(shape(n).getAttribute('data-end')) - Number(shape(n).getAttribute('data-start'));
-    expect(width('1')).toBeGreaterThan(width('2'));
-    await user.click(card('1'));
+    const head = card('1').firstElementChild as HTMLElement;
+    expect(head).toHaveTextContent(/^1/);
+    expect(within(card('1')).queryByTestId('cue-shape')).toBeNull();
+    expect(within(card('1')).getByText('3 s')).toBeInTheDocument();
   });
 
   it('marks the running and the next cue and follows playback', async () => {
@@ -421,5 +416,51 @@ describe('column help', () => {
     // Only the first cue is selected (the tab's default), nothing else is.
     expect(screen.getByText('3 cues, 1 selected')).toBeInTheDocument();
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+  });
+});
+
+describe('the selection follows playback', () => {
+  function fourCues() {
+    const program = new FakeProgram();
+    const list = makeCuelist(1, 'Worship Set', (id) =>
+      ['1', '2', '3', '4'].map((n) => makeCue(id, n, { name: `Cue ${n}` })),
+    );
+    program.cuelists = [list];
+    return { program, list };
+  }
+
+  it('moves with GO from the running cue; a later cue waits until it runs', async () => {
+    const user = userEvent.setup();
+    const { program, list } = fourCues();
+    const { socket } = renderProgram(<CueSheetPanel {...panelProps} />, { program });
+    await screen.findByRole('grid');
+    const selected = () =>
+      [...document.querySelectorAll('[role="row"][aria-selected="true"]')].map((r) =>
+        r.getAttribute('data-number'),
+      );
+
+    // Cue 1 is selected and running: GO moves the selection along.
+    await user.click(cellOf('1', 'name'));
+    act(() => socket.emit('playback', event(list, 0)));
+    await waitFor(() => expect(row('1')).toHaveAttribute('data-live', 'true'));
+    act(() => socket.emit('playback', event(list, 1)));
+    await waitFor(() => expect(selected()).toEqual(['2']));
+
+    // Cue 4 selected while 2 runs: GO to 3 leaves it; once 4 runs it follows again.
+    await user.click(cellOf('4', 'name'));
+    act(() => socket.emit('playback', event(list, 2)));
+    await waitFor(() => expect(row('3')).toHaveAttribute('data-live', 'true'));
+    expect(selected()).toEqual(['4']);
+    act(() => socket.emit('playback', event(list, 3)));
+    await waitFor(() => expect(row('4')).toHaveAttribute('data-live', 'true'));
+    expect(selected()).toEqual(['4']);
+    act(() => socket.emit('playback', event(list, 0)));
+    await waitFor(() => expect(selected()).toEqual(['1']));
+
+    // Clicking another cue stops the following.
+    await user.click(cellOf('3', 'name'));
+    act(() => socket.emit('playback', event(list, 1)));
+    await waitFor(() => expect(row('2')).toHaveAttribute('data-live', 'true'));
+    expect(selected()).toEqual(['3']);
   });
 });

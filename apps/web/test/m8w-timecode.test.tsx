@@ -166,11 +166,14 @@ describe('Cuelist timecode settings', () => {
     expect(within(dialog).getByText(/never cause a surprise change/)).toBeInTheDocument();
   });
 
-  it('hides the settings button from Operators', async () => {
+  it('offers Operators no timecode settings in the tab menu', async () => {
     const { fake } = setup();
     renderM8(<Cuelists {...props} />, { fake, role: 'operator' });
     await screen.findByRole('tab', { name: 'Worship' });
-    expect(screen.queryByRole('button', { name: /Options for cuelist/ })).toBeNull();
+    // The menu is there (Release, Close tab) but without the editing items.
+    await userEvent.setup().click(screen.getByRole('button', { name: /Options for cuelist/ }));
+    expect(await screen.findByRole('menuitem', { name: 'Close tab' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Timecode…' })).toBeNull();
   });
 });
 

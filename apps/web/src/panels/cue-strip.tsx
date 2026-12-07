@@ -9,50 +9,6 @@ import type { CueInteraction } from './cue-dnd.js';
 import type { CueFillState } from './cue-fill.js';
 import styles from './cue-strip.module.css';
 
-/** The longest time (seconds) the fade shapes of a strip are drawn to, however long a cue is. */
-const MAX_WINDOW_SEC = 30;
-const MIN_WINDOW_SEC = 3;
-
-const W = 100;
-const H = 28;
-const TOP = 3;
-const BOTTOM = H - 3;
-
-/**
- * The fade of a cue as a small ramp rising over the fade time. Every card of a strip uses the same
- * time scale, so a longer fade is a wider ramp.
- */
-function FadeShape(props: { cue: CueRecord; windowSec: number }) {
-  const { timing } = props.cue;
-  const scale = (sec: number) => Math.min(W, (sec / props.windowSec) * W);
-  const start = 0;
-  const end = scale(timing.fadeSec);
-  const curve = timing.curve ?? 'linear';
-  let line: string;
-  if (curve === 'snap' || end <= start) {
-    line = `M0,${BOTTOM} H${start} V${TOP} H${W}`;
-  } else if (curve === 'ease') {
-    const mid = (start + end) / 2;
-    line = `M0,${BOTTOM} H${start} C${mid},${BOTTOM} ${mid},${TOP} ${end},${TOP} H${W}`;
-  } else {
-    line = `M0,${BOTTOM} H${start} L${end},${TOP} H${W}`;
-  }
-  return (
-    <svg
-      className={styles.shape}
-      viewBox={`0 0 ${W} ${H}`}
-      preserveAspectRatio="none"
-      aria-hidden="true"
-      data-testid="cue-shape"
-      data-start={start.toFixed(1)}
-      data-end={end.toFixed(1)}
-    >
-      <path className={styles.shapeArea} d={`${line} V${H} H0 Z`} />
-      <path className={styles.shapeLine} d={line} vectorEffect="non-scaling-stroke" />
-    </svg>
-  );
-}
-
 export interface CueStripProps {
   cues: readonly CueRecord[];
   selection: readonly string[];
@@ -73,14 +29,12 @@ export interface CueStripProps {
 
 /**
  * The cues of a cuelist laid out left to right as cards on a scrolling strip, like a timeline:
- * number, name, timing and the shape of the fade. The same state as the table's rows: selected
+ * number and name on the top row, then timing. The same state as the table's rows: selected
  * (yellow border), running (green, filling during the fade), next, and being released.
  */
 export function CueStrip(props: CueStripProps) {
   const { t } = useTranslation();
-  const longest = props.cues.reduce((max, cue) => Math.max(max, cue.timing.fadeSec), 0);
   const secs = (seconds: number) => t('cueSheet.strip.seconds', { time: formatSeconds(seconds) });
-  const windowSec = Math.min(MAX_WINDOW_SEC, Math.max(MIN_WINDOW_SEC, longest));
 
   return (
     <div
@@ -137,6 +91,7 @@ export function CueStrip(props: CueStripProps) {
             {fill ? <CueFill fill={fill} /> : null}
             <div className={styles.head}>
               <span className={styles.number}>{cue.number}</span>
+              <span className={styles.name}>{cue.name || t('cueSheet.strip.unnamed')}</span>
               <span className={styles.tags}>
                 {live ? (
                   <span className={`${styles.tag} ${styles.tagLive}`}>
@@ -160,8 +115,6 @@ export function CueStrip(props: CueStripProps) {
                 ) : null}
               </span>
             </div>
-            <div className={styles.name}>{cue.name || t('cueSheet.strip.unnamed')}</div>
-            <FadeShape cue={cue} windowSec={windowSec} />
             <dl className={styles.timing}>
               <div className={styles.wide}>
                 <dt>{t('cueSheet.column.fade')}</dt>

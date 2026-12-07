@@ -393,3 +393,24 @@ describe('fixture outlines are the same for every color', () => {
     }
   });
 });
+
+describe('rotation handle', () => {
+  class TextContext extends RecordingContext {
+    texts: string[] = [];
+    override fillText = (...args: unknown[]) => {
+      this.texts.push(String(args[0]));
+      return undefined;
+    };
+  }
+
+  it('is drawn with its angle only in Edit layout', () => {
+    const fixture = { ...fixtureAt('a', 0, 2), selected: true, yaw: -90, label: '' };
+    const outside = new TextContext();
+    drawPlan(outside as never, scene([fixture]));
+    expect(outside.texts).not.toContain('270°');
+
+    const editing = new TextContext();
+    drawPlan(editing as never, { ...scene([fixture]), rotationHandle: true });
+    expect(editing.texts).toContain('270°');
+  });
+});

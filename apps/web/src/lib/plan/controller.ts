@@ -1,3 +1,4 @@
+import { planGesture } from './undo-group.js';
 import {
   distance,
   normalizeDeg,
@@ -225,6 +226,7 @@ export class PlanController {
 
   pointerDown(e: PointerInput): void {
     const touch = e.pointerType === 'touch';
+    if (this.#pointers.size === 0) planGesture.start();
     this.#pointers.set(e.id, { x: e.x, y: e.y });
     this.panned = false;
 
@@ -551,6 +553,16 @@ export class PlanController {
   async pointerUp(
     e: Pick<PointerInput, 'id' | 'x' | 'y'> & Partial<Pick<PointerInput, 'shift' | 'ctrl' | 'alt'>>,
   ): Promise<void> {
+    try {
+      await this.#pointerUp(e);
+    } finally {
+      if (this.#pointers.size === 0) planGesture.end();
+    }
+  }
+
+  async #pointerUp(
+    e: Pick<PointerInput, 'id' | 'x' | 'y'> & Partial<Pick<PointerInput, 'shift' | 'ctrl' | 'alt'>>,
+  ): Promise<void> {
     this.#pointers.delete(e.id);
     const mode = this.#mode;
     if (mode.kind === 'pinch') {
@@ -676,6 +688,7 @@ export class PlanController {
   pointerCancel(id: number): void {
     this.#pointers.delete(id);
     this.#cancelGesture(true);
+    if (this.#pointers.size === 0) planGesture.end();
   }
 
   // ---- committing edits -----------------------------------------------------------------

@@ -3,6 +3,7 @@ import type { ProgrammerMode } from '@beacon/core';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEditTarget } from '../api/edit-target.js';
+import { useProgramHistory } from '../api/history.js';
 import { useLiveCommand } from '../api/live-command.js';
 import { useLiveRelease } from '../api/live-holds.js';
 import { useProgrammer } from '../api/programmer.js';
@@ -48,6 +49,9 @@ function ProgrammerPanel() {
   const profiles = useProfiles();
   // Where the value controls send: Live, or the one cue selected in the Cuelists panel.
   const target = useEditTarget();
+  // Ctrl+Z undoes edits to a cue (they are show data on the undo history); Live values are not
+  // on it, so with Live as the target the key is left alone.
+  const history = useProgramHistory();
   const editingCue = target.kind !== 'live';
 
   const [fanOpen, setFanOpen] = useState(false);
@@ -118,7 +122,7 @@ function ProgrammerPanel() {
     layout.control.length === 0;
 
   return (
-    <div className={panel.root}>
+    <div className={panel.root} onKeyDown={target.kind === 'cue' ? history.onKeyDown : undefined}>
       {target.kind === 'cue' ? (
         <LiveHoldsCard selection={selection} cueNumber={target.cueNumber} canEdit={canEdit} />
       ) : null}

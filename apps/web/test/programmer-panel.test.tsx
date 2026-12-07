@@ -8,6 +8,7 @@ import { LiveView } from '../src/panels/live-view.js';
 import { programmerPanel } from '../src/panels/programmer.js';
 import { cueClipboard } from '../src/state/cue-clipboard.js';
 import { cueFocus } from '../src/state/cue-focus.js';
+import { editTarget } from '../src/state/edit-target.js';
 import { fixtureSelection } from '../src/state/selection.js';
 import { FakeProgram, makeCue, makeCuelist, makePreset, renderProgram } from './program-helpers.js';
 import { makeFixture } from './rig-fixtures.js';
@@ -781,5 +782,37 @@ describe('Programmer panel: mouse wheel, arrow keys and Fan', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Fan' });
     await user.click(within(dialog).getByRole('button', { name: 'Apply' }));
     await waitFor(() => expect(rig.program.callsOf('programmer.setValues')).toHaveLength(1));
+  });
+});
+
+describe('Programmer panel: Ctrl+Z', () => {
+  it('undoes a change to the cue being edited, also with focus on the fader', async () => {
+    const rig = setup();
+    rig.program.on('undo', () => ({ entries: [{ summary: 'Edit cue values' }], applied: 1 }));
+    const list = rig.program.cuelists[0];
+    const cue = list?.cues[0];
+    act(() => {
+      fixtureSelection.set([rig.par1.id]);
+      editTarget.setCues(list?.id ?? '', [cue?.id ?? '']);
+    });
+    renderProgram(<ProgrammerPanel {...panelProps} />, { program: rig.program });
+    const fader = await screen.findByRole('slider', { name: 'Intensity' });
+    fader.focus();
+    fireEvent.keyDown(fader, { key: 'z', code: 'KeyZ', ctrlKey: true });
+    await waitFor(() => expect(rig.program.callsOf('undo')).toHaveLength(1));
+    act(() => editTarget.setLive());
+  });
+
+  it('leaves the key alone while Live is the target (Live values are not on the history)', async () => {
+    const rig = setup();
+    act(() => {
+      editTarget.setLive();
+      fixtureSelection.set([rig.par1.id]);
+    });
+    renderProgram(<ProgrammerPanel {...panelProps} />, { program: rig.program });
+    const fader = await screen.findByRole('slider', { name: 'Intensity' });
+    fireEvent.keyDown(fader, { key: 'z', code: 'KeyZ', ctrlKey: true });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(rig.program.callsOf('undo')).toHaveLength(0);
   });
 });

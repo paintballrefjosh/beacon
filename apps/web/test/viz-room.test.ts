@@ -226,6 +226,9 @@ describe('room model layer', () => {
     const deckColor = () =>
       ((deck().children[0] as Mesh).material as MeshStandardMaterial).color.getHexString();
     expect(deck().visible).toBe(true);
+    // Lighter than the near-black floor, with an outline, so it reads in the dark view.
+    expect(deckColor()).toBe('3a4552');
+    expect(deck().getObjectByName('stage-outline')).toBeDefined();
     expect(scene.scene.getObjectByName('house-floor')).toBeDefined();
     scene.setVenueScene({ floor: { visible: true, color: '#336699' } }, (id) => id);
     expect(deckColor()).toBe('336699');

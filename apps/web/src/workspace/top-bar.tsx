@@ -22,6 +22,8 @@ import { AboutDialog } from './about-dialog.js';
 import { MenuBar } from './menu-bar.js';
 import { rememberMenuTrigger } from './menu-focus.js';
 import { buildMenus } from './menu-model.js';
+import { FileMenuDialogs, downloadShow } from './file-menu.js';
+import type { FileDialog } from './file-menu.js';
 import { PANEL_GROUPS, groupPanels } from './panel-groups.js';
 import { PendingConsolesButton } from './pending-consoles-button.js';
 import { PhoneRemoteDialog } from './phone-remote-dialog.js';
@@ -223,8 +225,13 @@ export function TopBar(props: TopBarProps) {
   const [connectOpen, setConnectOpen] = useState(false);
   const [remoteOpen, setRemoteOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [fileDialog, setFileDialog] = useState<FileDialog | null>(null);
   const openSettings = useOpenSettings();
-  const menus = buildMenus({ can, layoutLocked: props.layoutLocked === true });
+  const menus = buildMenus({
+    can,
+    layoutLocked: props.layoutLocked === true,
+    showOpen: Boolean(currentShow),
+  });
   const bindings = useShortcutBindings(me.actor.id);
   const history = locked ? undefined : props.layoutHistory;
   const keysOf = (action: 'layoutUndo' | 'layoutRedo') => {
@@ -251,7 +258,19 @@ export function TopBar(props: TopBarProps) {
           }}
           onPage={(page, panel) => props.onSelectPage?.(page, panel)}
           onAction={(action) => {
-            if (action === 'phoneRemote') setRemoteOpen(true);
+            if (action === 'export') {
+              rememberMenuTrigger(null);
+              if (currentShow) downloadShow(currentShow.id);
+            } else if (
+              action === 'newShow' ||
+              action === 'openShow' ||
+              action === 'save' ||
+              action === 'saveAs' ||
+              action === 'newCuelist' ||
+              action === 'openCuelist'
+            ) {
+              setFileDialog(action);
+            } else if (action === 'phoneRemote') setRemoteOpen(true);
             else if (action === 'shortcuts') props.onOpenShortcuts();
             else if (action === 'about') setAboutOpen(true);
             else {
@@ -475,6 +494,7 @@ export function TopBar(props: TopBarProps) {
       <ConnectAiDialog open={connectOpen} onOpenChange={setConnectOpen} />
       <PhoneRemoteDialog open={remoteOpen} onOpenChange={setRemoteOpen} />
       <AboutDialog open={aboutOpen} onOpenChange={setAboutOpen} />
+      <FileMenuDialogs dialog={fileDialog} onClose={() => setFileDialog(null)} />
     </header>
   );
 }

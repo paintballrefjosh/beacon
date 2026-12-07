@@ -24,6 +24,7 @@ import {
 } from '@beacon/core';
 import type { Actor } from '@beacon/core';
 import { z } from 'zod';
+import { exportShow } from '../catalog/show-export.js';
 import { AUDIT_DEFAULT_LIMIT, AUDIT_MAX_LIMIT } from '../system/audit-store.js';
 import { executeCommand } from './deps.js';
 import type { RouteDeps } from './deps.js';
@@ -209,6 +210,28 @@ export function resourceRoutes(deps: RouteDeps): RouteDef[] {
       status: 201,
       handler: ({ actor, params, body, request }) =>
         run(actor, 'show.duplicate', { showId: params.id, ...body }, request.id),
+    }),
+    defineRoute({
+      method: 'GET',
+      path: '/shows/:id/export',
+      summary: 'Export a show',
+      description:
+        'Downloads a copy of the show and its venue as a `.beaconshow` file: a zip archive with ' +
+        '`show.sqlite`, `venue.sqlite` and `manifest.json`. The open show can be exported while ' +
+        'it is in use.',
+      tags: ['Shows'],
+      auth: { permission: 'show.manage' },
+      params: showIdParam,
+      responses: { 200: 'The archive (`application/zip`).' },
+      handler: async ({ params, reply }) => {
+        const exported = await exportShow(catalog, params.id);
+        void reply.header('content-type', 'application/zip');
+        void reply.header(
+          'content-disposition',
+          `attachment; filename="show.beaconshow"; filename*=UTF-8''${encodeURIComponent(exported.fileName)}`,
+        );
+        return exported.data;
+      },
     }),
     defineRoute({
       method: 'GET',

@@ -158,6 +158,11 @@ export interface Scene {
   calibration: readonly Vec2[];
   theme: PlanTheme;
   labels: boolean;
+  /**
+   * Draw the rotation handle of a single selected fixture, with its angle beside it. Only in
+   * Edit layout, where the handle can be dragged.
+   */
+  rotationHandle?: boolean;
   /** Room objects (set pieces) drawn under the fixtures; absent draws none. */
   room?: RoomScene;
   /** Group icons, drawn over the room objects and under the fixtures; absent draws none. */
@@ -173,6 +178,11 @@ const LABEL_MIN_SCALE = 6;
 export function glyphRadiusPx(glyph: Glyph, scale: number): number {
   const half = (glyph.sizeM * scale) / 2;
   return Math.max(MIN_GLYPH_RADIUS_PX, half);
+}
+
+/** An angle in degrees as 0..359 (−90 reads 270). */
+function normalizeAngle(deg: number): number {
+  return ((Math.round(deg) % 360) + 360) % 360;
 }
 
 /** Where the rotation handle of a selected fixture sits on screen. */
@@ -590,7 +600,10 @@ export function drawPlan(ctx: CanvasRenderingContext2D, scene: Scene): void {
 
   // Rotation handle for a single selected fixture.
   const only =
-    selected.length === 1 && !(scene.room?.selected.size ?? 0) && !iconsPicked
+    scene.rotationHandle === true &&
+    selected.length === 1 &&
+    !(scene.room?.selected.size ?? 0) &&
+    !iconsPicked
       ? selected[0]
       : undefined;
   if (only) {
@@ -607,6 +620,19 @@ export function drawPlan(ctx: CanvasRenderingContext2D, scene: Scene): void {
     ctx.arc(h.x, h.y, 6, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+    // The angle as a live readout beside the handle (it follows a drag).
+    const angle = `${normalizeAngle(only.yaw)}°`;
+    ctx.save();
+    ctx.font = `600 11px ${theme.font}`;
+    ctx.textAlign = h.x >= c.x ? 'left' : 'right';
+    ctx.textBaseline = 'middle';
+    const x = h.x + (h.x >= c.x ? 10 : -10);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = theme.bg;
+    ctx.strokeText(angle, x, h.y);
+    ctx.fillStyle = theme.accent;
+    ctx.fillText(angle, x, h.y);
+    ctx.restore();
   }
 
   if (scene.calibration.length > 0) {

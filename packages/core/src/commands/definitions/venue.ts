@@ -7,6 +7,7 @@ import { sceneUnitSchema, venueSceneSchema } from '../../schemas/scene.js';
 import {
   houseLookTargetSchema,
   planLabelModeSchema,
+  planLabelVisibilitySchema,
   venuePlanSchema,
   venueSchema,
 } from '../../schemas/venue.js';
@@ -25,6 +26,13 @@ export const venueCreate = defineCommand({
     name: nameSchema,
     notes: z.string().max(5000).optional(),
     createHouseLook: z.boolean().optional(),
+    /**
+     * The stage captions in the caller's language (default UPSTAGE and AUDIENCE). The Beacon UI
+     * sends its own translation.
+     */
+    captions: z
+      .object({ upstage: z.string().min(1).max(40), audience: z.string().min(1).max(40) })
+      .optional(),
   }),
   output: venueSchema,
 });
@@ -91,6 +99,8 @@ export const planChangesSchema = z.object({
   gridM: z.number().min(0.01).max(100).optional(),
   snap: z.boolean().optional(),
   labels: planLabelModeSchema.optional(),
+  labelIntensity: z.boolean().optional(),
+  labelVisibility: planLabelVisibilitySchema.optional(),
   /**
    * `null` removes the background. An object merges into the current one; `imageId`, `x`, `y`,
    * `widthM` and `heightM` are all required when there is no background yet.
@@ -105,7 +115,7 @@ export const venueSetPlan = defineCommand({
   title: 'Set plan settings',
   description:
     "Change the open show's venue 2D plan: stage size (meters), grid, snap, label mode and the " +
-    'background image placement. Only the given fields change. The background image itself is ' +
+    'background image placement, and what fixture labels show (number, name, intensity) and when (always, or only on a hovered or selected fixture). Only the given fields change. The background image itself is ' +
     'uploaded with `POST /plan/background`. Coordinates: origin at downstage centre, x to ' +
     'audience-right, y upstage, z up.',
   category: 'venue',

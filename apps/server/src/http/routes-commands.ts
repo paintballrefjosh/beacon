@@ -25,6 +25,14 @@ const DOCS_HTML = `<!doctype html>
 </html>
 `;
 
+/** Header that puts several command calls into one undo step (see `ServerContext.undoGroup`). */
+export const UNDO_GROUP_HEADER = 'x-beacon-undo-group';
+
+/** A valid undo group from the header, or undefined (an invalid one is ignored). */
+export function undoGroupOf(value: string | string[] | undefined): string | undefined {
+  return typeof value === 'string' && /^[\w-]{1,64}$/.test(value) ? value : undefined;
+}
+
 export function commandRoutes(
   deps: RouteDeps,
   getRoutes: () => readonly RouteDef[],
@@ -70,14 +78,23 @@ export function commandRoutes(
       summary: 'Run a command',
       description:
         'The body is the command input; the response is the command output. The registry ' +
-        'checks permission, Show Lock and input validation, in that order.',
+        'checks permission, Show Lock and input validation, in that order. Optional header ' +
+        '`X-Beacon-Undo-Group` (1-64 letters, digits, `-`, `_`): undoable calls with the same ' +
+        'group within a few seconds become one undo step.',
       tags: ['Commands'],
       auth: 'authenticated',
       hidden: true,
       params: z.object({ name: z.string().min(1).max(100) }),
       body: z.unknown(),
       handler: ({ actor, params, body, request }) =>
-        executeCommand(deps, actor as Actor, params.name, body, request.id),
+        executeCommand(
+          deps,
+          actor as Actor,
+          params.name,
+          body,
+          request.id,
+          undoGroupOf(request.headers[UNDO_GROUP_HEADER]),
+        ),
     }),
 
     defineRoute({

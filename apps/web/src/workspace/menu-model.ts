@@ -3,16 +3,36 @@ import type { TranslationKey } from '../i18n/index.js';
 import { availableSections, groupSections } from '../settings/registry.js';
 import type { SettingsSection } from '../settings/section-definition.js';
 import { PhoneIcon } from '../remote/remote-icons.js';
-import { GridIcon, InfoIcon, KeyboardIcon } from '../ui/icons.js';
+import {
+  GridIcon,
+  InfoIcon,
+  KeyboardIcon,
+  ListIcon,
+  PlusIcon,
+  PopoutIcon,
+  ShowsIcon,
+} from '../ui/icons.js';
+import { PlayIcon } from '../ui/program-icons.js';
 import type { IconComponent } from '../ui/icons.js';
-import { LinkIcon } from '../ui/m8-icons.js';
+import { ClockIcon, LinkIcon } from '../ui/m8-icons.js';
 import { SlidersIcon } from '../ui/icons.js';
 import type { PageId } from './pages.js';
 
-export type MenuId = 'setup' | 'admin' | 'view' | 'help';
+export type MenuId = 'file' | 'setup' | 'admin' | 'view' | 'help';
 
 /** Things a menu item does other than open a Settings window section. */
-export type MenuActionId = 'phoneRemote' | 'shortcuts' | 'apiDocs' | 'about';
+export type MenuActionId =
+  | 'newShow'
+  | 'openShow'
+  | 'save'
+  | 'saveAs'
+  | 'export'
+  | 'newCuelist'
+  | 'openCuelist'
+  | 'phoneRemote'
+  | 'shortcuts'
+  | 'apiDocs'
+  | 'about';
 
 export type MenuEntry =
   | { kind: 'section'; section: SettingsSection }
@@ -51,6 +71,8 @@ export interface MenuContext {
    * cannot add panels), so the menu bar must not hand them out.
    */
   layoutLocked: boolean;
+  /** A show is open: Save, Save As, Export and the cuelist items need one. */
+  showOpen?: boolean;
 }
 
 /** Drop leading, trailing and doubled separators. */
@@ -71,7 +93,7 @@ function tidy(entries: MenuEntry[]): MenuEntry[] {
  * by the same permissions the panels were (a settings section carries its old panel's
  * permission), and a menu with nothing in it is not offered at all.
  */
-export function buildMenus({ can, layoutLocked }: MenuContext): MenuSpec[] {
+export function buildMenus({ can, layoutLocked, showOpen = true }: MenuContext): MenuSpec[] {
   const sections = layoutLocked ? [] : availableSections(can);
   const groups = new Map(groupSections(sections).map((group) => [group.id, group.sections]));
   const sectionEntries = (id: 'setup' | 'admin'): MenuEntry[] =>
@@ -107,7 +129,28 @@ export function buildMenus({ can, layoutLocked }: MenuContext): MenuSpec[] {
     });
   }
 
+  const action = (
+    id: MenuActionId,
+    labelKey: TranslationKey,
+    icon: IconComponent,
+    allowed: boolean,
+  ): MenuEntry[] => (allowed ? [{ kind: 'action', id, labelKey, icon }] : []);
+  // File (SPEC §10.1): the show and its cuelists. Beacon saves every edit at once, so Save takes
+  // a named snapshot and Save As copies the show under a new name.
+  const fileEntries: MenuEntry[] = [
+    ...action('newShow', 'fileMenu.newShow', PlusIcon, can('show.manage')),
+    ...action('openShow', 'fileMenu.openShow', ShowsIcon, can('show.open')),
+    { kind: 'separator' },
+    ...action('save', 'fileMenu.save', ClockIcon, showOpen && can('program.edit')),
+    ...action('saveAs', 'fileMenu.saveAs', ListIcon, showOpen && can('show.manage')),
+    ...action('export', 'fileMenu.export', PopoutIcon, showOpen && can('show.manage')),
+    { kind: 'separator' },
+    ...action('newCuelist', 'fileMenu.newCuelist', PlusIcon, showOpen && can('program.edit')),
+    ...action('openCuelist', 'fileMenu.openCuelist', PlayIcon, showOpen && !layoutLocked),
+  ];
+
   const menus: MenuSpec[] = [
+    { id: 'file', labelKey: 'menuBar.file', entries: fileEntries },
     { id: 'setup', labelKey: 'menuBar.setup', entries: setupEntries },
     { id: 'admin', labelKey: 'menuBar.admin', entries: sectionEntries('admin') },
     {

@@ -46,6 +46,8 @@ describe('plan settings', () => {
       snap: true,
       origin: 'downstage-center',
       labels: 'number',
+      labelIntensity: false,
+      labelVisibility: 'always',
     });
   });
 
@@ -60,6 +62,12 @@ describe('plan settings', () => {
     expect(out).toMatchObject({ widthM: 30, depthM: 12, snap: false, gridM: 0.5 });
     await h.ok('venue.setPlan', { labels: 'both', gridM: 0.25 });
     expect(await plan(h)).toMatchObject({ widthM: 30, snap: false, labels: 'both', gridM: 0.25 });
+    await h.ok('venue.setPlan', { labelIntensity: true, labelVisibility: 'focus' });
+    expect(await plan(h)).toMatchObject({
+      labels: 'both',
+      labelIntensity: true,
+      labelVisibility: 'focus',
+    });
     const venue = await h.get<{ plan?: VenuePlan }>(`/venues/${h.venue.id}`);
     expect(venue.body.plan).toMatchObject({ widthM: 30, labels: 'both' });
   });
