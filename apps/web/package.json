@@ -1,6 +1,6 @@
 {
   "name": "@beacon/web",
-  "version": "0.0.14",
+  "version": "0.14.0",
   "private": true,
   "description": "Beacon web UI: dockview workspace shell, login/setup and the first panels.",
   "license": "GPL-3.0-only",

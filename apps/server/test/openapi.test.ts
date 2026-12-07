@@ -48,7 +48,8 @@ describe('OpenAPI document', () => {
 
     expect(doc.openapi).toBe('3.1.0');
     expect(doc.info).toMatchObject({ title: 'Beacon API' });
-    expect(doc.info.version).toMatch(/^\d+\.\d+\.\d+/);
+    // Beacon versions are major.minor (package.json's third number, always 0, is not shown).
+    expect(doc.info.version).toMatch(/^\d+\.\d+$/);
     expect(doc.servers).toEqual([{ url: '/api/v1' }]);
 
     const operationIds = new Set<string>();

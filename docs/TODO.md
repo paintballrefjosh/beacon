@@ -15,6 +15,10 @@ Work through these in order. Items that don't touch the same code can run in par
 
 ## Done, not released yet
 
+- [x] **Versions have two numbers** (major.minor): the release after 0.0.14 is 0.15, and the server,
+      About, the API docs, MCP and the installer zip say `0.14`, `0.15`… `pnpm version:set 0.15`
+      writes `0.15.0` into every package.json (npm needs three numbers); the `.0` is never shown.
+
 Cuelists and 2D fades (requested 2026-12-07):
 
 - [x] **Strip cards** (§10.2): number, name and the Block / M pills on the top row; no FX tags; tighter

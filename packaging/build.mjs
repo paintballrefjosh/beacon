@@ -74,8 +74,10 @@ if (!target) {
   process.exit(2);
 }
 const isWin = target.platform === 'win32';
-const version =
+// package.json holds major.minor.0 (npm needs three numbers); Beacon versions are major.minor.
+const fullVersion =
   args.version ?? JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')).version ?? '0.0.0';
+const version = fullVersion.replace(/^(\d+\.\d+)\.0(?=$|-)/, '$1');
 const packageName = `beacon-${version}-${args.target}`;
 
 const log = (msg) => console.log(`[package:${args.target}] ${msg}`);
@@ -304,7 +306,7 @@ async function main() {
   prune(appDir, junkRule(appDir));
   writeFileSync(
     join(appDir, 'package.json'),
-    `${JSON.stringify({ name: 'beacon-app', version, private: true, type: 'module', license: 'GPL-3.0-only' }, null, 2)}\n`,
+    `${JSON.stringify({ name: 'beacon-app', version: fullVersion, private: true, type: 'module', license: 'GPL-3.0-only' }, null, 2)}\n`,
   );
   cpSync(join(PKG, 'app-main.js'), join(appDir, 'main.js'));
 
