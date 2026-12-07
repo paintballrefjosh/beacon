@@ -70,7 +70,7 @@ function LibraryPanel(props: PanelProps) {
   const [importOpen, setImportOpen] = useState(false);
   const [customOnly, setCustomOnly] = useState(false);
   const [modeIndex, setModeIndex] = useState(0);
-  const [dropped, setDropped] = useState<File | null>(null);
+  const [dropped, setDropped] = useState<File[] | null>(null);
   const [dragging, setDragging] = useState(false);
   /** The actions menu of a result row: at the pointer (right-click) or under its "..." button. */
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
@@ -221,9 +221,9 @@ function LibraryPanel(props: PanelProps) {
     if (!canEditLibrary) return;
     event.preventDefault();
     setDragging(false);
-    const file = event.dataTransfer.files[0];
-    if (file) {
-      setDropped(file);
+    const files = Array.from(event.dataTransfer.files);
+    if (files.length > 0) {
+      setDropped(files);
       setImportOpen(true);
     }
   };
@@ -412,7 +412,7 @@ function LibraryPanel(props: PanelProps) {
   }
 
   return (
-    // The whole panel accepts a dropped fixture file.
+    // The whole panel accepts dropped fixture files.
     <div
       className={`${panel.root} ${styles.root} ${dragging ? styles.dragging : ''}`}
       onDragOver={(event) => {
@@ -543,7 +543,7 @@ function LibraryPanel(props: PanelProps) {
       <LibraryImportDialog
         open={importOpen}
         onOpenChange={setImportOpen}
-        initialFile={dropped}
+        initialFiles={dropped}
         onEditRequested={openEditor}
       />
       <AddFixturesHost />
