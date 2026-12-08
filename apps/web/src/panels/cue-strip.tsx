@@ -45,7 +45,7 @@ export interface CueStripProps {
 
 /**
  * The cues of a cuelist laid out left to right as cards on a scrolling strip, like a timeline:
- * number, name and the Block / M pills on the top row, then timing. The same state as the table's
+ * the number and the Block / M pills on the top row, the name below, then timing. The same state as the table's
  * rows: selected (yellow border and yellow text), running (green, filling during the fade), next,
  * and being released. A slow second click on the number, name, fade or follow/wait time of the
  * selected card edits it in place (Enter or clicking away saves, Escape cancels).
@@ -171,9 +171,9 @@ export function CueStrip(props: CueStripProps) {
             {...interactionProps(props.interaction, cue.id)}
           >
             {fill ? <CueFill fill={fill} /> : null}
+            {/* First line: the number with the Block / M pills (and the state tags). */}
             <div className={styles.head}>
               {number}
-              {name}
               <span className={styles.tags}>
                 {cue.mode === 'blocked' ? (
                   <span className={styles.pill} title={t('cueSheet.modeTitle')}>
@@ -207,6 +207,8 @@ export function CueStrip(props: CueStripProps) {
                 ) : null}
               </span>
             </div>
+            {/* Its own line: the name. */}
+            <div className={styles.nameLine}>{name}</div>
             <dl className={styles.timing}>
               <div>
                 <dt>{t('cueSheet.column.fade')}</dt>

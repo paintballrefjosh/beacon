@@ -480,7 +480,7 @@ describe('strip cards: top row and editing in place', () => {
     return found;
   };
 
-  it('shows the number, name, Block and M on the top row, and no FX tags', async () => {
+  it('shows the number, Block and M on the top row, the name below, and no FX tags', async () => {
     const program = new FakeProgram();
     program.cuelists = [
       makeCuelist(1, 'Set', (id) => [
@@ -490,7 +490,8 @@ describe('strip cards: top row and editing in place', () => {
     ];
     await horizontal(program);
     const head = card('1').firstElementChild as HTMLElement;
-    expect(head).toHaveTextContent(/^1\s*Intro\s*Block\s*M/);
+    expect(head).toHaveTextContent(/^1\s*Block\s*M$/);
+    expect(head.nextElementSibling).toHaveTextContent(/^Intro$/);
     expect(card('2').firstElementChild).not.toHaveTextContent(/Block|M$/);
     expect(card('1')).not.toHaveTextContent('FX');
   });

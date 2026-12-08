@@ -292,7 +292,7 @@ test('Cue Sheet: double-click edit, layouts, progress, column help and colors', 
   await expect(page.getByRole('grid')).toHaveCount(0);
   await expect(card(2)).toContainText('Song one');
   await expect(card(2)).toContainText('4 s');
-  // The name sits beside the number; there is no fade graphic.
+  // The name sits on its own line below the number; there is no fade graphic.
   await expect(card(2).getByTestId('cue-shape')).toHaveCount(0);
   await card(5).click();
   await expect(card(5)).toHaveAttribute('aria-selected', 'true');
@@ -358,6 +358,49 @@ test('Cue Sheet: double-click edit, layouts, progress, column help and colors', 
   // The layout is remembered.
   await page.reload();
   await expect(page.getByRole('listbox', { name: 'Cues, left to right' })).toBeVisible();
+
+  // ---- Short -----------------------------------------------------------------------------
+  // Squeezing the area takes the empty space below the cards first; the toolbar keeps its full
+  // height until the strip is no taller than its cards.
+  const squeeze = (height: number) =>
+    page.evaluate((h) => {
+      const list = document.querySelector('[role="listbox"][aria-label="Cues, left to right"]');
+      const root = list?.parentElement;
+      const toolbar = root?.querySelector(':scope > [role="toolbar"]');
+      const first = list?.querySelector('[role="option"]');
+      if (!root || !list || !toolbar || !first) return null;
+      root.style.height = `${h}px`;
+      root.style.flex = 'none';
+      return {
+        toolbar: toolbar.getBoundingClientRect().height,
+        strip: list.getBoundingClientRect().height,
+        card: first.getBoundingClientRect().height,
+        cardBottom: first.getBoundingClientRect().bottom,
+        rootBottom: root.getBoundingClientRect().bottom,
+      };
+    }, height);
+  const roomy = await squeeze(600);
+  expect(roomy).not.toBeNull();
+  const fullToolbar = roomy?.toolbar ?? 0;
+  expect(roomy?.strip ?? 0).toBeGreaterThan((roomy?.card ?? 0) + 100); // empty space below
+  let tight: Awaited<ReturnType<typeof squeeze>> = null;
+  for (let height = 600; height >= 80; height -= 10) {
+    const now = await squeeze(height);
+    if (!now) break;
+    const extra = now.strip - now.card;
+    // While the strip still has empty space (more than its padding), the toolbar is whole.
+    if (extra > 30) expect(now.toolbar).toBeCloseTo(fullToolbar, 0);
+    tight = now;
+  }
+  // Squeezed hard: the strip is down to its cards, which stay whole inside the area.
+  expect((tight?.strip ?? 0) - (tight?.card ?? 0)).toBeLessThanOrEqual(30);
+  expect(tight?.cardBottom ?? Infinity).toBeLessThanOrEqual((tight?.rootBottom ?? 0) + 1);
+  await page.evaluate(() => {
+    const root = document.querySelector('[role="listbox"][aria-label="Cues, left to right"]')
+      ?.parentElement as HTMLElement | null;
+    root?.style.removeProperty('height');
+    root?.style.removeProperty('flex');
+  });
 
   // ---- Narrow ----------------------------------------------------------------------------
   await page.setViewportSize({ width: 420, height: 800 });

@@ -15,7 +15,10 @@ Work through these in order. Items that don't touch the same code can run in par
 
 ## Done, not released yet
 
-_Nothing yet._
+- [x] **Strip cards: the name on its own line** (§10.2) below the number, which keeps the Block and
+      M pills.
+- [x] **A shorter cuelist area loses the empty space first** (§10.2): the strip is as tall as its
+      cards, so the toolbar only starts to shrink once the space below the cards is gone.
 
 ## Released in 0.17
 
