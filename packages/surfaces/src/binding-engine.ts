@@ -183,6 +183,12 @@ export function setArgPath(args: BindingArgs, path: string, value: number): Bind
 }
 
 function inputMatches(input: BindingInput, event: SurfaceInputEvent): boolean {
+  if (input.kind === 'midi-note-off') {
+    // A note-off (or note-on at velocity 0) of that note: the event is a note release.
+    if (event.kind !== 'midi-note' || event.raw !== 0) return false;
+    if (input.channel !== undefined && event.channel !== input.channel) return false;
+    return input.number === event.number;
+  }
   if (input.kind !== event.kind) return false;
   if (input.channel !== undefined && event.channel !== input.channel) return false;
   switch (input.kind) {
@@ -294,7 +300,11 @@ export class BindingEngine {
 
     const target = this.armed.get(event.surfaceId);
     if (target) {
-      if (event.raw === 0) return []; // releases and zero positions do not count; keep waiting
+      // Releases and zero positions do not count, except a note-off: a press would have been
+      // learned from its note-on, so a note-off on its own is what the sender sends (show
+      // software such as ProPresenter can send just a note-off).
+      const button = target.behavior === 'trigger' || target.behavior === 'toggle';
+      if (event.raw === 0 && !(button && event.kind === 'midi-note')) return [];
       this.armed.delete(event.surfaceId);
       return [
         {
@@ -308,19 +318,24 @@ export class BindingEngine {
     const out: BindingEngineOutput[] = [];
     for (const binding of this.bySurface.get(event.surfaceId) ?? []) {
       if (!inputMatches(binding.input, event)) continue;
+      // A note-off control is pressed each time the note-off arrives.
+      const input: SurfaceInputEvent =
+        binding.input.kind === 'midi-note-off'
+          ? { ...event, value: 1, raw: 127, momentary: true }
+          : event;
       const state = this.stateOf(binding.id);
       switch (binding.behavior) {
         case 'trigger':
-          this.onTrigger(binding, state, event, out);
+          this.onTrigger(binding, state, input, out);
           break;
         case 'toggle':
-          this.onToggle(binding, state, event, out);
+          this.onToggle(binding, state, input, out);
           break;
         case 'fader':
-          this.onFader(binding, state, event, out);
+          this.onFader(binding, state, input, out);
           break;
         case 'relative':
-          this.onRelative(binding, state, event, out);
+          this.onRelative(binding, state, input, out);
           break;
       }
     }
@@ -533,7 +548,8 @@ export class BindingEngine {
   // ---- learn ----------------------------------------------------------------------------
 
   private learn(event: SurfaceInputEvent, target: LearnTarget): BindingDraft {
-    const input: BindingInput = { kind: event.kind };
+    const release = event.kind === 'midi-note' && event.raw === 0;
+    const input: BindingInput = { kind: release ? 'midi-note-off' : event.kind };
     if (event.channel !== undefined) input.channel = event.channel;
     if (event.kind === 'midi-pitchbend') {
       // the controller is identified by its channel alone

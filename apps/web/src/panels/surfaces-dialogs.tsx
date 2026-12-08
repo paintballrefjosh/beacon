@@ -612,7 +612,11 @@ function BindingForm({ binding, onClose }: { binding: Binding; onClose: () => vo
   const update = useCommand(bindingUpdate, { invalidate: [surfaceKeys.list], onSuccess: onClose });
 
   const midi = kind.startsWith('midi');
-  const needsNumber = kind === 'midi-note' || kind === 'midi-cc' || kind === 'midi-program';
+  const needsNumber =
+    kind === 'midi-note' ||
+    kind === 'midi-note-off' ||
+    kind === 'midi-cc' ||
+    kind === 'midi-program';
   const channelValue = numberOrUndefined(channel);
   const numberValue = numberOrUndefined(number);
   const inputError =

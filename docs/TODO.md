@@ -15,7 +15,17 @@ Work through these in order. Items that don't touch the same code can run in par
 
 ## Done, not released yet
 
-_Nothing yet._
+- [x] **Network MIDI moved to Setup** (§12.1): its own screen in the Settings window, no longer on
+      the Consoles page.
+- [x] **MIDI controls… sets up devices** (§12.1): a device that is connected but not set up (a
+      computer on Network MIDI, a plugged-in controller) gets a Set up button in the cuelist's
+      MIDI controls dialog; with Network MIDI on and nobody connected, it says where to connect.
+- [x] **MIDI note-off can be learned** (§12.1): a note-off sent on its own (ProPresenter) becomes a
+      note-off control that fires each time it arrives; it used to be ignored by learn.
+- [x] **MIDI controls… dialog layout**: wider; Learn sits before the mapped controls, which stay
+      on one line; the learning button reads Learning… with an animated border and cancels.
+- [x] Strip cards: the click that leaves a value being edited only saves it; it no longer opens the
+      value it lands on.
 
 ## Released in 0.16
 

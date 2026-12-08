@@ -49,3 +49,68 @@
   color: var(--accent);
   font-weight: 600;
 }
+
+.pending ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.pending li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+/* One line per mapped control: "Note 60 · channel 1 · Network: ProPresenter". */
+.binding {
+  white-space: nowrap;
+}
+
+.bindings li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+/* The Learn button while learning: a light runs around its border. */
+@property --learn-angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+
+.learning {
+  border: 2px solid transparent !important;
+  color: var(--accent) !important;
+  background:
+    linear-gradient(var(--bg-raised), var(--bg-raised)) padding-box,
+    conic-gradient(
+        from var(--learn-angle),
+        var(--accent),
+        var(--accent-soft) 35%,
+        var(--accent-soft) 65%,
+        var(--accent)
+      )
+      border-box !important;
+  animation: learn-spin 1.4s linear infinite;
+}
+
+@keyframes learn-spin {
+  to {
+    --learn-angle: 360deg;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .learning {
+    animation: none;
+    background: var(--bg-raised) !important;
+    border-color: var(--accent) !important;
+  }
+}

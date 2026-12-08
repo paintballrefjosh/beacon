@@ -69,6 +69,8 @@ export function describeInput(t: T, input: BindingInput): string {
   switch (input.kind) {
     case 'midi-note':
       return t('surfaces.input.note', { number: input.number ?? 0 }) + channel;
+    case 'midi-note-off':
+      return t('surfaces.input.noteOff', { number: input.number ?? 0 }) + channel;
     case 'midi-cc':
       return t('surfaces.input.cc', { number: input.number ?? 0 }) + channel;
     case 'midi-pitchbend':

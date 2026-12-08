@@ -1,11 +1,10 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { ComponentType } from 'react';
 import { describe, expect, it } from 'vitest';
-import { surfacesPanel } from '../src/panels/surfaces.js';
+import { networkMidiSection } from '../src/panels/network-midi.js';
 import { FakeM7, renderM7 } from './m7-helpers.js';
 
-const Surfaces = surfacesPanel.component as unknown as ComponentType;
+const Screen = networkMidiSection.component;
 
 const ports = (networkMidi: Record<string, unknown>) => ({
   midi: { available: true, inputs: ['Network: ProPresenter'], outputs: [] },
@@ -13,11 +12,15 @@ const ports = (networkMidi: Record<string, unknown>) => ({
   networkMidi,
 });
 
-describe('Network MIDI on the Consoles panel', () => {
+describe('Setup > Network MIDI', () => {
+  it('is a Setup section for admins', () => {
+    expect(networkMidiSection).toMatchObject({ group: 'setup', permission: 'system.settings' });
+  });
+
   it('is off by default, and the switch turns it on', async () => {
     const fake = new FakeM7();
     fake.ports = ports({ enabled: false, listening: false, port: 5004, name: 'Beacon', peers: [] });
-    renderM7(<Surfaces />, { fake });
+    renderM7(<Screen />, { fake });
     const section = await screen.findByTestId('network-midi');
     expect(within(section).queryByTestId('network-midi-status')).toBeNull();
     await userEvent.setup().click(within(section).getByRole('checkbox', { name: /Network MIDI/ }));
@@ -35,7 +38,7 @@ describe('Network MIDI on the Consoles panel', () => {
       portInUse: true,
       peers: [],
     });
-    renderM7(<Surfaces />, { fake });
+    renderM7(<Screen />, { fake });
     const taken = await screen.findByTestId('network-midi-port-taken');
     expect(taken).toHaveTextContent('already listening on port 5004 or 5005');
     expect(taken).toHaveTextContent('rtpMIDI');
@@ -65,7 +68,7 @@ describe('Network MIDI on the Consoles panel', () => {
       portInUse: false,
       peers: [],
     });
-    renderM7(<Surfaces />, { fake });
+    renderM7(<Screen />, { fake });
     const section = await screen.findByTestId('network-midi');
     await waitFor(() =>
       expect(within(section).getByRole('checkbox', { name: /Network MIDI/ })).toBeEnabled(),
@@ -82,7 +85,7 @@ describe('Network MIDI on the Consoles panel', () => {
       name: 'Beacon',
       peers: [{ portName: 'Network: ProPresenter', name: 'ProPresenter', address: '192.168.1.30' }],
     });
-    renderM7(<Surfaces />, { fake });
+    renderM7(<Screen />, { fake });
     const status = await screen.findByTestId('network-midi-status');
     expect(status).toHaveTextContent('connect to "Beacon" at 192.168.1.20:5004');
     const peers = within(status).getByRole('list', { name: 'Connected computers' });
@@ -100,7 +103,7 @@ describe('Network MIDI on the Consoles panel', () => {
       error: 'bind EADDRINUSE 0.0.0.0:5004',
       peers: [],
     });
-    renderM7(<Surfaces />, { fake });
+    renderM7(<Screen />, { fake });
     expect(await screen.findByTestId('network-midi-error')).toHaveTextContent(
       'not listening on port 5004',
     );

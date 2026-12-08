@@ -6,6 +6,7 @@ import { adminTokensSection } from '../panels/admin-tokens.js';
 import { adminUsersSection } from '../panels/admin-users.js';
 import { integrationsSection } from '../panels/integrations/integrations-panel.js';
 import { outputSettingsSection } from '../panels/output-settings.js';
+import { networkMidiSection } from '../panels/network-midi.js';
 import { proPresenterSection } from '../panels/propresenter.js';
 import type { SettingsGroupId, SettingsSection } from './section-definition.js';
 
@@ -17,6 +18,7 @@ import type { SettingsGroupId, SettingsSection } from './section-definition.js';
 export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   outputSettingsSection,
   proPresenterSection,
+  networkMidiSection,
   integrationsSection,
   adminSettingsSection,
   adminUsersSection,

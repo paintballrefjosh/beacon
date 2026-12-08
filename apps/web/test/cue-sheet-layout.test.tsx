@@ -1,3 +1,4 @@
+import { SLOW_CLICK_MS } from '../src/panels/cue-strip.js';
 import type { CuelistWithCues } from '@beacon/core';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -537,6 +538,30 @@ describe('strip cards: top row and editing in place', () => {
         expect.objectContaining({ timing: { fadeSec: 5 } }),
       ),
     );
+  });
+
+  it('clicking another field while editing only saves and leaves the cue selected', async () => {
+    const user = userEvent.setup();
+    const { program } = setup();
+    await horizontal(program);
+    await user.click(card('3'));
+    await user.click(fieldOf('3', 'fade'));
+    const fade = await screen.findByRole('textbox', { name: 'Edit Fade of cue 3' });
+    await user.clear(fade);
+    await user.type(fade, '6');
+    // Click the follow time: the fade is saved, and the follow time does not start editing.
+    await user.click(fieldOf('3', 'wait'));
+    await waitFor(() =>
+      expect(program.callsOf('cue.setTiming').map((c) => c.input)).toContainEqual(
+        expect.objectContaining({ timing: { fadeSec: 6 } }),
+      ),
+    );
+    await new Promise((resolve) => setTimeout(resolve, SLOW_CLICK_MS + 200));
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(card('3')).toHaveAttribute('aria-selected', 'true');
+    // The next slow click edits again.
+    await user.click(fieldOf('3', 'wait'));
+    expect(await screen.findByRole('textbox', { name: 'Edit Time of cue 3' })).toBeInTheDocument();
   });
 
   it('edits the number and the follow time too', async () => {

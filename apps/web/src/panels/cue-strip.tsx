@@ -54,16 +54,29 @@ export function CueStrip(props: CueStripProps) {
   const { t } = useTranslation();
   const secs = (seconds: number) => t('cueSheet.strip.seconds', { time: formatSeconds(seconds) });
   const slowClick = useRef<number | null>(null);
+  /** A field is being edited in place (as of the last render). */
+  const editingNow = useRef(false);
+  /** The current click began while a field was being edited: it only closes that editor. */
+  const pressedWhileEditing = useRef(false);
+  let anyEditing = false;
 
   const cancelSlowClick = () => {
     if (slowClick.current !== null) window.clearTimeout(slowClick.current);
     slowClick.current = null;
   };
   useEffect(() => cancelSlowClick, []);
+  // After each render: whether this render showed an editor (`anyEditing` is set while the
+  // cards below are built, before effects run).
+  useEffect(() => {
+    editingNow.current = anyEditing;
+  });
 
   /** Click #2 on a field of the card that was already the only selected one: edit it, later. */
   const onFieldClick = (event: MouseEvent, id: string, field: StripField) => {
     if (!props.editable || event.detail > 1) return;
+    // Clicking away from an open editor saves it and goes back to the selected card; it never
+    // opens another field's editor.
+    if (pressedWhileEditing.current) return;
     if (event.shiftKey || event.ctrlKey || event.metaKey || event.altKey) return;
     if (props.selection.length !== 1 || props.selection[0] !== id) return;
     slowClick.current = window.setTimeout(() => {
@@ -83,6 +96,9 @@ export function CueStrip(props: CueStripProps) {
       tabIndex={0}
       onKeyDown={props.onKeyDown}
       // Any other click, or a drag, calls off a pending slow-click edit.
+      onPointerDownCapture={() => {
+        pressedWhileEditing.current = editingNow.current;
+      }}
       onClickCapture={cancelSlowClick}
       onDragStartCapture={cancelSlowClick}
     >
@@ -101,7 +117,10 @@ export function CueStrip(props: CueStripProps) {
         /** A value that a slow click edits in place. */
         const field = (name: StripField, content: ReactNode, className = '') => {
           const input = props.fieldEditor(cue.id, name);
-          if (input) editing = true;
+          if (input) {
+            editing = true;
+            anyEditing = true;
+          }
           return (
             <span
               className={`${styles.field} ${className}`}

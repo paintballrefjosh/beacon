@@ -595,6 +595,34 @@ describe('relative', () => {
   });
 });
 
+describe('note-off controls', () => {
+  it('fire every time that note-off arrives, and never on the note-on', () => {
+    const go = binding({
+      input: { kind: 'midi-note-off', channel: 1, number: 60 },
+      command: 'cuelist.go',
+      behavior: 'trigger',
+    });
+    const { engine } = setup([go]);
+    expect(dispatches(engine.handle(note(60, 127)))).toHaveLength(0);
+    expect(dispatches(engine.handle(noteOff(60)))).toHaveLength(1);
+    expect(dispatches(engine.handle(noteOff(60)))).toHaveLength(1);
+    expect(dispatches(engine.handle(note(60, 0)))).toHaveLength(1);
+    expect(dispatches(engine.handle(noteOff(61)))).toHaveLength(0);
+    expect(dispatches(engine.handle(noteOff(60, 2)))).toHaveLength(0);
+  });
+
+  it('leave note-on controls of the same note alone', () => {
+    const press = binding({
+      input: { kind: 'midi-note', number: 60 },
+      command: 'a',
+      behavior: 'trigger',
+    });
+    const { engine } = setup([press]);
+    expect(dispatches(engine.handle(note(60, 127)))).toHaveLength(1);
+    expect(dispatches(engine.handle(noteOff(60)))).toHaveLength(0);
+  });
+});
+
 describe('learn', () => {
   it('turns the next control into a binding draft instead of dispatching', () => {
     const existing = binding({
@@ -654,6 +682,34 @@ describe('learn', () => {
         behavior: 'fader',
         options: { pickup: true },
       },
+    });
+  });
+
+  it('learns a note-off sent on its own (show software) as a note-off control for a button', () => {
+    const { engine } = setup([]);
+    engine.arm(SURFACE, { command: 'cuelist.go', args: { cuelistNumber: 2 }, behavior: 'trigger' });
+    const out = engine.handle(noteOff(60, 1));
+    expect(out).toEqual([
+      {
+        type: 'learned',
+        surfaceId: SURFACE,
+        binding: {
+          surfaceId: SURFACE,
+          input: { kind: 'midi-note-off', channel: 1, number: 60 },
+          command: 'cuelist.go',
+          args: { cuelistNumber: 2 },
+          behavior: 'trigger',
+        },
+      },
+    ]);
+    // A note-on at velocity 0 is a note-off too.
+    engine.arm(SURFACE, {
+      command: 'cuelist.back',
+      args: { cuelistNumber: 2 },
+      behavior: 'trigger',
+    });
+    expect(engine.handle(note(61, 0))[0]).toMatchObject({
+      binding: { input: { kind: 'midi-note-off', number: 61 } },
     });
   });
 

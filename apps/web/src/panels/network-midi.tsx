@@ -8,8 +8,10 @@ import { surfaceKeys, useSurfacePorts } from '../api/surfaces.js';
 import type { SurfacePorts } from '../api/surfaces-contract.js';
 import { useCommand } from '../api/use-command.js';
 import { queryKeys } from '../lib/changes.js';
+import { defineSection } from '../settings/section-definition.js';
 import { Button } from '../ui/button.js';
 import controls from '../ui/controls.module.css';
+import { LinkIcon } from '../ui/m8-icons.js';
 import panel from '../ui/panel.module.css';
 import styles from './surfaces.module.css';
 
@@ -32,7 +34,7 @@ export const networkMidiSettingsUpdate = defineCommand({
 export const NETWORK_MIDI_PORT_RANGE = { min: 1024, max: 65534 } as const;
 
 /**
- * Network MIDI on the Consoles panel: other computers (ProPresenter, a Mac's Network MIDI, rtpMIDI
+ * Network MIDI (Setup > Network MIDI): other computers (ProPresenter, a Mac's Network MIDI, rtpMIDI
  * on Windows) connect to this session and become MIDI ports a console can use. Admins turn it
  * on and name it; everyone sees whether it listens and who is connected.
  */
@@ -178,3 +180,22 @@ function NetworkMidiStatusView({
     </div>
   );
 }
+
+/** The Settings window screen (Setup group). */
+function NetworkMidiScreen() {
+  return (
+    <div className={panel.root}>
+      <NetworkMidiSection />
+    </div>
+  );
+}
+
+export const networkMidiSection = defineSection({
+  group: 'setup',
+  id: 'networkMidi',
+  titleKey: 'surfaces.networkMidi.sectionTitle',
+  descriptionKey: 'surfaces.networkMidi.sectionDescription',
+  icon: LinkIcon,
+  component: NetworkMidiScreen,
+  permission: 'system.settings',
+});

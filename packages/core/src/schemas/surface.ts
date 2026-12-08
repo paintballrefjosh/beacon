@@ -95,6 +95,7 @@ export type SurfaceActor = z.infer<typeof surfaceActorSchema>;
 
 export const BINDING_INPUT_KINDS = [
   'midi-note',
+  'midi-note-off',
   'midi-cc',
   'midi-pitchbend',
   'midi-program',
@@ -117,6 +118,8 @@ export const midiNumberSchema = z.number().int().min(0).max(127);
  * The control a binding listens to.
  *
  * - `midi-note`, `midi-cc`: `number` is required; `channel` omitted means any channel.
+ * - `midi-note-off`: a note-off of note `number` (or a note-on with velocity 0) as a control of
+ *   its own, firing every time it arrives: show software (ProPresenter) can send just that.
  * - `midi-pitchbend`: only `channel` matters (omitted = any).
  * - `midi-program`: `number` is the program number (a momentary trigger; no release).
  * - `osc`: `address` is the OSC address of the control, e.g. `/1/fader3`.
@@ -130,7 +133,11 @@ export const bindingInputSchema = z
     address: z.string().min(1).max(300).optional(),
   })
   .superRefine((v, ctx) => {
-    const needsNumber = v.kind === 'midi-note' || v.kind === 'midi-cc' || v.kind === 'midi-program';
+    const needsNumber =
+      v.kind === 'midi-note' ||
+      v.kind === 'midi-note-off' ||
+      v.kind === 'midi-cc' ||
+      v.kind === 'midi-program';
     if (needsNumber && v.number === undefined) {
       ctx.addIssue({ code: 'custom', message: `${v.kind} needs a number`, path: ['number'] });
     }

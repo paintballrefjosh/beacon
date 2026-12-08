@@ -1,9 +1,10 @@
-import { bindingDelete, surfaceCancelLearn, surfaceLearn } from '@beacon/core';
+import { bindingDelete, surfaceCancelLearn, surfaceCreate, surfaceLearn } from '@beacon/core';
 import type { Binding } from '@beacon/core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useClient } from '../api/session.js';
-import { surfaceKeys, useSurfaceEvents, useSurfaces } from '../api/surfaces.js';
+import { usePendingConsoles } from '../api/pending-consoles.js';
+import { surfaceKeys, useSurfaceEvents, useSurfacePorts, useSurfaces } from '../api/surfaces.js';
 import { useCommand } from '../api/use-command.js';
 import type { CuelistListItem } from '../api/program.js';
 import { SurfaceActivity } from '../lib/surface-activity.js';
@@ -66,6 +67,14 @@ export function CuelistMidiDialog(props: { cuelist: CuelistListItem | null; onCl
     toast.push({ kind: 'success', message: t('surfaces.learn.learned') });
   });
 
+  const { waiting } = usePendingConsoles();
+  const ports = useSurfacePorts();
+  const network = ports.data?.networkMidi;
+  const create = useCommand(surfaceCreate, {
+    invalidate: [surfaceKeys.list],
+    onSuccess: (created) => setSurfaceId((created as { id: string }).id),
+  });
+
   const start = useCommand(surfaceLearn);
   const remove = useCommand(bindingDelete, { invalidate: [surfaceKeys.list] });
 
@@ -103,6 +112,7 @@ export function CuelistMidiDialog(props: { cuelist: CuelistListItem | null; onCl
   return (
     <Modal
       open
+      wide
       onOpenChange={(next) => !next && onClose()}
       title={t('cuelistMidi.title', { name: cuelist.name })}
       description={t('cuelistMidi.intro', { number: cuelist.number })}
@@ -112,8 +122,48 @@ export function CuelistMidiDialog(props: { cuelist: CuelistListItem | null; onCl
         </Button>
       }
     >
+      {waiting.length > 0 ? (
+        <div className={styles.pending} data-testid="cuelist-midi-waiting">
+          <p className={styles.note}>{t('cuelistMidi.waiting')}</p>
+          <ul>
+            {waiting.map((device) => (
+              <li key={device.id}>
+                <strong>{device.name}</strong>
+                <Button
+                  disabled={create.isPending}
+                  onClick={() =>
+                    create.mutate({
+                      name: device.name,
+                      kind: 'midi',
+                      midi: {
+                        inputName: device.inputName ?? device.name,
+                        ...(device.outputName ? { outputName: device.outputName } : {}),
+                      },
+                      ...(device.templateId ? { templateId: device.templateId } : {}),
+                      enabled: true,
+                    })
+                  }
+                >
+                  {t('cuelistMidi.setUp', { name: device.name })}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {network?.enabled && network.listening && network.peers.length === 0 ? (
+        <p className={styles.note} data-testid="cuelist-midi-network-waiting">
+          {t('cuelistMidi.networkWaiting', {
+            where:
+              (ports.data?.osc.addresses ?? []).map((a) => `${a}:${network.port}`).join(', ') ||
+              `127.0.0.1:${network.port}`,
+          })}
+        </p>
+      ) : null}
       {list.length === 0 ? (
-        <p>{t('cuelistMidi.noSurfaces')}</p>
+        waiting.length === 0 ? (
+          <p>{t('cuelistMidi.noSurfaces')}</p>
+        ) : null
       ) : (
         <>
           <Field label={t('cuelistMidi.surface')}>
@@ -142,14 +192,33 @@ export function CuelistMidiDialog(props: { cuelist: CuelistListItem | null; onCl
                 return (
                   <tr key={row} data-row={row}>
                     <th scope="row">{t(`cuelistMidi.row.${row}`)}</th>
+                    <td className={styles.action}>
+                      <Button
+                        className={armed ? styles.learning : undefined}
+                        aria-pressed={armed}
+                        disabled={!armed && (!canLearn || start.isPending)}
+                        aria-label={
+                          armed
+                            ? t('surfaces.learn.cancel')
+                            : t('cuelistMidi.learn', { control: t(`cuelistMidi.row.${row}`) })
+                        }
+                        onClick={() => (armed ? stopLearning() : learn(row))}
+                      >
+                        {armed ? t('cuelistMidi.learning') : t('surfaces.learn.start')}
+                      </Button>
+                    </td>
                     <td>
-                      {bound.length === 0 ? (
+                      {armed ? (
+                        <span className={styles.waiting} role="status">
+                          {t('surfaces.learn.waiting')}
+                        </span>
+                      ) : bound.length === 0 ? (
                         <span className={styles.note}>{t('cuelistMidi.notMapped')}</span>
                       ) : (
                         <ul className={styles.bindings}>
                           {bound.map(({ binding, surfaceName }) => (
                             <li key={binding.id}>
-                              <span>
+                              <span className={styles.binding}>
                                 {describeInput(t, binding.input)}
                                 <span className={styles.note}> · {surfaceName}</span>
                               </span>
@@ -166,24 +235,6 @@ export function CuelistMidiDialog(props: { cuelist: CuelistListItem | null; onCl
                             </li>
                           ))}
                         </ul>
-                      )}
-                    </td>
-                    <td className={styles.action}>
-                      {armed ? (
-                        <span className={styles.waiting} role="status">
-                          {t('surfaces.learn.waiting')}
-                          <Button onClick={stopLearning}>{t('surfaces.learn.cancel')}</Button>
-                        </span>
-                      ) : (
-                        <Button
-                          disabled={!canLearn || start.isPending}
-                          aria-label={t('cuelistMidi.learn', {
-                            control: t(`cuelistMidi.row.${row}`),
-                          })}
-                          onClick={() => learn(row)}
-                        >
-                          {t('surfaces.learn.start')}
-                        </Button>
                       )}
                     </td>
                   </tr>

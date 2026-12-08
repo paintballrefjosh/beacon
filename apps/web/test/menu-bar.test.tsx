@@ -47,6 +47,7 @@ describe('menu model: what each role is offered', () => {
       'artnetDevices',
       'surfaces',
       'propresenter',
+      'networkMidi',
       'integrations',
       'adminSettings',
     ]);
@@ -146,6 +147,7 @@ describe('menu bar', () => {
       'Art-Net Devices',
       'Control surfaces',
       'ProPresenter triggers',
+      'Network MIDI',
       'Integrations',
       'General settings',
     ]);

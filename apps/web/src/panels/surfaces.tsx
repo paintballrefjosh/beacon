@@ -34,7 +34,6 @@ import { useToast } from '../ui/toast.js';
 import { definePanel } from './panel-definition.js';
 import { BindingDialog, PresetDialog, SurfaceDialog } from './surfaces-dialogs.js';
 import type { SurfacePrefill } from './surfaces-dialogs.js';
-import { NetworkMidiSection } from './network-midi.js';
 import { ControlMap } from './surfaces-layout.js';
 import { TargetPicker } from './surfaces-learn.js';
 import styles from './surfaces.module.css';
@@ -480,7 +479,6 @@ function SurfacesPanel() {
           <div className={panel.empty}>{t('surfaces.empty')}</div>
         ) : null}
 
-        <NetworkMidiSection />
         <IgnoredDevices />
 
         {list.length > 0 ? (
