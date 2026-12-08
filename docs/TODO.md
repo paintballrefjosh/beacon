@@ -15,6 +15,10 @@ Work through these in order. Items that don't touch the same code can run in par
 
 ## Done, not released yet
 
+_Nothing yet._
+
+## Released in 0.18
+
 - [x] **Strip cards: the name on its own line** (§10.2) below the number, which keeps the Block and
       M pills.
 - [x] **A shorter cuelist area loses the empty space first** (§10.2): the strip is as tall as its
