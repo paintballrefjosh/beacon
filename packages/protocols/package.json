@@ -1,6 +1,6 @@
 {
   "name": "@beacon/protocols",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "private": true,
   "description": "Beacon DMX-over-IP output protocols: sACN (ANSI E1.31) and Art-Net 4 encoders, decoders, transports and discovery. Node only.",
   "license": "GPL-3.0-only",

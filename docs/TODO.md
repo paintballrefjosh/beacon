@@ -15,6 +15,10 @@ Work through these in order. Items that don't touch the same code can run in par
 
 ## Done, not released yet
 
+_Nothing yet._
+
+## Released in 0.16
+
 - [x] **Strip cards: the trigger on its own line** (§10.2): Go, Follow, Wait or Timecode under the fade
       time, followed by its time when it has one.
 - [x] **Network MIDI (RTP-MIDI / AppleMIDI)** (§12.1): ProPresenter and other show software
