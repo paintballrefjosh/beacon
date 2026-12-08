@@ -15,6 +15,10 @@ Work through these in order. Items that don't touch the same code can run in par
 
 ## Done, not released yet
 
+_Nothing yet._
+
+## Released in 0.17
+
 - [x] **Network MIDI moved to Setup** (§12.1): its own screen in the Settings window, no longer on
       the Consoles page.
 - [x] **MIDI controls… sets up devices** (§12.1): a device that is connected but not set up (a
