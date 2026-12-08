@@ -1,6 +1,6 @@
 {
   "name": "beacon",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "private": true,
   "description": "Beacon: open-source, web-based, API-first DMX lighting control for churches.",
   "license": "GPL-3.0-only",

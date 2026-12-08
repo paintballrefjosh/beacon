@@ -15,6 +15,10 @@ Work through these in order. Items that don't touch the same code can run in par
 
 ## Done, not released yet
 
+_Nothing yet._
+
+## Released in 0.15
+
 - [x] **What is set on the selected fixtures** (§10.2): the Presets, Groups and Effects panels mark the
       presets the edited cue (or Live) uses for them, the groups they are in and the effects playing
       on them, and the panel's tab (and a Presets category tab) gets an animated underline.
