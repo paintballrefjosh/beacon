@@ -287,7 +287,7 @@ function PlaybackPanel() {
   }
 
   return (
-    <div className={panel.root}>
+    <div className={`${panel.root} ${styles.operator}`}>
       <div className={panel.toolbar} role="toolbar" aria-label={t('playback.toolbar')}>
         <Button
           size="touch"

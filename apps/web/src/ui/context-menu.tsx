@@ -3,6 +3,7 @@ import type { KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import menu from '../workspace/menu.module.css';
 import styles from './context-menu.module.css';
+import { toZoomed } from '../state/ui-zoom.js';
 import { PortalContainerContext } from './dialog.js';
 
 export interface ContextMenuItem {
@@ -61,6 +62,8 @@ export function ContextMenu(props: ContextMenuProps) {
   const [sub, setSub] = useState<OpenSub | null>(null);
   const [subPosition, setSubPosition] = useState<{ left: number; top: number } | null>(null);
   const { onClose } = props;
+  // Positions are measured on screen; the interface zoom scales `left`/`top`.
+  const doc = container?.ownerDocument ?? document;
   const subItem = sub ? props.items.find((item) => item.id === sub.id) : undefined;
 
   // Keep the menu on the screen: open it to the left / above the pointer near an edge.
@@ -252,7 +255,7 @@ export function ContextMenu(props: ContextMenuProps) {
         className={`${menu.content} ${styles.root}`}
         role="menu"
         aria-label={props.label}
-        style={{ left: position.left, top: position.top }}
+        style={{ left: toZoomed(position.left, doc), top: toZoomed(position.top, doc) }}
         onKeyDown={onKeyDown}
         onContextMenu={(event) => event.preventDefault()}
       >
@@ -269,7 +272,10 @@ export function ContextMenu(props: ContextMenuProps) {
           className={`${menu.content} ${styles.root}`}
           role="menu"
           aria-label={subItem.label}
-          style={{ left: subPosition?.left ?? -9999, top: subPosition?.top ?? -9999 }}
+          style={{
+            left: subPosition ? toZoomed(subPosition.left, doc) : -9999,
+            top: subPosition ? toZoomed(subPosition.top, doc) : -9999,
+          }}
           onKeyDown={onKeyDown}
           onContextMenu={(event) => event.preventDefault()}
         >

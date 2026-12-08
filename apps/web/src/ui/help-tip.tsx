@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { toZoomed } from '../state/ui-zoom.js';
 import styles from './help-tip.module.css';
 
 const GAP = 6;
@@ -49,7 +50,7 @@ export function HelpTip(props: { children: ReactNode; text: string; className?: 
       below + box.height > window.innerHeight - MARGIN && anchor.top - GAP - box.height >= MARGIN
         ? anchor.top - GAP - box.height
         : below;
-    setPlace({ left, top });
+    setPlace({ left: toZoomed(left), top: toZoomed(top) });
   }, [open, props.text]);
 
   // A tap or click anywhere else, and Escape, close it.

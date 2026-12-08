@@ -11,8 +11,8 @@
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  width: min(520px, calc(100vw - 2 * var(--space-4)));
-  max-height: calc(100vh - 2 * var(--space-4));
+  width: min(520px, calc(100vw / var(--ui-zoom, 1) - 2 * var(--space-4)));
+  max-height: calc(100vh / var(--ui-zoom, 1) - 2 * var(--space-4));
   overflow: auto;
   padding: var(--space-5);
   background: var(--bg-surface);
@@ -56,5 +56,5 @@
 }
 
 .wide {
-  width: min(880px, calc(100vw - 2 * var(--space-4)));
+  width: min(880px, calc(100vw / var(--ui-zoom, 1) - 2 * var(--space-4)));
 }

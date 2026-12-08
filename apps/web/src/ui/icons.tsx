@@ -74,6 +74,7 @@ export const UnlockIcon = makeIcon(
   </>,
 );
 export const PlusIcon = makeIcon(<path d="M12 5v14M5 12h14" />);
+export const MinusIcon = makeIcon(<path d="M5 12h14" />);
 export const LayoutIcon = makeIcon(
   <>
     <rect x="3" y="3" width="18" height="18" rx="2" />

@@ -299,7 +299,7 @@
 }
 
 .swatch {
-  min-height: var(--touch-min);
+  min-height: var(--panel-touch);
   border: 2px solid var(--border-strong);
   border-radius: var(--radius-md);
 }

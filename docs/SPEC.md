@@ -1239,6 +1239,12 @@ when; the change is pushed as `settings` events (`showLock`, `showLockedBy`).
   pop-out window lives on. Other browsers fall back to manual placement.
 - **Theme:** dark by default for booth use, with a dim/"stage-dark" mode and a light mode. Touch-friendly
   hit targets (≥ 44 px) in Operator layouts.
+- **Control sizes:** with a mouse, buttons inside panels are 36 px tall and dense controls 30 px, so
+  single-line buttons don't waste space. On a touch screen (coarse pointer) both are 44 px. The top
+  bar, Playback and Service keep 44 px everywhere because they are operated live.
+- **Interface zoom:** a − 100 % + control in the top bar scales the whole interface of the main window
+  (panels, dialogs and menus), from 50 % to 200 % in browser-like steps. Clicking the percentage goes
+  back to 100 %. The zoom is remembered in this browser. Pop-out windows use the browser's own zoom.
 - **Keyboard:** configurable shortcuts (GO = Space by default in Operator mode, Pause / resume = P).
 - **Menu bar and Settings window:** screens that are used rarely and never beside other panels
   are not panels. A desktop-style **menu bar** at the left of the top bar (see §10.4) opens them

@@ -23,8 +23,8 @@
 }
 
 .touch {
-  min-height: var(--touch-min);
-  min-width: var(--touch-min);
+  min-height: var(--panel-touch);
+  min-width: var(--panel-touch);
   font-size: var(--text-md);
 }
 

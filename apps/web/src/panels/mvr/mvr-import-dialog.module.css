@@ -157,7 +157,7 @@
 }
 
 .tableWrap {
-  max-height: min(300px, 32vh);
+  max-height: min(300px, calc(32vh / var(--ui-zoom, 1)));
   overflow: auto;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);

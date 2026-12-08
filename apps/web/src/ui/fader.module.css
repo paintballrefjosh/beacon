@@ -4,7 +4,7 @@
    * --inset to (size - --inset), so the whole circle is part of the hit area (it used to hang
    * half outside the box at 0 % and 100 %, where clicks missed the fader).
    */
-  --thumb: 28px;
+  --thumb: 24px;
   --inset: calc(var(--thumb) / 2);
   --travel: calc(var(--inset) + (100% - var(--thumb)) * var(--level, 0));
   position: relative;
@@ -18,25 +18,25 @@
 .horizontal {
   width: 100%;
   min-width: 120px;
-  height: var(--touch-min);
+  height: var(--panel-touch);
 }
 
 .vertical {
-  width: var(--touch-min);
+  width: var(--panel-touch);
   height: 100%;
   min-height: 140px;
 }
 
 .big.horizontal {
-  height: 56px;
+  height: 40px;
 }
 
 .big.vertical {
-  width: 56px;
+  width: 40px;
 }
 
 .big {
-  --thumb: 38px;
+  --thumb: 30px;
 }
 
 .rail {
@@ -64,11 +64,38 @@
 }
 
 .big.horizontal .rail {
-  height: 22px;
+  height: 16px;
 }
 
 .big.vertical .rail {
-  width: 22px;
+  width: 16px;
+}
+
+/* Fingers need the bigger thumb and rail. */
+@media (pointer: coarse) {
+  .fader {
+    --thumb: 28px;
+  }
+
+  .big.horizontal {
+    height: 56px;
+  }
+
+  .big.vertical {
+    width: 56px;
+  }
+
+  .big {
+    --thumb: 38px;
+  }
+
+  .big.horizontal .rail {
+    height: 22px;
+  }
+
+  .big.vertical .rail {
+    width: 22px;
+  }
 }
 
 .fill {

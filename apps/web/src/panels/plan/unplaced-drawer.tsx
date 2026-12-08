@@ -2,6 +2,7 @@ import type { Fixture } from '@beacon/core';
 import { useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { toZoomed } from '../../state/ui-zoom.js';
 import { Button } from '../../ui/button.js';
 import { useFixtureMenu } from '../fixture-menu.js';
 import styles from './unplaced-drawer.module.css';
@@ -82,7 +83,11 @@ export function UnplacedDrawer(props: UnplacedDrawerProps) {
         ))}
       </ul>
       {drag?.moved && dragged ? (
-        <div className={styles.ghost} style={{ left: drag.x, top: drag.y }} aria-hidden="true">
+        <div
+          className={styles.ghost}
+          style={{ left: toZoomed(drag.x), top: toZoomed(drag.y) }}
+          aria-hidden="true"
+        >
           {dragged.number}
         </div>
       ) : null}

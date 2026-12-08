@@ -118,7 +118,7 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 2px;
-  min-height: var(--touch-min);
+  min-height: var(--panel-touch);
   padding: 0;
   background: transparent;
   border: 0;

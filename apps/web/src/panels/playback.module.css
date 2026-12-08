@@ -1,3 +1,8 @@
+/* Playback is operated live: its buttons and faders keep the full touch size. */
+.operator {
+  --panel-touch: var(--touch-min);
+}
+
 .board {
   display: flex;
   flex: 1;

@@ -12,11 +12,20 @@ import { useOpenPanel } from '../panels/open-panel.js';
 import { availablePanels } from '../panels/registry.js';
 import type { PanelDefinition } from '../panels/panel-definition.js';
 import { bindingParts, useShortcutBindings } from '../state/shortcut-registry.js';
+import { ZOOM_STEPS, stepZoom, useUiZoom } from '../state/ui-zoom.js';
 import { BeaconLogo } from '../ui/beacon-logo.js';
 import { Button } from '../ui/button.js';
 import { SparkleIcon } from '../ui/program-icons.js';
 import { RedoIcon, UndoIcon } from '../ui/rig-icons.js';
-import { LayoutIcon, LockIcon, LogoutIcon, PlusIcon, UnlockIcon, UserIcon } from '../ui/icons.js';
+import {
+  LayoutIcon,
+  LockIcon,
+  LogoutIcon,
+  MinusIcon,
+  PlusIcon,
+  UnlockIcon,
+  UserIcon,
+} from '../ui/icons.js';
 import { useOpenSettings } from '../settings/settings-host.js';
 import { AboutDialog } from './about-dialog.js';
 import { MenuBar } from './menu-bar.js';
@@ -209,6 +218,47 @@ function AiReviewButton() {
   );
 }
 
+/** − 100 % +: scales the whole interface (CSS zoom); a click on the percentage goes back to 100 %. */
+function ZoomControl() {
+  const { t } = useTranslation();
+  const [zoom, setZoom] = useUiZoom();
+  const percent = Math.round(zoom * 100);
+  return (
+    <div className={styles.zoomButtons} role="group" aria-label={t('zoom.group')}>
+      <Button
+        variant="ghost"
+        aria-label={t('zoom.out')}
+        title={t('zoom.out')}
+        disabled={zoom <= ZOOM_STEPS[0]}
+        data-testid="zoom-out"
+        onClick={() => setZoom(stepZoom(zoom, -1))}
+      >
+        <MinusIcon size={16} />
+      </Button>
+      <Button
+        variant="ghost"
+        className={styles.zoomLevel}
+        title={t('zoom.reset', { percent })}
+        aria-label={t('zoom.reset', { percent })}
+        data-testid="zoom-level"
+        onClick={() => setZoom(1)}
+      >
+        {percent}%
+      </Button>
+      <Button
+        variant="ghost"
+        aria-label={t('zoom.in')}
+        title={t('zoom.in')}
+        disabled={zoom >= ZOOM_STEPS[ZOOM_STEPS.length - 1]!}
+        data-testid="zoom-in"
+        onClick={() => setZoom(stepZoom(zoom, 1))}
+      >
+        <PlusIcon size={16} />
+      </Button>
+    </div>
+  );
+}
+
 export function TopBar(props: TopBarProps) {
   const { t } = useTranslation();
   const auth = useAuth();
@@ -298,6 +348,7 @@ export function TopBar(props: TopBarProps) {
           {currentShow ? currentShow.name : t('topBar.noShow')}
         </span>
         <AiReviewButton />
+        <ZoomControl />
 
         {history ? (
           <div className={styles.historyButtons} role="group" aria-label={t('layoutHistory.group')}>

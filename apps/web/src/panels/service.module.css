@@ -5,6 +5,7 @@
  */
 
 .root {
+  --panel-touch: var(--touch-min);
   container-type: inline-size;
   container-name: service;
   display: flex;
@@ -293,7 +294,7 @@
 
 /* Back over Pause on the left, GO beside both: by far the biggest and easiest to hit. */
 .transport {
-  --go-height: clamp(140px, 24vh, 220px);
+  --go-height: clamp(140px, calc(24vh / var(--ui-zoom, 1)), 220px);
 }
 
 .go,

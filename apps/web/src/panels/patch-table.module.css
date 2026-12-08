@@ -212,7 +212,7 @@
   left: 0;
   z-index: 5;
   width: 340px;
-  max-width: 70vw;
+  max-width: calc(70vw / var(--ui-zoom, 1));
   padding: var(--space-3);
   background: var(--bg-surface);
   border: 1px solid var(--danger);

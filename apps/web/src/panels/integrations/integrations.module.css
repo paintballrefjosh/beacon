@@ -8,7 +8,7 @@
 }
 
 .tab {
-  min-height: var(--touch-min);
+  min-height: var(--panel-touch);
   padding: 0 var(--space-4);
   background: transparent;
   border: 0;

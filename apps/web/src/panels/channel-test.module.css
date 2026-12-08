@@ -12,7 +12,7 @@
 
 .fader {
   flex: 1;
-  min-height: var(--touch-min);
+  min-height: var(--panel-touch);
   accent-color: var(--accent);
   cursor: pointer;
 }
@@ -20,7 +20,7 @@
 .number {
   width: 90px;
   flex: none;
-  min-height: var(--touch-min);
+  min-height: var(--panel-touch);
   text-align: right;
   font-family: var(--font-mono);
 }

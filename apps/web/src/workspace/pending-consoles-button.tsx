@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { useIgnoreConsole, usePendingConsoles } from '../api/pending-consoles.js';
 import type { PendingConsole } from '../api/pending-consoles.js';
 import { surfaceSetupRequest } from '../state/surface-setup.js';
+import { toZoomed } from '../state/ui-zoom.js';
 import { Button } from '../ui/button.js';
 import { BellIcon } from '../ui/icons.js';
 import { useToast } from '../ui/toast.js';
@@ -95,7 +96,10 @@ export function PendingConsolesButton({ onSetUp }: { onSetUp: () => void }) {
         data-count={waiting.length}
         onClick={(event) => {
           const rect = event.currentTarget.getBoundingClientRect();
-          setAnchor({ top: rect.bottom + 6, right: Math.max(8, window.innerWidth - rect.right) });
+          setAnchor({
+            top: toZoomed(rect.bottom + 6),
+            right: toZoomed(Math.max(8, window.innerWidth - rect.right)),
+          });
           setOpen((value) => !value);
         }}
       >

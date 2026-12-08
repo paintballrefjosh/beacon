@@ -132,3 +132,16 @@ select:disabled {
 .dv-tabs-and-actions-container {
   border-bottom: 1px solid var(--border);
 }
+
+/*
+ * The interface zoom (CSS zoom on <html>, from the top bar). Radix places menus and popovers
+ * from on-screen coordinates, so their positioning wrapper undoes the zoom and the menu inside
+ * applies it again: the menu opens at the right spot and still has the zoomed size.
+ */
+[data-radix-popper-content-wrapper] {
+  zoom: calc(1 / var(--ui-zoom, 1));
+}
+
+[data-radix-popper-content-wrapper] > * {
+  zoom: var(--ui-zoom, 1);
+}

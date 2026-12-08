@@ -158,8 +158,16 @@
 
   /* Operator-facing controls (GO, lock, keypad, top bar) never go below this. */
   --touch-min: 44px;
+  /*
+   * Buttons, chips and faders inside panels (Button size="touch"): compact with a mouse,
+   * --touch-min on coarse pointers. Operator areas (top bar, Playback, Service) set it back to
+   * --touch-min for their own controls.
+   */
+  --panel-touch: 36px;
   /* Dense controls inside panels: compact with a mouse, touch-sized on coarse pointers. */
-  --control-h: 34px;
+  --control-h: 30px;
+  /* The whole-interface scale from the top bar's zoom control (1 = 100 %), set on <html>. */
+  --ui-zoom: 1;
 
   --topbar-h: 52px;
   --statusbar-h: 30px;
@@ -167,6 +175,7 @@
 
 @media (pointer: coarse) {
   :root {
+    --panel-touch: var(--touch-min);
     --control-h: 44px;
   }
 }

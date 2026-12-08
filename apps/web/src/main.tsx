@@ -3,10 +3,12 @@ import { createRoot } from 'react-dom/client';
 import { initI18n } from './i18n/index.js';
 import './styles/global.css';
 import { isRemotePath } from './remote/remote-model.js';
+import { initUiZoom } from './state/ui-zoom.js';
 import { initTheme } from './workspace/theme.js';
 
 initI18n();
 initTheme();
+initUiZoom();
 
 const container = document.getElementById('root');
 if (!container) throw new Error('Missing #root element');

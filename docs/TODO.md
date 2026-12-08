@@ -13,9 +13,20 @@ Work through these in order. Items that don't touch the same code can run in par
 4. **Faster programming** (below): group icons with nesting (done, 0.0.10), fan, nudging, carried values and preset previews (done, 0.0.11).
 5. **Limits and compliance** (below): design approved (docs/design/limits.md); build in three phases.
 
+## Up next
+
+- [ ] **Auto play cuelists on start-up.** An "Auto play" option per cuelist, set in that cuelist's
+      settings, and a list in the general settings that shows every cuelist set to auto play (and
+      can change them). When the app starts and the show has fully opened, each auto-play cuelist
+      runs GO on its own.
+
 ## Done, not released yet
 
-_Nothing yet._
+- [x] **Smaller panel buttons and faders** (§10): with a mouse, panel buttons are 36 px (44 px on
+      touch screens) and dense controls are 30 px. The intensity fader is slimmer. Playback,
+      Service and the top bar keep the 44 px operator size.
+- [x] **Interface zoom** (§10): a − 100 % + control in the top bar scales the whole interface
+      (50 % to 200 %). It is remembered in this browser.
 
 ## Released in 0.18
 

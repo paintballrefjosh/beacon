@@ -3952,6 +3952,12 @@
     "open3d": "Open 3D view",
     "close": "Close"
   },
+  "zoom": {
+    "group": "Interface zoom",
+    "out": "Zoom out",
+    "in": "Zoom in",
+    "reset": "Interface zoom {{percent}}%. Click for 100%."
+  },
   "layoutHistory": {
     "group": "Panel layout history",
     "undo": "Undo panel change",
