@@ -140,6 +140,10 @@ export const settingsSchema = z.looseObject({
   'restorePoints.service.enabled': z.boolean(),
   'restorePoints.service.idleHours': z.number().int(),
   'restorePoints.pco.enabled': z.boolean(),
+  /** Network MIDI (RTP-MIDI): defaults for a server older than the setting. */
+  'midi.network.enabled': z.boolean().default(false),
+  'midi.network.port': z.number().int().default(5004),
+  'midi.network.name': z.string().default('Beacon'),
   showLock: z.boolean(),
   showLockedBy: showLockInfoSchema.nullable(),
   currentShowId: showIdSchema.nullable(),
@@ -179,6 +183,9 @@ export type SettingsPatch = Partial<
     | 'restorePoints.service.enabled'
     | 'restorePoints.service.idleHours'
     | 'restorePoints.pco.enabled'
+    | 'midi.network.enabled'
+    | 'midi.network.port'
+    | 'midi.network.name'
   >
 >;
 

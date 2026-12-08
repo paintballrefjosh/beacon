@@ -313,6 +313,23 @@ export const surfacePortsSchema = z.object({
       }),
     ),
   }),
+  /**
+   * Network MIDI (RTP-MIDI / AppleMIDI, SPEC §12.1): the session other computers connect to.
+   * Each peer that joined is also a MIDI port ("Network: <name>") in `midi`.
+   */
+  networkMidi: z
+    .object({
+      enabled: z.boolean(),
+      listening: z.boolean(),
+      /** The control port; the data port is the next one. */
+      port: z.number().int(),
+      name: z.string(),
+      error: z.string().optional(),
+      /** While off: another program (the computer's own network MIDI, ...) holds the port. */
+      portInUse: z.boolean().optional(),
+      peers: z.array(z.object({ portName: z.string(), name: z.string(), address: z.string() })),
+    })
+    .optional(),
 });
 export type SurfacePorts = z.infer<typeof surfacePortsSchema>;
 

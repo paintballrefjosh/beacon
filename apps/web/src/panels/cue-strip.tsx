@@ -116,13 +116,11 @@ export function CueStrip(props: CueStripProps) {
         const number = field('number', cue.number, styles.number);
         const name = field('name', cue.name || t('cueSheet.strip.unnamed'), styles.name);
         const fade = field('fade', secs(cue.timing.fadeSec));
-        const triggerLabel =
-          cue.trigger.kind === 'go'
-            ? t('cueSheet.column.trigger')
-            : t(`cueSheet.trigger.${cue.trigger.kind}`);
+        // Its own line: Go, Follow / Wait and their time, or Timecode and its frame.
+        const triggerLabel = t(`cueSheet.trigger.${cue.trigger.kind}`);
         const triggerValue =
           cue.trigger.kind === 'go'
-            ? t('cueSheet.trigger.go')
+            ? null
             : cue.trigger.kind === 'timecode'
               ? cue.trigger.frame
               : field('wait', secs(wait ?? 0));
@@ -197,7 +195,7 @@ export function CueStrip(props: CueStripProps) {
               </div>
               <div>
                 <dt>{triggerLabel}</dt>
-                <dd>{triggerValue}</dd>
+                {triggerValue === null ? null : <dd>{triggerValue}</dd>}
               </div>
             </dl>
             {cue.link ? (

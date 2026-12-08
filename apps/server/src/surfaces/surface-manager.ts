@@ -46,6 +46,7 @@ import type { SystemDb } from '../system/system-db.js';
 import { matchPort } from './midi-driver.js';
 import type { MidiDriver, MidiInputHandle, MidiOutputHandle } from './midi-driver.js';
 import { OscEndpoint } from './osc-endpoint.js';
+import type { NetworkMidiStatus } from './network-midi-driver.js';
 import { pendingConsoles } from './pending-consoles.js';
 
 /** The WebSocket topic of surface status, learn results and the activity monitor. */
@@ -84,6 +85,8 @@ export interface SurfaceManagerOptions {
   };
   /** The interface OSC sockets bind to. Default: loopback unless the server is on the LAN. */
   oscBindHost?: () => string;
+  /** Network MIDI (RTP-MIDI), whose state `ports()` reports. */
+  networkMidi?: { status(): NetworkMidiStatus; checkPort(): Promise<void> };
   /** Monotonic milliseconds for MIDI clock timing. Default `performance.now`. */
   monotonicNow?: () => number;
   /**
@@ -255,6 +258,12 @@ export class SurfaceManager {
     return status;
   }
 
+  /** {@link ports}, after checking whether another program holds the Network MIDI port. */
+  async portsChecked(): Promise<SurfacePorts> {
+    await this.#o.networkMidi?.checkPort();
+    return this.ports();
+  }
+
   ports(): SurfacePorts {
     const midi = this.#o.driver.listPorts();
     const addresses = this.#o.network
@@ -281,6 +290,7 @@ export class SurfaceManager {
             ...(rt.oscFailure !== undefined ? { error: rt.oscFailure } : {}),
           })),
       },
+      ...(this.#o.networkMidi ? { networkMidi: this.#o.networkMidi.status() } : {}),
     };
   }
 

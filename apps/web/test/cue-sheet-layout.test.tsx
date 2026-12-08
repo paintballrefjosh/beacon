@@ -494,6 +494,16 @@ describe('strip cards: top row and editing in place', () => {
     expect(card('1')).not.toHaveTextContent('FX');
   });
 
+  it('puts the trigger on its own line after the fade, with its time when it has one', async () => {
+    const { program } = setup();
+    await horizontal(program);
+    const lines = (number: string) =>
+      [...card(number).querySelectorAll('dl > div')].map((line) => line.textContent);
+    expect(lines('1')).toEqual(['Fade3 s', 'Go']);
+    expect(lines('3')).toEqual([expect.stringMatching(/^Fade/), 'Follow4 s']);
+    expect(card('1').querySelectorAll('dl > div')[1]?.querySelector('dd')).toBeNull();
+  });
+
   it('edits the name on a slow second click of the selected card, and saves on Enter', async () => {
     const user = userEvent.setup();
     const { program } = setup();

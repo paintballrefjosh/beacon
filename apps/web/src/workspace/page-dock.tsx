@@ -1,11 +1,14 @@
 import { DockviewReact, themeDark } from 'dockview-react';
-import type { DockviewApi, DockviewReadyEvent } from 'dockview-react';
+import type { DockviewApi, DockviewGroupPanel, DockviewReadyEvent } from 'dockview-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useCan } from '../api/session.js';
 import { MOVED_PANEL_IDS } from '../settings/registry.js';
-import { PANELS } from '../panels/registry.js';
+import { availablePanels, PANELS } from '../panels/registry.js';
 import type { PanelDefinition } from '../panels/panel-definition.js';
+import { ContextMenu } from '../ui/context-menu.js';
+import type { ContextMenuItem } from '../ui/context-menu.js';
 import { useToast } from '../ui/toast.js';
 import type { PanelPlacement } from './default-layouts.js';
 import {
@@ -15,6 +18,7 @@ import {
   dropMovedPanels,
   ensureMainPanel,
   LEGACY_CUELIST_PANEL_IDS,
+  openPanel,
   restoreSnapshot,
   syncBareCuelists,
 } from './layout-manager.js';
@@ -29,6 +33,7 @@ import {
   buildPanelComponents,
 } from './panel-host.js';
 import type { PageDefinition, PageId } from './pages.js';
+import { groupPanels, PANEL_GROUPS } from './panel-groups.js';
 import { applyTheme } from './theme.js';
 import type { Theme } from './theme.js';
 import { useLayoutHistory } from './use-layout-history.js';
@@ -286,6 +291,39 @@ export function PageDock(props: PageDockProps) {
 
   const onReady = useCallback((event: DockviewReadyEvent) => setApi(event.api), []);
 
+  // Right-click on a group's header (its tabs or the empty space beside them): Add panel, into
+  // that group. Not with a locked layout, nor on the header-less Cuelists group.
+  const [headerMenu, setHeaderMenu] = useState<{
+    x: number;
+    y: number;
+    group: DockviewGroupPanel;
+    dockview: DockviewApi;
+  } | null>(null);
+  const onContextMenu = (event: MouseEvent<HTMLDivElement>) => {
+    if (locked || !api || !ready) return;
+    const header = (event.target as Element).closest('.dv-tabs-and-actions-container');
+    if (!header) return;
+    const group = api.groups.find((candidate) => candidate.element.contains(header));
+    if (!group || group.header.hidden) return;
+    event.preventDefault();
+    setHeaderMenu({ x: event.clientX, y: event.clientY, group, dockview: api });
+  };
+  const headerMenuItems = (dockview: DockviewApi, group: DockviewGroupPanel): ContextMenuItem[] => {
+    const submenu: ContextMenuItem[] = [];
+    for (const section of groupPanels(availablePanels(can))) {
+      section.panels.forEach((definition, index) => {
+        submenu.push({
+          id: definition.id,
+          label: t(definition.titleKey),
+          title: t(PANEL_GROUPS[section.id].labelKey),
+          separatorBefore: index === 0 && submenu.length > 0,
+          onSelect: () => openPanel(dockview, definition, t(definition.titleKey), group),
+        });
+      });
+    }
+    return [{ id: 'addPanel', label: t('workspace.addPanelHere'), submenu }];
+  };
+
   return (
     <div
       className={styles.pageDock}
@@ -293,6 +331,7 @@ export function PageDock(props: PageDockProps) {
       data-page={page.id}
       data-active={active}
       hidden={!active}
+      onContextMenu={onContextMenu}
     >
       <MainPanelContext.Provider value={locked ? null : page.mainPanel}>
         <LayoutLockContext.Provider value={locked}>
@@ -308,6 +347,15 @@ export function PageDock(props: PageDockProps) {
           />
         </LayoutLockContext.Provider>
       </MainPanelContext.Provider>
+      {headerMenu ? (
+        <ContextMenu
+          x={headerMenu.x}
+          y={headerMenu.y}
+          label={t('workspace.headerMenu')}
+          items={headerMenuItems(headerMenu.dockview, headerMenu.group)}
+          onClose={() => setHeaderMenu(null)}
+        />
+      ) : null}
     </div>
   );
 }

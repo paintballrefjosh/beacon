@@ -74,7 +74,7 @@ describe('Control surfaces panel', () => {
         inputs: [],
         outputs: [],
       },
-      osc: { available: true },
+      osc: { available: true, addresses: [] },
     };
     renderM7(<Surfaces />, { fake });
     const notice = await screen.findByTestId('midi-unavailable');

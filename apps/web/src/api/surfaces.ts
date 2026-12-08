@@ -34,6 +34,13 @@ export function useSurfacePorts() {
   return useQuery({
     queryKey: surfaceKeys.ports,
     queryFn: () => client.request('GET', '/surfaces/ports', { schema: surfacePortsSchema }),
+    // While Network MIDI is on, computers connect at any time: keep their ports current. While
+    // it is off, check now and then whether another program took (or freed) its port.
+    refetchInterval: (query) => {
+      const network = query.state.data?.networkMidi;
+      if (!network) return false;
+      return network.enabled ? 3000 : 10_000;
+    },
   });
 }
 

@@ -575,6 +575,8 @@
     "saveOffline": "Layout not saved: retrying"
   },
   "workspace": {
+    "headerMenu": "Panel area menu",
+    "addPanelHere": "Add panel",
     "skipToWorkspace": "Skip to workspace",
     "empty": "No panels open. Use “Add panel” to open one.",
     "closePanel": "Close panel",
@@ -3332,7 +3334,21 @@
       "message_one": "Delete {{name}} and its {{count}} mapping?",
       "message_other": "Delete {{name}} and its {{count}} mappings?"
     },
-    "mtcBadge": "MTC"
+    "mtcBadge": "MTC",
+    "networkMidi": {
+      "title": "Network MIDI",
+      "explain": "Lets other computers send MIDI over the network (RTP-MIDI, also called AppleMIDI): ProPresenter, a Mac's Network MIDI, or rtpMIDI on Windows. Each computer that connects becomes a MIDI port named \"Network: …\" that you can add as a console and bind to Go, Pause, Release and the rest.",
+      "enable": "Accept Network MIDI connections",
+      "name": "Session name",
+      "port": "Port",
+      "notListening": "Network MIDI is not listening on port {{port}} (or the port after it). Another program may be using it, such as the computer's own network MIDI (MIDI Network Setup, rtpMIDI): change the port here, or turn this off and use that session's MIDI port instead.",
+      "connectTo": "On the other computer, connect to \"{{name}}\" at {{where}}.",
+      "localOnly": "\"{{name}}\" listens on port {{port}} of this computer only. To accept other computers, let the server accept network connections (Admin settings).",
+      "noPeers": "No computer is connected yet.",
+      "peers": "Connected computers",
+      "alternative": "You can use the computer's own network MIDI instead (MIDI Network Setup on a Mac, rtpMIDI on Windows), for example to share the connection with other software: leave this off, and its session shows up as a MIDI port you can add as a console. Both use port 5004 by default, so don't turn both on with the same port.",
+      "portTaken": "Another program is already listening on port {{port}} or {{next}}, probably the computer's own network MIDI (MIDI Network Setup on a Mac, rtpMIDI on Windows). Its session is listed with the MIDI ports: add it as a console. To use Beacon's own Network MIDI as well, choose another port."
+    }
   },
   "rdm": {
     "panelTitle": "RDM",

@@ -68,6 +68,7 @@ import type { NetworkServices, ServerContext, Services } from './services.js';
 import { SystemDb } from './system/system-db.js';
 import { createUploads } from './uploads.js';
 import { RealMidiDriver } from './surfaces/real-midi-driver.js';
+import { NetworkMidiService, withNetworkMidi } from './surfaces/network-midi-driver.js';
 import { SurfaceManager } from './surfaces/surface-manager.js';
 import { TimecodeService } from './timecode/timecode-service.js';
 import type { TimecodeServiceOptions } from './timecode/timecode-service.js';
@@ -341,7 +342,25 @@ export function createServer(options: ServerOptions): BeaconServer {
   const auth = new AuthService(system, { now, ...options.auth });
   const programmer = new ProgrammerService({ engine: engineFacade, program, bus });
   const playback = new PlaybackService({ engine: engineFacade, program, bus, live, catalog, now });
-  const midiDriver = options.surfaces?.midiDriver ?? new RealMidiDriver();
+  // Network MIDI (RTP-MIDI) peers join the machine's MIDI ports (SPEC §12.1).
+  const networkMidi = new NetworkMidiService();
+  const midiDriver = withNetworkMidi(
+    options.surfaces?.midiDriver ?? new RealMidiDriver(),
+    networkMidi,
+  );
+  // OSC and Network MIDI listen on the LAN only while the server itself does.
+  const surfaceBindHost = (): string => {
+    if (options.surfaces?.oscBindHost) return options.surfaces.oscBindHost;
+    const host = options.host ?? system.settings.get('network.host');
+    return ['127.0.0.1', 'localhost', '::1'].includes(host) ? '127.0.0.1' : '0.0.0.0';
+  };
+  const configureNetworkMidi = (): Promise<void> =>
+    networkMidi.configure({
+      enabled: system.settings.get('midi.network.enabled'),
+      port: system.settings.get('midi.network.port'),
+      name: system.settings.get('midi.network.name'),
+      bindHost: surfaceBindHost(),
+    });
   const timecode = new TimecodeService({
     system,
     bus,
@@ -368,11 +387,8 @@ export function createServer(options: ServerOptions): BeaconServer {
     now,
     logger: app.log,
     timecode,
-    oscBindHost: () => {
-      if (options.surfaces?.oscBindHost) return options.surfaces.oscBindHost;
-      const host = options.host ?? system.settings.get('network.host');
-      return ['127.0.0.1', 'localhost', '::1'].includes(host) ? '127.0.0.1' : '0.0.0.0';
-    },
+    oscBindHost: surfaceBindHost,
+    networkMidi,
     ...options.surfaces?.manager,
     // MTC arrival times share the timecode service's clock (a fake one in tests).
     ...(options.surfaces?.manager?.monotonicNow === undefined && options.timecode?.monotonicNow
@@ -609,6 +625,17 @@ export function createServer(options: ServerOptions): BeaconServer {
     // Surfaces last: they read the compiled program and never block start-up (a missing MIDI
     // driver or a busy UDP port is reported through `GET /surfaces`, not thrown).
     surfaces.setActivityGate(() => hub.hasSubscribers('surfaces'));
+    // Network MIDI first, so surfaces bound to a network peer see its port; a busy UDP port is
+    // its status, never thrown. A settings change reopens it.
+    await configureNetworkMidi();
+    bus.subscribe((event) => {
+      if (
+        event.topic === 'show.changes' &&
+        (event.data as { entity?: string }).entity === 'settings'
+      ) {
+        void configureNetworkMidi();
+      }
+    });
     try {
       surfaces.start();
     } catch (error) {

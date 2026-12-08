@@ -69,7 +69,21 @@ export const surfacePortsSchema = z.object({
     inputs: z.array(z.string()).default([]),
     outputs: z.array(z.string()).default([]),
   }),
-  osc: z.object({ available: z.boolean() }),
+  osc: z.object({ available: z.boolean(), addresses: z.array(z.string()).default([]) }),
+  /** Network MIDI (RTP-MIDI); absent from a server without it. */
+  networkMidi: z
+    .object({
+      enabled: z.boolean(),
+      listening: z.boolean(),
+      port: z.number(),
+      name: z.string(),
+      error: z.string().optional(),
+      portInUse: z.boolean().optional(),
+      peers: z
+        .array(z.object({ portName: z.string(), name: z.string(), address: z.string() }))
+        .default([]),
+    })
+    .optional(),
 });
 export type SurfacePorts = z.infer<typeof surfacePortsSchema>;
 

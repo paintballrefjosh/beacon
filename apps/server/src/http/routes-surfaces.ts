@@ -57,7 +57,7 @@ export function surfaceRoutes(deps: RouteDeps): RouteDef[] {
       tags: ['Surfaces'],
       auth: { permission: 'show.view' },
       response: surfacePortsSchema,
-      handler: () => surfaces.ports(),
+      handler: () => surfaces.portsChecked(),
     }),
 
     defineRoute({
@@ -131,7 +131,7 @@ export function surfaceRoutes(deps: RouteDeps): RouteDef[] {
     }),
   ];
 
-  const driver = surfaces.driver;
+  const driver = surfaces.driver.base ?? surfaces.driver;
   if (driver instanceof FakeMidiDriver) {
     const portSchema = z.object({ port: z.string().min(1).max(300) });
     routes.push(

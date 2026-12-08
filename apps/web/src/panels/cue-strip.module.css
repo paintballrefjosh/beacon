@@ -227,18 +227,19 @@
   white-space: nowrap;
 }
 
+/* One line each: Fade and its time, then the trigger (Go, Follow, Wait, Timecode) and its time. */
 .timing {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 2px var(--space-3);
+  grid-template-columns: 1fr;
+  gap: 2px;
   margin: 0;
   font-size: var(--text-xs);
 }
 
 .timing > div {
   display: flex;
-  justify-content: space-between;
-  gap: var(--space-1);
+  justify-content: flex-start;
+  gap: var(--space-2);
   min-width: 0;
 }
 

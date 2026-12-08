@@ -1,4 +1,4 @@
-import type { DockviewApi } from 'dockview-react';
+import type { DockviewApi, DockviewGroupPanel } from 'dockview-react';
 import { getPanel } from '../panels/registry.js';
 import { isMovedPanel } from '../settings/registry.js';
 import type { PanelDefinition } from '../panels/panel-definition.js';
@@ -19,15 +19,31 @@ export function nextPanelId(api: DockviewApi, definition: PanelDefinition): stri
 
 /**
  * Open a panel. A singleton that is already open is brought to the front instead (also when it
- * lives in a pop-out window). New panels join the active group as a tab.
+ * lives in a pop-out window). New panels join the active group as a tab, or `into` when given (a
+ * right-click on that group's header: Add panel); a singleton open elsewhere moves there.
  */
-export function openPanel(api: DockviewApi, definition: PanelDefinition, title: string): void {
+export function openPanel(
+  api: DockviewApi,
+  definition: PanelDefinition,
+  title: string,
+  into?: DockviewGroupPanel,
+): void {
   if (definition.singleton) {
     const existing = api.panels.find((panel) => panel.api.component === definition.id);
     if (existing) {
+      if (into && existing.group !== into) existing.api.moveTo({ group: into, position: 'center' });
       existing.api.setActive();
       return;
     }
+  }
+  if (into && !into.header.hidden) {
+    api.addPanel({
+      id: nextPanelId(api, definition),
+      component: definition.id,
+      title,
+      position: { referenceGroup: into, direction: 'within' },
+    });
+    return;
   }
   // Never add into the header-less Cuelists group of the 2D/3D pages: the new panel would cover
   // the cuelists with no tab to switch back. Use another group on the page instead.

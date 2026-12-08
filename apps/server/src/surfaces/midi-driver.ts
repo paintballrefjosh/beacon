@@ -51,6 +51,8 @@ export interface MidiDriver {
   watchPorts(onChange: () => void): () => void;
   /** Release everything (probe handles, timers). */
   close(): void;
+  /** The machine's own driver when this one wraps it (Network MIDI): the fake dev routes need it. */
+  readonly base?: MidiDriver;
 }
 
 /** Thrown by `openInput`/`openOutput` when no port has that name. */

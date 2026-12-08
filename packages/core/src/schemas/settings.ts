@@ -69,6 +69,21 @@ const writableShape = {
   'restorePoints.service.idleHours': z.number().int().min(1).max(24),
   /** SPEC §13: a restore point before a Planning Center plan load or sync. */
   'restorePoints.pco.enabled': z.boolean(),
+  /**
+   * SPEC §12.1: Network MIDI (RTP-MIDI / AppleMIDI). Other computers (ProPresenter, macOS Network
+   * MIDI, rtpMIDI on Windows) connect to this session and appear as MIDI ports. Like OSC it is
+   * reachable from other computers only when the server accepts network connections.
+   */
+  'midi.network.enabled': z.boolean(),
+  /** The UDP control port; the data port is the next one. 5004 is the usual RTP-MIDI port. */
+  'midi.network.port': z.number().int().min(1024).max(65534),
+  /** The session name other computers see. */
+  'midi.network.name': z
+    .string()
+    .trim()
+    .min(1)
+    .max(40)
+    .refine((name) => [...name].every((char) => char >= ' '), 'no control characters'),
 } as const;
 
 /** Settings an Admin can change (`settings.update`, `PUT /settings`), with defaults. */
@@ -100,6 +115,9 @@ export const writableSettingsSchema = z.object({
   'restorePoints.service.enabled': writableShape['restorePoints.service.enabled'].default(true),
   'restorePoints.service.idleHours': writableShape['restorePoints.service.idleHours'].default(2),
   'restorePoints.pco.enabled': writableShape['restorePoints.pco.enabled'].default(true),
+  'midi.network.enabled': writableShape['midi.network.enabled'].default(false),
+  'midi.network.port': writableShape['midi.network.port'].default(5004),
+  'midi.network.name': writableShape['midi.network.name'].default('Beacon'),
 });
 
 /** Input of `settings.update`: any subset of the writable settings; unknown keys are rejected. */
@@ -132,6 +150,9 @@ export const settingsPatchSchema = z
     'restorePoints.service.enabled': writableShape['restorePoints.service.enabled'].optional(),
     'restorePoints.service.idleHours': writableShape['restorePoints.service.idleHours'].optional(),
     'restorePoints.pco.enabled': writableShape['restorePoints.pco.enabled'].optional(),
+    'midi.network.enabled': writableShape['midi.network.enabled'].optional(),
+    'midi.network.port': writableShape['midi.network.port'].optional(),
+    'midi.network.name': writableShape['midi.network.name'].optional(),
   })
   .strict();
 export type SettingsPatch = z.infer<typeof settingsPatchSchema>;

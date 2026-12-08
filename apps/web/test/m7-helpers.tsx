@@ -70,7 +70,7 @@ export const DEFAULT_PORTS = {
     inputs: ['APC mini mk2 MIDI 1', 'Other Keys'],
     outputs: ['APC mini mk2 MIDI 1', 'Other Keys'],
   },
-  osc: { available: true },
+  osc: { available: true, addresses: [] },
 };
 
 /**

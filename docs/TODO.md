@@ -15,7 +15,14 @@ Work through these in order. Items that don't touch the same code can run in par
 
 ## Done, not released yet
 
-_Nothing yet._
+- [x] **Strip cards: the trigger on its own line** (§10.2): Go, Follow, Wait or Timecode under the fade
+      time, followed by its time when it has one.
+- [x] **Network MIDI (RTP-MIDI / AppleMIDI)** (§12.1): ProPresenter and other show software
+      connect over the network; each one is a MIDI port that consoles, bindings and MIDI learn
+      use like a USB device. Off by default; set up in the Consoles panel. Not yet tried against a
+      real ProPresenter / macOS / rtpMIDI peer.
+- [x] **Right-click a panel group's header: Add panel** (§10.1): the new panel joins that group as a
+      tab (a panel that can be open only once moves there).
 
 ## Released in 0.15
 
