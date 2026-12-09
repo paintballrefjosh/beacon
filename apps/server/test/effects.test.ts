@@ -179,6 +179,48 @@ describe('programmer effects', () => {
   });
 });
 
+describe('overlapping effects', () => {
+  it('refuses a second effect on attributes a fixture already has an effect on', async () => {
+    const { h, ids } = await rig();
+    const [a, b] = ids as [string, string];
+    await select(h, [a]);
+    const first = chase();
+    await h.ok('programmer.setEffect', { effect: first });
+    // Another attribute of the same fixture is fine, and so is the same effect again.
+    await h.ok('programmer.setEffect', { effect: pulse() });
+    await h.ok('programmer.setEffect', { effect: { ...first, size: 0.5 } });
+    // A second color effect is not.
+    const res = await h.run('programmer.setEffect', { effect: chase({ name: 'Second chase' }) });
+    expect(res.status).toBe(409);
+    expect(JSON.stringify(res.body)).toContain('Second chase');
+    // Nor is one that merely includes the fixture.
+    const mixed = await h.run('programmer.setEffect', {
+      effect: chase({ targets: { fixtureIds: [b, a] } }),
+    });
+    expect(mixed.status).toBe(409);
+    // A fixture without a color effect takes it.
+    await h.ok('programmer.setEffect', { effect: chase({ targets: { fixtureIds: [b] } }) });
+  });
+
+  it('refuses an FX preset whose effects overlap the ones already on the fixtures', async () => {
+    const { h, ids } = await rig();
+    const [a, b] = ids as [string, string];
+    await select(h, [a]);
+    await h.ok('programmer.setEffect', { effect: pulse() });
+    const rec = await h.ok<{ preset: Preset }>('preset.recordFromOutput', {
+      category: 'Effects',
+      name: 'Pulse FX',
+    });
+    // Fixture a still pulses: the preset would drive its dimmer twice.
+    const clash = await h.run('programmer.applyPreset', { presetId: rec.preset.id });
+    expect(clash.status).toBe(409);
+    // Fixture b has a color effect only: the preset applies.
+    await select(h, [b]);
+    await h.ok('programmer.setEffect', { effect: chase() });
+    await h.ok('programmer.applyPreset', { presetId: rec.preset.id });
+  });
+});
+
 describe('recording effects', () => {
   it('cue.record stores them (merge by id, replace, insert) and clears the programmer', async () => {
     const { h, ids } = await rig();

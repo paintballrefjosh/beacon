@@ -425,6 +425,12 @@ it, in the order they reference it (so a fan spreads across the selection the wa
 An effect stored with targets (presets recorded before this) keeps them. The Effects panel has
 **Save as preset**, which opens the Record dialog in the Effects category.
 
+**Overlapping effects.** A fixture can run several effects at once as long as they drive different
+attributes (a color wave and a pan/tilt shape). Starting an effect (`programmer.setEffect`) or
+applying an FX preset that would drive an attribute another effect of the caller's already drives
+on the same fixture is refused with CONFLICT, naming both effects and the fixture. Re-setting an
+effect with its own id is an edit, not an overlap.
+
 **Categories are data.** The five defaults (Intensity, Position, Color, Beam, All) are seeded into
 every show by a migration under their old names as ids, so existing presets keep their category;
 a later migration adds the sixth, **Effects**.

@@ -9,6 +9,8 @@ import {
   cuelistReleaseAll,
   cuelistSetMaster,
   effectInstanceSchema,
+  expandPresetEffects,
+  findEffectOverlaps,
   fixturePark,
   fixtureUnpark,
   masterBlackoutToggle,
@@ -25,6 +27,8 @@ import {
   programmerSetValues,
   programmerSetIntensity,
   programmerSetMode,
+  presetRefFixtures,
+  presetRefsOf,
   selectionAdd,
   selectionClear,
   selectionNext,
@@ -35,7 +39,10 @@ import {
 } from '@beacon/core';
 import type {
   AttributeValue,
+  AttributeValues,
   CommandRegistry,
+  EffectInstance,
+  FixtureValues,
   CuelistId,
   CueId,
   Id,
@@ -46,6 +53,7 @@ import type {
 } from '@beacon/core';
 import type { CompiledShow } from '../playback/program-service.js';
 import type { RelativeChange } from '../playback/programmer-service.js';
+import { presetRefKey } from '../playback/values.js';
 import { PlaybackService } from '../playback/playback-service.js';
 import type { ServerContext } from '../services.js';
 import { openProgramReader } from './program-support.js';
@@ -65,6 +73,43 @@ function presetLookup(ctx: ServerContext): (id: string) => Preset | undefined {
     if (!cache.has(id)) cache.set(id, program.preset(id));
     return cache.get(id);
   };
+}
+
+/**
+ * Refuse effects that would drive a channel another running effect of the caller's already
+ * drives (a second color effect on a fixture with a color wave). `candidates` are the new
+ * effects, `values` the programmer values they would run with. Effects on different attributes
+ * of a fixture (a color wave and a pan/tilt shape) coexist. An effect replacing one with its id
+ * is not a conflict.
+ */
+function assertNoEffectOverlap(
+  ctx: ServerContext,
+  compiled: CompiledShow,
+  candidates: readonly EffectInstance[],
+  values: FixtureValues,
+): void {
+  const { programmer } = ctx.services;
+  const candidateIds = new Set(candidates.map((fx) => fx.id as string));
+  const fromPresets = expandPresetEffects(
+    presetRefsOf(values),
+    compiled.ctx,
+    presetRefFixtures(values),
+  ).map((p) => p.effect);
+  const others = [...fromPresets, ...programmer.effects(ctx.actor)].filter(
+    (fx) => !candidateIds.has(fx.id as string),
+  );
+  const overlaps = findEffectOverlaps(candidates, others, compiled.ctx);
+  if (overlaps.length === 0) return;
+  const first = overlaps[0]!;
+  const fixture = compiled.ctx.fixtures.get(first.fixtureId)?.name ?? first.fixtureId;
+  const fixtureIds = [...new Set(overlaps.map((o) => o.fixtureId))];
+  throw BeaconError.conflict(
+    `"${first.candidate.name}" drives attributes that "${first.other.name}" already drives on ` +
+      `${fixture}` +
+      (fixtureIds.length > 1 ? ` and ${fixtureIds.length - 1} more` : '') +
+      '. Remove that effect first, or choose different attributes.',
+    { fixtureIds, effects: overlaps.map((o) => [o.candidate.id, o.other.id]) },
+  );
 }
 
 /** Fixtures a programmer command edits: those given, else the caller's selection. */
@@ -211,6 +256,28 @@ export function registerPlaybackHandlers(registry: CommandRegistry<ServerContext
     const preset = lookup(input.presetId);
     if (!preset) throw BeaconError.notFound('Preset not found', { presetId: input.presetId });
     const ids = targets(ctx, compiled, input.fixtureIds);
+    if ((preset.effects ?? []).length > 0) {
+      // The values as they will be: the preset referenced (replacing the category's reference).
+      const key = presetRefKey(preset.category);
+      const next: Record<string, AttributeValues> = {};
+      const current = programmer.values(ctx.actor) as Record<string, AttributeValues | undefined>;
+      for (const f in current) if (current[f]) next[f] = { ...current[f] };
+      for (const f of ids) {
+        next[f] = { ...next[f], [key]: { kind: 'preset', presetId: preset.id } };
+      }
+      const fixtures = presetRefFixtures(next);
+      const mine = expandPresetEffects(
+        new Map([[preset.id as string, true]]),
+        compiled.ctx,
+        fixtures,
+      );
+      assertNoEffectOverlap(
+        ctx,
+        compiled,
+        mine.map((p) => p.effect),
+        next,
+      );
+    }
     return editResult(ctx, programmer.applyPreset(ctx.actor, compiled, preset, ids, lookup));
   });
 
@@ -247,6 +314,7 @@ export function registerPlaybackHandlers(registry: CommandRegistry<ServerContext
       programmer.expand({ fixtureIds, groupIds: given.groupId ? [given.groupId] : [] }, compiled);
     }
     const effect = effectInstanceSchema.parse({ ...input.effect, targets });
+    assertNoEffectOverlap(ctx, compiled, [effect], programmer.values(ctx.actor));
     programmer.setEffect(ctx.actor, effect);
     return { effect, mode: programmer.mode(ctx.actor) };
   });

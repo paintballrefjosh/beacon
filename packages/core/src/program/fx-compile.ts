@@ -227,6 +227,56 @@ function spatialDistance(fx: EffectInstance, fixtureId: string, ctx: ProgramCont
   return fx.grouping.direction === 'reverse' ? -d : d;
 }
 
+/** Two effects that drive the same slot of the same fixture. */
+export interface EffectOverlap {
+  fixtureId: string;
+  /** Id and name of the candidate effect, and of the effect it overlaps. */
+  candidate: { id: string; name: string };
+  other: { id: string; name: string };
+}
+
+/**
+ * Where `candidates` drive the same slot of the same fixture as one of `others` (candidates are
+ * not checked against each other), so two effects would fight over a channel. An effect and a different effect with
+ * the same id are the same effect (the candidate replaces it), so equal ids never overlap.
+ * Effects driving different slots of a fixture (a color wave and a pan/tilt shape) do not.
+ */
+export function findEffectOverlaps(
+  candidates: readonly EffectInstance[],
+  others: readonly EffectInstance[],
+  ctx: ProgramContext,
+): EffectOverlap[] {
+  const quiet: Reporter = () => undefined;
+  const slotsOf = (fx: EffectInstance): Map<string, Set<number>> => {
+    const out = new Map<string, Set<number>>();
+    for (const fixtureId of targetsOf(fx, ctx, quiet, {})) {
+      const d = drivenFor(fx, fixtureId, ctx);
+      if (d) out.set(fixtureId, new Set(d.slots));
+    }
+    return out;
+  };
+  const claimed = new Map<string, { fx: EffectInstance; slots: Map<string, Set<number>> }>();
+  for (const fx of others) claimed.set(fx.id, { fx, slots: slotsOf(fx) });
+  const overlaps: EffectOverlap[] = [];
+  for (const fx of candidates) {
+    const mine = slotsOf(fx);
+    const against = [...claimed.values()].filter((o) => o.fx.id !== fx.id);
+    for (const o of against) {
+      for (const [fixtureId, slots] of mine) {
+        const theirs = o.slots.get(fixtureId);
+        if (theirs && [...slots].some((i) => theirs.has(i))) {
+          overlaps.push({
+            fixtureId,
+            candidate: { id: fx.id, name: fx.name },
+            other: { id: o.fx.id, name: o.fx.name },
+          });
+        }
+      }
+    }
+  }
+  return overlaps;
+}
+
 /** Compile with an explicit reporter (the building block of the exported helpers). */
 export function compileEffectWith(
   fx: EffectInstance,
