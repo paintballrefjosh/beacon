@@ -345,17 +345,21 @@ export function resolveCueState(
   if (!resolved) return undefined;
   const diagnostics: Diagnostic[] = [];
   const refs = new Map<string, LookSource>();
+  const fixtures = new Map<string, string[]>();
   for (const f in resolved.look) {
     const fixtureLook = resolved.look[f] as FixtureLook;
     for (const k in fixtureLook) {
       const e = fixtureLook[k] as LookEntry;
-      if (e.value.kind === 'preset' && !refs.has(e.value.presetId)) {
-        refs.set(e.value.presetId, e.source);
-      }
+      if (e.value.kind !== 'preset') continue;
+      const id = e.value.presetId;
+      if (!refs.has(id)) refs.set(id, e.source);
+      const list = fixtures.get(id) ?? [];
+      if (!list.includes(f)) list.push(f);
+      fixtures.set(id, list);
     }
   }
   const effects: ResolvedEffect[] = [
-    ...expandPresetEffects(refs, ctx).map((p) => ({
+    ...expandPresetEffects(refs, ctx, fixtures).map((p) => ({
       effect: p.effect,
       source: p.tag,
       presetId: p.presetId,

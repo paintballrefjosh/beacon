@@ -127,7 +127,7 @@ export const presetDelete = defineCommand({
 // ---- preset categories --------------------------------------------------------------------
 
 // Categories are the pools of the Presets panel. They belong to the show; every show starts with
-// the five built-in ones (Intensity, Position, Color, Beam, All). A category's `families` are the
+// the six built-in ones (Intensity, Position, Color, Beam, All, Effects). A category's `families` are the
 // value types a record into it captures by default (the record dialog pre-ticks them). Managing
 // categories needs `show.manage` (the admin role); recording and using presets keeps needing only
 // `program.edit`.
@@ -150,7 +150,8 @@ export const presetCategoryCreate = defineCommand({
   description:
     'Add a preset category (a pool in the Presets panel) after the existing ones. `families` ' +
     'are the value types a record into it captures by default: Intensity, Color, Position, ' +
-    'Beam and Other (everything else). Presets in a custom category are show presets.',
+    'Beam, Other (everything else) and Effects (the effects running on the recorded fixtures: ' +
+    'an FX preset). Presets in a custom category are show presets.',
   input: z.object({ name: nameSchema, families: categoryFamilies }),
   output: presetCategorySchema,
 });

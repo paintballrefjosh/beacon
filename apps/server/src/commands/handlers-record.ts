@@ -3,12 +3,16 @@ import {
   cueNumberToHundredths,
   cueRecord,
   cueRecordSchema,
+  expandPresetEffects,
   lookToValues,
   newId,
   normalizeCueNumber,
   PRESET_FAMILIES,
   presetRecordFromOutput,
+  presetRefFixtures,
+  presetRefsOf,
   resolveCueState,
+  resolveGroupFixtures,
   suggestCueNumber,
 } from '@beacon/core';
 import type {
@@ -251,6 +255,53 @@ function globalize(
   return byProfile;
 }
 
+/**
+ * The effects of the caller's Live layer: its own effects and those of the FX presets its
+ * values reference (as they run, aimed at their fixtures).
+ */
+function liveEffects(ctx: ServerContext, s: ProgramSession): EffectInstance[] {
+  const values = ctx.services.programmer.values(ctx.actor) as FixtureValues;
+  const own = structuredClone([...ctx.services.programmer.effects(ctx.actor)]);
+  const presets = new Map(s.program.presets().map((p) => [p.id as string, p]));
+  const fromPresets = expandPresetEffects(
+    presetRefsOf(values),
+    { presets },
+    presetRefFixtures(values),
+  ).map((p) => structuredClone(p.effect));
+  const ids = new Set(own.map((fx) => fx.id as string));
+  return [...fromPresets.filter((fx) => !ids.has(fx.id)), ...own];
+}
+
+/**
+ * The effects an FX preset records: those that run on at least one of `fixtureIds` (all of
+ * them with `null`), without their targets, so the preset's effects run on whichever fixtures
+ * it is applied to, as a color preset's color does. A preset effect's id (`preset:effect`) is
+ * reduced to the effect's own id.
+ */
+function presetEffectsFor(
+  s: ProgramSession,
+  effects: readonly EffectInstance[],
+  fixtureIds: ReadonlySet<string> | null,
+): EffectInstance[] {
+  const groups = s.program.groups();
+  const out: EffectInstance[] = [];
+  const seen = new Set<string>();
+  for (const fx of effects) {
+    if (fixtureIds !== null) {
+      const targeted = new Set<string>(fx.targets.fixtureIds ?? []);
+      if (fx.targets.groupId) {
+        for (const id of resolveGroupFixtures(fx.targets.groupId, groups)) targeted.add(id);
+      }
+      if (![...targeted].some((id) => fixtureIds.has(id))) continue;
+    }
+    const id = (fx.id.split(':').pop() ?? fx.id) as EffectInstance['id'];
+    if (seen.has(id)) continue;
+    seen.add(id);
+    out.push({ ...structuredClone(fx), id, targets: {} });
+  }
+  return out;
+}
+
 /** Bind the recording commands (a cue from the programmer buffer, a preset from current values). */
 export function registerRecordHandlers(registry: CommandRegistry<ServerContext>): void {
   registry.register(cueRecord, (input, ctx) => recordCue(ctx, input));
@@ -268,14 +319,16 @@ export function registerRecordHandlers(registry: CommandRegistry<ServerContext>)
     }
     const read = { fixtureIds, families };
     const cue = input.cueId === undefined ? null : readCueValues(ctx.services, input.cueId, read);
-    // The effects that go with the values: the cue's, or the caller's Live ones.
-    const effects = input.includeEffects
-      ? (cue?.effects ?? structuredClone([...ctx.services.programmer.effects(ctx.actor)]))
-      : [];
+    // The effects that go with the values: the cue's, or the caller's Live ones, for the
+    // recorded fixtures. The Effects family (an FX preset category) asks for them too.
+    const effects =
+      input.includeEffects || families.has('Effects')
+        ? presetEffectsFor(chooser, cue?.effects ?? liveEffects(ctx, chooser), fixtureIds)
+        : [];
     let byFixture = cue ? cue.byFixture : await readOutputValues(ctx.services, read);
     if (Object.keys(byFixture).length === 0 && effects.length === 0) {
       const who = input.source === 'all' ? 'the fixtures have' : 'the selected fixtures have';
-      const kinds = [...families].join('/');
+      const kinds = [...families].map((f) => (f === 'Effects' ? 'effects' : f)).join('/');
       throw BeaconError.conflict(
         cue
           ? `Nothing to record: ${who} no ${kinds} values in ${cue.label}`

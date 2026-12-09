@@ -1,10 +1,12 @@
 import type { AttributeCategory } from '../attributes.js';
 import { POSITION_SHAPES, WAVEFORMS } from '../schemas/index.js';
+import type { FixtureId } from '../ids.js';
 import type {
   AttributeValues,
   EffectInstance,
   FixtureValues,
   GROUPING_DIRECTIONS,
+  Preset,
 } from '../schemas/index.js';
 import { resolveColor } from './color.js';
 import type { Diagnostic, DiagnosticRef } from './diagnostics.js';
@@ -362,12 +364,27 @@ export function presetIdsOf(values: AttributeValues): readonly string[] {
 
 export interface PresetEffect<T> {
   presetId: string;
-  /** The preset's own effect instance (original id). */
+  /** The preset's own effect instance (original id, targets as stored). */
   original: EffectInstance;
-  /** The effect with its id rewritten by {@link presetEffectId}. */
+  /**
+   * The effect as it runs: its id rewritten by {@link presetEffectId}, and an effect stored
+   * without targets aimed at the fixtures that reference the preset.
+   */
   effect: EffectInstance;
+  /** For an effect stored without targets: the fixtures it was aimed at; else `undefined`. */
+  fixtureIds: readonly string[] | undefined;
   /** The tag of the reference that pulled this preset in (nested presets inherit it). */
   tag: T;
+}
+
+/** Does an effect name its own targets (a group or fixtures)? */
+export function hasOwnTargets(fx: Pick<EffectInstance, 'targets'>): boolean {
+  return fx.targets.groupId !== undefined || (fx.targets.fixtureIds?.length ?? 0) > 0;
+}
+
+/** Does a preset hold an effect that follows the fixtures it is applied to (no own targets)? */
+export function presetHasFollowingEffects(preset: Pick<Preset, 'effects'>): boolean {
+  return (preset.effects ?? []).some((fx) => !hasOwnTargets(fx));
 }
 
 /**
@@ -375,38 +392,49 @@ export interface PresetEffect<T> {
  * first-reference order. Presets referenced by the values inside a preset are followed (each
  * preset expands once, which also stops cycles). Unknown presets are skipped silently: the
  * value resolver already reports dangling references. A preset's effects apply whenever it is
- * referenced, whatever its category and whichever fixtures referenced it; the effect keeps its
- * own targets.
+ * referenced, whatever its category. An effect with its own targets keeps them; one without
+ * runs on the fixtures that reference the preset (`fixtures`, see {@link presetRefFixtures};
+ * a nested preset gets the fixtures of the preset that holds it), and is left out when no
+ * fixture does.
  */
 export function expandPresetEffects<T>(
   refs: ReadonlyMap<string, T>,
-  ctx: ProgramContext,
+  ctx: Pick<ProgramContext, 'presets'>,
+  fixtures?: ReadonlyMap<string, readonly string[]>,
 ): PresetEffect<T>[] {
   const out: PresetEffect<T>[] = [];
   const visited = new Set<string>();
-  const visit = (presetId: string, tag: T): void => {
+  const visit = (presetId: string, tag: T, inherited: readonly string[] | undefined): void => {
     if (visited.has(presetId)) return;
     visited.add(presetId);
     const preset = ctx.presets.get(presetId);
     if (!preset) return;
+    const referencing = fixtures?.get(presetId) ?? inherited;
     for (const fx of preset.effects ?? []) {
-      out.push({
-        presetId,
-        original: fx,
-        effect: { ...fx, id: presetEffectId(presetId, fx.id) as EffectInstance['id'] },
-        tag,
-      });
+      const id = presetEffectId(presetId, fx.id) as EffectInstance['id'];
+      if (hasOwnTargets(fx)) {
+        out.push({ presetId, original: fx, effect: { ...fx, id }, fixtureIds: undefined, tag });
+      } else if (referencing && referencing.length > 0) {
+        const fixtureIds = [...referencing] as FixtureId[];
+        out.push({
+          presetId,
+          original: fx,
+          effect: { ...fx, id, targets: { fixtureIds } },
+          fixtureIds,
+          tag,
+        });
+      }
     }
     const nested = (map: Record<string, AttributeValues | undefined>) => {
       for (const f in map) {
         const values = map[f];
-        if (values) for (const id of presetIdsOf(values)) visit(id, tag);
+        if (values) for (const id of presetIdsOf(values)) visit(id, tag, referencing);
       }
     };
     nested(preset.values.byFixture);
     nested(preset.values.byProfile);
   };
-  for (const [id, tag] of refs) visit(id, tag);
+  for (const [id, tag] of refs) visit(id, tag, undefined);
   return out;
 }
 
@@ -424,6 +452,34 @@ export function presetRefsOf(
 }
 
 /**
+ * The fixtures that reference each preset in a set of fixture values (directly, not through
+ * another preset), in the order of the values: where an FX preset's untargeted effects run.
+ */
+export function presetRefFixtures(
+  values: FixtureValues | Record<string, AttributeValues>,
+): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  const own = values as Record<string, AttributeValues | undefined>;
+  for (const f in own) {
+    const v = own[f];
+    if (!v) continue;
+    for (const id of presetIdsOf(v)) {
+      const list = out.get(id);
+      if (list) list.push(f);
+      else out.set(id, [f]);
+    }
+  }
+  return out;
+}
+
+/** A cache key for {@link presetRefFixtures}: which presets, on which fixtures. */
+export function presetFixturesKey(fixtures: ReadonlyMap<string, readonly string[]>): string {
+  let key = '';
+  for (const [id, list] of fixtures) key += `${id}=${list.join(',')};`;
+  return key;
+}
+
+/**
  * Compile the effects of the FX presets referenced by `values` (programmer values). Use next
  * to `compileSlotValues` so a programmer `{ kind: 'preset' }` value of an FX preset also starts
  * the preset's effects.
@@ -435,7 +491,8 @@ export function compilePresetEffects(
   ref?: DiagnosticRef,
 ): ProgramEffect[] {
   const out: ProgramEffect[] = [];
-  for (const { effect } of expandPresetEffects(presetRefsOf(values), ctx)) {
+  const fixtures = presetRefFixtures(values);
+  for (const { effect } of expandPresetEffects(presetRefsOf(values), ctx, fixtures)) {
     const compiled = compileEffect(effect, ctx, diagnostics, ref);
     if (compiled) out.push(compiled);
   }
@@ -456,18 +513,24 @@ export class EffectCompileCache {
     ctx: ProgramContext,
     report: Reporter,
     ref: DiagnosticRef,
+    /** The fixtures an untargeted preset effect runs on (part of the cache key). */
+    fixtureIds?: readonly string[],
   ): ProgramEffect | null {
-    const key = presetId ?? '';
+    const key = `${presetId ?? ''}|${fixtureIds?.join(',') ?? ''}`;
     let byKey = this.cache.get(original);
     if (!byKey) {
       byKey = new Map();
       this.cache.set(original, byKey);
     }
     if (byKey.has(key)) return byKey.get(key) ?? null;
-    const fx =
+    const fx: EffectInstance =
       presetId === null
         ? original
-        : { ...original, id: presetEffectId(presetId, original.id) as EffectInstance['id'] };
+        : {
+            ...original,
+            id: presetEffectId(presetId, original.id) as EffectInstance['id'],
+            ...(fixtureIds ? { targets: { fixtureIds: [...fixtureIds] as FixtureId[] } } : {}),
+          };
     const compiled = compileEffectWith(fx, ctx, report, ref);
     byKey.set(key, compiled);
     return compiled;

@@ -1360,13 +1360,12 @@
       "Color": "Color",
       "Position": "Position",
       "Beam": "Beam",
-      "Other": "Other"
+      "Other": "Other",
+      "Effects": "Effects"
     },
     "update": "Update",
     "recordLiveNote": "Records what is playing now: running cuelists, Live and parked values. Intensity is recorded before the Grand Master, Blackout and cuelist masters.",
     "recordCueNote": "Records what the cue sets and what it carries from earlier cues, whether or not it is running. Released values, Live values and masters are not included.",
-    "includeCueEffects_one": "Also record the cue's effect ({{count}})",
-    "includeCueEffects_other": "Also record the cue's effects ({{count}})",
     "categoryNewTitle": "New preset category",
     "categoryEditTitle": "Category {{name}}",
     "categoryDescription": "A category is a pool of presets. Its value types are ticked by default when you record into it.",
@@ -1942,8 +1941,6 @@
     "overwritePreset": "Overwrite",
     "recordedPreset": "Recorded preset {{name}}",
     "updatedPreset": "Updated preset {{name}}",
-    "presetIncludeEffects_one": "Include the running Live effect ({{count}})",
-    "presetIncludeEffects_other": "Include the running Live effects ({{count}})",
     "presetEffectsAll_one": "The running effect is recorded in the preset too ({{count}}).",
     "presetEffectsAll_other": "The running effects are recorded in the preset too ({{count}})."
   },
@@ -2972,6 +2969,12 @@
       "list": "Effects in Live",
       "remove": "Remove effect {{name}}",
       "releaseAll": "Remove all effects from Live"
+    },
+    "setBadge": "Set",
+    "preset": {
+      "save": "Save as preset",
+      "saveHint": "Record the effects the selected fixtures play as an FX preset, to apply to any selection",
+      "needsEffect": "Select fixtures that play an effect first"
     }
   },
   "tempo": {

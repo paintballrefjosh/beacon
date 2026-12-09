@@ -331,7 +331,7 @@ describe('migration runner', () => {
     again.db.close();
   });
 
-  it('show migration 6 seeds the five preset categories and keeps every preset in its own', () => {
+  it('show migrations 6 and 8 seed the six preset categories and keep every preset in its own', () => {
     const dir = makeTempDir();
     const path = join(dir, 'show.sqlite');
     const old = openDatabase(path, {
@@ -360,8 +360,21 @@ describe('migration runner', () => {
     )
       .map((row) => JSON.parse(row.data) as { id: string; order: number; families: string[] })
       .sort((a, b) => a.order - b.order);
-    expect(categories.map((c) => c.id)).toEqual(['Intensity', 'Position', 'Color', 'Beam', 'All']);
+    expect(categories.map((c) => c.id)).toEqual([
+      'Intensity',
+      'Position',
+      'Color',
+      'Beam',
+      'All',
+      'Effects',
+    ]);
     expect(categories[4]?.families).toEqual(['Intensity', 'Color', 'Position', 'Beam', 'Other']);
+    expect(categories[5]).toEqual({
+      id: 'Effects',
+      name: 'Effects',
+      order: 5,
+      families: ['Effects'],
+    });
     expect(upgraded.db.prepare('SELECT id, category FROM presets ORDER BY id').all()).toEqual([
       { id: 'p1', category: 'Color' },
       { id: 'p2', category: 'All' },

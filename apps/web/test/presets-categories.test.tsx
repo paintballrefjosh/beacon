@@ -121,15 +121,13 @@ describe('Presets panel: where recorded values come from', () => {
     renderProgram(<PresetsPanel {...panelProps} />, { program });
     const dialog = await openRecord(user);
     expect(await within(dialog).findByText('From Cue 3 in Worship Set')).toBeInTheDocument();
-    // The tracked effect and the referenced FX preset's effect.
-    await user.click(
-      await within(dialog).findByRole('checkbox', { name: "Also record the cue's effects (2)" }),
-    );
+    // The cue's effects come along with the Effects value type.
+    await user.click(within(dialog).getByRole('checkbox', { name: 'Effects' }));
     await user.click(within(dialog).getByRole('button', { name: 'Record preset' }));
     await waitFor(() => expect(program.callsOf('preset.recordFromOutput')).toHaveLength(1));
     expect(program.callsOf('preset.recordFromOutput')[0]?.input).toMatchObject({
       cueId: list.cues[1]!.id,
-      includeEffects: true,
+      families: ['Color', 'Effects'],
     });
   });
 
@@ -308,7 +306,7 @@ describe('Presets panel: categories', () => {
     await user.click(await screen.findByRole('menuitem', { name: 'Move left' }));
     await waitFor(() => expect(program.callsOf('presetCategory.reorder')).toHaveLength(1));
     expect(program.callsOf('presetCategory.reorder')[0]?.input).toEqual({
-      categoryIds: ['Intensity', 'Color', 'Position', 'Beam', 'All'],
+      categoryIds: ['Intensity', 'Color', 'Position', 'Beam', 'All', 'Effects'],
     });
 
     // Color holds two presets: it asks where they go before deleting.

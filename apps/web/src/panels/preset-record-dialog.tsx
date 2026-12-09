@@ -1,11 +1,9 @@
 import { presetRecordFromOutput } from '@beacon/core';
 import type { Preset, PresetFamily } from '@beacon/core';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useCuelist, usePresetCategories, usePresets, useProgramRun } from '../api/program.js';
-import { useProgrammer } from '../api/programmer.js';
-import { cueEffectCount } from '../lib/cue-look.js';
 import { errorMessage } from '../lib/errors.js';
 import { FALLBACK_CATEGORIES, FAMILY_ORDER, allowsVenuePresets } from '../lib/preset-categories.js';
 import { editTarget } from '../state/edit-target.js';
@@ -51,15 +49,6 @@ export function RecordPresetDialog({ open, onClose, category, over }: RecordPres
   const cueTarget = from.kind === 'cue' ? from : null;
   const cuelist = useCuelist(open && cueTarget ? cueTarget.cuelistId : null);
   const cue = cuelist.data?.cues.find((c) => c.id === cueTarget?.cueId) ?? null;
-  const buffer = useProgrammer();
-  const cueEffects = useMemo(
-    () =>
-      cuelist.data && cueTarget
-        ? cueEffectCount(cuelist.data, cueTarget.cueId, presets.data ?? [])
-        : 0,
-    [cuelist.data, cueTarget, presets.data],
-  );
-  const effectCount = from.kind === 'live' ? (buffer?.effects.length ?? 0) : cueEffects;
   const [source, setSource] = useState<'selected' | 'all'>('selected');
   const [cat, setCat] = useState('All');
   const [families, setFamilies] = useState<ReadonlySet<PresetFamily>>(new Set());
@@ -68,7 +57,6 @@ export function RecordPresetDialog({ open, onClose, category, over }: RecordPres
   const [scope, setScope] = useState<'' | 'show' | 'venue'>('');
   const [global, setGlobal] = useState(false);
   const [merge, setMerge] = useState(false);
-  const [includeEffects, setIncludeEffects] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -83,7 +71,6 @@ export function RecordPresetDialog({ open, onClose, category, over }: RecordPres
     setCat(start);
     setFamilies(familiesOfCategory(start));
     setSource(fixtureSelection.get().length > 0 ? 'selected' : 'all');
-    setIncludeEffects(false);
     setNumber(over ? String(over.number) : '');
     setName(over?.name ?? '');
     setScope(over?.scope ?? '');
@@ -152,7 +139,6 @@ export function RecordPresetDialog({ open, onClose, category, over }: RecordPres
         ...(scope !== '' ? { scope } : {}),
         merge,
         global,
-        includeEffects: effectCount > 0 && includeEffects,
       });
       toast.push({
         kind: 'success',
@@ -310,21 +296,6 @@ export function RecordPresetDialog({ open, onClose, category, over }: RecordPres
               />
               {t('programmer.presetMerge')}
             </label>
-            {effectCount > 0 ? (
-              <label className={controls.checkbox}>
-                <input
-                  type="checkbox"
-                  checked={includeEffects}
-                  onChange={(event) => setIncludeEffects(event.target.checked)}
-                />
-                {t(
-                  from.kind === 'cue'
-                    ? 'presets.includeCueEffects'
-                    : 'programmer.presetIncludeEffects',
-                  { count: effectCount },
-                )}
-              </label>
-            ) : null}
             {from.kind !== 'many' ? (
               <p className={controls.hint}>
                 {t(from.kind === 'cue' ? 'presets.recordCueNote' : 'presets.recordLiveNote')}

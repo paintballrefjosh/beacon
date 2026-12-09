@@ -6,6 +6,7 @@ import {
   compileEffects,
   compilePresetEffects,
   compileProgram,
+  expandPresetEffects,
   deserializeProgramEffect,
   resolveCuelist,
   resolveCueState,
@@ -856,6 +857,61 @@ describe('FX presets', () => {
       [eid(1), undefined, tracked],
     ]);
     expect(state.programEffects.map((e) => e.id)).toEqual([`${fxPreset.id}:${eid(7)}`, eid(1)]);
+  });
+
+  describe('effects without targets follow the fixtures that reference the preset', () => {
+    const following = {
+      ...preset(4, 'Effects', {}),
+      effects: [fx(5, { targets: {}, phase: { start: 0, spreadDeg: 180 } })],
+    };
+
+    it('run on the referencing fixtures, in the order they reference it', () => {
+      const ctx = ctxFor(dimmers(4), [dimmer], { presets: [following] });
+      const out = compilePresetEffects(
+        { [fid(3)]: { Preset_Effects: presetRef(4) }, [fid(1)]: { Preset_Effects: presetRef(4) } },
+        ctx,
+      );
+      expect(out.map((e) => e.id)).toEqual([`${following.id}:${eid(5)}`]);
+      expect([...out[0]!.slots]).toEqual([2, 0]);
+      // The spread runs across the referencing fixtures in that order (180° over two: 90° apart).
+      expect([...out[0]!.phases]).toEqual([0, 0.25]);
+    });
+
+    it('are left out when no fixture references the preset directly or through another', () => {
+      const ctx = ctxFor(dimmers(2), [dimmer], { presets: [following] });
+      expect(expandPresetEffects(new Map([[following.id, true]]), ctx)).toEqual([]);
+      const holder = preset(5, 'All', { byFixture: { [fid(2)]: { Color: presetRef(4) } } });
+      const nested = ctxFor(dimmers(2), [dimmer], { presets: [following, holder] });
+      const out = compilePresetEffects({ [fid(2)]: { Color: presetRef(5) } }, nested);
+      // A nested preset's effect runs on the fixtures of the preset that holds it.
+      expect(out.map((e) => [e.id, [...e.slots]])).toEqual([[`${following.id}:${eid(5)}`, [1]]]);
+    });
+
+    it('compile per cue on the fixtures each cue references the preset on', () => {
+      const list = cuelist([
+        cue(1, { [fid(1)]: { Preset_Effects: presetRef(4) } }),
+        cue(2, { [fid(2)]: { Preset_Effects: presetRef(4) } }, { mode: 'tracking' }),
+      ]);
+      const { program, diagnostics } = compileProgram(
+        compileInput({
+          fixtures: dimmers(2),
+          profiles: [dimmer],
+          presets: [following],
+          cuelists: [list],
+        }),
+      );
+      expect(diagnostics).toEqual([]);
+      const slots = program.cuelists[0]!.cues.map((c) => c.effects.map((e) => [...e.slots]));
+      expect(slots).toEqual([[[0]], [[0, 1]]]);
+      const state = resolveCueState(
+        list,
+        list.cues[1]!.id,
+        ctxFor(dimmers(2), [dimmer], {
+          presets: [following],
+        }),
+      )!;
+      expect(state.effects[0]?.effect.targets).toEqual({ fixtureIds: [fid(1), fid(2)] });
+    });
   });
 });
 

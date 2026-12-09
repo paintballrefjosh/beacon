@@ -1,6 +1,6 @@
 import { effectInstanceSchema, resolveGroupFixtures } from '@beacon/core';
 import type { AttributeCategory, EffectInstance, FixtureId } from '@beacon/core';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -52,6 +52,7 @@ import { EffectsIcon, KIND_ICONS, SHAPE_ICONS, WAVEFORM_ICONS } from './effects/
 import { FxPreview } from './effects/fx-preview.js';
 import styles from './effects.module.css';
 import { definePanel } from './panel-definition.js';
+import { RecordPresetDialog } from './preset-record-dialog.js';
 
 /** Demo fixtures drawn while nothing is selected, so the preview still shows the effect. */
 const DEMO_COUNT = 8;
@@ -94,18 +95,70 @@ function EffectsPanel() {
   const [renaming, setRenaming] = useState<EffectLibraryEntry | null>(null);
   const [deleting, setDeleting] = useState<EffectLibraryEntry | null>(null);
   const [busy, setBusy] = useState(false);
+  const [recording, setRecording] = useState(false);
+  /** The editor holds an effect it loaded because the selection plays it, unchanged since. */
+  const followed = useRef(false);
+  /** The draft has changes that were not applied (a new selection then does not replace it). */
+  const dirty = useRef(false);
+  /** The id being edited, as of the last load (state lags behind within one render). */
+  const editingRef = useRef<string | null>(null);
+  /** The selection an outside request (Programmer's Edit, a quick add) loaded the editor for. */
+  const requestedFor = useRef<string | null>(null);
+  const selectionKey = selection.join(',');
+  const selectionKeyRef = useRef(selectionKey);
+  selectionKeyRef.current = selectionKey;
 
   const patch = useCallback((changes: Partial<EffectDraft>) => {
+    followed.current = false;
+    dirty.current = true;
     setDraft((current) => ({ ...current, ...changes }));
   }, []);
 
   const load = useCallback((next: EffectDraft, editing: boolean, targets?: TargetSource) => {
+    followed.current = false;
+    dirty.current = false;
+    editingRef.current = editing ? next.id : null;
     setDraft(next);
     setEditingId(editing ? next.id : null);
     setTarget(targets ?? 'selection');
     setShowErrors(false);
   }, []);
-  useFxEditorRequest(useCallback((request) => load(request.draft, request.editing), [load]));
+  useFxEditorRequest(
+    useCallback(
+      (request) => {
+        requestedFor.current = selectionKeyRef.current;
+        load(request.draft, request.editing);
+      },
+      [load],
+    ),
+  );
+
+  // ---- the effect the selection plays ------------------------------------------------------
+
+  const running = useMemo(() => buffer?.effects ?? [], [buffer?.effects]);
+  const assignments = useSelectionAssignments();
+  /** The first Live effect that plays on a selected fixture. */
+  const selectionEffect = useMemo(
+    () => running.find((effect) => assignments.effectIds.has(effect.id)) ?? null,
+    [running, assignments.effectIds],
+  );
+  // Selecting fixtures that play an effect loads it, as Fixture Controls shows what the
+  // selection holds. An effect being edited that the selection plays stays, unapplied changes
+  // and what an outside request loaded for this selection are kept, and an effect that was only
+  // loaded for an earlier selection makes way for a new effect when the selection has none.
+  useEffect(() => {
+    if (requestedFor.current === selectionKey || dirty.current) return;
+    requestedFor.current = null;
+    const editing = editingRef.current;
+    if (editing !== null && assignments.effectIds.has(editing)) return;
+    if (selectionEffect) {
+      load(effectToDraft(selectionEffect), true, selectionEffect.targets);
+      followed.current = true;
+    } else if (followed.current) {
+      load(newDraft('waveform'), false);
+    }
+    // Only a new selection (or its effect starting or stopping) loads; edits never do.
+  }, [selectionKey, selectionEffect?.id]);
 
   // ---- who the effect is for ---------------------------------------------------------------
 
@@ -174,6 +227,8 @@ function EffectsPanel() {
     try {
       const effect = draftToEffect(named, targets);
       if (await programmerFx.apply(effect)) {
+        dirty.current = false;
+        editingRef.current = named.id;
         setDraft(named);
         setEditingId(named.id);
         toast.push({
@@ -196,6 +251,7 @@ function EffectsPanel() {
   const removeEdited = async () => {
     if (!editingId) return;
     if (await programmerFx.remove(editingId)) {
+      editingRef.current = null;
       setEditingId(null);
       setDraft((current) => ({ ...current, id: newEffectId() }));
     }
@@ -307,8 +363,42 @@ function EffectsPanel() {
     return `${what} · ${formatRate(effect.rate, beatWord)}`;
   };
 
-  const running = buffer?.effects ?? [];
-  const assignments = useSelectionAssignments();
+  // The cards that hold the values of the effect the selection plays: the ones that define it
+  // always, the others when they differ from a new effect's (SPEC §10.2).
+  const marked = useMemo(() => {
+    if (editingId === null || !assignments.effectIds.has(editingId)) return null;
+    const base = newDraft(draft.kind);
+    const rateSet =
+      draft.rate.mode !== base.rate.mode ||
+      (draft.rate.mode === 'hz'
+        ? draft.rate.hz !== (base.rate as { hz?: number }).hz
+        : draft.rate.multiplier !== (base.rate as { multiplier?: number }).multiplier);
+    const dutySet = usesDuty && (draft.duty ?? 0.5) !== (base.duty ?? 0.5);
+    const levelSet =
+      dutySet ||
+      (usesLevel &&
+        (draft.size !== base.size || draft.offset !== base.offset || draft.mode !== base.mode));
+    const phaseSet =
+      draft.phase.start !== base.phase.start ||
+      (spatial
+        ? draft.spatial.axis !== base.spatial.axis ||
+          draft.spatial.widthM !== base.spatial.widthM ||
+          draft.grouping.direction !== base.grouping.direction
+        : draft.phase.spreadDeg !== base.phase.spreadDeg ||
+          draft.grouping.blocks !== base.grouping.blocks ||
+          draft.grouping.wings !== base.grouping.wings ||
+          draft.grouping.direction !== base.grouping.direction);
+    return {
+      drives: true,
+      waveform: true,
+      shape: true,
+      colors: true,
+      rate: rateSet,
+      level: levelSet,
+      phase: phaseSet,
+      fade: draft.fadeInSec > 0 || draft.fadeOutSec > 0,
+    };
+  }, [editingId, assignments.effectIds, draft, usesDuty, usesLevel, spatial]);
   const sources = target === 'selection' ? 'selection' : 'effect';
   const fixtureCount = targetFixtures.length;
   const targetText = demo
@@ -387,8 +477,7 @@ function EffectsPanel() {
 
       <div className={styles.sections}>
         {usesAttributes ? (
-          <section className={styles.section} aria-label={t('fx.drives.title')}>
-            <h3 className={panel.sectionTitle}>{t('fx.drives.title')}</h3>
+          <FxCard title={t('fx.drives.title')} set={marked?.drives ?? false}>
             <div className={styles.segmented} role="group" aria-label={t('fx.drives.mode')}>
               <button
                 type="button"
@@ -452,7 +541,7 @@ function EffectsPanel() {
                 ) : null}
               </div>
             )}
-          </section>
+          </FxCard>
         ) : (
           <p className={panel.muted}>
             {draft.kind === 'position-shape' ? t('fx.drives.panTilt') : t('fx.drives.color')}
@@ -460,8 +549,7 @@ function EffectsPanel() {
         )}
 
         {usesWaveform ? (
-          <section className={styles.section} aria-label={t('fx.waveform.title')}>
-            <h3 className={panel.sectionTitle}>{t('fx.waveform.title')}</h3>
+          <FxCard title={t('fx.waveform.title')} set={marked?.waveform ?? false}>
             <IconChoices
               label={t('fx.waveform.title')}
               value={draft.waveform}
@@ -470,12 +558,11 @@ function EffectsPanel() {
               onChange={(waveform) => patch({ waveform })}
               testId="fx-waveforms"
             />
-          </section>
+          </FxCard>
         ) : null}
 
         {draft.kind === 'position-shape' ? (
-          <section className={styles.section} aria-label={t('fx.shape.title')}>
-            <h3 className={panel.sectionTitle}>{t('fx.shape.title')}</h3>
+          <FxCard title={t('fx.shape.title')} set={marked?.shape ?? false}>
             <IconChoices
               label={t('fx.shape.title')}
               value={draft.shape}
@@ -484,22 +571,20 @@ function EffectsPanel() {
               onChange={(shape) => patch({ shape })}
               testId="fx-shapes"
             />
-          </section>
+          </FxCard>
         ) : null}
 
         {draft.kind === 'color-chase' ? (
-          <section className={styles.section} aria-label={t('fx.colors.title')}>
-            <h3 className={panel.sectionTitle}>{t('fx.colors.title')}</h3>
+          <FxCard title={t('fx.colors.title')} set={marked?.colors ?? false}>
             <ChaseColors
               colors={draft.colors}
               onChange={(colors) => patch({ colors })}
               error={errorOf('colors')}
             />
-          </section>
+          </FxCard>
         ) : null}
 
-        <section className={styles.section} aria-label={t('fx.rate.title')}>
-          <h3 className={panel.sectionTitle}>{t('fx.rate.title')}</h3>
+        <FxCard title={t('fx.rate.title')} set={marked?.rate ?? false}>
           <RateControl
             rate={draft.rate}
             onChange={(rate) => patch({ rate })}
@@ -508,10 +593,9 @@ function EffectsPanel() {
           {draft.rate.mode === 'tempo' ? (
             <p className={panel.muted}>{t('fx.rate.tempoHint')}</p>
           ) : null}
-        </section>
+        </FxCard>
 
-        <section className={styles.section} aria-label={t('fx.level.title')}>
-          <h3 className={panel.sectionTitle}>{t('fx.level.title')}</h3>
+        <FxCard title={t('fx.level.title')} set={marked?.level ?? false}>
           <div className={styles.fields}>
             {usesLevel ? (
               <>
@@ -571,10 +655,9 @@ function EffectsPanel() {
               ))}
             </div>
           ) : null}
-        </section>
+        </FxCard>
 
-        <section className={styles.section} aria-label={t('fx.phase.title')}>
-          <h3 className={panel.sectionTitle}>{t('fx.phase.title')}</h3>
+        <FxCard title={t('fx.phase.title')} set={marked?.phase ?? false}>
           <div className={styles.fields}>
             <RangeNumber
               label={t('fx.phase.start')}
@@ -714,10 +797,9 @@ function EffectsPanel() {
               </label>
             </div>
           )}
-        </section>
+        </FxCard>
 
-        <section className={styles.section} aria-label={t('fx.fade.title')}>
-          <h3 className={panel.sectionTitle}>{t('fx.fade.title')}</h3>
+        <FxCard title={t('fx.fade.title')} set={marked?.fade ?? false}>
           <div className={styles.fields}>
             <Field label={t('fx.fade.in')} error={errorOf('fadeInSec')}>
               <input
@@ -746,7 +828,7 @@ function EffectsPanel() {
               />
             </Field>
           </div>
-        </section>
+        </FxCard>
       </div>
 
       {showErrors && issues.length > 0 ? (
@@ -786,6 +868,14 @@ function EffectsPanel() {
           onClick={() => setSaving(true)}
         >
           {t('fx.library.save')}
+        </Button>
+        <Button
+          size="touch"
+          disabled={!canEdit || selectionEffect === null}
+          title={selectionEffect === null ? t('fx.preset.needsEffect') : t('fx.preset.saveHint')}
+          onClick={() => setRecording(true)}
+        >
+          {t('fx.preset.save')}
         </Button>
       </div>
 
@@ -899,6 +989,7 @@ function EffectsPanel() {
         )}
       </section>
 
+      <RecordPresetDialog open={recording} category="Effects" onClose={() => setRecording(false)} />
       <PromptDialog
         open={saving}
         onOpenChange={setSaving}
@@ -948,6 +1039,24 @@ function EffectsPanel() {
         }}
       />
     </div>
+  );
+}
+
+/** A card of the editor; `set` marks it as holding values of the selection's effect. */
+function FxCard(props: { title: string; set: boolean; children: ReactNode }) {
+  const { t } = useTranslation();
+  return (
+    <section
+      className={`${styles.section} ${props.set ? styles.sectionSet : ''}`}
+      aria-label={props.title}
+      data-set={props.set ? 'true' : undefined}
+    >
+      <div className={styles.cardHead}>
+        <h3 className={panel.sectionTitle}>{props.title}</h3>
+        {props.set ? <span className={styles.setBadge}>{t('fx.setBadge')}</span> : null}
+      </div>
+      {props.children}
+    </section>
   );
 }
 

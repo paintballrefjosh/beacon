@@ -222,7 +222,9 @@ export const programmerApplyPreset = defineCommand({
     "Apply a preset to fixtures in the caller's programmer BY REFERENCE: the programmer holds " +
     'a reference to the preset (so recording it keeps the reference, SPEC §4.6). Only ' +
     'fixtures that have values in the preset (`byFixture`, or `byProfile` for their profile) ' +
-    "are affected. Applying a preset replaces the programmer's own values for the attributes " +
+    'are affected, except that an FX preset whose effects have no targets applies to every ' +
+    'fixture given and runs those effects on them. ' +
+    "Applying a preset replaces the programmer's own values for the attributes " +
     'the preset covers (and an earlier preset of the same category).',
   input: z.object({ presetId: presetIdSchema, fixtureIds: targetFixtures }),
   output: programmerEditResultSchema,

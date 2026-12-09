@@ -3,19 +3,30 @@ import { attributeCategory } from '../attributes.js';
 import { presetIdSchema } from '../ids.js';
 import { fixtureValuesSchema, profileValuesSchema } from './attribute-value.js';
 import { nameSchema } from './common.js';
-import { effectInstanceSchema } from './effect.js';
+import { effectTemplateSchema } from './effect.js';
 
 /**
  * Attribute families: the kinds of values a preset can hold (SPEC §4.6). The first four are the
  * attribute categories of the same name; `Other` is everything else (the `Control` category:
- * resets, macros, lamp control, unknown channels).
+ * resets, macros, lamp control, unknown channels). `Effects` is not an attribute family: it
+ * stands for the effects a preset holds (an FX preset), so no attribute belongs to it.
  */
-export const PRESET_FAMILIES = ['Intensity', 'Color', 'Position', 'Beam', 'Other'] as const;
+export const PRESET_FAMILIES = [
+  'Intensity',
+  'Color',
+  'Position',
+  'Beam',
+  'Other',
+  'Effects',
+] as const;
 export const presetFamilySchema = z.enum(PRESET_FAMILIES);
 export type PresetFamily = z.infer<typeof presetFamilySchema>;
 
+/** The families that hold attribute values (every family but `Effects`). */
+export const VALUE_FAMILIES = PRESET_FAMILIES.filter((f) => f !== 'Effects');
+
 /** The family an attribute (name or key without cell suffix) belongs to. */
-export function attributeFamily(attribute: string): PresetFamily {
+export function attributeFamily(attribute: string): Exclude<PresetFamily, 'Effects'> {
   const category = attributeCategory(attribute);
   return category === 'Control' ? 'Other' : category;
 }
@@ -60,7 +71,8 @@ export const DEFAULT_PRESET_CATEGORIES: readonly PresetCategory[] = [
   { id: 'Position', name: 'Position', order: 1, families: ['Position'] },
   { id: 'Color', name: 'Color', order: 2, families: ['Color'] },
   { id: 'Beam', name: 'Beam', order: 3, families: ['Beam'] },
-  { id: 'All', name: 'All', order: 4, families: [...PRESET_FAMILIES] },
+  { id: 'All', name: 'All', order: 4, families: [...VALUE_FAMILIES] },
+  { id: 'Effects', name: 'Effects', order: 5, families: ['Effects'] },
 ];
 
 /** Ids of the built-in categories: the only ones whose presets may live in the venue. */
@@ -87,6 +99,11 @@ export const presetSchema = z.object({
     /** Fallback applied to every fixture of a profile that has no `byFixture` entry. */
     byProfile: profileValuesSchema.default({}),
   }),
-  effects: z.array(effectInstanceSchema).optional(),
+  /**
+   * The effects of an FX preset. An effect with targets runs on them whoever references the
+   * preset; one without targets runs on the fixtures that reference the preset, in the order
+   * they reference it (how an FX preset is applied to a selection, like a color preset).
+   */
+  effects: z.array(effectTemplateSchema).optional(),
 });
 export type Preset = z.infer<typeof presetSchema>;

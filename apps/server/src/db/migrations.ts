@@ -551,4 +551,26 @@ export const SHOW_MIGRATIONS: readonly Migration[] = [
       }
     },
   },
+  {
+    version: 8,
+    name: 'preset categories: Effects',
+    up(db) {
+      // FX presets get a built-in category of their own, after the existing ones. A show that
+      // already has a category with the id keeps it.
+      const rows = db.prepare('SELECT id, data FROM preset_categories').all() as {
+        id: string;
+        data: string;
+      }[];
+      if (rows.some((row) => row.id === 'Effects')) return;
+      const order = rows.reduce(
+        (max, row) => Math.max(max, (JSON.parse(row.data) as { order?: number }).order ?? 0),
+        -1,
+      );
+      const category = { id: 'Effects', name: 'Effects', order: order + 1, families: ['Effects'] };
+      db.prepare('INSERT INTO preset_categories (id, data) VALUES (?, ?)').run(
+        category.id,
+        JSON.stringify(category),
+      );
+    },
+  },
 ];

@@ -221,6 +221,59 @@ describe('Effects panel: running effects', () => {
     expect(screen.getByText('Effects').parentElement).toHaveAttribute('data-set', 'true');
   });
 
+  it('loads the effect a newly selected fixture plays and marks the cards it sets', async () => {
+    const { program, fixtures } = withRunning();
+    renderProgram(<EffectsPanel {...panelProps} />, { program });
+    await screen.findByText('Pulse');
+    const card = (name: string) => screen.getByRole('region', { name });
+    // Nothing selected: a new effect, no card marked.
+    expect(screen.getByLabelText('Effect name')).toHaveValue('');
+    expect(card('Rate')).not.toHaveAttribute('data-set');
+
+    act(() => fixtureSelection.set([fixtures[0]?.id ?? '']));
+    expect(await screen.findByDisplayValue('Pulse')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Update effect' })).toBeEnabled();
+    // What it drives and its waveform always; Rate is 2× (not the default 1×); the rest are
+    // a new effect's values.
+    await waitFor(() => expect(card('Rate')).toHaveAttribute('data-set', 'true'));
+    expect(card('Drives')).toHaveAttribute('data-set', 'true');
+    expect(within(card('Rate')).getByText('Set')).toBeVisible();
+    expect(card('Level')).not.toHaveAttribute('data-set');
+    expect(card('Fades')).not.toHaveAttribute('data-set');
+
+    // A selection without an effect makes way for a new one.
+    act(() => fixtureSelection.clear());
+    await waitFor(() => expect(screen.getByLabelText('Effect name')).toHaveValue(''));
+    expect(card('Rate')).not.toHaveAttribute('data-set');
+  });
+
+  it('keeps unapplied changes when the selection changes', async () => {
+    const user = userEvent.setup();
+    const { program, fixtures } = withRunning();
+    renderProgram(<EffectsPanel {...panelProps} />, { program });
+    await screen.findByText('Pulse');
+    await user.type(screen.getByLabelText('Effect name'), 'Mine');
+    act(() => fixtureSelection.set([fixtures[0]?.id ?? '']));
+    await screen.findByRole('button', { name: 'Apply to selection' });
+    expect(screen.getByLabelText('Effect name')).toHaveValue('Mine');
+  });
+
+  it('saves the effects of the selection as an FX preset', async () => {
+    const user = userEvent.setup();
+    const { program, fixtures } = withRunning();
+    renderProgram(<EffectsPanel {...panelProps} />, { program });
+    await screen.findByText('Pulse');
+    const save = screen.getByRole('button', { name: 'Save as preset' });
+    expect(save).toBeDisabled();
+    act(() => fixtureSelection.set([fixtures[0]?.id ?? '']));
+    await waitFor(() => expect(save).toBeEnabled());
+    await user.click(save);
+    const dialog = await screen.findByRole('dialog', { name: 'Record preset' });
+    expect(within(dialog).getByRole('combobox', { name: 'Category' })).toHaveValue('Effects');
+    expect(within(dialog).getByRole('checkbox', { name: 'Effects' })).toBeChecked();
+    expect(within(dialog).getByRole('checkbox', { name: 'Intensity' })).not.toBeChecked();
+  });
+
   it('lists them with their rate and stops one', async () => {
     const user = userEvent.setup();
     const { program, id } = withRunning();

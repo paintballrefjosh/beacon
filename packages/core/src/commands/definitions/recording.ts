@@ -108,13 +108,16 @@ export const presetRecordFromOutput = defineCommand({
     'masters play no part. ' +
     '`source` is the fixtures to read: `selected` (the `fixtureIds` given, else the ' +
     "caller's selection) or `all` (every patched fixture). `families` are the value types to " +
-    "keep (Intensity, Color, Position, Beam, Other); default the category's own. Only " +
+    "keep (Intensity, Color, Position, Beam, Other, Effects); default the category's own. Only " +
     'fixtures with a value for a ticked family are recorded. Colors are recorded as emitter ' +
     'values, positions as pan/tilt. By default values are stored per fixture; with ' +
     '`global: true` per profile (from the first fixture of each profile). Numbering, scope, ' +
-    'naming and `merge` work as in `preset.record`. `includeEffects` also stores effects (an ' +
-    "FX preset): the Live layer's effects, or with `cueId` the effects the cue runs (its own, " +
-    'tracked ones and those of FX presets it references).',
+    'naming and `merge` work as in `preset.record`. The `Effects` family (or `includeEffects`) ' +
+    "also stores effects (an FX preset): the Live layer's effects (its own and those of FX " +
+    'presets it references), or with `cueId` the effects the cue runs (its own, tracked ones ' +
+    'and those of FX presets it references); with `source: selected` only the effects that run ' +
+    'on a chosen fixture. They are stored without targets: applying the preset runs them on ' +
+    'the fixtures it is applied to.',
   input: z.object({
     category: presetCategoryIdSchema,
     cueId: cueIdSchema

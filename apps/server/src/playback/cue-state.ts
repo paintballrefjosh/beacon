@@ -3,6 +3,7 @@ import {
   compileEffects,
   compileSlotValues,
   expandPresetEffects,
+  presetRefFixtures,
   fixtureVisualState,
   presetRefsOf,
   resolveCueState,
@@ -179,7 +180,7 @@ export function computeProgrammerPreview(
   const refs = new Map(
     [...presetRefsOf(buffer.values).keys()].map((id) => [id, { kind: 'programmer' as const }]),
   );
-  for (const p of expandPresetEffects(refs, compiled.ctx)) {
+  for (const p of expandPresetEffects(refs, compiled.ctx, presetRefFixtures(buffer.values))) {
     if (known.has(p.effect.id)) continue;
     known.add(p.effect.id);
     effects.push({ effect: p.effect, source: p.tag, presetId: p.presetId });

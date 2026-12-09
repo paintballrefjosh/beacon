@@ -416,10 +416,17 @@ describe('preset.recordFromOutput from a cue', () => {
 describe('preset categories', () => {
   const list = (h: Harness) => h.get<PresetCategory[]>('/preset-categories').then((r) => r.body);
 
-  it('starts with the five built-in categories', async () => {
+  it('starts with the six built-in categories', async () => {
     const { h } = await rig();
     const categories = await list(h);
-    expect(categories.map((c) => c.id)).toEqual(['Intensity', 'Position', 'Color', 'Beam', 'All']);
+    expect(categories.map((c) => c.id)).toEqual([
+      'Intensity',
+      'Position',
+      'Color',
+      'Beam',
+      'All',
+      'Effects',
+    ]);
     expect(categories.find((c) => c.id === 'All')?.families).toEqual([
       'Intensity',
       'Color',
@@ -435,14 +442,14 @@ describe('preset categories', () => {
       name: 'Looks',
       families: ['Intensity', 'Color'],
     });
-    expect(made.order).toBe(5);
+    expect(made.order).toBe(6);
     const renamed = await h.ok<PresetCategory>('presetCategory.update', {
       categoryId: made.id,
       name: 'Worship Looks',
       families: ['Color', 'Intensity', 'Position'],
     });
     expect(renamed.families).toEqual(['Intensity', 'Color', 'Position']);
-    const order = [made.id, 'Intensity', 'Position', 'Color', 'Beam', 'All'];
+    const order = [made.id, 'Intensity', 'Position', 'Color', 'Beam', 'All', 'Effects'];
     await h.ok('presetCategory.reorder', { categoryIds: order });
     expect((await list(h)).map((c) => c.id)).toEqual(order);
 

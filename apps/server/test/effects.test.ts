@@ -273,6 +273,49 @@ describe('recording effects', () => {
     await until(() => engine.programmerEffects.length === 1, 'the preset effect to start');
     expect(engine.programmerEffects[0]?.id).toBe(`${rec.preset.id}:${rec.preset.effects?.[0]?.id}`);
   });
+
+  it('an FX preset runs its effects on whichever fixtures it is applied to', async () => {
+    const { h, ids, engine } = await rig();
+    const [a, b, c, d] = ids as [string, string, string, string];
+    await select(h, [a]);
+    const mine = await h.ok<SetEffectOut>('programmer.setEffect', { effect: pulse() });
+    await select(h, [b]);
+    await h.ok('programmer.setEffect', { effect: chase() });
+    await until(() => engine.programmerEffects.length === 2, 'both effects to start');
+    const recordedSlots = [...(engine.programmerEffects[0]?.slots ?? [])];
+
+    // The Effects category records only the effects of the selected fixture, without targets.
+    await select(h, [a]);
+    const rec = await h.ok<{ preset: Preset }>('preset.recordFromOutput', {
+      category: 'Effects',
+      name: 'Pulse FX',
+    });
+    expect(rec.preset.category).toBe('Effects');
+    expect(rec.preset.values).toEqual({ byFixture: {}, byProfile: {} });
+    expect(rec.preset.effects?.map((e) => [e.id, e.targets])).toEqual([[mine.effect.id, {}]]);
+
+    await h.ok('programmer.clear');
+    await until(() => engine.programmerEffects.length === 0, 'the programmer effects to clear');
+    // It has no values, yet it applies to the fixtures it is given and plays on them.
+    await select(h, [c, d]);
+    const applied = await h.ok<{ applied: number; skipped: string[] }>('programmer.applyPreset', {
+      presetId: rec.preset.id,
+    });
+    expect(applied).toMatchObject({ applied: 2, skipped: [] });
+    await until(() => engine.programmerEffects.length === 1, 'the preset effect to start');
+    const running = engine.programmerEffects[0]!;
+    expect(running.id).toBe(`${rec.preset.id}:${mine.effect.id}`);
+    expect(running.slots).toHaveLength(2);
+    expect([...running.slots].some((slot) => recordedSlots.includes(slot))).toBe(false);
+  });
+
+  it('with only the Effects type and no effect on the selection there is nothing to record', async () => {
+    const { h, ids } = await rig();
+    await select(h, [ids[0] as string]);
+    await h.ok('programmer.setIntensity', { level: 1 });
+    const res = await h.run('preset.recordFromOutput', { category: 'Effects' });
+    expect(res.status).toBe(409);
+  });
 });
 
 describe('cue.stopEffects', () => {

@@ -5,7 +5,9 @@ import {
   compileSlotValues,
   expandSelection,
   hasPermission,
-  presetRefsOf,
+  presetFixturesKey,
+  presetHasFollowingEffects,
+  presetRefFixtures,
 } from '@beacon/core';
 import type {
   Actor,
@@ -402,7 +404,10 @@ export class ProgrammerService {
     return { applied, skipped };
   }
 
-  /** Apply a preset by reference to the fixtures that have values in it. */
+  /**
+   * Apply a preset by reference to the fixtures that have values in it, or to every fixture
+   * when it holds effects without targets (an FX preset: they run on the fixtures it is on).
+   */
   applyPreset(
     actor: Actor,
     compiled: CompiledShow,
@@ -416,9 +421,11 @@ export class ProgrammerService {
     const key = presetRefKey(preset.category);
     const byFixture = preset.values.byFixture as Record<string, unknown>;
     const byProfile = preset.values.byProfile as Record<string, unknown>;
+    const following = presetHasFollowingEffects(preset);
     for (const fixtureId of fixtureIds) {
       const profileId = compiled.ctx.fixtures.get(fixtureId)?.profileId;
-      const has = fixtureId in byFixture || (profileId !== undefined && profileId in byProfile);
+      const has =
+        following || fixtureId in byFixture || (profileId !== undefined && profileId in byProfile);
       if (!has) {
         skipped.push(fixtureId);
         continue;
@@ -569,7 +576,7 @@ export class ProgrammerService {
   liveProgramEffects(compiled: CompiledShow): ProgramEffect[] {
     const effects = this.mergedEffects();
     const values = this.merged();
-    const key = `${compiled.version}|${JSON.stringify(effects)}|${[...presetRefsOf(values).keys()].join(',')}`;
+    const key = `${compiled.version}|${JSON.stringify(effects)}|${presetFixturesKey(presetRefFixtures(values))}`;
     if (this.#sentEffects?.key === key) return this.#sentEffects.effects;
     return [
       ...compilePresetEffects(values, compiled.ctx),
@@ -581,7 +588,7 @@ export class ProgrammerService {
   #syncEffects(compiled: CompiledShow, force: boolean): void {
     const effects = this.mergedEffects();
     const values = this.merged();
-    const key = `${compiled.version}|${JSON.stringify(effects)}|${[...presetRefsOf(values).keys()].join(',')}`;
+    const key = `${compiled.version}|${JSON.stringify(effects)}|${presetFixturesKey(presetRefFixtures(values))}`;
     if (!force && this.#sentEffects?.key === key) return;
     const programEffects = [
       ...compilePresetEffects(values, compiled.ctx),

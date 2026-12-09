@@ -11,7 +11,12 @@ import type {
   Preset,
 } from '../schemas/index.js';
 import type { Diagnostic } from './diagnostics.js';
-import { EffectCompileCache, expandPresetEffects, presetIdsOf } from './fx-compile.js';
+import {
+  EffectCompileCache,
+  expandPresetEffects,
+  presetIdsOf,
+  presetRefFixtures,
+} from './fx-compile.js';
 import { resolveCuelistEffects, resolveCuelistValues } from './resolve.js';
 import type {
   PlaybackProgram,
@@ -181,8 +186,8 @@ export function compileProgram(input: CompileInput): CompileResult {
       for (const fixtureId in look) {
         for (const id of presetIdsOf(look[fixtureId] as AttributeValues)) presetRefs.set(id, true);
       }
-      for (const p of expandPresetEffects(presetRefs, ctx)) {
-        const compiled = fxCache.compile(p.original, p.presetId, ctx, report, ref);
+      for (const p of expandPresetEffects(presetRefs, ctx, presetRefFixtures(look))) {
+        const compiled = fxCache.compile(p.original, p.presetId, ctx, report, ref, p.fixtureIds);
         if (compiled) effects.push(compiled);
       }
       for (const fx of fxLooks[i] ?? []) {
