@@ -170,7 +170,7 @@ describe('Cuelists panel: the tab strip', () => {
     const user = userEvent.setup();
     const { program } = setup();
     renderProgram(<Panel {...props().props} />, { program });
-    await pickCuelistOption(user, 'Worship Set', 'Rename and settings…');
+    await pickCuelistOption(user, 'Worship Set', 'Settings…');
     const dialog = await screen.findByRole('dialog');
     const name = within(dialog).getByLabelText('Name');
     await user.clear(name);

@@ -234,7 +234,7 @@ test('Cuelists panel: tabs, Live, Clear and a migrated layout', async ({ page })
 
   // ---- The options menu: rename, then delete --------------------------------------------------
   await page.getByRole('button', { name: 'Options for cuelist Walk-in' }).click();
-  await page.getByRole('menuitem', { name: 'Rename and settings…' }).click();
+  await page.getByRole('menuitem', { name: 'Settings…' }).click();
   const dialog = page.getByRole('dialog');
   await dialog.getByLabel('Name').fill('Walk-out');
   await dialog.getByRole('button', { name: 'Save' }).click();

@@ -275,8 +275,9 @@ function CuelistTabsPanel(props: PanelProps) {
   // Height limits of the panel's group. Never so short that the header (the tab strip and the
   // toolbar with its buttons) collapses. The horizontal strip is also fixed at the smallest
   // height that shows the whole header and a few cues; the vertical table can be resized.
-  const group = props.api.group;
+  const group = props.api?.group;
   useEffect(() => {
+    if (!group) return;
     const unit = Number.parseFloat(
       getComputedStyle(document.documentElement).getPropertyValue('--control-h'),
     );
