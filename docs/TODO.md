@@ -22,6 +22,18 @@ Work through these in order. Items that don't touch the same code can run in par
 
 ## Done, not released yet
 
+_Nothing yet._
+
+## Released in 0.19
+
+- [x] **Cuelist toolbar** (§10.2): one fixed-height row that never wraps and scrolls sideways,
+      also with the mouse wheel over it. Its two groups swap sides: the layout switch, badges and
+      cue count on the left; Undo/Redo, the transport buttons and Add/Delete cue on the right.
+- [x] **Cuelist panel height**: the horizontal strip has a fixed height (the smallest that shows
+      the header and a few cues); the vertical table resizes, but never so short that the tab
+      strip and toolbar collapse.
+- [x] **Preset tiles are twice as wide**, and hovering one shows its number, name, scope and what
+      it holds (colors, positions, level).
 - [x] **Smaller panel buttons and faders** (§10): with a mouse, panel buttons are 36 px (44 px on
       touch screens) and dense controls are 30 px. The intensity fader is slimmer. Playback,
       Service and the top bar keep the 44 px operator size.

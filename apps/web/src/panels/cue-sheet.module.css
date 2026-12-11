@@ -5,7 +5,7 @@
 
 /*
  * A short cuelist area (the strip above the 2D/3D view on a laptop screen): tighter spacing,
- * one toolbar row that scrolls sideways, and no hint line, so the cue rows stay visible.
+ * and no hint line, so the cue rows stay visible.
  */
 @container cue-sheet (max-height: 360px) {
   .root {
@@ -13,20 +13,23 @@
     padding: var(--space-2) var(--space-3);
   }
 
-  .root > [role='toolbar'] {
-    flex-wrap: nowrap;
-    align-items: center;
-    overflow-x: auto;
-    scrollbar-width: thin;
-  }
-
-  .root > [role='toolbar'] > *:not(.spacer) {
-    flex: none;
-  }
-
   .hint {
     display: none;
   }
+}
+
+/* One fixed-height row that never wraps: it scrolls sideways (also with the mouse wheel). */
+.toolbar {
+  flex: none;
+  flex-wrap: nowrap;
+  align-items: center;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+}
+
+.toolbar > *:not(.spacer) {
+  flex: none;
 }
 
 .grid {

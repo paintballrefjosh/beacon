@@ -272,6 +272,25 @@ function CuelistTabsPanel(props: PanelProps) {
   const [busy, setBusy] = useState(false);
   const strip = useRef<HTMLDivElement>(null);
 
+  // Height limits of the panel's group. Never so short that the header (the tab strip and the
+  // toolbar with its buttons) collapses. The horizontal strip is also fixed at the smallest
+  // height that shows the whole header and a few cues; the vertical table can be resized.
+  const group = props.api.group;
+  useEffect(() => {
+    const unit = Number.parseFloat(
+      getComputedStyle(document.documentElement).getPropertyValue('--control-h'),
+    );
+    const control = Number.isFinite(unit) && unit > 0 ? unit : 34;
+    const header = Math.round(control * 2 + 48);
+    if (layout === 'horizontal') {
+      const height = Math.round(control * 7 + 16);
+      group.api.setConstraints({ minimumHeight: height, maximumHeight: height });
+      group.api.setSize({ height });
+    } else {
+      group.api.setConstraints({ minimumHeight: header, maximumHeight: Number.MAX_SAFE_INTEGER });
+    }
+  }, [group, layout]);
+
   const allLists = cuelists.data;
   // Closed cuelists have no tab (they still exist and may still be playing).
   const lists = useMemo(() => allLists?.filter((l) => !closed.includes(l.id)), [allLists, closed]);

@@ -49,7 +49,7 @@ import { SetMark } from '../ui/set-mark.js';
 import { useToast } from '../ui/toast.js';
 import { definePanel } from './panel-definition.js';
 import { usePresetActions } from './preset-actions.js';
-import { PresetPreviewView } from './preset-preview.js';
+import { PresetPreviewView, previewLines } from './preset-preview.js';
 import { RecordPresetDialog } from './preset-record-dialog.js';
 import styles from './pool.module.css';
 
@@ -104,10 +104,15 @@ function PresetTile(props: PresetTileProps) {
       data-assigned={props.assigned ? 'true' : undefined}
       aria-pressed={props.picked}
       aria-disabled={props.fits ? undefined : true}
-      title={props.fits ? undefined : t('presets.noValues')}
       aria-haspopup={canEdit ? 'menu' : undefined}
       data-number={preset.number}
       data-scope={preset.scope}
+      title={[
+        ...(props.fits ? [] : [t('presets.noValues')]),
+        `${preset.number} ${preset.name}`,
+        t(`presets.scope.${preset.scope}`),
+        ...(preview ? previewLines(t, preview) : []),
+      ].join('\n')}
       onClick={props.onSelect}
       onContextMenu={(event) => {
         if (!canEdit) return;

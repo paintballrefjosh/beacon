@@ -32,6 +32,11 @@
   user-select: none;
 }
 
+/* Preset tiles are twice as wide so the names fit. */
+.pool:has(> .presetTile) {
+  grid-template-columns: repeat(auto-fill, minmax(232px, 1fr));
+}
+
 .tile:hover {
   background: var(--bg-hover);
 }

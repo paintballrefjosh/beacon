@@ -159,6 +159,7 @@ export function CueSheetView(props: CueSheetViewProps) {
   const [problem, setProblem] = useState<string | null>(null);
   const anchor = useRef<string | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
+  const toolbar = useRef<HTMLDivElement>(null);
   const detachViewport = useRef<(() => void) | null>(null);
   /**
    * The table is wider than most panels, so the GO fill is drawn across the visible part of a row
@@ -1204,6 +1205,21 @@ export function CueSheetView(props: CueSheetViewProps) {
   const cuelistName = cuelist.data?.name ?? '';
 
   /** Pressing a transport button also points the rest of the workspace at this cuelist. */
+  // The toolbar is one fixed-height row: the mouse wheel over it scrolls it sideways.
+  useEffect(() => {
+    const el = toolbar.current;
+    if (!el) return;
+    const onWheel = (event: WheelEvent) => {
+      if (el.scrollWidth <= el.clientWidth) return;
+      const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
+      if (delta === 0) return;
+      event.preventDefault();
+      el.scrollLeft += delta;
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
+  });
+
   const transport = (kind: 'go' | 'back' | 'pause' | 'release') => {
     cueFocus.focusCuelist(cuelistId);
     const input = { cuelistId };
@@ -1215,7 +1231,60 @@ export function CueSheetView(props: CueSheetViewProps) {
 
   return (
     <div className={`${panel.root} ${styles.root}`} onKeyDown={history.onKeyDown}>
-      <div className={panel.toolbar} role="toolbar" aria-label={t('cueSheet.toolbar')}>
+      <div
+        ref={toolbar}
+        className={`${panel.toolbar} ${styles.toolbar}`}
+        role="toolbar"
+        aria-label={t('cueSheet.toolbar')}
+      >
+        {ready ? (
+          <div className={styles.layoutToggle} role="group" aria-label={t('cueSheet.layout.label')}>
+            {(['vertical', 'horizontal'] as const).map((choice) => (
+              <button
+                key={choice}
+                type="button"
+                className={styles.layoutButton}
+                aria-pressed={layout === choice}
+                title={t(`cueSheet.layout.${choice}Title`)}
+                onClick={() => chooseLayout(choice)}
+              >
+                {t(`cueSheet.layout.${choice}`)}
+              </button>
+            ))}
+          </div>
+        ) : null}
+        {ready && cuelist.data?.timecode?.enabled ? (
+          <span
+            className={tcStyles.tcBadge}
+            data-testid="timecode-badge"
+            title={t('timecode.cuelist.badgeTitle', { source: cuelist.data.timecode.source })}
+          >
+            <ClockIcon size={12} />
+            {t('timecode.cuelist.badge')}
+          </span>
+        ) : null}
+        {ready && pcoRef ? (
+          <>
+            <PcoBadge externalRef={pcoRef} />
+            {canEdit ? (
+              <Button
+                disabled={busy}
+                title={t('pco.sync.openTitle')}
+                onClick={() => setDialog('sync')}
+              >
+                <RefreshIcon size={16} />
+                {t('pco.sync.button')}
+              </Button>
+            ) : null}
+          </>
+        ) : null}
+        {ready ? (
+          <span className={panel.muted} aria-live="polite">
+            {t('cueSheet.summary', { count: cues.length, selected: selectedCues.length })}
+          </span>
+        ) : null}
+        <span className={`${panel.spacer} ${styles.spacer}`} />
+        {canEdit && ready ? <HistoryButtons history={history} /> : null}
         {canRun ? (
           <div
             className={styles.transport}
@@ -1305,54 +1374,6 @@ export function CueSheetView(props: CueSheetViewProps) {
               {t('cueSheet.delete')}
             </Button>
           </>
-        ) : null}
-        <span className={`${panel.spacer} ${styles.spacer}`} />
-        {canEdit && ready ? <HistoryButtons history={history} /> : null}
-        {ready ? (
-          <div className={styles.layoutToggle} role="group" aria-label={t('cueSheet.layout.label')}>
-            {(['vertical', 'horizontal'] as const).map((choice) => (
-              <button
-                key={choice}
-                type="button"
-                className={styles.layoutButton}
-                aria-pressed={layout === choice}
-                title={t(`cueSheet.layout.${choice}Title`)}
-                onClick={() => chooseLayout(choice)}
-              >
-                {t(`cueSheet.layout.${choice}`)}
-              </button>
-            ))}
-          </div>
-        ) : null}
-        {ready && cuelist.data?.timecode?.enabled ? (
-          <span
-            className={tcStyles.tcBadge}
-            data-testid="timecode-badge"
-            title={t('timecode.cuelist.badgeTitle', { source: cuelist.data.timecode.source })}
-          >
-            <ClockIcon size={12} />
-            {t('timecode.cuelist.badge')}
-          </span>
-        ) : null}
-        {ready && pcoRef ? (
-          <>
-            <PcoBadge externalRef={pcoRef} />
-            {canEdit ? (
-              <Button
-                disabled={busy}
-                title={t('pco.sync.openTitle')}
-                onClick={() => setDialog('sync')}
-              >
-                <RefreshIcon size={16} />
-                {t('pco.sync.button')}
-              </Button>
-            ) : null}
-          </>
-        ) : null}
-        {ready ? (
-          <span className={panel.muted} aria-live="polite">
-            {t('cueSheet.summary', { count: cues.length, selected: selectedCues.length })}
-          </span>
         ) : null}
       </div>
       {problem ? (
