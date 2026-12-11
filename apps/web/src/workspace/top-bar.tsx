@@ -46,6 +46,11 @@ export interface TopBarProps {
   theme: Theme;
   onThemeChange: (theme: Theme) => void;
   onAddPanel: (definition: PanelDefinition) => void;
+  /**
+   * Whole-workspace layouts shared by every user (all pages, pop-outs). Omitted when the store
+   * has none (no account): the menu then only has the per-page layouts.
+   */
+  sharedLayouts?: SharedLayoutMenu | null;
   layoutNames: readonly string[];
   onSaveLayoutAs: () => void;
   onSwitchLayout: (name: string) => void;
@@ -81,23 +86,54 @@ export interface TopBarProps {
   };
 }
 
+/** What the Layout menu needs for the shared layouts. */
+export interface SharedLayoutMenu {
+  layouts: readonly { id: string; name: string }[];
+  /** The layout loaded on this computer, if it still exists. */
+  activeId: string | null;
+  /** What is on screen differs from the loaded layout. */
+  modified: boolean;
+  canEdit: boolean;
+  onLoad: (id: string) => void;
+  onSave: () => void;
+  onSaveAs: () => void;
+  onRename: (id: string) => void;
+  onDelete: (id: string) => void;
+  /** The menu was opened: look for layouts other computers saved. */
+  onOpen: () => void;
+}
+
 function MenuButton({
   label,
   icon,
   children,
   testId,
+  marked,
+  markedLabel,
+  onOpenChange,
 }: {
   label: string;
   icon: ReactNode;
   children: ReactNode;
   testId?: string;
+  /** A small dot after the label (the Layout menu: the arrangement has unsaved changes). */
+  marked?: boolean;
+  markedLabel?: string;
+  onOpenChange?: (open: boolean) => void;
 }) {
+  const full = marked && markedLabel ? markedLabel : label;
   return (
-    <Menu.Root>
+    <Menu.Root {...(onOpenChange ? { onOpenChange } : {})}>
       <Menu.Trigger asChild>
-        <Button size="touch" aria-label={label} title={label}>
+        <Button
+          size="touch"
+          aria-label={full}
+          title={full}
+          {...(marked ? { 'data-modified': 'true' } : {})}
+        >
           {icon}
           <span className={styles.menuLabel}>{label}</span>
+          {marked ? <span className={styles.modifiedDot} aria-hidden="true" /> : null}
         </Button>
       </Menu.Trigger>
       <Menu.Portal>
@@ -112,6 +148,91 @@ function MenuButton({
         </Menu.Content>
       </Menu.Portal>
     </Menu.Root>
+  );
+}
+
+/** The shared layouts of the Layout menu: load one, save changes, save as new, rename, delete. */
+function SharedLayoutItems({ shared }: { shared: SharedLayoutMenu }) {
+  const { t } = useTranslation();
+  const active = shared.layouts.find((entry) => entry.id === shared.activeId);
+  return (
+    <>
+      <Menu.Label className={menu.label}>{t('layout.shared.heading')}</Menu.Label>
+      {shared.layouts.length === 0 ? (
+        <Menu.Label className={menu.label}>{t('layout.shared.none')}</Menu.Label>
+      ) : (
+        shared.layouts.map((entry) => (
+          <Menu.CheckboxItem
+            key={entry.id}
+            className={menu.item}
+            checked={entry.id === shared.activeId}
+            onSelect={() => shared.onLoad(entry.id)}
+            data-testid="shared-layout-item"
+          >
+            {entry.name}
+            {entry.id === shared.activeId && shared.modified ? (
+              <span className={menu.itemHint}>{t('layout.shared.modifiedMark')}</span>
+            ) : entry.id === shared.activeId ? (
+              <span className={menu.itemHint}>{t('layout.shared.active')}</span>
+            ) : null}
+          </Menu.CheckboxItem>
+        ))
+      )}
+      {shared.canEdit ? (
+        <>
+          <Menu.Separator className={menu.separator} />
+          {active && shared.modified ? (
+            <Menu.Item className={menu.item} onSelect={shared.onSave}>
+              {t('layout.shared.save', { name: active.name })}
+            </Menu.Item>
+          ) : null}
+          <Menu.Item className={menu.item} onSelect={shared.onSaveAs}>
+            {t('layout.shared.saveAs')}
+          </Menu.Item>
+          {shared.layouts.length > 0 ? (
+            <>
+              <Menu.Sub>
+                <Menu.SubTrigger className={menu.item}>
+                  {t('layout.shared.rename')} ›
+                </Menu.SubTrigger>
+                <Menu.Portal>
+                  <Menu.SubContent className={menu.content} sideOffset={4}>
+                    {shared.layouts.map((entry) => (
+                      <Menu.Item
+                        key={entry.id}
+                        className={menu.item}
+                        onSelect={() => shared.onRename(entry.id)}
+                      >
+                        {entry.name}
+                      </Menu.Item>
+                    ))}
+                  </Menu.SubContent>
+                </Menu.Portal>
+              </Menu.Sub>
+              <Menu.Sub>
+                <Menu.SubTrigger className={menu.item}>
+                  {t('layout.shared.delete')} ›
+                </Menu.SubTrigger>
+                <Menu.Portal>
+                  <Menu.SubContent className={menu.content} sideOffset={4}>
+                    {shared.layouts.map((entry) => (
+                      <Menu.Item
+                        key={entry.id}
+                        className={menu.item}
+                        onSelect={() => shared.onDelete(entry.id)}
+                      >
+                        {entry.name}
+                      </Menu.Item>
+                    ))}
+                  </Menu.SubContent>
+                </Menu.Portal>
+              </Menu.Sub>
+            </>
+          ) : null}
+        </>
+      ) : null}
+      <Menu.Separator className={menu.separator} />
+    </>
   );
 }
 
@@ -416,7 +537,14 @@ export function TopBar(props: TopBarProps) {
         )}
 
         {locked ? null : (
-          <MenuButton label={t('topBar.layout')} icon={<LayoutIcon />}>
+          <MenuButton
+            label={t('topBar.layout')}
+            icon={<LayoutIcon />}
+            marked={props.sharedLayouts?.modified === true}
+            markedLabel={t('layout.shared.menuModified')}
+            onOpenChange={(open) => open && props.sharedLayouts?.onOpen()}
+          >
+            {props.sharedLayouts ? <SharedLayoutItems shared={props.sharedLayouts} /> : null}
             {can('layout.edit') ? (
               <Menu.Item className={menu.item} onSelect={props.onSaveLayoutAs}>
                 {t('layout.saveAs')}

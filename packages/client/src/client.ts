@@ -594,10 +594,21 @@ export class BeaconClient implements RawCommandRunner {
     });
   }
 
-  /** Save (create or replace) the caller's working layout. */
-  saveCurrentLayout(payload: Layout['payload']) {
+  /**
+   * Save (create or replace) the caller's working layout. `computerId` keeps one working layout
+   * per computer, so two computers signed in as the same user do not overwrite each other.
+   */
+  saveCurrentLayout(payload: Layout['payload'], computerId?: string) {
     return this.request('POST', '/layouts', {
-      body: { current: true, payload },
+      body: { current: true, payload, ...(computerId ? { computerId } : {}) },
+      schema: layoutSchema,
+    });
+  }
+
+  /** Create a shared whole-workspace layout every user can load (CONFLICT when the name is taken). */
+  createSharedLayout(name: string, payload: Layout['payload']) {
+    return this.request('POST', '/layouts', {
+      body: { shared: true, name, payload },
       schema: layoutSchema,
     });
   }

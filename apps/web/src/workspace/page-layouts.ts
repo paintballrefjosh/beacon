@@ -1,5 +1,5 @@
 import type { Role } from '@beacon/core';
-import { withActivePage, withPage } from './layout-store.js';
+import { withActivePage, withPage, withSharedId } from './layout-store.js';
 import type { LayoutDocument, LayoutSnapshot, LayoutStore, StoredLayouts } from './layout-store.js';
 import { defaultPageForRole } from './pages.js';
 import type { PageId } from './pages.js';
@@ -26,6 +26,7 @@ export class PageLayouts {
   #roleDefault: LayoutDocument | null = null;
   /** The page being shown; saved with the layouts so the next sign-in starts there. */
   #active: PageId | null = null;
+  readonly #listeners = new Set<() => void>();
 
   constructor(store: LayoutStore, userKey: string) {
     this.#store = store;
@@ -36,6 +37,33 @@ export class PageLayouts {
   load(stored: StoredLayouts): void {
     this.#current = stored.current;
     this.#roleDefault = stored.roleDefault ?? null;
+  }
+
+  /** Called after the working layout changed (a page was arranged, a shared layout was loaded). */
+  onChange(listener: () => void): () => void {
+    this.#listeners.add(listener);
+    return () => {
+      this.#listeners.delete(listener);
+    };
+  }
+
+  /** The shared layout this computer's arrangement was loaded from, if any. */
+  get sharedId(): string | null {
+    return this.#current?.sharedId ?? null;
+  }
+
+  /**
+   * Make a shared layout the working layout of this computer (the pages that are open are
+   * restored from it by the workspace). It stays until another one is chosen, also after a restart.
+   */
+  adoptShared(sharedId: string, document: LayoutDocument): Promise<void> {
+    return this.#save(withSharedId(document, sharedId));
+  }
+
+  /** The working layout no longer comes from a shared layout (it was deleted). */
+  forgetShared(): Promise<void> {
+    if (!this.#current?.sharedId) return Promise.resolve();
+    return this.#save(withSharedId(this.#current, null));
   }
 
   /** The user's own layouts (the working document), `null` before anything was saved. */
@@ -94,6 +122,7 @@ export class PageLayouts {
 
   #save(document: LayoutDocument): Promise<void> {
     this.#current = this.#active ? withActivePage(document, this.#active) : document;
+    for (const listener of [...this.#listeners]) listener();
     return this.#store.saveCurrent(this.#userKey, this.#current);
   }
 

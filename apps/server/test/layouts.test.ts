@@ -425,3 +425,69 @@ describe('user change events', () => {
     expect(userEvents('bob')).toEqual([]);
   });
 });
+
+describe('shared layouts and a working layout per computer', () => {
+  it('shares a whole-workspace layout with every user', async () => {
+    const { alice, bob, call } = await setup();
+    const created = await call<Layout>('POST', '/layouts', alice, {
+      shared: true,
+      name: 'Booth',
+      payload: payload(),
+    });
+    expect(created.status).toBe(201);
+    expect(created.body).toMatchObject({ scope: 'shared', ownerId: null, current: false });
+
+    // Everyone sees it, and the name is unique among shared layouts (case-insensitive).
+    const listed = await call<Layout[]>('GET', '/layouts', bob);
+    expect(listed.body.filter((l) => l.scope === 'shared').map((l) => l.name)).toEqual(['Booth']);
+    expect((await call<Layout>('GET', `/layouts/${created.body.id}`, bob)).status).toBe(200);
+    const dup = await call<ErrorBody>('POST', '/layouts', bob, {
+      shared: true,
+      name: 'booth',
+      payload: {},
+    });
+    expect(dup.status).toBe(409);
+
+    // Anyone with layout.edit can update, rename and delete it.
+    const updated = await call<Layout>('PATCH', `/layouts/${created.body.id}`, bob, {
+      name: 'Booth 2',
+      payload: payload(2),
+    });
+    expect(updated.body).toMatchObject({ name: 'Booth 2', payload: payload(2) });
+    const removed = await call<{ deleted: true }>('DELETE', `/layouts/${created.body.id}`, alice);
+    expect(removed.body.deleted).toBe(true);
+    expect(
+      (await call<Layout[]>('GET', '/layouts', bob)).body.some((l) => l.scope === 'shared'),
+    ).toBe(false);
+  });
+
+  it('keeps one working layout per user and computer', async () => {
+    const { alice, call } = await setup();
+    const save = (computerId: string | undefined, n: number) =>
+      call<Layout>('POST', '/layouts', alice, {
+        current: true,
+        payload: payload(n),
+        ...(computerId ? { computerId } : {}),
+      });
+    const booth = await save('booth', 1);
+    const foh = await save('foh', 2);
+    const none = await save(undefined, 3);
+    expect(new Set([booth.body.id, foh.body.id, none.body.id]).size).toBe(3);
+    expect(booth.body.computerId).toBe('booth');
+    expect(none.body.computerId).toBeNull();
+
+    // Saving again replaces that computer's layout in place.
+    const again = await save('booth', 4);
+    expect(again.body.id).toBe(booth.body.id);
+    const mine = (await call<Layout[]>('GET', '/layouts', alice)).body.filter((l) => l.current);
+    expect(mine).toHaveLength(3);
+
+    // A computer id belongs with the working layout only.
+    const bad = await call<ErrorBody>('POST', '/layouts', alice, {
+      name: 'x',
+      payload: {},
+      computerId: 'booth',
+    });
+    expect(bad.status).toBe(400);
+  });
+});

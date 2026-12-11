@@ -248,10 +248,10 @@ describe('Layout menu', () => {
 
   it('offers save, switch, rename and delete; publishing only when the caller may', async () => {
     const { menu } = await openMenu({ onRenameLayout: noop });
-    expect(within(menu).getByRole('menuitem', { name: /Save layout as/ })).toBeInTheDocument();
+    expect(within(menu).getByRole('menuitem', { name: /Save this page as/ })).toBeInTheDocument();
     expect(within(menu).getByRole('menuitem', { name: 'Tech' })).toBeInTheDocument();
-    expect(within(menu).getByRole('menuitem', { name: /Rename layout/ })).toBeInTheDocument();
-    expect(within(menu).getByRole('menuitem', { name: /Delete layout/ })).toBeInTheDocument();
+    expect(within(menu).getByRole('menuitem', { name: /Rename page layout/ })).toBeInTheDocument();
+    expect(within(menu).getByRole('menuitem', { name: /Delete page layout/ })).toBeInTheDocument();
     expect(within(menu).queryByRole('menuitem', { name: /Publish as default/ })).toBeNull();
   });
 

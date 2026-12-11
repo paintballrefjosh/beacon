@@ -49,6 +49,7 @@ function layout(over: Partial<Layout> & Pick<Layout, 'name'>): Layout {
     scope: 'user',
     ownerId: 'user-1' as Layout['ownerId'],
     current: false,
+    computerId: null,
     payload: snapshot(over.name) as unknown as Layout['payload'],
     createdAt: '2026-11-16T10:00:00.000Z',
     updatedAt: '2026-11-16T10:00:00.000Z',
@@ -73,11 +74,16 @@ class FakeLayoutApi implements LayoutApi {
     return Promise.resolve([...this.layouts]);
   });
 
-  saveCurrentLayout = vi.fn((payload: Layout['payload']) => {
+  saveCurrentLayout = vi.fn((payload: Layout['payload'], computerId?: string) => {
     this.writes.push('current');
     if (this.failWith) return Promise.reject(this.failWith);
-    const existing = this.layouts.find((l) => l.current);
-    const next = layout({ name: 'Current', current: true, payload });
+    const existing = this.layouts.find((l) => l.current && l.computerId === (computerId ?? null));
+    const next = layout({
+      name: 'Current',
+      current: true,
+      computerId: computerId ?? null,
+      payload,
+    });
     if (existing) {
       this.layouts = this.layouts.map((l) => (l === existing ? { ...next, id: existing.id } : l));
       return Promise.resolve({ ...next, id: existing.id });
@@ -92,6 +98,18 @@ class FakeLayoutApi implements LayoutApi {
       return Promise.reject(BeaconError.conflict('exists'));
     }
     const next = layout({ name, payload });
+    this.layouts.push(next);
+    return Promise.resolve(next);
+  });
+
+  createSharedLayout = vi.fn((name: string, payload: Layout['payload']) => {
+    this.writes.push(`shared:${name}`);
+    if (
+      this.layouts.some((l) => l.scope === 'shared' && l.name.toLowerCase() === name.toLowerCase())
+    ) {
+      return Promise.reject(BeaconError.conflict('exists'));
+    }
+    const next = layout({ name, scope: 'shared', ownerId: null, payload });
     this.layouts.push(next);
     return Promise.resolve(next);
   });
@@ -555,5 +573,78 @@ describe('role defaults (Admin)', () => {
     // ... and comes back as the role default for the Operator.
     const loaded = await new ServerLayoutStore({ client: api }).load('o');
     expect(loaded.roleDefault?.pages.custom?.popouts[0]?.groupId).toBe('g2');
+  });
+});
+
+describe('a working layout per computer', () => {
+  it('keeps each computer its own arrangement for the same user', async () => {
+    const api = new FakeLayoutApi();
+    const booth = new ServerLayoutStore({
+      client: api,
+      computerId: 'booth',
+      autosaveDelayMs: 2000,
+    });
+    const foh = new ServerLayoutStore({ client: api, computerId: 'foh', autosaveDelayMs: 2000 });
+    await booth.load('u');
+    await foh.load('u');
+    await booth.saveCurrent('u', doc('booth'));
+    await foh.saveCurrent('u', doc('foh'));
+    await vi.advanceTimersByTimeAsync(2500);
+    expect(api.layouts.filter((l) => l.current)).toHaveLength(2);
+
+    const again = await new ServerLayoutStore({ client: api, computerId: 'booth' }).load('u');
+    expect(again.current?.pages.custom?.dockview).toMatchObject({ grid: { label: 'booth' } });
+    booth.dispose();
+    foh.dispose();
+  });
+
+  it('starts a new computer from the working layout made before computers had one', async () => {
+    const api = new FakeLayoutApi();
+    api.layouts.push(
+      layout({
+        name: 'Current',
+        current: true,
+        payload: doc('old') as unknown as Layout['payload'],
+      }),
+    );
+    const store = new ServerLayoutStore({ client: api, computerId: 'booth' });
+    const loaded = await store.load('u');
+    expect(loaded.current?.pages.custom?.dockview).toMatchObject({ grid: { label: 'old' } });
+    // The same arrangement is not written again; a change is written under this computer.
+    await store.saveCurrent('u', doc('old'));
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(api.saveCurrentLayout).toHaveBeenCalledTimes(1);
+    expect(api.layouts.some((l) => l.current && l.computerId === 'booth')).toBe(true);
+    store.dispose();
+  });
+});
+
+describe('shared layouts', () => {
+  it('creates, lists, updates, renames and deletes a whole-workspace layout', async () => {
+    const api = new FakeLayoutApi();
+    const store = new ServerLayoutStore({ client: api, computerId: 'booth' });
+    await store.load('u');
+    const created = await store.createShared!('Booth', { ...doc('a'), sharedId: 'ignored' });
+    // What is stored never names another shared layout.
+    expect(api.layouts.find((l) => l.id === created.id)?.payload).not.toHaveProperty('sharedId');
+    expect((await store.listShared!()).map((s) => s.name)).toEqual(['Booth']);
+    await store.updateShared!(created.id, doc('b'));
+    await store.renameShared!(created.id, 'Booth 2');
+    const [only] = await store.listShared!();
+    expect(only?.name).toBe('Booth 2');
+    expect(only?.document.pages.custom?.dockview).toMatchObject({ grid: { label: 'b' } });
+    await expect(store.createShared!('booth 2', doc('c'))).rejects.toThrow();
+    await store.deleteShared!(created.id);
+    expect(await store.listShared!()).toEqual([]);
+    store.dispose();
+  });
+
+  it('does not write shared layouts when the layout is locked', async () => {
+    const api = new FakeLayoutApi();
+    const store = new ServerLayoutStore({ client: api });
+    await store.load('u');
+    store.setLocked(true);
+    await expect(store.createShared!('X', doc('a'))).rejects.toThrow();
+    expect(api.createSharedLayout).not.toHaveBeenCalled();
   });
 });

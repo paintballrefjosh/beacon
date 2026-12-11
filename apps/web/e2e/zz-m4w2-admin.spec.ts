@@ -377,7 +377,7 @@ test('Layouts live on the server: autosave once, named layouts, migration', asyn
 
   // Named layouts: save as, rename, switch, delete.
   await page.getByRole('button', { name: 'Layout' }).click();
-  await page.getByRole('menuitem', { name: 'Save layout as…' }).click();
+  await page.getByRole('menuitem', { name: 'Save this page as…' }).click();
   await page.getByLabel('Layout name').fill('Tech rehearsal');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByText('Layout "Tech rehearsal" saved.')).toBeVisible();
@@ -386,17 +386,17 @@ test('Layouts live on the server: autosave once, named layouts, migration', asyn
   ).toEqual(['Tech rehearsal']);
 
   await page.getByRole('button', { name: 'Layout' }).click();
-  await page.getByRole('menuitem', { name: /^Rename layout/ }).click();
+  await page.getByRole('menuitem', { name: /^Rename page layout/ }).click();
   await clickSubmenuItem(
     page,
     page
-      .getByRole('menu', { name: /^Rename layout/ })
+      .getByRole('menu', { name: /^Rename page layout/ })
       .getByRole('menuitem', { name: 'Tech rehearsal' }),
   );
   await page.getByLabel('Layout name').fill('Soundcheck');
   await page
-    .getByRole('dialog', { name: 'Rename layout' })
-    .getByRole('button', { name: 'Rename layout' })
+    .getByRole('dialog', { name: 'Rename page layout' })
+    .getByRole('button', { name: 'Rename page layout' })
     .click();
   await expect
     .poll(async () => (await admin.listLayouts()).some((l) => l.name === 'Soundcheck'))
@@ -408,11 +408,11 @@ test('Layouts live on the server: autosave once, named layouts, migration', asyn
   await expect(page.getByRole('tab', { name: 'Output Monitor' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Layout' }).click();
-  await page.getByRole('menuitem', { name: /^Delete layout/ }).click();
+  await page.getByRole('menuitem', { name: /^Delete page layout/ }).click();
   await clickSubmenuItem(
     page,
     page
-      .getByRole('menu', { name: /^Delete layout/ })
+      .getByRole('menu', { name: /^Delete page layout/ })
       .getByRole('menuitem', { name: 'Soundcheck' }),
   );
   await expect

@@ -1,7 +1,13 @@
 import { BeaconError } from '@beacon/core';
 import type { JsonValue, Layout, Role } from '@beacon/core';
 import type { BeaconClient } from '@beacon/client';
-import { documentKey, isSnapshot, LAYOUT_FORMAT_VERSION, toDocument } from './layout-store.js';
+import {
+  documentKey,
+  isSnapshot,
+  LAYOUT_FORMAT_VERSION,
+  toDocument,
+  withSharedId,
+} from './layout-store.js';
 import type {
   KeyValueStorage,
   LayoutDocument,
@@ -9,6 +15,7 @@ import type {
   LayoutSnapshot,
   LayoutStore,
   PublishedDefaults,
+  SharedLayout,
   StoredLayouts,
 } from './layout-store.js';
 
@@ -18,6 +25,7 @@ export type LayoutApi = Pick<
   | 'listLayouts'
   | 'saveCurrentLayout'
   | 'createLayout'
+  | 'createSharedLayout'
   | 'updateLayout'
   | 'deleteLayout'
   | 'publishLayout'
@@ -26,6 +34,12 @@ export type LayoutApi = Pick<
 
 export interface ServerLayoutStoreOptions {
   client: LayoutApi;
+  /**
+   * Which computer this is (an id made up once and kept in the browser). The working layout is
+   * kept per computer, so two computers signed in as one user do not overwrite each other. Without
+   * one the working layout is the user's single one, as before.
+   */
+  computerId?: string;
   /**
    * Where layouts lived before they moved to the server (`LocalStorageLayoutStore`). On a
    * user's first load they are copied to the server, once.
@@ -102,6 +116,7 @@ const lower = (name: string) => name.toLowerCase();
  */
 export class ServerLayoutStore implements LayoutStore {
   readonly #client: LayoutApi;
+  readonly #computerId: string | undefined;
   readonly #legacy: Pick<LayoutStore, 'load'> | undefined;
   readonly #marks: KeyValueStorage | null;
   readonly #delay: number;
@@ -121,6 +136,7 @@ export class ServerLayoutStore implements LayoutStore {
 
   constructor(options: ServerLayoutStoreOptions) {
     this.#client = options.client;
+    this.#computerId = options.computerId;
     this.#legacy = options.legacy;
     this.#marks = options.migrationMarks ?? null;
     this.#delay = Math.max(
@@ -166,11 +182,17 @@ export class ServerLayoutStore implements LayoutStore {
     this.#layouts = layouts;
 
     const mine = layouts.filter((layout) => layout.scope === 'user');
-    const current = mine.find((layout) => layout.current);
+    // This computer's working layout; a computer that has none yet starts from the one made
+    // before computers had their own (it is saved under this computer with the next change).
+    const own = mine.find((layout) => layout.current && layout.computerId === this.#ownId());
+    const seed = own
+      ? undefined
+      : mine.find((layout) => layout.current && layout.computerId === null);
+    const current = own ?? seed;
     const currentLayouts = current ? toLayoutDocument(current) : null;
     // An old single-snapshot payload is read as the Custom page. It is saved back in the new
     // format on the next change; until then what is on the server counts as "saved".
-    this.#savedKey = currentLayouts ? documentKey(currentLayouts) : null;
+    this.#savedKey = own && currentLayouts ? documentKey(currentLayouts) : null;
 
     const named: Record<string, LayoutSnapshot> = {};
     for (const layout of mine) {
@@ -184,6 +206,11 @@ export class ServerLayoutStore implements LayoutStore {
       named,
       roleDefault: published ? toLayoutDocument(published) : null,
     };
+  }
+
+  /** The computer id as the server stores it (`null`: no computer). */
+  #ownId(): string | null {
+    return this.#computerId ?? null;
   }
 
   /** Copy layouts from the browser to the server, once per user. `true` when anything moved. */
@@ -262,7 +289,7 @@ export class ServerLayoutStore implements LayoutStore {
     this.#setState('saving');
     const run = (async () => {
       try {
-        const saved = await this.#client.saveCurrentLayout(payload(snapshot));
+        const saved = await this.#client.saveCurrentLayout(payload(snapshot), this.#computerId);
         this.#savedKey = key;
         this.#failures = 0;
         if (this.#pending === snapshot) this.#pending = null;
@@ -363,10 +390,68 @@ export class ServerLayoutStore implements LayoutStore {
     clearTimeout(this.#timer);
     this.#pending = null;
     this.#savedKey = null;
-    const current = this.#layouts.find((layout) => layout.scope === 'user' && layout.current);
+    const current = this.#layouts.find(
+      (layout) => layout.scope === 'user' && layout.current && layout.computerId === this.#ownId(),
+    );
     if (!current) return;
     await this.#client.deleteLayout(current.id);
     this.#layouts = this.#layouts.filter((l) => l.id !== current.id);
+  }
+
+  // ---- shared layouts -----------------------------------------------------------------------
+
+  #shared(id: string): Layout | undefined {
+    return this.#layouts.find((layout) => layout.scope === 'shared' && layout.id === id);
+  }
+
+  #toShared(layout: Layout): SharedLayout | null {
+    const document = toLayoutDocument(layout);
+    return document
+      ? { id: layout.id, name: layout.name, document, updatedAt: layout.updatedAt }
+      : null;
+  }
+
+  async listShared(): Promise<SharedLayout[]> {
+    this.#layouts = await this.#client.listLayouts();
+    return this.#layouts
+      .filter((layout) => layout.scope === 'shared')
+      .flatMap((layout) => this.#toShared(layout) ?? [])
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  async createShared(name: string, layouts: LayoutDocument): Promise<SharedLayout> {
+    this.#assertWritable();
+    const created = await this.#client.createSharedLayout(
+      name,
+      payload(withSharedId(layouts, null)),
+    );
+    this.#remember(created);
+    const shared = this.#toShared(created);
+    if (!shared) throw BeaconError.validation('The layout could not be read back');
+    return shared;
+  }
+
+  async updateShared(id: string, layouts: LayoutDocument): Promise<SharedLayout> {
+    this.#assertWritable();
+    const updated = await this.#client.updateLayout(id, {
+      payload: payload(withSharedId(layouts, null)),
+    });
+    this.#remember(updated);
+    const shared = this.#toShared(updated);
+    if (!shared) throw BeaconError.validation('The layout could not be read back');
+    return shared;
+  }
+
+  async renameShared(id: string, name: string): Promise<void> {
+    this.#assertWritable();
+    this.#remember(await this.#client.updateLayout(id, { name }));
+  }
+
+  async deleteShared(id: string): Promise<void> {
+    this.#assertWritable();
+    if (!this.#shared(id)) return;
+    await this.#client.deleteLayout(id);
+    this.#layouts = this.#layouts.filter((layout) => layout.id !== id);
   }
 
   // ---- Admin: role defaults ----------------------------------------------------------------
@@ -377,8 +462,11 @@ export class ServerLayoutStore implements LayoutStore {
     clearTimeout(this.#timer);
     this.#pending = null;
     // The server publishes a saved layout: save the one on screen as the working layout first.
-    const saved = await this.#client.saveCurrentLayout(payload(snapshot));
-    this.#savedKey = documentKey(snapshot);
+    const saved = await this.#client.saveCurrentLayout(
+      payload(withSharedId(snapshot, null)),
+      this.#computerId,
+    );
+    this.#savedKey = documentKey(withSharedId(snapshot, null));
     this.#remember(saved);
     await this.#client.publishLayout(saved.id, role, name);
   }

@@ -23,6 +23,8 @@ const createBody = z
   .object({
     name: layoutSaveShape.name,
     current: layoutSaveShape.current,
+    computerId: layoutSaveShape.computerId,
+    shared: layoutSaveShape.shared,
     payload: layoutPayloadSchema.optional(),
   })
   .superRefine((v, ctx) => {
@@ -71,8 +73,9 @@ export function layoutRoutes(deps: RouteDeps): RouteDef[] {
       path: '/layouts',
       summary: 'List layouts',
       description:
-        "The caller's own layouts (their working layout `current: true` first, then the named " +
-        "ones) followed by the published default of the caller's role. With `?all=true` and " +
+        "The caller's own layouts (their working layouts `current: true` first, one per " +
+        'computer, then the named ones), the shared layouts everyone can load, and the ' +
+        "published default of the caller's role. With `?all=true` and " +
         '`layout.publish` (Admins): every layout of every user and role.',
       tags: ['Layouts'],
       auth: 'authenticated',
@@ -88,6 +91,7 @@ export function layoutRoutes(deps: RouteDeps): RouteDef[] {
         }
         return [
           ...(me.kind === 'user' ? layouts.listForUser(me.id) : []),
+          ...layouts.listShared(),
           ...(me.role ? layouts.listRoleDefaults(me.role) : []),
         ];
       },

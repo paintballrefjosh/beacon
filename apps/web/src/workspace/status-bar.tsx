@@ -76,7 +76,16 @@ function OutputIndicator({
 }
 
 /** Connection state, engine frame rate/jitter and the sending state of each output. */
-export function StatusBar({ layoutSaveState = 'idle' }: { layoutSaveState?: LayoutSaveState }) {
+export function StatusBar({
+  layoutSaveState = 'idle',
+  layoutName = null,
+  layoutModified = false,
+}: {
+  layoutSaveState?: LayoutSaveState;
+  /** The shared layout loaded on this computer, shown with a mark while it has unsaved changes. */
+  layoutName?: string | null;
+  layoutModified?: boolean;
+}) {
   const { t } = useTranslation();
   const connection = useConnectionState();
   const stats = useEngineStats();
@@ -147,6 +156,18 @@ export function StatusBar({ layoutSaveState = 'idle' }: { layoutSaveState?: Layo
             : null}
         </span>
       )}
+      {layoutName ? (
+        <span
+          className={`${styles.statusItem} ${layoutModified ? styles.warn : ''}`}
+          role="status"
+          data-testid="layout-name"
+          data-modified={layoutModified ? 'true' : undefined}
+        >
+          {layoutModified
+            ? t('layout.shared.flagModified', { name: layoutName })
+            : t('layout.shared.flag', { name: layoutName })}
+        </span>
+      ) : null}
       {layoutSaveState === 'offline' ? (
         <span
           className={`${styles.statusItem} ${styles.warn}`}

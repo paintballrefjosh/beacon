@@ -19,6 +19,12 @@ _Nothing yet._
 
 ## Done, not released yet
 
+- [x] **Shared layouts and a layout per computer** (§10.1): whole-workspace layouts (every page and
+      the pop-out screens) saved on the server and loaded on any computer from the Layout menu. The
+      layout last loaded on a computer stays through restarts and reboots; the working layout is
+      kept per computer. An unsaved change is flagged (dot on the Layout menu, status bar, mark in
+      the menu), and loading another layout asks before dropping changes. Not tried in a real
+      browser with several monitors yet.
 - [x] **Auto play cuelists** (§10.2): an "Auto play when a show opens" checkbox in each cuelist's
       Settings, and an Auto play list in Settings > General that shows every cuelist of the open
       show with the same switch (saved at once). When Beacon starts and the show has opened, or
@@ -356,8 +362,6 @@ All Faster programming items are done (see "Done, not released yet").
 
 - [ ] **First-run wizard**: choose the output (USB, Art-Net or sACN), patch from the library, then a
       "flash each fixture" test
-- [ ] **Per-computer window layouts**: remember which page goes on which monitor for each booth computer
-      (follows the browser multi-window testing)
 - [ ] **Tablet and phone remote page**: big touch targets for GO and a few presets
 
 ## Guardrails and compliance (design approved: docs/design/limits.md)

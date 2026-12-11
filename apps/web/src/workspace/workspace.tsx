@@ -1,5 +1,13 @@
 import type { DockviewApi } from 'dockview-react';
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import type { Role } from '@beacon/core';
 import { LiveSync } from '../api/live-sync.js';
@@ -20,13 +28,15 @@ import { useToast } from '../ui/toast.js';
 import { layoutForPage, resolveLayoutSpec } from './default-layouts.js';
 import type { PanelPlacement } from './default-layouts.js';
 import { openPanel } from './layout-manager.js';
-import { LocalStorageLayoutStore, snapshotPage } from './layout-store.js';
+import { LocalStorageLayoutStore, sameArrangement, snapshotPage } from './layout-store.js';
 import type {
   LayoutSaveState,
   LayoutSnapshot,
   LayoutStore,
   PublishedDefaults,
+  SharedLayout,
 } from './layout-store.js';
+import { computerId } from './computer-id.js';
 import { PageDock } from './page-dock.js';
 import type { PageDockHandle, PageDockState } from './page-dock.js';
 import { PageLayouts } from './page-layouts.js';
@@ -87,6 +97,8 @@ function WorkspaceShell({ layoutStore: provided }: WorkspaceProps) {
   const auth = useAuth();
   const { client } = auth;
   const hasAccount = me.user !== null;
+  /** This computer's id: its working layout and the shared layout loaded on it are its own. */
+  const computer = useMemo(() => computerId(), []);
   const store = useMemo<LayoutStore>(
     () =>
       provided ??
@@ -95,9 +107,10 @@ function WorkspaceShell({ layoutStore: provided }: WorkspaceProps) {
             client,
             legacy: new LocalStorageLayoutStore(),
             migrationMarks: browserStorage(),
+            ...(computer ? { computerId: computer } : {}),
           })
         : new LocalStorageLayoutStore()),
-    [provided, client, hasAccount],
+    [provided, client, hasAccount, computer],
   );
   useEffect(() => () => store.dispose?.(), [store]);
   // Leaving the page (or going to another tab) writes a pending layout change now.
@@ -130,6 +143,13 @@ function WorkspaceShell({ layoutStore: provided }: WorkspaceProps) {
   const [defaults, setDefaults] = useState<PublishedDefaults>({});
   const [publishBusy, setPublishBusy] = useState(false);
   const [saveState, setSaveState] = useState<LayoutSaveState>('idle');
+  /** Shared whole-workspace layouts, and the dialogs that work on them. */
+  const [sharedList, setSharedList] = useState<SharedLayout[]>([]);
+  const [sharedSaveAs, setSharedSaveAs] = useState(false);
+  const [sharedRename, setSharedRename] = useState<SharedLayout | null>(null);
+  const [sharedDelete, setSharedDelete] = useState<SharedLayout | null>(null);
+  const [sharedDiscard, setSharedDiscard] = useState<SharedLayout | null>(null);
+  const [, redraw] = useReducer((count: number) => count + 1, 0);
   const layoutLocked = useLayoutLocked();
   const lockedRef = useRef(layoutLocked);
   lockedRef.current = layoutLocked;
@@ -149,6 +169,18 @@ function WorkspaceShell({ layoutStore: provided }: WorkspaceProps) {
     (error: unknown) => toast.push({ kind: 'error', message: errorMessage(tRef.current, error) }),
     [toast],
   );
+
+  // The arrangement changed: redraw the "unsaved changes" mark.
+  useEffect(() => layouts.onChange(redraw), [layouts]);
+
+  const refreshShared = useCallback(async () => {
+    if (!store.listShared) return;
+    try {
+      setSharedList(await store.listShared());
+    } catch {
+      // Offline: keep the list that is shown.
+    }
+  }, [store]);
 
   // ---- pages -----------------------------------------------------------------------------
 
@@ -237,6 +269,7 @@ function WorkspaceShell({ layoutStore: provided }: WorkspaceProps) {
         if (cancelled) return;
         layouts.load(stored);
         setNamedPages(namedPagesOf(stored.named));
+        void refreshShared();
       } catch (error) {
         if (!cancelled) reportError(error);
       }
@@ -245,7 +278,7 @@ function WorkspaceShell({ layoutStore: provided }: WorkspaceProps) {
     return () => {
       cancelled = true;
     };
-  }, [store, userKey, layouts, reportError]);
+  }, [store, userKey, layouts, reportError, refreshShared]);
 
   useEffect(() => {
     if (!loaded) return;
@@ -381,6 +414,134 @@ function WorkspaceShell({ layoutStore: provided }: WorkspaceProps) {
         .sort((a, b) => a.localeCompare(b)),
     [namedPages, page],
   );
+
+  // ---- shared layouts --------------------------------------------------------------------
+
+  const activeShared = sharedList.find((entry) => entry.id === layouts.sharedId) ?? null;
+  const sharedModified =
+    activeShared !== null &&
+    layouts.current !== null &&
+    !sameArrangement(layouts.current, activeShared.document);
+
+  /** Every open page captured now over what was saved of the others. */
+  const captureAll = useCallback(async () => {
+    const live: Parameters<PageLayouts['documentWith']>[0] = {};
+    for (const handle of handles.current.values()) {
+      const snapshot = await handle.capture();
+      if (snapshot) live[handle.page] = snapshot;
+    }
+    return layouts.documentWith(live, pageRef.current);
+  }, [layouts]);
+
+  /** Put a shared layout on this computer: every open page is rearranged, the rest follow later. */
+  const loadShared = useCallback(
+    async (target: SharedLayout) => {
+      try {
+        await layouts.adoptShared(target.id, target.document);
+        for (const handle of handles.current.values()) {
+          const snapshot = target.document.pages[handle.page];
+          if (snapshot) await handle.restore(snapshot);
+          else await handle.reset();
+        }
+        toast.push({
+          kind: 'success',
+          message: tRef.current('layout.shared.loaded', { name: target.name }),
+        });
+      } catch {
+        toast.push({
+          kind: 'error',
+          message: tRef.current('layout.shared.loadFailed', { name: target.name }),
+        });
+      }
+    },
+    [layouts, toast],
+  );
+
+  const requestLoadShared = (id: string) => {
+    const target = sharedList.find((entry) => entry.id === id);
+    if (!target || target.id === layouts.sharedId) return;
+    if (sharedModified) {
+      setSharedDiscard(target);
+      return;
+    }
+    void loadShared(target);
+  };
+
+  const saveShared = () =>
+    void (async () => {
+      if (!activeShared || !store.updateShared) return;
+      try {
+        const document = await captureAll();
+        await store.updateShared(activeShared.id, document);
+        await layouts.adoptShared(activeShared.id, document);
+        await refreshShared();
+        toast.push({
+          kind: 'success',
+          message: t('layout.shared.saved', { name: activeShared.name }),
+        });
+      } catch (error) {
+        reportError(error);
+      }
+    })();
+
+  const saveSharedAs = (name: string) =>
+    void (async () => {
+      if (!store.createShared) return;
+      try {
+        const document = await captureAll();
+        const created = await store.createShared(name, document);
+        await layouts.adoptShared(created.id, document);
+        await refreshShared();
+        setSharedSaveAs(false);
+        toast.push({ kind: 'success', message: t('layout.shared.savedNew', { name }) });
+      } catch (error) {
+        reportError(error);
+      }
+    })();
+
+  const renameShared = (name: string) =>
+    void (async () => {
+      const target = sharedRename;
+      setSharedRename(null);
+      if (!target || !store.renameShared || target.name === name) return;
+      try {
+        await store.renameShared(target.id, name);
+        await refreshShared();
+      } catch (error) {
+        reportError(error);
+      }
+    })();
+
+  const deleteShared = () =>
+    void (async () => {
+      const target = sharedDelete;
+      setSharedDelete(null);
+      if (!target || !store.deleteShared) return;
+      try {
+        await store.deleteShared(target.id);
+        // This computer keeps its arrangement; it just no longer comes from a saved layout.
+        if (target.id === layouts.sharedId) await layouts.forgetShared();
+        await refreshShared();
+      } catch (error) {
+        reportError(error);
+      }
+    })();
+
+  const sharedMenu =
+    store.listShared && store.createShared
+      ? {
+          layouts: sharedList.map((entry) => ({ id: entry.id, name: entry.name })),
+          activeId: activeShared?.id ?? null,
+          modified: sharedModified,
+          canEdit: can('layout.edit'),
+          onLoad: requestLoadShared,
+          onSave: saveShared,
+          onSaveAs: () => setSharedSaveAs(true),
+          onRename: (id: string) => setSharedRename(sharedList.find((e) => e.id === id) ?? null),
+          onDelete: (id: string) => setSharedDelete(sharedList.find((e) => e.id === id) ?? null),
+          onOpen: () => void refreshShared(),
+        }
+      : null;
 
   const saveLayoutAs = (name: string) =>
     void (async () => {
@@ -522,6 +683,7 @@ function WorkspaceShell({ layoutStore: provided }: WorkspaceProps) {
             const dockview = activeApi();
             if (dockview) openPanel(dockview, definition, titleOf(definition));
           }}
+          sharedLayouts={sharedMenu}
           layoutNames={layoutNames}
           onSaveLayoutAs={() => setSavingAs(true)}
           onSwitchLayout={switchLayout}
@@ -568,7 +730,11 @@ function WorkspaceShell({ layoutStore: provided }: WorkspaceProps) {
             )}
           </ScreenAccessContext.Provider>
         </main>
-        <StatusBar layoutSaveState={saveState} />
+        <StatusBar
+          layoutSaveState={saveState}
+          layoutName={activeShared?.name ?? null}
+          layoutModified={sharedModified}
+        />
         <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
         <ConfirmDialog
           open={screenPrompt}
@@ -594,6 +760,44 @@ function WorkspaceShell({ layoutStore: provided }: WorkspaceProps) {
           defaults={defaults}
           busy={publishBusy}
           onConfirm={confirmPublish}
+        />
+        <PromptDialog
+          open={sharedSaveAs}
+          onOpenChange={setSharedSaveAs}
+          title={t('layout.shared.saveAsTitle')}
+          label={t('layout.name')}
+          confirmLabel={t('layout.save')}
+          onSubmit={saveSharedAs}
+        />
+        <PromptDialog
+          open={sharedRename !== null}
+          onOpenChange={(open) => !open && setSharedRename(null)}
+          title={t('layout.shared.renameTitle')}
+          label={t('layout.name')}
+          initialValue={sharedRename?.name ?? ''}
+          confirmLabel={t('layout.rename')}
+          onSubmit={renameShared}
+        />
+        <ConfirmDialog
+          open={sharedDelete !== null}
+          onOpenChange={(open) => !open && setSharedDelete(null)}
+          title={t('layout.shared.deleteTitle', { name: sharedDelete?.name ?? '' })}
+          message={t('layout.shared.deleteMessage')}
+          confirmLabel={t('layout.shared.deleteConfirm')}
+          danger
+          onConfirm={deleteShared}
+        />
+        <ConfirmDialog
+          open={sharedDiscard !== null}
+          onOpenChange={(open) => !open && setSharedDiscard(null)}
+          title={t('layout.shared.discardTitle', { name: sharedDiscard?.name ?? '' })}
+          message={t('layout.shared.discardMessage', { current: activeShared?.name ?? '' })}
+          confirmLabel={t('layout.shared.discardConfirm')}
+          onConfirm={() => {
+            const target = sharedDiscard;
+            setSharedDiscard(null);
+            if (target) void loadShared(target);
+          }}
         />
         <PromptDialog
           open={savingAs}

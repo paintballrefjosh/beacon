@@ -35,6 +35,19 @@ export interface LayoutDocument {
   version: typeof LAYOUT_FORMAT_VERSION;
   pages: Partial<Record<PageId, LayoutSnapshot>>;
   activePage?: PageId;
+  /**
+   * The shared layout this arrangement was loaded from (the working layout of a computer only).
+   * What is on screen differing from that layout is an unsaved change.
+   */
+  sharedId?: string;
+}
+
+/** A whole-workspace layout shared by every user (SPEC §10.1): all pages and the pop-out screens. */
+export interface SharedLayout {
+  id: string;
+  name: string;
+  document: LayoutDocument;
+  updatedAt: string;
 }
 
 /** Everything one user has saved: the working layout (all pages) and any named layouts. */
@@ -79,6 +92,15 @@ export interface LayoutStore {
   setLocked?(locked: boolean): void;
   /** Follow the autosave state ("not saved, retrying"); returns the unsubscribe function. */
   onSaveState?(listener: (state: LayoutSaveState) => void): () => void;
+  /**
+   * Shared whole-workspace layouts (server-backed stores only): listed for every user, saved from
+   * and loaded into every page, and the same on every computer.
+   */
+  listShared?(): Promise<SharedLayout[]>;
+  createShared?(name: string, layouts: LayoutDocument): Promise<SharedLayout>;
+  updateShared?(id: string, layouts: LayoutDocument): Promise<SharedLayout>;
+  renameShared?(id: string, name: string): Promise<void>;
+  deleteShared?(id: string): Promise<void>;
   /** Admins: publish the layouts on screen as the default of a role / withdraw it. */
   publish?(role: Role, layouts: LayoutDocument, name: string): Promise<void>;
   unpublish?(role: Role): Promise<void>;
@@ -132,10 +154,12 @@ export function toDocument(value: unknown): LayoutDocument | null {
       if (isPageId(key) && isSnapshot(snapshot)) pages[key] = snapshot;
     }
   }
+  const sharedId = (value as { sharedId?: unknown }).sharedId;
   return {
     version: LAYOUT_FORMAT_VERSION,
     pages,
     ...(isPageId(raw.activePage) ? { activePage: raw.activePage } : {}),
+    ...(typeof sharedId === 'string' && sharedId !== '' ? { sharedId } : {}),
   };
 }
 
@@ -152,12 +176,89 @@ export function withPage(
     version: LAYOUT_FORMAT_VERSION,
     pages,
     ...(document?.activePage ? { activePage: document.activePage } : {}),
+    ...(document?.sharedId ? { sharedId: document.sharedId } : {}),
   };
 }
 
 /** A copy of the document that remembers which page the user is on. */
 export function withActivePage(document: LayoutDocument | null, page: PageId): LayoutDocument {
-  return { version: LAYOUT_FORMAT_VERSION, pages: { ...document?.pages }, activePage: page };
+  return {
+    version: LAYOUT_FORMAT_VERSION,
+    pages: { ...document?.pages },
+    activePage: page,
+    ...(document?.sharedId ? { sharedId: document.sharedId } : {}),
+  };
+}
+
+/** A copy of the document that remembers the shared layout it came from (`null`: none). */
+export function withSharedId(document: LayoutDocument, sharedId: string | null): LayoutDocument {
+  const { sharedId: _old, ...rest } = document;
+  return sharedId ? { ...rest, sharedId } : rest;
+}
+
+/** How coarsely splitter positions are compared (a share of the split, so a resize is not a change). */
+const SPLIT_STEP = 0.05;
+
+interface GridNode {
+  type?: unknown;
+  data?: unknown;
+  size?: unknown;
+}
+
+/** The panels of a grid node, in order, and (for splits) how the space is shared. */
+function gridShape(node: unknown): unknown {
+  const { type, data, size } = (node ?? {}) as GridNode;
+  if (type === 'branch' && Array.isArray(data)) {
+    const sizes = data.map((child) => Number((child as GridNode).size) || 0);
+    const total = sizes.reduce((sum, value) => sum + value, 0);
+    return data.map((child, i) => [
+      total > 0 ? Math.round(sizes[i]! / total / SPLIT_STEP) * SPLIT_STEP : 0,
+      gridShape(child),
+    ]);
+  }
+  void size;
+  const views = (data as { views?: unknown } | undefined)?.views;
+  return Array.isArray(views) ? views : [];
+}
+
+/**
+ * What makes a snapshot "the same layout" for the unsaved-changes flag: which panels are in
+ * which groups, how the splits are shared (to 5%, so resizing the window is not a change) and
+ * the pop-out windows and the screens they are on. Pixel sizes, the selected tab of a group,
+ * panel titles and panel settings (the cuelist shown) are not part of it.
+ */
+function snapshotShape(snapshot: LayoutSnapshot): unknown {
+  const dockview = snapshot.dockview as unknown as {
+    grid?: { root?: unknown; orientation?: unknown };
+    popoutGroups?: { data?: { views?: unknown } }[];
+    floatingGroups?: { data?: { views?: unknown } }[];
+    panels?: Record<string, { contentComponent?: string }>;
+  };
+  const panels = Object.fromEntries(
+    Object.entries(dockview.panels ?? {}).map(([id, panel]) => [id, panel.contentComponent ?? '']),
+  );
+  return {
+    orientation: dockview.grid?.orientation ?? null,
+    grid: gridShape(dockview.grid?.root),
+    floating: (dockview.floatingGroups ?? []).map((group) => group.data?.views ?? []),
+    popouts: (dockview.popoutGroups ?? []).map((group) => group.data?.views ?? []),
+    screens: snapshot.popouts.map((popout) => popout.screen?.label ?? ''),
+    panels,
+  };
+}
+
+/**
+ * Whether two arrangements are the same panels in the same places (the page they are on and
+ * which shared layout they came from do not count): the "unsaved changes" test. A page with no
+ * entry is its built-in default and is never the same as one that has an entry.
+ */
+export function sameArrangement(a: LayoutDocument, b: LayoutDocument): boolean {
+  const pages = (document: LayoutDocument) =>
+    Object.entries(document.pages)
+      .filter(([, snapshot]) => snapshot)
+      .sort(([x], [y]) => x.localeCompare(y))
+      .map(([page, snapshot]) => [page, snapshotShape(snapshot)]);
+  return JSON.stringify(pages(a)) === JSON.stringify(pages(b));
 }
 
 /** What identifies a set of layouts apart from when it was saved. */
@@ -167,7 +268,11 @@ export function documentKey(document: LayoutDocument): string {
     snapshot?.dockview,
     snapshot?.popouts,
   ]);
-  return JSON.stringify({ pages, activePage: document.activePage ?? null });
+  return JSON.stringify({
+    pages,
+    activePage: document.activePage ?? null,
+    sharedId: document.sharedId ?? null,
+  });
 }
 
 /** Parse stored JSON defensively: a corrupt entry yields empty layouts instead of a crash. */

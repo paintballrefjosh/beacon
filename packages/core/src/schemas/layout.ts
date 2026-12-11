@@ -33,8 +33,11 @@ export const layoutSchema = z
   .object({
     id: layoutIdSchema,
     name: nameSchema,
-    /** `user`: private to `ownerId`. `role`: published default for `role` (needs layout.publish). */
-    scope: z.enum(['user', 'role']),
+    /**
+     * `user`: private to `ownerId`. `role`: published default for `role` (needs layout.publish).
+     * `shared`: a whole-workspace layout every user can load on any computer (no owner).
+     */
+    scope: z.enum(['user', 'role', 'shared']),
     ownerId: userIdSchema.nullable().default(null),
     role: roleSchema.optional(),
     /**
@@ -42,6 +45,12 @@ export const layoutSchema = z
      * like when they last left it. Named layouts have `current: false`.
      */
     current: z.boolean().default(false),
+    /**
+     * Which computer a working layout belongs to (an id the browser makes up once and keeps), so
+     * two computers signed in as the same user keep their own arrangement. `null`: the working
+     * layout of before computers had one (it seeds a computer that has none yet).
+     */
+    computerId: z.string().min(1).max(64).nullable().default(null),
     /** Opaque JSON payload. */
     payload: layoutPayloadSchema,
     createdAt: timestampSchema,

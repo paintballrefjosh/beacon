@@ -211,6 +211,46 @@ export const SYSTEM_MIGRATIONS: readonly Migration[] = [
       db.exec(`CREATE TABLE artnet_overrides (id TEXT PRIMARY KEY, data TEXT NOT NULL);`);
     },
   },
+  {
+    version: 9,
+    name: 'shared layouts and a working layout per computer',
+    up(db) {
+      // A layout can now be `shared` (a whole-workspace layout every user can load, no owner),
+      // and a user's working layout belongs to one computer (`computer_id`; NULL is the one from
+      // before computers had their own, which seeds a computer that has none yet). SQLite cannot
+      // change a CHECK constraint, so the table is rebuilt.
+      db.exec(`
+        CREATE TABLE layouts_new (
+          id          TEXT PRIMARY KEY,
+          name        TEXT NOT NULL,
+          scope       TEXT NOT NULL CHECK (scope IN ('user', 'role', 'shared')),
+          owner_id    TEXT REFERENCES users(id) ON DELETE CASCADE,
+          role        TEXT CHECK (role IN ('operator', 'programmer', 'admin')),
+          current     INTEGER NOT NULL DEFAULT 0,
+          computer_id TEXT,
+          payload     TEXT NOT NULL,
+          created_at  TEXT NOT NULL,
+          updated_at  TEXT NOT NULL,
+          CHECK ((scope = 'user' AND owner_id IS NOT NULL AND role IS NULL)
+              OR (scope = 'role' AND owner_id IS NULL AND role IS NOT NULL AND current = 0)
+              OR (scope = 'shared' AND owner_id IS NULL AND role IS NULL AND current = 0))
+        );
+        INSERT INTO layouts_new
+          (id, name, scope, owner_id, role, current, computer_id, payload, created_at, updated_at)
+        SELECT id, name, scope, owner_id, role, current, NULL, payload, created_at, updated_at
+        FROM layouts;
+        DROP TABLE layouts;
+        ALTER TABLE layouts_new RENAME TO layouts;
+        CREATE UNIQUE INDEX layouts_role_default ON layouts(role) WHERE scope = 'role';
+        CREATE UNIQUE INDEX layouts_user_current ON layouts(owner_id, COALESCE(computer_id, ''))
+          WHERE current = 1;
+        CREATE UNIQUE INDEX layouts_user_name ON layouts(owner_id, name COLLATE NOCASE)
+          WHERE scope = 'user' AND current = 0;
+        CREATE UNIQUE INDEX layouts_shared_name ON layouts(name COLLATE NOCASE)
+          WHERE scope = 'shared';
+      `);
+    },
+  },
 ];
 
 /**

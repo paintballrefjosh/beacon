@@ -26,6 +26,13 @@ export const layoutSaveShape = {
    * afterwards. Do not combine with `layoutId` or `name`.
    */
   current: z.boolean().optional(),
+  /** With `current`: the computer this working layout is for (one per user and computer). */
+  computerId: z.string().min(1).max(64).optional(),
+  /**
+   * Create a shared layout (needs `name` + `payload`): a whole-workspace layout every user can
+   * load. Updating one is `layoutId` like any other layout.
+   */
+  shared: z.boolean().optional(),
   /** The layout JSON, at most 512 KB. */
   payload: layoutPayloadSchema.optional(),
 };
@@ -34,17 +41,22 @@ type SaveShape = {
   layoutId?: unknown;
   name?: unknown;
   current?: boolean | undefined;
+  computerId?: string | undefined;
+  shared?: boolean | undefined;
   payload?: unknown;
 };
 
 /** Cross-field rules of `layout.save`; returns an error message, or `null` when valid. */
 export function layoutSaveProblem(v: SaveShape): string | null {
+  if (v.current && v.shared) return 'a layout is either the working layout or a shared one';
   if (v.current) {
     if (v.layoutId !== undefined || v.name !== undefined) {
       return 'the working layout is saved without layoutId or name';
     }
     return v.payload === undefined ? 'payload is required' : null;
   }
+  if (v.computerId !== undefined) return 'computerId goes with the working layout (current)';
+  if (v.shared && v.layoutId !== undefined) return 'a shared layout is updated by layoutId alone';
   if (v.layoutId !== undefined) {
     return v.name === undefined && v.payload === undefined
       ? 'give a name and/or a payload to change'
@@ -61,8 +73,9 @@ export const layoutSave = defineCommand({
   title: 'Save layout',
   description:
     "Create or update one of the caller's own named layouts (`name` + `payload`, or `layoutId` " +
-    "to update), or save the caller's working layout (`current: true`). Updating a published " +
-    "role default needs `layout.publish`. Fails (FORBIDDEN) when an Admin locked the user's layout. " +
+    "to update), save the caller's working layout (`current: true`, with the `computerId` it is " +
+    'for), or create a shared whole-workspace layout (`shared: true`, `name` + `payload`; update ' +
+    "or rename one with its `layoutId`). Updating a published role default needs `layout.publish`. Fails (FORBIDDEN) when an Admin locked the user's layout. " +
     'Only signed-in users have layouts; API tokens cannot save them.',
   permission: 'layout.edit',
   input: z.object(layoutSaveShape).superRefine((v, ctx) => {
@@ -77,8 +90,8 @@ export const layoutDelete = defineCommand({
   name: 'layout.delete',
   title: 'Delete layout',
   description:
-    "Delete one of the caller's own layouts (or, with `layout.publish`, a published role " +
-    "default). Fails (FORBIDDEN) when an Admin locked the user's layout.",
+    "Delete one of the caller's own layouts, a shared layout (any user with `layout.edit`) or, " +
+    "with `layout.publish`, a published role default. Fails (FORBIDDEN) when an Admin locked the user's layout.",
   permission: 'layout.edit',
   input: z.object({ layoutId: layoutIdSchema }),
   output: z.object({ layoutId: layoutIdSchema, deleted: z.literal(true) }),

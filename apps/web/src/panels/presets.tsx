@@ -107,12 +107,15 @@ function PresetTile(props: PresetTileProps) {
       aria-haspopup={canEdit ? 'menu' : undefined}
       data-number={preset.number}
       data-scope={preset.scope}
-      title={[
-        ...(props.fits ? [] : [t('presets.noValues')]),
-        `${preset.number} ${preset.name}`,
-        t(`presets.scope.${preset.scope}`),
-        ...(preview ? previewLines(t, preview) : []),
-      ].join('\n')}
+      title={
+        props.fits
+          ? [
+              `${preset.number} ${preset.name}`,
+              t(`presets.scope.${preset.scope}`),
+              ...(preview ? previewLines(t, preview) : []),
+            ].join('\n')
+          : t('presets.noValues')
+      }
       onClick={props.onSelect}
       onContextMenu={(event) => {
         if (!canEdit) return;

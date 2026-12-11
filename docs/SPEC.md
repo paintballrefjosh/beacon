@@ -1244,6 +1244,25 @@ when; the change is pushed as `settings` events (`showLock`, `showLockedBy`).
     built-in one; other pages are untouched), save, switch, rename and delete named layouts of the page,
     and publish. **Add panel** adds to the page being shown (as a tab of the active group). A **right-click on a group's header** (its tabs or the empty space beside them) opens **Add panel ›** with every panel the user may open: the panel joins that group as a tab, and a panel that can be open only once moves there. Not with a locked layout, nor on the header-less Cuelists group. **Undo/redo of the layout** (Ctrl+Alt+Z) has
     a history per page. Pop-out windows work from every page, and a page's pop-outs are saved with it.
+  - **Shared layouts (whole workspace).** The Layout menu lists **layouts** that hold every page and
+    the pop-out windows with the screen each is on. They are stored on the server (`scope: shared`,
+    no owner), so every user sees them and any computer can load one: *Save as new layout…*, *Save
+    changes to "X"*, rename and delete need `layout.edit` (and an unlocked layout). Loading one
+    rearranges the pages that are open and the rest follow when they are shown. Where a pop-out's screen
+    is not there the window opens on the main screen (the multi-monitor rule below).
+  - **The layout stays on the computer.** The working layout is kept **per user and per computer**
+    (`computerId`, an id the browser makes up once and keeps in `localStorage`; the working layout of
+    before computers had one seeds a computer that has none), and it records the shared layout it was
+    loaded from (`sharedId`). The layout last loaded on a computer therefore stays through a browser
+    restart and a reboot until another one is chosen, and two computers signed in as the same user
+    do not overwrite each other. The older per-page layouts are still there, renamed *Save this page
+    as… / Rename page layout / Delete page layout*.
+  - **Unsaved changes are flagged.** When the arrangement differs from the shared layout loaded on this
+    computer, the Layout menu button shows an amber dot, the loaded layout is marked *(changed)* in the
+    menu, and the status bar says *Layout: X (unsaved changes)*. "Differs" compares which panels are
+    in which groups, how the splits are shared (to 5%, so resizing the window is not a change), and the
+    pop-outs with their screens; the selected tab, titles, panel settings and pixel sizes do not count.
+    Loading another layout while there are unsaved changes asks first.
   - **Roles and locked layouts.** A page is shown only to a user who may use its main panel: Patch, 2D
     and 3D need `show.view` (editing the patch is guarded separately, so a viewer sees Patch read-only),
     Consoles needs `surfaces.configure`; Custom is always there. A published role layout holds every

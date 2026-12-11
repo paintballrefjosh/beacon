@@ -28,12 +28,14 @@ export function canManageAllLayouts(actor: Actor): boolean {
  */
 export function canReadLayout(actor: Actor, layout: Layout): boolean {
   if (canManageAllLayouts(actor)) return true;
+  if (layout.scope === 'shared') return true;
   if (layout.scope === 'user') return actor.kind === 'user' && layout.ownerId === actor.id;
   return actor.role !== null && actor.role === layout.role;
 }
 
 /** Who receives the change events of `layout`: its owner, or the role it is the default of. */
 export function layoutAudience(layout: Layout): (actor: Actor) => boolean {
+  if (layout.scope === 'shared') return (actor) => actor.kind === 'user';
   if (layout.scope === 'user') {
     return (actor) => actor.kind === 'user' && actor.id === layout.ownerId;
   }
@@ -97,6 +99,8 @@ export function registerLayoutHandlers(registry: CommandRegistry<ServerContext>)
             'Missing permission "layout.publish" to change a role default',
           );
         }
+      } else if (layout.scope === 'shared') {
+        if (layoutUser(services, actor).layoutLocked) throw BeaconError.forbidden(LOCKED_MESSAGE);
       } else {
         const user = layoutUser(services, actor);
         if (layout.ownerId !== user.id) throw BeaconError.notFound('Layout not found');
@@ -114,8 +118,15 @@ export function registerLayoutHandlers(registry: CommandRegistry<ServerContext>)
     if (user.layoutLocked) throw BeaconError.forbidden(LOCKED_MESSAGE);
     const payload = input.payload as JsonValue;
 
+    if (input.shared) {
+      const created = layouts.createShared({ name: input.name as string, payload });
+      emitSaved(ctx, created, true);
+      return created;
+    }
+
     if (input.current) {
-      const existing = layouts.currentOf(user.id);
+      const computerId = input.computerId ?? null;
+      const existing = layouts.currentOf(user.id, computerId);
       if (existing) {
         const updated = layouts.update(existing.id, { payload });
         emitSaved(ctx, updated, false);
@@ -126,6 +137,7 @@ export function registerLayoutHandlers(registry: CommandRegistry<ServerContext>)
         name: CURRENT_LAYOUT_NAME,
         payload,
         current: true,
+        computerId,
       });
       emitSaved(ctx, created, true);
       return created;
@@ -148,6 +160,8 @@ export function registerLayoutHandlers(registry: CommandRegistry<ServerContext>)
       if (!hasPermission(actor, 'layout.publish')) {
         throw BeaconError.forbidden('Missing permission "layout.publish" to delete a role default');
       }
+    } else if (layout.scope === 'shared') {
+      if (layoutUser(services, actor).layoutLocked) throw BeaconError.forbidden(LOCKED_MESSAGE);
     } else {
       const user = layoutUser(services, actor);
       if (layout.ownerId !== user.id) throw BeaconError.notFound('Layout not found');
