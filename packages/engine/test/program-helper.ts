@@ -84,6 +84,7 @@ export function cuelist(
     wrap: false,
     backFromFirst: 'stay',
     masterLevel: 1,
+    autoPlay: false,
     cues,
     ...options,
   };

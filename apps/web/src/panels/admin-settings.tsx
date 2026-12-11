@@ -1,9 +1,12 @@
-import { settingsUpdate } from '@beacon/core';
+import { cuelistUpdate, settingsUpdate } from '@beacon/core';
 import type { Settings, SettingsPatch } from '@beacon/core';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAdminSettings } from '../api/admin.js';
+import { useCuelists, useProgramRun } from '../api/program.js';
+import { useCan } from '../api/session.js';
+import { errorMessage } from '../lib/errors.js';
 import { useCommand } from '../api/use-command.js';
 import { queryKeys } from '../lib/changes.js';
 import { Button } from '../ui/button.js';
@@ -286,6 +289,41 @@ function Check(props: {
       </label>
       {props.hint ? <div className={controls.hint}>{props.hint}</div> : null}
     </div>
+  );
+}
+
+/** Every cuelist of the open show with its Auto play switch; a change is saved at once. */
+function AutoPlayGroup() {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const run = useProgramRun();
+  const canEdit = useCan()('program.edit');
+  const cuelists = useCuelists();
+  const lists = cuelists.data ?? [];
+  const toggle = async (cuelistId: string, autoPlay: boolean) => {
+    try {
+      await run(cuelistUpdate, { cuelistId, autoPlay });
+    } catch (e) {
+      toast.push({ kind: 'error', message: errorMessage(t, e) });
+    }
+  };
+  return (
+    <Group title={t('admin.settings.autoPlayTitle')} note={t('admin.settings.autoPlayNote')}>
+      {lists.length === 0 ? (
+        <p className={panel.muted}>{t('admin.settings.autoPlayNone')}</p>
+      ) : (
+        lists.map((list) => (
+          <Check
+            key={list.id}
+            label={`${list.number}  ${list.name}`}
+            hint={t('admin.settings.autoPlayCues', { count: list.cueCount })}
+            checked={list.autoPlay}
+            disabled={!canEdit}
+            onChange={(value) => void toggle(list.id, value)}
+          />
+        ))
+      )}
+    </Group>
   );
 }
 
@@ -605,6 +643,7 @@ function SettingsForm({ settings }: { settings: Settings }) {
           </Field>
         </div>
       </Group>
+      <AutoPlayGroup />
     </div>
   );
 }

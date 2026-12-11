@@ -23,6 +23,7 @@ interface FormState {
   unrecordedFixtures: 'release' | 'hold';
   releaseTime: string;
   wrap: boolean;
+  autoPlay: boolean;
   backFromFirst: BackFromFirstChoice;
   master: string;
 }
@@ -35,6 +36,7 @@ const NEW_FORM: FormState = {
   unrecordedFixtures: 'release',
   releaseTime: '2',
   wrap: false,
+  autoPlay: false,
   backFromFirst: 'default',
   master: '100',
 };
@@ -49,6 +51,7 @@ function formFor(cuelist: CuelistListItem | null): FormState {
     unrecordedFixtures: cuelist.unrecordedFixtures,
     releaseTime: formatSeconds(cuelist.releaseTimeSec),
     wrap: cuelist.wrap,
+    autoPlay: cuelist.autoPlay,
     backFromFirst: cuelist.backFromFirst,
     master: String(Math.round(cuelist.masterLevel * 1000) / 10),
   };
@@ -104,6 +107,7 @@ export function CuelistDialog(props: {
         unrecordedFixtures: form.unrecordedFixtures,
         releaseTimeSec: release,
         wrap: form.wrap,
+        autoPlay: form.autoPlay,
         backFromFirst: form.backFromFirst,
         masterLevel: Math.round(master * 10) / 1000,
       };
@@ -239,6 +243,17 @@ export function CuelistDialog(props: {
           />
           {t('cuelists.field.wrap')}
         </label>
+        <div>
+          <label className={controls.checkbox}>
+            <input
+              type="checkbox"
+              checked={form.autoPlay}
+              onChange={(event) => set('autoPlay', event.target.checked)}
+            />
+            {t('cuelists.field.autoPlay')}
+          </label>
+          <div className={controls.hint}>{t('cuelists.autoPlayHint')}</div>
+        </div>
         {error ? (
           <div className={controls.errorBanner} role="alert">
             {error}

@@ -106,6 +106,7 @@ function randomProgram(r: () => number): PlaybackProgram {
       releaseTimeSec: Math.floor(r() * 3),
       wrap: r() < 0.5,
       backFromFirst: 'stay',
+      autoPlay: false,
       masterLevel: r() < 0.8 ? 1 : 0.5,
       cues,
     });
@@ -225,6 +226,7 @@ describe('cue rebase', () => {
           releaseTimeSec: 1,
           wrap: true,
           backFromFirst: 'stay',
+          autoPlay: false,
           masterLevel: 1,
           cues: [look('a'), look('b')],
         },

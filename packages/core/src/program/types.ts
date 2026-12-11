@@ -112,6 +112,8 @@ export interface ProgramCuelist {
   backFromFirst: BackFromFirst;
   /** Initial master level; runtime level is set by `setCuelistMaster`. */
   masterLevel: number;
+  /** GO runs by itself each time a show has opened. */
+  autoPlay: boolean;
   cues: ProgramCue[];
 }
 

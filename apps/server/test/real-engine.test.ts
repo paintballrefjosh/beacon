@@ -244,6 +244,7 @@ describe('RealEngine', () => {
           releaseTimeSec: 0,
           wrap: false,
           backFromFirst: 'stay',
+          autoPlay: false,
           masterLevel: 1,
           cues: [
             {

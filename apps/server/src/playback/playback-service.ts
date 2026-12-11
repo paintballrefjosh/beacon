@@ -70,6 +70,8 @@ export class PlaybackService {
   /** Last published JSON per cuelist, to send only changes. */
   readonly #published = new Map<string, string>();
   #programVersion = 0;
+  /** The show whose auto-play cuelists have been started (see `#autoPlay`). */
+  #autoPlayShowId: string | null = null;
   #waiters = new Set<() => void>();
   #unsubscribers: (() => void)[] = [];
 
@@ -117,6 +119,7 @@ export class PlaybackService {
       }),
       this.#program.onLoaded((compiled) => {
         this.#restoreTempo(compiled);
+        this.#autoPlay(compiled);
         // Lists that no longer exist drop out; the new program's names/numbers go out.
         const ids = new Set(this.#program.current()?.program.cuelists.map((l) => l.id));
         for (const id of [...this.#states.keys()]) if (!ids.has(id)) this.#states.delete(id);
@@ -124,6 +127,24 @@ export class PlaybackService {
         this.#publish();
       }),
     );
+  }
+
+  /**
+   * Each time a show has opened (at start-up or when another show is opened), run GO on every
+   * cuelist set to auto play. Later recompiles of the same show do nothing, and a compile that
+   * failed does not count as opened.
+   */
+  #autoPlay(compiled: CompiledShow): void {
+    if (compiled.error !== null) return;
+    if (compiled.showId === null) {
+      this.#autoPlayShowId = null;
+      return;
+    }
+    if (compiled.showId === this.#autoPlayShowId) return;
+    this.#autoPlayShowId = compiled.showId;
+    for (const def of compiled.program.cuelists) {
+      if (def.autoPlay && def.cues.length > 0) this.#engine.go(def.id);
+    }
   }
 
   stop(): void {

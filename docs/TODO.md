@@ -15,14 +15,15 @@ Work through these in order. Items that don't touch the same code can run in par
 
 ## Up next
 
-- [ ] **Auto play cuelists on start-up.** An "Auto play" option per cuelist, set in that cuelist's
-      settings, and a list in the general settings that shows every cuelist set to auto play (and
-      can change them). When the app starts and the show has fully opened, each auto-play cuelist
-      runs GO on its own.
+_Nothing yet._
 
 ## Done, not released yet
 
-_Nothing yet._
+- [x] **Auto play cuelists** (§10.2): an "Auto play when a show opens" checkbox in each cuelist's
+      Settings, and an Auto play list in Settings > General that shows every cuelist of the open
+      show with the same switch (saved at once). When Beacon starts and the show has opened, or
+      when another show is opened, each auto-play cuelist that has cues runs GO by itself.
+      Recompiles of the same show, and cuelists made later, do not start anything.
 
 ## Released in 0.19
 

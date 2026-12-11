@@ -346,6 +346,7 @@ export function registerCueHandlers(registry: CommandRegistry<ServerContext>): v
       wrap: input.wrap,
       backFromFirst: input.backFromFirst,
       masterLevel: input.masterLevel,
+      autoPlay: input.autoPlay,
     });
     s.atomic(() => s.showWriter.put('cuelists', list, null));
     ctx.recorder.summary = `Created ${cuelistLabel(list)}`;

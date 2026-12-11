@@ -189,6 +189,7 @@ function list(
     wrap: true,
     backFromFirst: 'stay',
     masterLevel: 1,
+    autoPlay: false,
     cues: [
       look(`${id}1`, slots, include, random, fadeSeconds),
       look(`${id}2`, slots, include, random, fadeSeconds),

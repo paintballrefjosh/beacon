@@ -1423,8 +1423,10 @@
       "releaseTime": "Release time (s)",
       "master": "Master level (%)",
       "wrap": "Wrap: after the last cue, GO returns to the first",
+      "autoPlay": "Auto play when a show opens",
       "backFromFirst": "Back on the first cue"
     },
+    "autoPlayHint": "Runs GO on this cuelist by itself each time the show has opened (when Beacon starts, or when this show is opened).",
     "nameRequired": "A name is required.",
     "numberHint": "Leave empty to use the next free number.",
     "numberInvalid": "Use a whole number from 1 to 999999.",
@@ -2542,6 +2544,10 @@
       "startupMode": "Start the server",
       "startupOnOpen": "When Beacon is opened",
       "startupOnBoot": "When the computer starts",
+      "autoPlayTitle": "Auto play",
+      "autoPlayNote": "Cuelists that run GO by themselves each time the show has opened (when Beacon starts, or when a show is opened). Changes apply right away.",
+      "autoPlayNone": "This show has no cuelists yet.",
+      "autoPlayCues": "{{count}} cues",
       "error": {
         "backTime": {
           "required": "Enter a time.",

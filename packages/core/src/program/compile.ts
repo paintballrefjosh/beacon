@@ -284,6 +284,7 @@ export function compileProgram(input: CompileInput): CompileResult {
       backFromFirst:
         cuelist.backFromFirst === 'default' ? input.settings.backFromFirst : cuelist.backFromFirst,
       masterLevel: cuelist.masterLevel,
+      autoPlay: cuelist.autoPlay,
       cues: programCues,
     };
   });

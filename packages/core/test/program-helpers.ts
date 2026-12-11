@@ -172,6 +172,7 @@ export function cuelist(cues: Cue[], extra: Partial<Cuelist> = {}): Cuelist {
     wrap: false,
     backFromFirst: 'default',
     masterLevel: 1,
+    autoPlay: false,
     cues,
     ...extra,
   };

@@ -98,6 +98,7 @@ export function makeCuelist(
     wrap: false,
     backFromFirst: 'default',
     masterLevel: 1,
+    autoPlay: false,
     ...fields,
     cues: cues(id),
   };

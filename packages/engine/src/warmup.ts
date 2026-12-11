@@ -156,6 +156,7 @@ function buildProgram(universes: number, version: number): PlaybackProgram {
       wrap: true,
       backFromFirst: 'stay',
       masterLevel: 1,
+      autoPlay: false,
       cues: [
         look(`${id}1`, random, fadeSec, include),
         look(`${id}2`, random, fadeSec, include),

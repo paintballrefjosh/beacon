@@ -215,6 +215,8 @@ export const cuelistRecordSchema = z.object({
   /** What Back does on the first cue: follow the general setting, or this list's own choice. */
   backFromFirst: backFromFirstChoiceSchema.default('default'),
   masterLevel: normalizedSchema.default(1),
+  /** Run GO on this cuelist by itself each time a show has opened. */
+  autoPlay: z.boolean().default(false),
   /** The outside plan this cuelist was imported from (Planning Center), if any. */
   externalRef: cuelistExternalRefSchema.optional(),
   /** Timecode-triggered cues: source, rate, offset and follow mode (M8). Absent = off. */
