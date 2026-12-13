@@ -53,7 +53,11 @@ const emptyProgrammer = {
   programEffects: [],
 };
 
-function setup(role: 'admin' | 'operator' = 'admin', programmer: object = emptyProgrammer) {
+function setup(
+  role: 'admin' | 'operator' = 'admin',
+  programmer: object = emptyProgrammer,
+  groups: object[] = [],
+) {
   const client = fakeClient({
     me: () => Promise.resolve(makeMe(role)),
     request: (_method: string, path: string) =>
@@ -66,9 +70,11 @@ function setup(role: 'admin' | 'operator' = 'admin', programmer: object = emptyP
               ? [profile]
               : path === '/history'
                 ? { undo: [], redo: [] }
-                : path === '/room-objects'
-                  ? []
-                  : venuePlanSchema.parse({}),
+                : path === '/groups'
+                  ? groups
+                  : path === '/room-objects'
+                    ? []
+                    : venuePlanSchema.parse({}),
       ),
     command: vi.fn(() => Promise.resolve({})),
   });
@@ -79,6 +85,7 @@ function setup(role: 'admin' | 'operator' = 'admin', programmer: object = emptyP
     </Authed>,
     { client, socket: new FakeSocket() },
   );
+  return client;
 }
 
 describe('Plan2d panel: fixtures Live is holding', () => {
@@ -232,6 +239,36 @@ describe('Plan2d panel', () => {
     // Back to normal use: the palette goes away.
     fireEvent.click(toggle);
     expect(screen.queryByTestId('room-palette')).not.toBeInTheDocument();
+  });
+
+  it('shows a group dragged from the Groups panel, in Edit layout only', async () => {
+    const group = {
+      id: 'g1',
+      number: 1,
+      name: 'Front',
+      members: [{ kind: 'fixture', id: placed.id }],
+      fixtureIds: [placed.id],
+    };
+    const client = setup('admin', emptyProgrammer, [group]);
+    await screen.findByLabelText('2D plan of the stage');
+    const body = await screen.findByTestId('plan-body');
+    const dragged = {
+      types: ['application/x-beacon-group'],
+      getData: () => 'g1',
+      dropEffect: 'none',
+    };
+    const iconPlaces = () =>
+      (client.command as ReturnType<typeof vi.fn>).mock.calls.filter(
+        ([def]) => (def as { name: string }).name === 'group.iconPlace',
+      );
+    // Outside Edit layout nothing is taken.
+    fireEvent.drop(body, { dataTransfer: dragged });
+    expect(iconPlaces()).toHaveLength(0);
+    fireEvent.click(screen.getByTestId('plan-layout-toggle'));
+    await screen.findByTestId('room-palette');
+    fireEvent.drop(body, { dataTransfer: dragged });
+    await waitFor(() => expect(iconPlaces()).toHaveLength(1));
+    expect((iconPlaces()[0] as unknown[])[1]).toMatchObject({ groupId: 'g1' });
   });
 
   it('gives read-only roles no Edit layout', async () => {

@@ -46,7 +46,7 @@ import { isUnplaced } from '../lib/plan/glyph.js';
 import type { MoveEntry } from '../lib/plan/move-sender.js';
 import { applyMovesToFixtures, rigKeys } from '../lib/rig-cache.js';
 import { queryKeys } from '../lib/changes.js';
-import { groupFixtures } from '../lib/groups.js';
+import { GROUP_DRAG_TYPE, groupFixtures } from '../lib/groups.js';
 import type { PlanIconItem } from '../lib/plan/icons.js';
 import { stageArea } from '../lib/plan/framing.js';
 import { useEditTargetState } from '../state/edit-target.js';
@@ -746,7 +746,25 @@ function Plan2dPanel() {
       ) : null}
 
       <div
+        data-testid="plan-body"
         className={`${styles.body} ${previewing ? styles.bodyPreview : ''} ${layoutActive ? styles.bodyLayout : ''}`}
+        onDragOver={(event) => {
+          // A group dragged from the Groups panel is only taken in Edit layout.
+          if (!layoutActive || !event.dataTransfer.types.includes(GROUP_DRAG_TYPE)) return;
+          event.preventDefault();
+          event.dataTransfer.dropEffect = 'copy';
+        }}
+        onDrop={(event) => {
+          if (!layoutActive) return;
+          const id = event.dataTransfer.getData(GROUP_DRAG_TYPE);
+          const group = groupList.find((g) => g.id === id);
+          const handle = canvas.current;
+          const world = handle?.clientToWorld(event.clientX, event.clientY);
+          if (!group || !handle || !world) return;
+          event.preventDefault();
+          const point = handle.snapped(world, event.altKey);
+          groupIcons.place(group, undefined, point).catch(onIconError);
+        }}
       >
         <PlanCanvas
           ref={canvas}

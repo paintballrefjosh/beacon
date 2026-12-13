@@ -21,7 +21,13 @@ export function useGroupIcons() {
   const room = useRoomObjects();
 
   const place = useCallback(
-    async (group: Group, fixtureIds?: readonly string[]): Promise<Group | undefined> => {
+    async (
+      group: Group,
+      fixtureIds?: readonly string[],
+      at?: PlanPos,
+    ): Promise<Group | undefined> => {
+      // Dropped on the plan: exactly where it was let go.
+      if (at) return run(groupIconPlace, { groupId: group.id, x: at.x, y: at.y });
       const list = groups.data ?? [];
       const ids = new Set(fixtureIds ?? groupFixtures(group, list));
       const points: PlanPos[] = (fixtures.data ?? [])
@@ -31,8 +37,8 @@ export function useGroupIcons() {
         g.planIcon && g.id !== group.id ? [g.planIcon] : [],
       );
       const area = plan.data ? stageArea(room.data ?? [], plan.data) : { x: 0, y: 0 };
-      const at = suggestIconPosition(points, others, { x: area.x, y: area.y });
-      return run(groupIconPlace, { groupId: group.id, ...at });
+      const suggested = suggestIconPosition(points, others, { x: area.x, y: area.y });
+      return run(groupIconPlace, { groupId: group.id, ...suggested });
     },
     [run, groups.data, fixtures.data, plan.data, room.data],
   );

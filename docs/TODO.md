@@ -19,6 +19,9 @@ _Nothing yet._
 
 ## Done, not released yet
 
+- [x] **Drag a group onto the 2D plan** (§10.2): in Edit layout, drag a group tile from the Groups
+      panel onto the plan to show it there as an icon (click selects its fixtures; right-click has
+      Remove from plan). **Record group** is now **Create group**.
 - [x] **Nothing selected shows everything greyed out** (§10.2): Fixture Controls (intensity,
       color, position and beam controls), the Effects editor and the Presets tiles stay on screen
       but cannot be used. The "set on the selection" mark on a tab is now the label pulsing

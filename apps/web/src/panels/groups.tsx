@@ -7,7 +7,7 @@ import { useGroups } from '../api/program.js';
 import { useSelectionAssignments } from '../api/selection-assignments.js';
 import { useFixtures } from '../api/rig.js';
 import { useCan } from '../api/session.js';
-import { groupFixtures, nestedGroupCount } from '../lib/groups.js';
+import { GROUP_DRAG_TYPE, groupFixtures, nestedGroupCount } from '../lib/groups.js';
 import { useWatchChanges } from '../state/change-watch.js';
 import { fixtureSelection, useFixtureSelection } from '../state/selection.js';
 import { Button } from '../ui/button.js';
@@ -61,6 +61,12 @@ function GroupTile(props: TileProps) {
         aria-haspopup={canEdit ? 'menu' : undefined}
         data-number={group.number}
         title={t('groups.tapTitle')}
+        draggable
+        onDragStart={(event) => {
+          // Drop it on the 2D plan in Edit layout to show the group there (an icon).
+          event.dataTransfer.setData(GROUP_DRAG_TYPE, group.id);
+          event.dataTransfer.effectAllowed = 'copyMove';
+        }}
         onClick={props.onSelect}
         onContextMenu={(event) => {
           event.preventDefault();

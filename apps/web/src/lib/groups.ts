@@ -102,3 +102,6 @@ export function suggestIconPosition(
 }
 
 const round = (n: number): number => Math.round(n * 100) / 100;
+
+/** The drag data type of a group tile dragged from the Groups panel onto the 2D plan. */
+export const GROUP_DRAG_TYPE = 'application/x-beacon-group';
