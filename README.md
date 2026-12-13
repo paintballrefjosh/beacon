@@ -10,6 +10,24 @@ rules are in [docs/CONVENTIONS.md](docs/CONVENTIONS.md).
 
 ## Quick start
 
+### Windows (the normal way)
+
+1. Get `beacon-<version>-win-x64.zip` (build it with `pnpm package:win`, see
+   [packaging/README.md](packaging/README.md)), right-click it, **Properties**, tick **Unblock** if
+   shown, then **Extract All...**.
+2. Double-click **Install Beacon.cmd**. It installs for your user only (no administrator
+   rights), adds Start menu and desktop shortcuts and offers to start Beacon. Running it from a
+   newer zip upgrades in place and keeps your data.
+3. Start **Beacon**. A lighthouse tray icon appears and your browser opens
+   <http://127.0.0.1:8080>. The first time, Beacon asks you to create the first Admin (name and
+   PIN or password); that page only works from the same PC.
+
+Node.js, the database drivers and the web UI are all inside the package, so you install nothing
+else. Details, the tray menu, data locations and troubleshooting:
+[docs/INSTALL-WINDOWS.md](docs/INSTALL-WINDOWS.md). Use Chrome or Edge.
+
+### From source (development, Linux, macOS)
+
 Requirements: Node.js 24 (see `.nvmrc`) and pnpm 12 (via corepack).
 
 ```sh
@@ -30,7 +48,12 @@ node apps/server/dist/main.js
 
 The server listens on `http://127.0.0.1:8080` (localhost only by default) and keeps its data in
 a per-OS directory (see [apps/server/README.md](apps/server/README.md); override with
-`BEACON_DATA_DIR`).
+`BEACON_DATA_DIR`). `pnpm build` also builds the web UI, which the server serves itself, so
+that address is the app.
+
+### Try the API
+
+Everything the UI does goes through the command API, so you can drive it from a script.
 
 1. Open <http://127.0.0.1:8080/api/docs> for the interactive API reference. The raw OpenAPI
    document is at `/api/v1/openapi.json`.
@@ -71,7 +94,8 @@ a per-OS directory (see [apps/server/README.md](apps/server/README.md); override
 
 The browser UI (`apps/web`, `@beacon/web`) is a React 19 + Vite app. It talks to the server
 through the typed `@beacon/client` package and has a dockable, pop-out-able panel workspace
-(shows, output monitor, output settings, channel test, and a 3D visualizer placeholder).
+(cuelists and playback, fixture controls, effects, presets, groups, the 2D plan, patch, output
+settings, the 3D visualizer and more).
 
 **Production / one process.** After `pnpm build` the server serves `apps/web/dist` itself on the
 same origin as the API, so `http://127.0.0.1:8080/` is the app (client-side routes fall back to
@@ -100,30 +124,29 @@ pnpm build && pnpm --filter @beacon/web e2e
 ```
 
 It starts a throwaway server (temp data directory, no network output) serving the built UI,
-signs in, opens the 3D placeholder panel and creates a show. Set `E2E_SHOTS=<dir>` to also save
+signs in and creates a show. Set `E2E_SHOTS=<dir>` to also save
 screenshots.
 
 ## Status
 
-Early development. **Milestone 1 ("Server core")** is implemented:
+Beacon is in active development; test releases are numbered (see
+[docs/TODO.md](docs/TODO.md) for what shipped in each and what is queued). Beyond the server
+core (REST + WebSocket + OpenAPI, sACN and Art-Net output, users and roles), it has:
 
-- `packages/core` (`@beacon/core`): domain model (zod schemas), permissions, errors, the command
-  registry framework, command definitions, the WebSocket protocol and the output configuration
-  schema (with the fresh-install default).
-- `packages/protocols` (`@beacon/protocols`): sACN (E1.31) and Art-Net 4 encoders, decoders,
-  transports, Art-Net discovery and network interface listing.
-- `packages/engine` (`@beacon/engine`): the engine worker thread (frame loop, shared-memory
-  universe buffers, merge pipeline, watchdog, pluggable output sinks) and an optional synthetic
-  benchmark workload.
-- `apps/server` (`@beacon/server`): Fastify REST + WebSocket server, OpenAPI document and docs,
-  SQLite persistence (venues, shows, snapshots, settings, audit), users, roles and API tokens,
-  and the real engine wired to sACN and Art-Net output.
-- `bench` (`@beacon/bench`): engine benchmark at 16/64/256/512 universes with real sACN output
-  (`pnpm bench`, see [bench/README.md](bench/README.md)).
+- Fixtures and patching (Open Fixture Library bundle, profile editor, MVR import),
+  groups, presets and the 2D plan with an Edit layout mode.
+- Fixture Controls, cuelists and cues with tracking, playback and Service/Operator modes, Show
+  Lock, undo/redo, effects and FX presets.
+- Control surfaces (`packages/surfaces`: MIDI, OSC, MSC, MTC), a Companion module
+  (`integrations/companion-module`) and an MCP server (`packages/mcp`) for AI clients.
+- A Windows package with tray app and per-user installer (`packaging/`).
 
-Not yet there: fixtures and patching (M2), fixture controls, cuelists and playback (M3), the full web
-UI (M2 ships the workspace shell), MCP server, effects, hardware surfaces, Enttec USB output and RDM. Until fixtures exist,
-`output.setChannelTest` is the way to drive raw DMX channels.
+Not finished yet: the first-run wizard, the tablet/phone remote page, the limits and compliance
+guardrails, macOS packaging and Windows code signing. The specification
+([docs/SPEC.md](docs/SPEC.md) section 16) lists the milestones.
+
+Repository layout: `apps/server`, `apps/web`, `packages/{core,protocols,engine,fixtures,client,mcp,surfaces}`,
+`integrations/companion-module`, `bench`, `packaging`, `docs`.
 
 ## Development
 
