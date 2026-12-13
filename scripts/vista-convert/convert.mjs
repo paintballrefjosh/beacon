@@ -5,6 +5,8 @@ import { basename, dirname, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { connect } from './beacon.mjs';
 import { layOut } from './layout.mjs';
+import { buildProgram } from './program.mjs';
+import { readCuelists, readPresetNames } from './vista-cues.mjs';
 import { readPatch, readShow } from './vista.mjs';
 
 const { values: args } = parseArgs({
@@ -51,6 +53,15 @@ for (const group of groups) {
   const note = group.dropped.length > 0 ? ` (left out ${group.dropped.join(', ')})` : '';
   console.log(`Group "${group.name}": ${group.members.length} fixtures${note}`);
 }
+// Cuelists: all that have cues, or just the ones the config names.
+const wanted = readCuelists(show.data, show.fixtures).filter(
+  (list) => list.cues.length > 0 && (!config.cuelists || config.cuelists.includes(list.name)),
+);
+for (const list of wanted) {
+  const effects = list.cues.filter((cue) => cue.effects.length > 0).length;
+  console.log(`Cuelist "${list.name}": ${list.cues.length} cues, ${effects} with effects`);
+}
+
 if (!args.apply) {
   console.log('\nDry run: nothing was sent to Beacon. Add --apply to create the venue and show.');
   process.exit(0);
@@ -118,6 +129,16 @@ for (const row of patch) {
   ids.set(row.number, result.fixtures[0].id);
 }
 
+const modes = new Map(patch.map((row) => [row.number, types.get(row.type).mode]));
+
+const program = buildProgram({
+  cuelists: wanted,
+  presetNames: readPresetNames(show.data),
+  modes,
+  cueNumbers: config.cueNumbers,
+  effectSwing: config.effectSwing,
+});
+
 await beacon.command('venue.setPlan', { widthM, depthM });
 for (const group of groups) {
   if (group.members.length === 0) continue;
@@ -126,6 +147,59 @@ for (const group of groups) {
     fixtureIds: group.members.map((number) => ids.get(number)),
   });
 }
+
+const presetIds = new Map();
+for (const preset of program.presets) {
+  const byFixture = {};
+  for (const [key, value] of preset.values) {
+    const [number, attribute] = key.split(' ');
+    (byFixture[ids.get(Number(number))] ??= {})[attribute] = { kind: 'raw', value };
+  }
+  const result = await beacon.command('preset.record', {
+    category: preset.category,
+    scope: 'show',
+    name: preset.name,
+    values: { byFixture },
+  });
+  presetIds.set(preset.id, result.preset.id);
+}
+
+let cues = 0;
+for (const list of program.cuelists) {
+  const cuelist = await beacon.command('cuelist.create', { name: list.name });
+  for (const cue of list.cues) {
+    const values = {};
+    for (const { fixture, attribute, value, preset } of cue.values) {
+      (values[ids.get(fixture)] ??= {})[attribute] = preset
+        ? { kind: 'preset', presetId: presetIds.get(preset) }
+        : { kind: 'raw', value };
+    }
+    await beacon.command('cue.create', {
+      cuelistId: cuelist.id,
+      number: cue.number,
+      name: cue.name,
+      mode: 'blocked',
+      values,
+      effects: cue.effects.map((effect) => ({
+        ...effect,
+        targets: { fixtureIds: effect.targets.fixtureIds.map((number) => ids.get(number)) },
+      })),
+      timing: { fadeSec: cue.fadeSec },
+      trigger: cue.followSec === null ? { kind: 'go' } : { kind: 'follow', waitSec: cue.followSec },
+    });
+    cues++;
+  }
+}
+
+console.log(`Presets: ${presetIds.size}; cuelists: ${program.cuelists.length}; cues: ${cues}`);
+for (const [effect, times] of program.skippedEffects) {
+  console.log(`Effect left out ${times}x: ${effect}`);
+}
+const codes = [...program.skippedValues].sort((a, b) => b[1] - a[1]);
+console.log(
+  `Values left out (settings this converter does not know): ` +
+    `${codes.reduce((sum, [, n]) => sum + n, 0)}`,
+);
 
 console.log(
   `\nCreated venue "${config.venueName}" and show "${config.showName}": ` +

@@ -9,14 +9,14 @@ import { inflateSync } from 'node:zlib';
 
 const NULL_STRING = 0xffffffff;
 
-function encodeString(text) {
+export function encodeString(text) {
   const body = Buffer.from(text, 'utf16le').swap16();
   const length = Buffer.alloc(4);
   length.writeUInt32BE(body.length);
   return Buffer.concat([length, body]);
 }
 
-function readString(data, offset) {
+export function readString(data, offset) {
   const length = data.readUInt32BE(offset);
   if (length === NULL_STRING) return { text: null, end: offset + 4 };
   const end = offset + 4 + length;
@@ -49,7 +49,7 @@ export function unpack(file) {
 }
 
 /** Map of Vista's internal 4-byte fixture id (as hex) to the user's fixture number. */
-function readFixtures(data) {
+export function readFixtures(data) {
   const fixtures = new Map();
   for (const at of occurrences(data, encodeString('Fixture'))) {
     const id = data.toString('hex', at, at + 4);
@@ -104,6 +104,8 @@ export function readShow(file) {
   const data = unpack(file);
   const fixtures = readFixtures(data);
   return {
+    data,
+    fixtures,
     fixtureNumbers: [...fixtures.values()],
     positions: readPositions(data, fixtures),
     groups: readStaticGroups(data, fixtures),
