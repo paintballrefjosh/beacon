@@ -128,6 +128,27 @@ describe('Programmer panel: selection and sections', () => {
     expect(screen.getByRole('region', { name: 'Beam' })).toBeInTheDocument();
   });
 
+  it('marks the Fixture Controls tab when a selected fixture holds a value', async () => {
+    const rig = setup();
+    const TabMark = programmerPanel.tabMark;
+    if (!TabMark) throw new Error('Fixture Controls has no tab mark');
+    rig.program.programmer.values = {
+      [rig.par1.id]: { Dimmer: { kind: 'raw', value: 0.5 } },
+    } as never;
+    renderProgram(
+      <TabMark>
+        <span>Fixture Controls</span>
+      </TabMark>,
+      { program: rig.program },
+    );
+    const label = (await screen.findByText('Fixture Controls')).parentElement;
+    expect(label).not.toHaveAttribute('data-set');
+    act(() => fixtureSelection.set([rig.par2.id]));
+    expect(label).not.toHaveAttribute('data-set');
+    act(() => fixtureSelection.set([rig.par1.id]));
+    await waitFor(() => expect(label).toHaveAttribute('data-set', 'true'));
+  });
+
   it('shows only the sections the selected profiles have', async () => {
     const rig = setup();
     fixtureSelection.set([rig.par1.id, rig.par2.id]);

@@ -9,10 +9,12 @@ import { useLiveRelease } from '../api/live-holds.js';
 import { useProgrammer } from '../api/programmer.js';
 import { profileMap, useFixtures, useProfiles } from '../api/rig-queries.js';
 import { useCan } from '../api/session.js';
-import { deriveLayout, placeholderLayout } from '../lib/programmer-model.js';
+import { deriveLayout, placeholderLayout, programmedAttributes } from '../lib/programmer-model.js';
 import { useOptimisticValue } from '../lib/use-live-value.js';
 import { useFixtureSelection } from '../state/selection.js';
+import { useSelectionAssignments } from '../api/selection-assignments.js';
 import { Button } from '../ui/button.js';
+import { SetMark } from '../ui/set-mark.js';
 import { SlidersIcon } from '../ui/icons.js';
 import panel from '../ui/panel.module.css';
 import { AttributeRows } from './programmer/attributes.js';
@@ -26,6 +28,7 @@ import type { SectionProps } from './programmer/section.js';
 import styles from './programmer.module.css';
 import { FanDialog } from './fan-dialog.js';
 import { definePanel } from './panel-definition.js';
+import type { ReactNode } from 'react';
 
 const NAMES_SHOWN = 4;
 
@@ -263,4 +266,19 @@ export const programmerPanel = definePanel({
   component: ProgrammerPanel,
   permission: 'program.edit',
   singleton: true,
+  tabMark: ProgrammerTabMark,
 });
+
+/**
+ * The Fixture Controls tab marks when the edit target holds a value for a selected fixture, or an
+ * effect plays on one (SPEC §10.2), like the pools' tabs.
+ */
+function ProgrammerTabMark(props: { children: ReactNode }) {
+  const selection = useFixtureSelection();
+  const target = useEditTarget();
+  const assignments = useSelectionAssignments();
+  const set =
+    selection.length > 0 &&
+    (programmedAttributes(target.values, selection).size > 0 || assignments.effectIds.size > 0);
+  return <SetMark on={set}>{props.children}</SetMark>;
+}
