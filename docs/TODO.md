@@ -28,6 +28,10 @@ _Nothing yet._
 - [x] **Change your own PIN or password** (user menu), without an Admin.
 - [x] **API documentation works without internet**: the viewer comes with the web app.
 - [x] **The phone remote survives an error in one tab** instead of going blank.
+- [x] **Setup guide** (the first-run wizard): after the first Admin is created, Beacon asks for a venue
+      and show (or a show file) and how the lights are connected, patches lights from the library,
+      flashes each one to check it, then asks about network access and a first Operator. Also in the
+      Help menu.
 - [x] **CI** on GitHub: format, lint, types, build and tests on every push.
 - [x] **Fixture and MVR files cannot exhaust the server's memory**: a description that unpacks to more
       than 16 MB is refused (a 200 KB GDTF could crash Beacon).
@@ -378,8 +382,6 @@ All Faster programming items are done (see "Done, not released yet").
 
 ## Setup and confidence
 
-- [ ] **First-run wizard**: choose the output (USB, Art-Net or sACN), patch from the library, then a
-      "flash each fixture" test
 - [ ] **Tablet and phone remote page**: big touch targets for GO and a few presets
 
 ## Guardrails and compliance (design approved: docs/design/limits.md)

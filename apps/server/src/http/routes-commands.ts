@@ -26,7 +26,7 @@ const page = (script: string): string => `<!doctype html>
   </head>
   <body>
     <script id="api-reference" data-url="${API_PREFIX}/openapi.json"
-      data-configuration='{"withDefaultFonts":false,"telemetry":false}'></script>
+      data-configuration='{"withDefaultFonts":false,"telemetry":false,"showDeveloperTools":"never","agent":{"disabled":true},"hideClientButton":true}'></script>
     <script src="${script}"></script>
   </body>
 </html>

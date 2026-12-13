@@ -32,6 +32,7 @@ export type MenuActionId =
   | 'newCuelist'
   | 'openCuelist'
   | 'phoneRemote'
+  | 'setupGuide'
   | 'shortcuts'
   | 'apiDocs'
   | 'about';
@@ -88,6 +89,17 @@ function tidy(entries: MenuEntry[]): MenuEntry[] {
   }
   while (out.at(-1)?.kind === 'separator') out.pop();
   return out;
+}
+
+/** Every step of the setup guide is for someone who manages the whole installation. */
+export function canSetUp(can: MenuContext['can']): boolean {
+  return (
+    can('show.manage') &&
+    can('show.open') &&
+    can('output.configure') &&
+    can('system.settings') &&
+    can('users.manage')
+  );
 }
 
 /**
@@ -178,6 +190,7 @@ export function buildMenus({ can, layoutLocked, showOpen = true }: MenuContext):
       id: 'help',
       labelKey: 'menuBar.help',
       entries: [
+        ...(layoutLocked ? [] : action('setupGuide', 'setupGuide.open', PlayIcon, canSetUp(can))),
         {
           kind: 'action',
           id: 'shortcuts',

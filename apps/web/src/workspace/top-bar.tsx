@@ -30,7 +30,9 @@ import { useOpenSettings } from '../settings/settings-host.js';
 import { AboutDialog } from './about-dialog.js';
 import { MenuBar } from './menu-bar.js';
 import { rememberMenuTrigger } from './menu-focus.js';
-import { buildMenus } from './menu-model.js';
+import { buildMenus, canSetUp } from './menu-model.js';
+import { SetupGuide } from './setup-guide.js';
+import { setupGuideState } from './setup-guide-state.js';
 import { ChangeCredentialDialog } from './change-credential-dialog.js';
 import { FileMenuDialogs, downloadShow } from './file-menu.js';
 import type { FileDialog } from './file-menu.js';
@@ -395,6 +397,7 @@ export function TopBar(props: TopBarProps) {
   const languages = availableLanguages();
   const locked = props.layoutLocked === true || props.layoutReady === false;
   const [connectOpen, setConnectOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(() => canSetUp(can) && setupGuideState.isPending());
   const [credentialOpen, setCredentialOpen] = useState(false);
   const [remoteOpen, setRemoteOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
@@ -445,6 +448,7 @@ export function TopBar(props: TopBarProps) {
             ) {
               setFileDialog(action);
             } else if (action === 'phoneRemote') setRemoteOpen(true);
+            else if (action === 'setupGuide') setGuideOpen(true);
             else if (action === 'shortcuts') props.onOpenShortcuts();
             else if (action === 'about') setAboutOpen(true);
             else {
@@ -680,6 +684,13 @@ export function TopBar(props: TopBarProps) {
         </MenuButton>
       </div>
       <ChangeCredentialDialog open={credentialOpen} onOpenChange={setCredentialOpen} />
+      <SetupGuide
+        open={guideOpen}
+        onClose={() => {
+          setupGuideState.clear();
+          setGuideOpen(false);
+        }}
+      />
       <ConnectAiDialog open={connectOpen} onOpenChange={setConnectOpen} />
       <PhoneRemoteDialog open={remoteOpen} onOpenChange={setRemoteOpen} />
       <AboutDialog open={aboutOpen} onOpenChange={setAboutOpen} />

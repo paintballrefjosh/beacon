@@ -1283,6 +1283,11 @@ when; the change is pushed as `settings` events (`showLock`, `showLockedBy`).
   (panels, dialogs and menus), from 50 % to 200 % in browser-like steps. Clicking the percentage goes
   back to 100 %. The zoom is remembered in this browser. Pop-out windows use the browser's own zoom.
 - **Keyboard:** configurable shortcuts (GO = Space by default in Operator mode, Pause / resume = P).
+- **Setup guide:** opens once after the first Admin is created, and from Help for anyone who manages
+  shows, outputs, settings and users. Its steps are a venue and show (or a show file to import), how
+  the lights are connected, adding lights from the library, a test that flashes each patched light
+  with Highlight, network access and a first Operator. Every step can be skipped and is applied when
+  its Next button is pressed; nothing flashes until the person starts the test.
 - **Menu bar and Settings window:** screens that are used rarely and never beside other panels
   are not panels. A desktop-style **menu bar** at the left of the top bar (see §10.4) opens them
   in a modal **Settings window**. Panels are for what a person keeps on screen while working. The menu

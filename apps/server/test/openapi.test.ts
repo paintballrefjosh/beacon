@@ -235,7 +235,7 @@ describe('OpenAPI document', () => {
   });
 
   it('serves interactive docs at /api/docs', async () => {
-    const server = await makeServer();
+    const server = await makeServer({ web: false });
     const res = await api<string>(server, 'GET', '/api/docs');
     expect(res.status).toBe(200);
     expect(String(res.headers['content-type'])).toContain('text/html');
