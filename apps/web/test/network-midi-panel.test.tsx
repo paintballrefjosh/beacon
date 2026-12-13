@@ -9,7 +9,7 @@ const Screen = networkMidiSection.component;
 const ports = (networkMidi: Record<string, unknown>) => ({
   midi: { available: true, inputs: ['Network: ProPresenter'], outputs: [] },
   osc: { available: true, addresses: ['192.168.1.20'] },
-  networkMidi,
+  networkMidi: { waiting: [], ...networkMidi },
 });
 
 describe('Setup > Network MIDI', () => {
@@ -108,5 +108,26 @@ describe('Setup > Network MIDI', () => {
       'not listening on port 5004',
     );
     expect(screen.getByTestId('network-midi-error')).toHaveTextContent('EADDRINUSE');
+  });
+
+  it('lets an Admin allow a computer that is waiting', async () => {
+    const fake = new FakeM7();
+    fake.ports = ports({
+      enabled: true,
+      listening: true,
+      port: 5004,
+      name: 'Beacon',
+      peers: [],
+      waiting: [{ name: 'ProPresenter', address: '192.168.1.30' }],
+    });
+    renderM7(<Screen />, { fake });
+    const allow = await screen.findByRole('button', {
+      name: 'Allow ProPresenter at 192.168.1.30',
+    });
+    await userEvent.setup().click(allow);
+    await waitFor(() => expect(fake.callsOf('settings.update')).toHaveLength(1));
+    expect(fake.callsOf('settings.update')[0]?.input).toEqual({
+      'midi.network.allowed': [{ name: 'ProPresenter', address: '192.168.1.30' }],
+    });
   });
 });

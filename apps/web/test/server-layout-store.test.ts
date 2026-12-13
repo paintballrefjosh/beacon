@@ -624,18 +624,18 @@ describe('shared layouts', () => {
     const api = new FakeLayoutApi();
     const store = new ServerLayoutStore({ client: api, computerId: 'booth' });
     await store.load('u');
-    const created = await store.createShared!('Booth', { ...doc('a'), sharedId: 'ignored' });
+    const created = await store.createShared('Booth', { ...doc('a'), sharedId: 'ignored' });
     // What is stored never names another shared layout.
     expect(api.layouts.find((l) => l.id === created.id)?.payload).not.toHaveProperty('sharedId');
-    expect((await store.listShared!()).map((s) => s.name)).toEqual(['Booth']);
-    await store.updateShared!(created.id, doc('b'));
-    await store.renameShared!(created.id, 'Booth 2');
-    const [only] = await store.listShared!();
+    expect((await store.listShared()).map((s) => s.name)).toEqual(['Booth']);
+    await store.updateShared(created.id, doc('b'));
+    await store.renameShared(created.id, 'Booth 2');
+    const [only] = await store.listShared();
     expect(only?.name).toBe('Booth 2');
     expect(only?.document.pages.custom?.dockview).toMatchObject({ grid: { label: 'b' } });
-    await expect(store.createShared!('booth 2', doc('c'))).rejects.toThrow();
-    await store.deleteShared!(created.id);
-    expect(await store.listShared!()).toEqual([]);
+    await expect(store.createShared('booth 2', doc('c'))).rejects.toThrow();
+    await store.deleteShared(created.id);
+    expect(await store.listShared()).toEqual([]);
     store.dispose();
   });
 
@@ -644,7 +644,7 @@ describe('shared layouts', () => {
     const store = new ServerLayoutStore({ client: api });
     await store.load('u');
     store.setLocked(true);
-    await expect(store.createShared!('X', doc('a'))).rejects.toThrow();
+    await expect(store.createShared('X', doc('a'))).rejects.toThrow();
     expect(api.createSharedLayout).not.toHaveBeenCalled();
   });
 });

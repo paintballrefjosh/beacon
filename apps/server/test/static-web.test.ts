@@ -1,5 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { brotliCompressSync, brotliDecompressSync } from 'node:zlib';
 import { afterEach, describe, expect, it } from 'vitest';
 import { resolveWebDir } from '../src/http/static-web.js';
 import { api, disposeAll, makeServer, makeTempDir } from './helpers.js';
@@ -37,6 +38,35 @@ describe('static web UI', () => {
     const route = await api<string>(server, 'GET', '/workspace/shows?x=1');
     expect(route.status).toBe(200);
     expect(route.body).toContain('Beacon test app');
+  });
+
+  it('sends the precompressed copy to browsers that accept it', async () => {
+    const web = makeWebDir();
+    writeFileSync(
+      join(web, 'assets', 'app-abc123.js.br'),
+      brotliCompressSync('console.log("hi");'),
+    );
+    writeFileSync(join(web, 'index.html.br'), brotliCompressSync('<title>small</title>'));
+    const server = await makeServer({ web });
+    const get = (url: string, encoding?: string) =>
+      server.app.inject({ url, headers: encoding ? { 'accept-encoding': encoding } : {} });
+
+    const small = await get('/assets/app-abc123.js', 'gzip, br');
+    expect(small.headers['content-encoding']).toBe('br');
+    expect(String(small.headers['content-type'])).toContain('javascript');
+    expect(String(small.headers['cache-control'])).toContain('immutable');
+    expect(String(small.headers['vary'])).toContain('accept-encoding');
+    expect(brotliDecompressSync(small.rawPayload).toString()).toContain('console.log');
+
+    for (const url of ['/', '/workspace/shows']) {
+      const page = await get(url, 'br');
+      expect(page.headers['content-encoding']).toBe('br');
+      expect(String(page.headers['content-type'])).toContain('text/html');
+      expect(page.headers['cache-control']).toBe('no-cache');
+    }
+    const plain = await get('/assets/app-abc123.js');
+    expect(plain.headers['content-encoding']).toBeUndefined();
+    expect(plain.body).toContain('console.log');
   });
 
   it('leaves the API alone and keeps real 404s for API paths and missing files', async () => {

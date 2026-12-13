@@ -11,7 +11,7 @@ import type { XmlNode } from '../xml.js';
 // structure; turning it into Beacon fixtures happens in the server.
 
 /** Largest `GeneralSceneDescription.xml` read (bytes). */
-export const MAX_MVR_DESCRIPTION_BYTES = 64 * 1024 * 1024;
+export const MAX_MVR_DESCRIPTION_BYTES = 16 * 1024 * 1024;
 /** Largest single embedded file read with {@link MvrDocument.read} (bytes). */
 export const MAX_MVR_ENTRY_BYTES = 64 * 1024 * 1024;
 
@@ -155,8 +155,16 @@ export function parseMvr(zip: Uint8Array): MvrDocument {
   const read = (name: string): Uint8Array | undefined => {
     const entry = files.find((f) => f.name === name);
     if (!entry || entry.size > MAX_MVR_ENTRY_BYTES) return undefined;
+    // An archive can list the same name many times: only the entry checked above is unpacked.
+    let taken = false;
     try {
-      return unzipSync(zip, { filter: (f) => f.name === name })[name];
+      return unzipSync(zip, {
+        filter: (f) => {
+          if (taken || f.name !== name) return false;
+          taken = true;
+          return true;
+        },
+      })[name];
     } catch {
       return undefined;
     }

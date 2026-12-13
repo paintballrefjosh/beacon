@@ -1,6 +1,7 @@
-import { writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { crc32 } from 'node:zlib';
+import type { Show, Venue } from '@beacon/core';
 import Database from 'better-sqlite3';
 import { afterEach, describe, expect, it } from 'vitest';
 import { zip } from '../src/catalog/show-export.js';
@@ -14,6 +15,7 @@ import {
   makeTempDir,
   v1,
 } from './helpers.js';
+import type { TestServer } from './helpers.js';
 
 afterEach(disposeAll);
 
@@ -88,5 +90,112 @@ describe('show export', () => {
       cookie: operator.cookie,
     });
     expect(res.status).toBe(403);
+  });
+});
+
+describe('show import', () => {
+  type Imported = { show: Show; venue: Venue; venueImported: boolean };
+  const post = async (server: TestServer, cookie: string, body: Buffer, query = '') => {
+    const res = await server.app.inject({
+      method: 'POST',
+      url: v1(`/shows/import${query}`),
+      headers: { cookie, 'content-type': 'application/x-beaconshow' },
+      payload: body,
+    });
+    return { status: res.statusCode, body: res.json<Imported & { error?: { message: string } }>() };
+  };
+  const exported = async (server: TestServer, cookie: string, showId: string) =>
+    (await server.app.inject({ url: v1(`/shows/${showId}/export`), headers: { cookie } }))
+      .rawPayload;
+  const setup = async () => {
+    const server = await makeServer();
+    const { cookie } = await createUserAndLogin(server, 'admin');
+    const venue = await createVenue(server, cookie);
+    const show = await createShow(server, cookie, venue.id, 'Easter');
+    return { server, cookie, venue, show };
+  };
+  /** Change a database of an export and pack it again. */
+  const tampered = (file: Buffer, name: string, sql: string): Buffer => {
+    const path = join(makeTempDir(), 'db.sqlite');
+    const entries = unzip(file);
+    writeFileSync(path, entries.get(name) ?? Buffer.alloc(0));
+    const db = new Database(path);
+    db.pragma('journal_mode = DELETE');
+    db.exec(sql);
+    db.close();
+    entries.set(name, readFileSync(path));
+    return zip([...entries].map(([entry, data]) => ({ name: entry, data })));
+  };
+
+  it('brings a show and its venue to another computer', async () => {
+    const from = await setup();
+    const { catalog } = from.server.services;
+    const venueDb = catalog.venues.handle(from.venue.id);
+    venueDb
+      .prepare('INSERT OR REPLACE INTO plan (id, data) VALUES (?, ?)')
+      .run(from.venue.id, JSON.stringify({ id: from.venue.id, widthM: 33 }));
+    const file = await exported(from.server, from.cookie, from.show.id);
+
+    const to = await makeServer();
+    const admin = await createUserAndLogin(to, 'admin');
+    const res = await post(to, admin.cookie, file);
+    expect(res.status).toBe(201);
+    expect(res.body).toMatchObject({ show: { name: 'Easter' }, venueImported: true });
+    expect(res.body.show.id).not.toBe(from.show.id);
+    expect(res.body.show.venueId).toBe(res.body.venue.id);
+    expect(res.body.venue.plan).toEqual(catalog.venues.require(from.venue.id).plan);
+
+    const tables = ['cuelists', 'cues', 'presets'];
+    for (const table of tables) {
+      const all = `SELECT * FROM ${table} ORDER BY id`;
+      expect(to.services.catalog.shows.handle(res.body.show.id).prepare(all).all()).toEqual(
+        catalog.shows.handle(from.show.id).prepare(all).all(),
+      );
+    }
+    const opened = await api(to, 'POST', v1(`/shows/${res.body.show.id}/open`), {
+      cookie: admin.cookie,
+    });
+    expect(opened.status).toBe(200);
+    expect(to.services.system.audit.query({ command: 'show.import' })[0]?.ok).toBe(true);
+  });
+
+  it('adds a copy next to the original, or uses the venue that is already here', async () => {
+    const { server, cookie, show, venue } = await setup();
+    const file = await exported(server, cookie, show.id);
+    const copy = await post(server, cookie, file);
+    expect(copy.body.show.name).toBe('Easter (imported)');
+    expect(copy.body.venue.name).toBe(`${venue.name} (imported)`);
+    const again = await post(server, cookie, file, '?venue=existing');
+    expect(again.body.show).toMatchObject({ name: 'Easter (imported 2)', venueId: venue.id });
+    expect(again.body.venueImported).toBe(false);
+    expect(server.services.catalog.venues.list()).toHaveLength(2);
+
+    const other = await makeServer();
+    const admin = await createUserAndLogin(other, 'admin');
+    expect((await post(other, admin.cookie, file, '?venue=existing')).status).toBe(409);
+    expect(other.services.catalog.shows.list()).toHaveLength(0);
+  });
+
+  it('refuses files that are not a usable export and leaves nothing behind', async () => {
+    const { server, cookie, show } = await setup();
+    const file = await exported(server, cookie, show.id);
+    const trigger = 'CREATE TRIGGER evil AFTER INSERT ON cues BEGIN DELETE FROM cuelists; END;';
+    const bad: [string, Buffer, RegExp][] = [
+      ['not a zip', Buffer.from('hello'), /not a Beacon show file/],
+      ['another zip', zip([{ name: 'a.txt', data: Buffer.from('x') }]), /not a Beacon show/],
+      ['a trigger', tampered(file, 'show.sqlite', trigger), /not a Beacon show/],
+      ['a bad id', tampered(file, 'venue.sqlite', "UPDATE venue SET id='../x'"), /not a Beacon/],
+      ['a newer schema', tampered(file, 'show.sqlite', 'PRAGMA user_version = 999'), /newer/],
+    ];
+    for (const [what, body, message] of bad) {
+      const res = await post(server, cookie, body);
+      expect(res.status, what).toBe(400);
+      expect(res.body.error?.message, what).toMatch(message);
+    }
+    expect(server.services.catalog.shows.list()).toHaveLength(1);
+    expect(server.services.catalog.venues.list()).toHaveLength(1);
+
+    const operator = await createUserAndLogin(server, 'operator', 'op');
+    expect((await post(server, operator.cookie, file)).status).toBe(403);
   });
 });

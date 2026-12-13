@@ -1,7 +1,8 @@
 import type { Fixture } from '@beacon/core';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { RemoteBoundary } from '../src/remote/remote-boundary.js';
 import { RemoteShell } from '../src/remote/remote-shell.js';
 import { PhoneRemoteDialog } from '../src/workspace/phone-remote-dialog.js';
 import { QrCode } from '../src/ui/qr-code.js';
@@ -42,6 +43,28 @@ async function typeNumber(user: ReturnType<typeof userEvent.setup>, digits: stri
   for (const digit of digits) await user.click(screen.getByRole('button', { name: digit }));
   await user.click(screen.getByRole('button', { name: 'Select fixture' }));
 }
+
+describe('Remote: a crash', () => {
+  it('shows a way back instead of a blank page', async () => {
+    const user = userEvent.setup();
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    let broken = true;
+    const Part = () => {
+      if (broken) throw new Error('boom');
+      return <p>Working</p>;
+    };
+    render(
+      <RemoteBoundary message="Something went wrong" retry="Try again">
+        <Part />
+      </RemoteBoundary>,
+    );
+    expect(screen.getByTestId('remote-crashed')).toHaveTextContent('Something went wrong');
+    broken = false;
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(screen.getByText('Working')).toBeInTheDocument();
+    logged.mockRestore();
+  });
+});
 
 describe('Remote: fixture picker', () => {
   it('picks a fixture by number on the keypad (selection.set)', async () => {

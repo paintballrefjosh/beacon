@@ -2,6 +2,7 @@ import { fixtureProfileSchema } from '@beacon/core';
 import type { ChannelDef, FixtureMode } from '@beacon/core';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
+import { MAX_GDTF_DESCRIPTION_BYTES } from '../src/importers/gdtf.js';
 import { ImportError, cieToHex, importGdtf, importGdtfXml, parseGdtfDmx } from '../src/index.js';
 import { readBytes } from './helpers.js';
 
@@ -292,6 +293,16 @@ describe('GDTF importer: tolerance and errors', () => {
 
   it('rejects things that are not GDTF files', () => {
     expect(() => importGdtf(strToU8('definitely not a zip'))).toThrow(ImportError);
+    const bomb = zipSync({ 'description.xml': new Uint8Array(MAX_GDTF_DESCRIPTION_BYTES + 1) });
+    expect(bomb.length).toBeLessThan(100_000);
+    expect(() => importGdtf(bomb)).toThrow(/too large/);
+    // A header that understates the size does not get more unpacked than it says.
+    const lying = new Uint8Array(bomb);
+    const view = new DataView(lying.buffer);
+    for (let i = 0; i + 4 <= lying.length; i++) {
+      if (view.getUint32(i, true) === MAX_GDTF_DESCRIPTION_BYTES + 1) view.setUint32(i, 100, true);
+    }
+    expect(() => importGdtf(lying)).toThrow(ImportError);
     expect(() => importGdtf(zipSync({ 'other.txt': strToU8('x') }))).toThrow(/description\.xml/);
     expect(() => importGdtfXml('<GDTF></GDTF>')).toThrow(/FixtureType/);
     expect(() => importGdtfXml('<NotGdtf/>')).toThrow(ImportError);

@@ -40,13 +40,15 @@ export class SystemDb {
     this.tokens = new TokenStore(db, now);
     this.roleOverrides = new RoleOverrideStore(db);
     this.settings = new SettingsStore(db, now);
-    this.audit = new AuditStore(db);
+    this.audit = new AuditStore(db, now);
     this.layouts = new LayoutStore(db, now);
     this.surfaces = new SurfaceStore(db);
     this.artnetOverrides = new ArtnetOverrideStore(db);
   }
 
   close(): void {
-    if (this.db.open) this.db.close();
+    if (!this.db.open) return;
+    this.audit.close();
+    this.db.close();
   }
 }

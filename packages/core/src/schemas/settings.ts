@@ -18,6 +18,13 @@ const hostSchema = z
   .max(253)
   .regex(/^[A-Za-z0-9.:_-]+$/, 'expected a hostname or IP address');
 
+/** A computer that may connect to the Network MIDI session. */
+export const networkMidiPeerSchema = z.object({
+  name: z.string().min(1).max(200),
+  address: z.union([z.ipv4(), z.ipv6()]),
+});
+export type NetworkMidiAllowedPeer = z.infer<typeof networkMidiPeerSchema>;
+
 const writableShape = {
   /** Bind address. Loopback by default; `0.0.0.0` enables LAN access. Applied on restart. */
   'network.host': hostSchema,
@@ -84,6 +91,11 @@ const writableShape = {
     .min(1)
     .max(40)
     .refine((name) => [...name].every((char) => char >= ' '), 'no control characters'),
+  /**
+   * The computers an Admin let in. Others that try to connect are listed as waiting. This
+   * computer itself is always let in.
+   */
+  'midi.network.allowed': z.array(networkMidiPeerSchema).max(64),
 } as const;
 
 /** Settings an Admin can change (`settings.update`, `PUT /settings`), with defaults. */
@@ -118,6 +130,7 @@ export const writableSettingsSchema = z.object({
   'midi.network.enabled': writableShape['midi.network.enabled'].default(false),
   'midi.network.port': writableShape['midi.network.port'].default(5004),
   'midi.network.name': writableShape['midi.network.name'].default('Beacon'),
+  'midi.network.allowed': writableShape['midi.network.allowed'].default([]),
 });
 
 /** Input of `settings.update`: any subset of the writable settings; unknown keys are rejected. */
@@ -153,6 +166,7 @@ export const settingsPatchSchema = z
     'midi.network.enabled': writableShape['midi.network.enabled'].optional(),
     'midi.network.port': writableShape['midi.network.port'].optional(),
     'midi.network.name': writableShape['midi.network.name'].optional(),
+    'midi.network.allowed': writableShape['midi.network.allowed'].optional(),
   })
   .strict();
 export type SettingsPatch = z.infer<typeof settingsPatchSchema>;

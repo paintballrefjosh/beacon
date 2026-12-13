@@ -48,10 +48,17 @@ function forceGc(): void {
 /**
  * Bytes of heap growth caused by `fn`, measured without a GC in between (the young generation
  * is far larger than the budgets used in tests, so per-frame garbage shows up as growth).
+ *
+ * `fn` runs three times and the smallest growth counts: garbage made per frame shows up in
+ * every run, while one-off work on the same heap (the JIT compiling on a slow CI machine) does not.
  */
 export function heapGrowth(fn: () => void): number {
-  forceGc();
-  const before = process.memoryUsage().heapUsed;
-  fn();
-  return process.memoryUsage().heapUsed - before;
+  let smallest = Infinity;
+  for (let run = 0; run < 3; run++) {
+    forceGc();
+    const before = process.memoryUsage().heapUsed;
+    fn();
+    smallest = Math.min(smallest, process.memoryUsage().heapUsed - before);
+  }
+  return smallest;
 }

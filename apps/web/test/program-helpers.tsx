@@ -1,3 +1,5 @@
+import { defaultOutputConfig } from '@beacon/core';
+import type { OutputConfig } from '@beacon/core';
 import type { BeaconClient } from '@beacon/client';
 import { DEFAULT_PRESET_CATEGORIES, newId } from '@beacon/core';
 import type {
@@ -149,11 +151,17 @@ export class FakeProgram {
   /** `GET /snapshots` (the Shows panel's restore points). */
   snapshots: unknown[] = [];
   currentShowId: string | null = null;
+  /** Every `changeCredential` call. */
+  readonly credentials: unknown[] = [];
+  /** Options of every `importShow` call. */
+  readonly imports: unknown[] = [];
   /** The Admin screens' data: `GET /users`, `/tokens`, `/roles/permissions`, `/settings`. */
   users: unknown[] = [];
   tokens: unknown[] = [];
   rolePermissions: unknown = { overrides: {}, defaults: {}, effective: {} };
   adminSettings: Record<string, unknown> = {};
+  /** `GET/PUT /outputs`. */
+  outputs: OutputConfig = defaultOutputConfig();
   /** `GET /outputs/interfaces` (the Phone remote dialog's LAN addresses). */
   interfaces: unknown[] = [];
   /** `GET /audit`: pages by cursor; every call is recorded in `auditQueries`. */
@@ -287,6 +295,23 @@ export class FakeProgram {
           ? Promise.resolve(structuredClone(this.settings))
           : Promise.reject(new Error('unavailable')),
       listShows: () => Promise.resolve(structuredClone(this.shows)),
+      getOutputs: () => Promise.resolve(structuredClone(this.outputs)),
+      putOutputs: (config: OutputConfig) => {
+        this.outputs = config;
+        return Promise.resolve(config);
+      },
+      updateSettings: (patch: Record<string, unknown>) => {
+        Object.assign(this.adminSettings, patch);
+        return Promise.resolve(this.adminSettings);
+      },
+      changeCredential: (input: unknown) => {
+        this.credentials.push(input);
+        return Promise.resolve({});
+      },
+      importShow: (_file: Blob, options: unknown) => {
+        this.imports.push(options);
+        return Promise.resolve({ show: { id: 's-new', name: 'Christmas' }, venueImported: false });
+      },
       listVenues: () => Promise.resolve(structuredClone(this.venues)),
       listSnapshots: () => Promise.resolve(structuredClone(this.snapshots)),
       listUsers: () => Promise.resolve(structuredClone(this.users)),

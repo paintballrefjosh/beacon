@@ -4,6 +4,7 @@ import {
   ACTOR_VIA,
   auditEntrySchema,
   auditIdSchema,
+  isBlockedByShowLock,
   nameSchema,
   settingsPatchSchema,
   settingsSchema,
@@ -16,6 +17,7 @@ import {
   snapshotIdSchema,
   snapshotRestore,
   snapshotSchema,
+  summarizeActor,
   timestampSchema,
   uiSettingsSchema,
   venueCreate,
@@ -23,10 +25,12 @@ import {
   venueSchema,
 } from '@beacon/core';
 import type { Actor } from '@beacon/core';
+import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { exportShow } from '../catalog/show-export.js';
+import { importShow } from '../catalog/show-import.js';
 import { AUDIT_DEFAULT_LIMIT, AUDIT_MAX_LIMIT } from '../system/audit-store.js';
-import { executeCommand } from './deps.js';
+import { audited, executeCommand } from './deps.js';
 import type { RouteDeps } from './deps.js';
 import { defineRoute } from './route.js';
 import type { RouteDef } from './route.js';
@@ -57,6 +61,20 @@ const auditQuerySchema = z.object({
 /** Command names of a category (the audit log only stores names). */
 function commandsInCategory(category: string): string[] {
   return ALL_COMMAND_DEFINITIONS.filter((def) => def.category === category).map((def) => def.name);
+}
+
+/** Content type of an uploaded `.beaconshow` file. */
+export const SHOW_FILE_TYPE = 'application/x-beaconshow';
+/** Largest show file accepted. */
+const MAX_SHOW_FILE_BYTES = 512 * 1024 * 1024;
+
+/** Let Fastify hand uploaded show files to the import route as a `Buffer`. */
+export function registerShowBodies(app: FastifyInstance): void {
+  app.addContentTypeParser(
+    SHOW_FILE_TYPE,
+    { parseAs: 'buffer', bodyLimit: MAX_SHOW_FILE_BYTES },
+    (_request, body, done) => done(null, body),
+  );
 }
 
 const snapshotsQuerySchema = z.object({ showId: showIdSchema.optional() });
@@ -231,6 +249,61 @@ export function resourceRoutes(deps: RouteDeps): RouteDef[] {
           `attachment; filename="show.beaconshow"; filename*=UTF-8''${encodeURIComponent(exported.fileName)}`,
         );
         return exported.data;
+      },
+    }),
+    defineRoute({
+      method: 'POST',
+      path: '/shows/import',
+      summary: 'Import a show',
+      description:
+        'The request body is a `.beaconshow` file from `GET /shows/{id}/export` ' +
+        `(\`Content-Type: ${SHOW_FILE_TYPE}\`). It is added as a new show and never replaces ` +
+        'one; a name that is taken gets "(imported)" added. By default its venue is added as a ' +
+        'new venue too; with `?venue=existing` the show uses the venue it was exported with, which ' +
+        'must still be on this server (409 otherwise). The show is not opened.',
+      tags: ['Shows'],
+      auth: { permission: 'show.manage' },
+      query: z.object({ venue: z.enum(['copy', 'existing']).optional() }),
+      rawBody: [SHOW_FILE_TYPE],
+      response: z.object({ show: showSchema, venue: venueSchema, venueImported: z.boolean() }),
+      status: 201,
+      responses: { 400: 'Not a usable show file', 409: 'The venue is not here', 413: 'Too large' },
+      handler: ({ actor, query, request }) => {
+        const user = actor as Actor;
+        return audited(services, user, 'show.import', { venue: query.venue ?? 'copy' }, () => {
+          if (isBlockedByShowLock(showCreate, user, system.settings.showLocked)) {
+            throw BeaconError.showLocked();
+          }
+          if (!Buffer.isBuffer(request.body)) {
+            throw BeaconError.validation(`Send the show file as ${SHOW_FILE_TYPE}`);
+          }
+          const result = importShow(catalog, request.body, {
+            venue: query.venue,
+            now: () => services.now(),
+          });
+          const { show, venue } = result;
+          const by = summarizeActor(user);
+          if (result.venueImported) {
+            services.changes.emit({
+              entity: 'venue',
+              op: 'create',
+              ids: [venue.id],
+              venueId: venue.id,
+              patch: [],
+              actor: by,
+            });
+          }
+          services.changes.emit({
+            entity: 'show',
+            op: 'create',
+            ids: [show.id],
+            showId: show.id,
+            venueId: venue.id,
+            patch: [],
+            actor: by,
+          });
+          return result;
+        });
       },
     }),
     defineRoute({

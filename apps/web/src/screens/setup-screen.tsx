@@ -7,6 +7,7 @@ import { errorMessage } from '../lib/errors.js';
 import { Button } from '../ui/button.js';
 import { ErrorBanner, Field } from '../ui/field.js';
 import controls from '../ui/controls.module.css';
+import { setupGuideState } from '../workspace/setup-guide-state.js';
 import { BrandMark } from './brand-mark.js';
 import { CredentialField } from './credential-field.js';
 import type { CredentialMode } from './credential-field.js';
@@ -43,6 +44,8 @@ export function SetupScreen() {
     if (!canSubmit) return;
     setBusy(true);
     setError(null);
+    // Before signing in: the workspace looks at this as soon as it appears.
+    setupGuideState.markPending();
     try {
       await auth.setup(
         mode === 'pin'
@@ -50,6 +53,7 @@ export function SetupScreen() {
           : { name: name.trim(), password: secret },
       );
     } catch (caught) {
+      setupGuideState.clear();
       if (BeaconError.is(caught) && caught.code === 'FORBIDDEN') {
         setNotLocal(true);
       } else if (BeaconError.is(caught) && caught.code === 'CONFLICT') {

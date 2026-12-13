@@ -214,20 +214,27 @@ export class AuthService {
   }): Promise<LoginResult> {
     const ip = input.ip ?? 'unknown';
     const userKey = `${input.name.toLowerCase()}|${ip}`;
-    this.#userThrottle.check(userKey);
-    this.#ipThrottle.check(ip);
+    // Both count the attempt before the (slow) hash, so simultaneous guesses cannot slip through.
+    const endUser = this.#userThrottle.begin(userKey);
+    let endIp: (() => void) | undefined;
+    let record: UserRecord | undefined;
+    try {
+      endIp = this.#ipThrottle.begin(ip);
+      record = this.#sys.users.getByName(input.name);
+      let ok = false;
+      if (record && !record.disabled) ok = await verifySecret(record.secretHash, input.secret);
+      else await burnVerification(input.secret);
 
-    const record = this.#sys.users.getByName(input.name);
-    let ok = false;
-    if (record && !record.disabled) ok = await verifySecret(record.secretHash, input.secret);
-    else await burnVerification(input.secret);
-
-    if (!ok || !record) {
-      this.#userThrottle.fail(userKey);
-      this.#ipThrottle.fail(ip);
-      throw BeaconError.unauthorized('Invalid name or PIN/password');
+      if (!ok || !record) {
+        this.#userThrottle.fail(userKey);
+        this.#ipThrottle.fail(ip);
+        throw BeaconError.unauthorized('Invalid name or PIN/password');
+      }
+      this.#userThrottle.succeed(userKey);
+    } finally {
+      endUser();
+      endIp?.();
     }
-    this.#userThrottle.succeed(userKey);
 
     const sessionId = randomToken(32);
     this.#sys.sessions.create(sha256Hex(sessionId), record.id, this.#sessionTtlMs, {
@@ -241,6 +248,44 @@ export class AuthService {
       sessionId,
       expiresAt: new Date(this.#now() + this.#sessionTtlMs),
     };
+  }
+
+  /**
+   * A signed-in user replaces their own PIN or password. The current one is asked for, so someone
+   * at an unattended screen cannot take the account over; wrong answers count towards the same
+   * lockout as signing in. Every other session of the user ends, this one stays.
+   */
+  async changeOwnCredential(input: {
+    userId: string;
+    sessionId: string;
+    current: string;
+    credential: NewCredential;
+    ip?: string | undefined;
+  }): Promise<User> {
+    const record = this.#sys.users.require(input.userId);
+    const key = `${record.name.toLowerCase()}|${input.ip ?? 'unknown'}`;
+    const end = this.#userThrottle.begin(key);
+    try {
+      if (!(await verifySecret(record.secretHash, input.current))) {
+        this.#userThrottle.fail(key);
+        throw BeaconError.validation('The current PIN or password is wrong');
+      }
+      this.#userThrottle.succeed(key);
+    } finally {
+      end();
+    }
+    const secretHash = await hashSecret(input.credential.secret);
+    // An Admin may have reset or disabled the account during the (slow) hashing: theirs wins.
+    const latest = this.#sys.users.require(input.userId);
+    if (latest.disabled || latest.secretHash !== record.secretHash) {
+      throw BeaconError.conflict('This account was changed meanwhile. Sign in again.');
+    }
+    const updated = this.#sys.users.update(input.userId, {
+      credentialKind: input.credential.kind,
+      secretHash,
+    });
+    this.#sys.sessions.deleteOthers(input.userId, sha256Hex(input.sessionId));
+    return publicUser(updated);
   }
 
   /** Open a session for a user without a login attempt (first-run setup). */

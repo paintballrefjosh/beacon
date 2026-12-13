@@ -3402,6 +3402,15 @@
       "peers": "Connected computers",
       "alternative": "You can use the computer's own network MIDI instead (MIDI Network Setup on a Mac, rtpMIDI on Windows), for example to share the connection with other software: leave this off, and its session shows up as a MIDI port on the Consoles page. Both use port 5004 by default, so don't turn both on with the same port.",
       "portTaken": "Another program is already listening on port {{port}} or {{next}}, probably the computer's own network MIDI (MIDI Network Setup on a Mac, rtpMIDI on Windows). Its session is listed with the MIDI ports on the Consoles page: add it as a console there. To use Beacon's own Network MIDI as well, choose another port.",
+      "waiting": "Waiting to connect",
+      "waitingHint": "Allow only computers you know: a connected computer can run cues. If it doesn't connect by itself after you allow it, connect again on that computer.",
+      "waitingAsk": "An Admin has to allow these computers before they can connect.",
+      "allow": "Allow",
+      "allowPeer": "Allow {{name}} at {{address}}",
+      "allowed": "Allowed computers",
+      "allowedHint": "A computer is recognized by its name and address. If its address changes, you have to allow it again, so give it a fixed address on your network.",
+      "remove": "Remove",
+      "removePeer": "Remove {{name}} at {{address}}",
       "sectionTitle": "Network MIDI",
       "sectionDescription": "Let ProPresenter and other show software send MIDI to Beacon over the network."
     }
@@ -3526,6 +3535,7 @@
     }
   },
   "remote": {
+    "crashed": "This screen ran into a problem. Your lights are not affected.",
     "title": "Beacon Remote",
     "tabs": "Remote sections",
     "menu": "Remote menu",
@@ -4212,7 +4222,117 @@
     "networkWaiting": "Network MIDI is on, but no computer has connected yet. On the ProPresenter computer, add a network MIDI session (rtpMIDI on Windows, MIDI Network Setup on a Mac) to {{where}} and connect; then pick that session as ProPresenter's MIDI output.",
     "learning": "Learning…"
   },
+  "setupGuide": {
+    "open": "Setup guide…",
+    "title": "Set up Beacon",
+    "progress": "Step {{step}} of {{total}}",
+    "back": "Back",
+    "next": "Next",
+    "working": "Working…",
+    "show": {
+      "title": "Your venue and first show",
+      "intro": "A venue holds your lights and where they hang. A show holds the cues for one service or event.",
+      "defaultName": "Sunday Service",
+      "new": "Start a new show",
+      "newHint": "You add your lights in the next few minutes.",
+      "import": "Import a show file",
+      "importHint": "A .beaconshow file exported from Beacon on another computer, with its lights and cues.",
+      "skip": "Not now",
+      "skipHint": "Keep things as they are and go on.",
+      "venueName": "Venue name",
+      "venueExample": "Main Hall",
+      "showName": "Show name"
+    },
+    "lights": {
+      "title": "How are your lights connected?",
+      "intro": "Look at the box your lighting cables come from. You can change this later in Setup > Outputs.",
+      "keep": "I don't know yet",
+      "keepHint": "Leaves the current output settings. A new installation sends sACN on universes 1-16.",
+      "artnet": "Network box using Art-Net",
+      "artnetHint": "Beacon finds the boxes on your network and sends each one its universe.",
+      "sacn": "Network box using sACN (E1.31)",
+      "sacnHint": "Sent to the whole network, so there are no addresses to enter.",
+      "usb": "USB interface (Enttec DMX USB Pro or compatible)",
+      "usbHint": "One universe, on the first interface found. Replaces the network outputs."
+    },
+    "fixtures": {
+      "title": "Add your lights",
+      "intro": "Choose the make and model, how many there are, and the DMX address set on the first one.",
+      "noShow": "Open or create a show first, then come back to this step.",
+      "count_one": "{{count}} light added so far.",
+      "count_other": "{{count}} lights added so far.",
+      "none": "No lights added yet."
+    },
+    "test": {
+      "title": "Check that every light works",
+      "intro": "Beacon flashes one light at a time, at full brightness. Moving lights stay where they are.",
+      "none": "There are no lights with a DMX address to test. Go back to add them, or go on.",
+      "blind": "Live is set to Blind, so a flash would not reach the lights. Switch it to Live first.",
+      "start": "Start flashing",
+      "stop": "Stop",
+      "now": "Flashing now: {{number}} {{name}}",
+      "where": "Universe {{universe}}, address {{address}} ({{index}} of {{total}})",
+      "works": "It flashes",
+      "fails": "Nothing happens",
+      "allGood": "All lights flashed.",
+      "again": "Test again",
+      "problems": "These did not flash:",
+      "advice": "Check that the light is on and set to this address and the same mode, and that its cable runs to the right output."
+    },
+    "network": {
+      "title": "Who can open Beacon?",
+      "intro": "Beacon can stay on this computer, or be used from others in the building too.",
+      "local": "Only this computer",
+      "localHint": "Nothing on the network can reach Beacon.",
+      "lan": "Phones, tablets and other computers too",
+      "lanHint": "Everyone still needs a name and PIN. Use a private network, not the guest Wi-Fi."
+    },
+    "people": {
+      "title": "Add someone who runs services",
+      "intro": "An Operator can run cues but not change the show. Leave this empty to skip it; you can add people in Admin > Users.",
+      "name": "Name",
+      "pin": "PIN"
+    },
+    "done": {
+      "title": "Beacon is ready",
+      "intro": "What's next:",
+      "restart": "Restart Beacon for the network change to take effect.",
+      "nextPatch": "On the Patch page, add more lights or change their DMX addresses.",
+      "nextLook": "On the 2D page, place your lights, set a look and record it as the first cue.",
+      "nextHelp": "This guide is in the Help menu whenever you need it.",
+      "patch": "Go to the Patch page"
+    }
+  },
+  "changeCredential": {
+    "open": "Change PIN or password…",
+    "title": "Change your PIN or password",
+    "description": "You stay signed in here. Your other devices have to sign in again.",
+    "current": "Current PIN or password",
+    "newPin": "New PIN",
+    "newPassword": "New password",
+    "again": "Repeat it",
+    "mismatch": "The two entries do not match.",
+    "done": "Your PIN or password was changed."
+  },
+  "importShow": {
+    "title": "Import a show",
+    "description": "Choose a .beaconshow file made with File > Export show. It is added as a new show, so nothing you have is replaced.",
+    "choose": "Choose file…",
+    "chooseOther": "Choose another file…",
+    "notShowFile": "This is not a Beacon show file.",
+    "show": "Show",
+    "venue": "Venue",
+    "venueCopy": "Add the venue from the file as a new venue",
+    "venueCopyHint": "Brings the fixtures, patch and presets exactly as they were exported.",
+    "venueExisting": "Use {{name}}, which is already here",
+    "venueExistingHint": "Keeps the current patch and focus of that venue. Best for bringing back a show on the same rig.",
+    "import": "Import",
+    "importAndOpen": "Import and open",
+    "importing": "Importing…",
+    "done": "Imported {{name}}"
+  },
   "fileMenu": {
+    "importShow": "Import show…",
     "newShow": "New show…",
     "openShow": "Open show…",
     "save": "Save snapshot…",

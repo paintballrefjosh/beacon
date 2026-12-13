@@ -1,6 +1,6 @@
 import { newId } from '@beacon/core';
 import type { ActorSummary, AuditEntry, AuditId, ErrorCode, JsonValue, ShowId } from '@beacon/core';
-import type { Database as Db } from 'better-sqlite3';
+import type { Database as Db, Statement } from 'better-sqlite3';
 
 const MAX_INPUT_BYTES = 8 * 1024;
 /** Field names (any case/camelCase) whose values are secrets: pin, password, token, ... */
@@ -81,44 +81,158 @@ interface AuditRow {
 export const AUDIT_DEFAULT_LIMIT = 100;
 export const AUDIT_MAX_LIMIT = 1000;
 
+/** Entries older than this are deleted. */
+export const AUDIT_KEEP_DAYS = 365;
+/** At most this many entries are kept (roughly 200 MB); the oldest go first. */
+export const AUDIT_MAX_ENTRIES = 500_000;
+/** How long an entry may wait in memory before it is written. */
+const FLUSH_MS = 250;
+/** Write at once when this many entries are waiting. */
+const FLUSH_ENTRIES = 200;
+/** If the database cannot be written, at most this many entries wait for a retry. */
+const MAX_WAITING = 10_000;
+const PRUNE_EVERY_MS = 60 * 60_000;
+/** Deleted per step, so pruning a big log never blocks the server for long. */
+const PRUNE_BATCH = 2000;
+const DAY_MS = 24 * 60 * 60_000;
+
+export interface AuditRetention {
+  keepDays: number;
+  maxEntries: number;
+}
+
+/**
+ * The audit log. Every command is logged, every step of a moving fader included, so entries are
+ * collected and written together ({@link flush}: a quarter of a second later at most, before any
+ * read, and on close) instead of one transaction each. A crash can lose that last moment.
+ */
 export class AuditStore {
   readonly #db: Db;
+  readonly #now: () => number;
+  readonly #retention: AuditRetention;
+  #insert: Statement | undefined;
+  #waiting: AuditRow[] = [];
+  #flushTimer: NodeJS.Timeout | undefined;
+  #pruneTimer: NodeJS.Timeout | undefined;
+  #onError: (error: unknown) => void = () => undefined;
 
-  constructor(db: Db) {
+  constructor(db: Db, now: () => number = Date.now, retention: Partial<AuditRetention> = {}) {
     this.#db = db;
+    this.#now = now;
+    this.#retention = { keepDays: AUDIT_KEEP_DAYS, maxEntries: AUDIT_MAX_ENTRIES, ...retention };
+  }
+
+  /** Delete old entries now and every hour. `onError` hears about background write failures. */
+  start(onError: (error: unknown) => void): void {
+    this.#onError = onError;
+    this.#schedulePrune(0);
+  }
+
+  /** Write what is waiting and stop the timers. Call before closing the database. */
+  close(): void {
+    if (this.#pruneTimer) clearTimeout(this.#pruneTimer);
+    this.#pruneTimer = undefined;
+    this.#tryFlush();
+    if (this.#flushTimer) clearTimeout(this.#flushTimer);
+    this.#flushTimer = undefined;
   }
 
   /** Append an entry. The input is redacted here, so callers cannot forget to. */
   record(entry: NewAuditEntry): AuditEntry {
-    const id = newId<AuditId>();
     const input = redactInput(entry.input);
-    this.#db
-      .prepare(
-        `INSERT INTO audit_log (id, at, actor_kind, actor_id, actor_name, via, command, show_id,
-           input, ok, error_code, undoable, duration_ms)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        id,
-        entry.at,
-        entry.actor.kind,
-        entry.actor.id,
-        entry.actor.displayName,
-        entry.actor.via,
-        entry.command,
-        entry.showId,
-        input === undefined ? null : JSON.stringify(input),
-        entry.ok ? 1 : 0,
-        entry.errorCode ?? null,
-        entry.undoable ? 1 : 0,
-        entry.durationMs ?? null,
-      );
-    const row = this.#db.prepare('SELECT * FROM audit_log WHERE id = ?').get(id) as AuditRow;
+    const row: AuditRow = {
+      id: newId<AuditId>(),
+      at: entry.at,
+      actor_kind: entry.actor.kind,
+      actor_id: entry.actor.id,
+      actor_name: entry.actor.displayName,
+      via: entry.actor.via,
+      command: entry.command,
+      show_id: entry.showId,
+      input: input === undefined ? null : JSON.stringify(input),
+      ok: entry.ok ? 1 : 0,
+      error_code: entry.errorCode ?? null,
+      undoable: entry.undoable ? 1 : 0,
+      duration_ms: entry.durationMs ?? null,
+    };
+    this.#waiting.push(row);
+    if (this.#waiting.length >= FLUSH_ENTRIES && !this.#db.inTransaction) this.#tryFlush();
+    this.#scheduleFlush();
     return toEntry(row);
+  }
+
+  /** Write the waiting entries in one transaction. On failure they stay waiting. */
+  flush(): void {
+    const rows = this.#waiting;
+    if (rows.length === 0) return;
+    const insert = (this.#insert ??= this.#db.prepare(
+      `INSERT INTO audit_log (id, at, actor_kind, actor_id, actor_name, via, command, show_id,
+         input, ok, error_code, undoable, duration_ms)
+       VALUES (@id, @at, @actor_kind, @actor_id, @actor_name, @via, @command, @show_id,
+         @input, @ok, @error_code, @undoable, @duration_ms)`,
+    ));
+    this.#db.transaction(() => {
+      for (const row of rows) insert.run(row);
+    })();
+    this.#waiting = [];
+  }
+
+  #tryFlush(): void {
+    if (!this.#db.open) {
+      this.#waiting = []; // logged after the server closed its database
+      return;
+    }
+    try {
+      this.flush();
+    } catch (error) {
+      if (this.#waiting.length > MAX_WAITING) this.#waiting = this.#waiting.slice(-MAX_WAITING);
+      this.#onError(error);
+    }
+  }
+
+  #scheduleFlush(): void {
+    if (this.#flushTimer || this.#waiting.length === 0) return;
+    this.#flushTimer = setTimeout(() => {
+      this.#flushTimer = undefined;
+      this.#tryFlush();
+      this.#scheduleFlush(); // only if the write failed
+    }, FLUSH_MS);
+    this.#flushTimer.unref();
+  }
+
+  #schedulePrune(delayMs: number): void {
+    this.#pruneTimer = setTimeout(() => {
+      let more = false;
+      try {
+        more = this.prune() > 0;
+      } catch (error) {
+        this.#onError(error);
+      }
+      this.#schedulePrune(more ? 50 : PRUNE_EVERY_MS);
+    }, delayMs);
+    this.#pruneTimer.unref();
+  }
+
+  /** Delete one batch of entries that are too old or too many; returns how many went. */
+  prune(): number {
+    const { keepDays, maxEntries } = this.#retention;
+    const cutoff = new Date(this.#now() - keepDays * DAY_MS).toISOString();
+    const old = this.#db
+      .prepare(
+        `DELETE FROM audit_log WHERE id IN (SELECT id FROM audit_log WHERE at < ? ORDER BY at LIMIT ?)`,
+      )
+      .run(cutoff, PRUNE_BATCH).changes;
+    if (old > 0) return old;
+    const { n } = this.#db.prepare('SELECT COUNT(*) AS n FROM audit_log').get() as { n: number };
+    if (n <= maxEntries) return 0;
+    return this.#db
+      .prepare('DELETE FROM audit_log WHERE id IN (SELECT id FROM audit_log ORDER BY id LIMIT ?)')
+      .run(Math.min(PRUNE_BATCH, n - maxEntries)).changes;
   }
 
   /** Newest first. */
   query(query: AuditQuery = {}): AuditEntry[] {
+    this.flush();
     const where: string[] = [];
     const params: unknown[] = [];
     if (query.since) {

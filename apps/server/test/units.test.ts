@@ -6,7 +6,7 @@ import { TokenBucketLimiter } from '../src/commands/rate-limit.js';
 import { configFromEnv, defaultDataDir } from '../src/config.js';
 import { FakeEngine } from '../src/engine/fake-engine.js';
 import { ChangeEmitter, EventBus } from '../src/events/bus.js';
-import { redactInput } from '../src/system/audit-store.js';
+import { AuditStore, redactInput } from '../src/system/audit-store.js';
 import { SystemDb } from '../src/system/system-db.js';
 import { createAdminCommand, runCli } from '../src/cli.js';
 import { createServer } from '../src/server.js';
@@ -135,6 +135,33 @@ describe('FailureThrottle', () => {
     throttle.fail('x');
     now += 61_000;
     expect(() => throttle.check('x')).not.toThrow();
+  });
+
+  it('counts attempts in progress towards the lockout', () => {
+    let now = 0;
+    const throttle = new FailureThrottle({
+      threshold: 2,
+      baseDelayMs: 1000,
+      maxDelayMs: 3000,
+      forgetAfterMs: 60_000,
+      now: () => now,
+    });
+    const first = throttle.begin('k');
+    const second = throttle.begin('k');
+    expect(() => throttle.begin('k')).toThrow(BeaconError);
+    expect(() => throttle.begin('other')).not.toThrow();
+    throttle.fail('k');
+    first();
+    first(); // ending twice frees only one
+    expect(() => throttle.begin('k')).toThrow();
+    throttle.fail('k');
+    second();
+    now += 1001; // the lockout passed: one at a time
+    const third = throttle.begin('k');
+    expect(() => throttle.begin('k')).toThrow();
+    throttle.succeed('k');
+    third();
+    expect(() => throttle.begin('k')).not.toThrow();
   });
 });
 
@@ -348,6 +375,43 @@ describe('create-admin CLI', () => {
     ]);
     // Credentials are hashed with argon2id.
     expect(system.users.getByName('Lee')?.secretHash).toMatch(/^\$argon2id\$/);
+    system.close();
+  });
+});
+
+describe('AuditStore', () => {
+  const entry = (at: string) => ({
+    at,
+    actor: { kind: 'system' as const, id: 't', displayName: 'Test', via: 'api' as const },
+    command: 'system.ping',
+    showId: null,
+    ok: true,
+  });
+  const count = (db: SystemDb['db']) =>
+    (db.prepare('SELECT COUNT(*) AS n FROM audit_log').get() as { n: number }).n;
+
+  it('writes in batches, before a read and on close', () => {
+    const dir = makeTempDir();
+    const system = new SystemDb(dir);
+    const recorded = system.audit.record(entry('2026-01-01T00:00:00.000Z'));
+    expect(count(system.db)).toBe(0);
+    expect(system.audit.query()).toEqual([recorded]);
+    expect(count(system.db)).toBe(1);
+    system.audit.record(entry('2026-01-02T00:00:00.000Z'));
+    system.close();
+    const reopened = new SystemDb(dir);
+    expect(count(reopened.db)).toBe(2);
+    reopened.close();
+  });
+
+  it('deletes entries that are too old, then the oldest above the limit', () => {
+    const system = new SystemDb(makeTempDir());
+    const now = Date.parse('2026-06-30T00:00:00.000Z');
+    const audit = new AuditStore(system.db, () => now, { keepDays: 10, maxEntries: 2 });
+    for (const day of ['01', '25', '26', '27']) audit.record(entry(`2026-06-${day}T00:00:00.000Z`));
+    audit.flush();
+    while (audit.prune() > 0);
+    expect(audit.query().map((e) => e.at.slice(8, 10))).toEqual(['27', '26']);
     system.close();
   });
 });

@@ -21,6 +21,7 @@ import {
   rdmDeviceViewSchema,
   rdmLineSchema,
   serialDevicesSchema,
+  networkMidiPeerSchema,
   outputConfigSchema,
   playbackStateSchema,
   programDiagnosticsSchema,
@@ -144,6 +145,7 @@ export const settingsSchema = z.looseObject({
   'midi.network.enabled': z.boolean().default(false),
   'midi.network.port': z.number().int().default(5004),
   'midi.network.name': z.string().default('Beacon'),
+  'midi.network.allowed': z.array(networkMidiPeerSchema).default([]),
   showLock: z.boolean(),
   showLockedBy: showLockInfoSchema.nullable(),
   currentShowId: showIdSchema.nullable(),
@@ -186,6 +188,7 @@ export type SettingsPatch = Partial<
     | 'midi.network.enabled'
     | 'midi.network.port'
     | 'midi.network.name'
+    | 'midi.network.allowed'
   >
 >;
 
@@ -460,6 +463,15 @@ export class BeaconClient implements RawCommandRunner {
 
   async login(input: LoginInput) {
     const { user } = await this.request('POST', '/auth/login', {
+      body: input,
+      schema: z.object({ user: userSchema }),
+    });
+    return user;
+  }
+
+  /** Change the signed-in user's own PIN or password. Their other sessions end. */
+  async changeCredential(input: { current: string } & ({ pin: string } | { password: string })) {
+    const { user } = await this.request('PUT', '/auth/credential', {
       body: input,
       schema: z.object({ user: userSchema }),
     });
@@ -836,6 +848,20 @@ export class BeaconClient implements RawCommandRunner {
   /** Change the scene (`venue.scene.update`); only the given fields change. */
   updateScene(changes: InputFor<'venue.scene.update'>) {
     return this.commandByName('venue.scene.update', changes);
+  }
+
+  /**
+   * Add the show of a `.beaconshow` file (`GET /shows/{id}/export`) as a new show. `venue:
+   * 'existing'` uses the venue it was exported with instead of adding a copy of it.
+   */
+  importShow(file: Blob | ArrayBuffer | Uint8Array, options: { venue?: 'copy' | 'existing' } = {}) {
+    return this.request('POST', '/shows/import', {
+      rawBody: file,
+      contentType: 'application/x-beaconshow',
+      query: { venue: options.venue },
+      schema: z.object({ show: showSchema, venue: venueSchema, venueImported: z.boolean() }),
+      timeoutMs: 0,
+    });
   }
 
   /**

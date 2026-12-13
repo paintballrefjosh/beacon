@@ -1,4 +1,5 @@
 import { createSocket } from 'node:dgram';
+import type { NetworkMidiAllowedPeer } from '@beacon/core';
 import type {
   MidiBytesHandler,
   MidiDriver,
@@ -15,6 +16,8 @@ export interface NetworkMidiConfig {
   port: number;
   name: string;
   bindHost: string;
+  /** The computers that may connect (this computer always may). */
+  allowed?: readonly NetworkMidiAllowedPeer[];
 }
 
 export interface NetworkMidiStatus {
@@ -31,6 +34,8 @@ export interface NetworkMidiStatus {
    */
   portInUse?: boolean;
   peers: NetworkMidiPeer[];
+  /** Computers that tried to connect and were not let in. */
+  waiting: NetworkMidiAllowedPeer[];
 }
 
 /** Whether a UDP port can be bound on every interface right now (bound and released at once). */
@@ -109,6 +114,7 @@ export class NetworkMidiService {
         ? { portInUse: this.#portInUse.inUse }
         : {}),
       peers: this.#session?.peers() ?? [],
+      waiting: this.#session?.waiting() ?? [],
     };
   }
 
@@ -135,8 +141,10 @@ export class NetworkMidiService {
       config.name === this.#config.name &&
       config.bindHost === this.#config.bindHost;
     this.#config = config;
-    if (same && (this.#session !== undefined || !config.enabled) && this.#error === undefined)
+    if (same && (this.#session !== undefined || !config.enabled) && this.#error === undefined) {
+      this.#session?.applyAllowed();
       return;
+    }
     this.#closeSession();
     this.#error = undefined;
     if (config.enabled) {
@@ -144,6 +152,7 @@ export class NetworkMidiService {
         port: config.port,
         bindHost: config.bindHost,
         name: config.name,
+        isAllowed: (name, address) => this.#isAllowed(name, address),
       });
       try {
         await session.open();
@@ -154,6 +163,11 @@ export class NetworkMidiService {
       }
     }
     this.#changed();
+  }
+
+  #isAllowed(name: string, address: string): boolean {
+    if (address === '127.0.0.1') return true;
+    return (this.#config.allowed ?? []).some((p) => p.name === name && p.address === address);
   }
 
   #closeSession(): void {

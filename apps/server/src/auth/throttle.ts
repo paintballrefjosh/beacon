@@ -26,6 +26,8 @@ interface Entry {
 export class FailureThrottle {
   readonly #options: Required<ThrottleOptions>;
   readonly #entries = new Map<string, Entry>();
+  /** Attempts being verified right now, per key (see {@link begin}). */
+  readonly #pending = new Map<string, number>();
 
   constructor(options: ThrottleOptions) {
     this.#options = { now: Date.now, ...options };
@@ -42,6 +44,34 @@ export class FailureThrottle {
         retryAfterSec,
       });
     }
+  }
+
+  /**
+   * Start an attempt whose outcome is only known later (hashing a PIN takes a while). Throws
+   * `RATE_LIMITED` while `key` is locked out, and also when the attempts already in progress could
+   * use up what is left before the lockout: otherwise a burst of simultaneous guesses would all
+   * pass {@link check} before the first failure is counted. Call the returned function once the
+   * outcome was recorded with {@link fail} or {@link succeed}.
+   */
+  begin(key: string): () => void {
+    this.check(key);
+    const pending = this.#pending.get(key) ?? 0;
+    const failures = this.#live(key)?.failures ?? 0;
+    // After a lockout has passed, one attempt at a time.
+    if (pending >= Math.max(1, this.#options.threshold - failures)) {
+      throw BeaconError.rateLimited('Too many sign-in attempts at once. Try again in a moment.', {
+        retryAfterSec: 1,
+      });
+    }
+    this.#pending.set(key, pending + 1);
+    let ended = false;
+    return () => {
+      if (ended) return;
+      ended = true;
+      const left = (this.#pending.get(key) ?? 1) - 1;
+      if (left > 0) this.#pending.set(key, left);
+      else this.#pending.delete(key);
+    };
   }
 
   fail(key: string): void {

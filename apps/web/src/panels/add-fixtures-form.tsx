@@ -55,7 +55,7 @@ export interface AddFixturesFormProps {
   initialPlacement?: { universe: number; address: number } | undefined;
   /** The fixtures were added. */
   onDone?: () => void;
-  /** The dialog's Cancel button. */
+  /** The dialog's Cancel button; left out without it. */
   onCancel?: () => void;
 }
 
@@ -742,7 +742,7 @@ export function AddFixturesForm({
         </section>
 
         <div className={`${dialog.footer} ${styles.footer}`}>
-          {!isPanel ? (
+          {!isPanel && onCancel ? (
             <Button size="touch" onClick={onCancel}>
               {t('common.cancel')}
             </Button>

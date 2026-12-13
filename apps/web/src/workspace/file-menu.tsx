@@ -8,6 +8,7 @@ import { useCommand } from '../api/use-command.js';
 import { queryKeys } from '../lib/changes.js';
 import { CuelistDialog } from '../panels/cuelist-dialog.js';
 import { useOpenPanel } from '../panels/open-panel.js';
+import { ImportShowDialog } from '../panels/import-show-dialog.js';
 import { CreateShowDialog } from '../panels/shows.js';
 import { requestCuelistTab, useClosedCuelists } from '../state/closed-cuelists.js';
 import { Button } from '../ui/button.js';
@@ -16,7 +17,8 @@ import { useToast } from '../ui/toast.js';
 import styles from './file-menu.module.css';
 
 /** What the File menu items open (SPEC §10.1). Export downloads and opens nothing. */
-export type FileDialog = 'newShow' | 'openShow' | 'save' | 'saveAs' | 'newCuelist' | 'openCuelist';
+export type FileDialog =
+  'newShow' | 'openShow' | 'importShow' | 'save' | 'saveAs' | 'newCuelist' | 'openCuelist';
 
 const REFRESH = [queryKeys.shows, queryKeys.venues, queryKeys.status, queryKeys.snapshots];
 
@@ -92,6 +94,13 @@ export function FileMenuDialogs(props: { dialog: FileDialog | null; onClose: () 
         busy={open.isPending}
         onClose={onClose}
         onOpen={(show) => open.mutate({ showId: show.id })}
+      />
+      <ImportShowDialog
+        open={dialog === 'importShow'}
+        venues={venues.data ?? []}
+        refresh={REFRESH}
+        onClose={onClose}
+        onOpenShow={(show) => open.mutate({ showId: show.id })}
       />
       <PromptDialog
         open={dialog === 'save'}

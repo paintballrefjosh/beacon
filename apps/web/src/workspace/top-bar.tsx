@@ -30,7 +30,10 @@ import { useOpenSettings } from '../settings/settings-host.js';
 import { AboutDialog } from './about-dialog.js';
 import { MenuBar } from './menu-bar.js';
 import { rememberMenuTrigger } from './menu-focus.js';
-import { buildMenus } from './menu-model.js';
+import { buildMenus, canSetUp } from './menu-model.js';
+import { SetupGuide } from './setup-guide.js';
+import { setupGuideState } from './setup-guide-state.js';
+import { ChangeCredentialDialog } from './change-credential-dialog.js';
 import { FileMenuDialogs, downloadShow } from './file-menu.js';
 import type { FileDialog } from './file-menu.js';
 import { PANEL_GROUPS, groupPanels } from './panel-groups.js';
@@ -394,6 +397,8 @@ export function TopBar(props: TopBarProps) {
   const languages = availableLanguages();
   const locked = props.layoutLocked === true || props.layoutReady === false;
   const [connectOpen, setConnectOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(() => canSetUp(can) && setupGuideState.isPending());
+  const [credentialOpen, setCredentialOpen] = useState(false);
   const [remoteOpen, setRemoteOpen] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [fileDialog, setFileDialog] = useState<FileDialog | null>(null);
@@ -435,6 +440,7 @@ export function TopBar(props: TopBarProps) {
             } else if (
               action === 'newShow' ||
               action === 'openShow' ||
+              action === 'importShow' ||
               action === 'save' ||
               action === 'saveAs' ||
               action === 'newCuelist' ||
@@ -442,6 +448,7 @@ export function TopBar(props: TopBarProps) {
             ) {
               setFileDialog(action);
             } else if (action === 'phoneRemote') setRemoteOpen(true);
+            else if (action === 'setupGuide') setGuideOpen(true);
             else if (action === 'shortcuts') props.onOpenShortcuts();
             else if (action === 'about') setAboutOpen(true);
             else {
@@ -638,6 +645,12 @@ export function TopBar(props: TopBarProps) {
           <Menu.Label className={menu.label}>
             {me.actor.displayName} · {roleLabel}
           </Menu.Label>
+          {me.user ? (
+            <Menu.Item className={menu.item} onSelect={() => setCredentialOpen(true)}>
+              <UserIcon />
+              {t('changeCredential.open')}
+            </Menu.Item>
+          ) : null}
           {can('integrations.manage') ? (
             <Menu.Item className={menu.item} onSelect={() => setConnectOpen(true)}>
               <SparkleIcon />
@@ -670,6 +683,14 @@ export function TopBar(props: TopBarProps) {
           </Menu.Item>
         </MenuButton>
       </div>
+      <ChangeCredentialDialog open={credentialOpen} onOpenChange={setCredentialOpen} />
+      <SetupGuide
+        open={guideOpen}
+        onClose={() => {
+          setupGuideState.clear();
+          setGuideOpen(false);
+        }}
+      />
       <ConnectAiDialog open={connectOpen} onOpenChange={setConnectOpen} />
       <PhoneRemoteDialog open={remoteOpen} onOpenChange={setRemoteOpen} />
       <AboutDialog open={aboutOpen} onOpenChange={setAboutOpen} />

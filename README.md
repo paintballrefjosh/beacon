@@ -139,9 +139,10 @@ core (REST + WebSocket + OpenAPI, sACN and Art-Net output, users and roles), it 
   Lock, undo/redo, effects and FX presets.
 - Control surfaces (`packages/surfaces`: MIDI, OSC, MSC, MTC), a Companion module
   (`integrations/companion-module`) and an MCP server (`packages/mcp`) for AI clients.
+- A first-run Setup guide (also in the Help menu).
 - A Windows package with tray app and per-user installer (`packaging/`).
 
-Not finished yet: the first-run wizard, the tablet/phone remote page, the limits and compliance
+Not finished yet: the tablet/phone remote page, the limits and compliance
 guardrails, macOS packaging and Windows code signing. The specification
 ([docs/SPEC.md](docs/SPEC.md) section 16) lists the milestones.
 

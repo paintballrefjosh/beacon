@@ -266,6 +266,13 @@ export class SessionStore {
     this.#db.prepare('DELETE FROM sessions WHERE user_id = ?').run(userId);
   }
 
+  /** End every session of a user but one. */
+  deleteOthers(userId: string, keepIdHash: string): void {
+    this.#db
+      .prepare('DELETE FROM sessions WHERE user_id = ? AND id_hash <> ?')
+      .run(userId, keepIdHash);
+  }
+
   purgeExpired(): number {
     return this.#db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(nowIso(this.#now))
       .changes;

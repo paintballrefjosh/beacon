@@ -1,11 +1,12 @@
 import react from '@vitejs/plugin-react';
 import { defaultClientConditions, defineConfig } from 'vite';
+import { precompress } from './precompress.js';
 
 /** Where the Beacon server listens during development (`pnpm --filter @beacon/server dev`). */
 const API_TARGET = process.env['BEACON_API_TARGET'] ?? 'http://127.0.0.1:8080';
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), precompress()],
   resolve: {
     // Use the internal packages' TypeScript source (see docs/CONVENTIONS.md).
     conditions: ['@beacon/source', ...defaultClientConditions],

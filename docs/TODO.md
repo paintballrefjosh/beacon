@@ -30,6 +30,28 @@ _Nothing yet._
       of the panel shows every effect that plays on them (Live's, the selected cue's recorded and
       tracked effects, and those of FX presets), tagged Live, Cue or Preset: name. A click shows
       its settings and lights its cards. Fixes the cards staying dark for effects stored in a cue.
+- [x] **Import a show** (File > Import show…, Shows panel, `POST /shows/import`): a `.beaconshow` file
+      comes in as a new show, with its venue as a new venue or using the one already here. Nothing is
+      replaced.
+- [x] **Network MIDI asks before a computer connects** (§12.1): an Admin allows each computer, and at
+      most 16 connect. **Upgrade note for the release:** computers that connected before have to be
+      allowed once in Setup > Network MIDI.
+- [x] **Change your own PIN or password** (user menu), without an Admin.
+- [x] **API documentation works without internet**: the viewer comes with the web app.
+- [x] **The phone remote survives an error in one tab** instead of going blank.
+- [x] **Setup guide** (the first-run wizard): after the first Admin is created, Beacon asks for a venue
+      and show (or a show file) and how the lights are connected, patches lights from the library,
+      flashes each one to check it, then asks about network access and a first Operator. Also in the
+      Help menu.
+- [x] **CI** on GitHub: format, lint, types, build and tests on every push.
+- [x] **Fixture and MVR files cannot exhaust the server's memory**: a description that unpacks to more
+      than 16 MB is refused (a 200 KB GDTF could crash Beacon).
+- [x] **Sign-in lockout counts simultaneous attempts**: a burst of guesses at the same moment gets no
+      more tries than guesses one after another.
+- [x] **The web app loads faster**: its files are compressed when it is built (about a fifth of the
+      size over the network).
+- [x] **Audit log** (§11.4): written in batches, and kept for 365 days, at most 500,000 entries. It
+      used to grow forever. **Upgrade note for the release:** older entries are deleted.
 - [x] **Shared layouts and a layout per computer** (§10.1): whole-workspace layouts (every page and
       the pop-out screens) saved on the server and loaded on any computer from the Layout menu. The
       layout last loaded on a computer stays through restarts and reboots; the working layout is
@@ -371,8 +393,6 @@ All Faster programming items are done (see "Done, not released yet").
 
 ## Setup and confidence
 
-- [ ] **First-run wizard**: choose the output (USB, Art-Net or sACN), patch from the library, then a
-      "flash each fixture" test
 - [ ] **Tablet and phone remote page**: big touch targets for GO and a few presets
 
 ## Guardrails and compliance (design approved: docs/design/limits.md)

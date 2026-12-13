@@ -48,6 +48,9 @@ export function registerStaticWeb(app: FastifyInstance, option?: string | false)
   void app.register(fastifyStatic, {
     root,
     wildcard: false,
+    // `app.js.br` / `app.js.gz` next to a file (the web build writes them) are sent instead of it
+    // to browsers that accept them.
+    preCompressed: true,
     index: ['index.html'],
     setHeaders(res, path) {
       void res.header(

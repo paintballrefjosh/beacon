@@ -22,11 +22,13 @@ import controls from '../ui/controls.module.css';
 import { ShowsIcon } from '../ui/icons.js';
 import panel from '../ui/panel.module.css';
 import { useToast } from '../ui/toast.js';
+import { ImportShowDialog } from './import-show-dialog.js';
 import { definePanel } from './panel-definition.js';
 import { RestoreFeatured, SnapshotList, useRestoreDialog } from './restore-points.js';
 
 type Dialog =
   | { kind: 'create' }
+  | { kind: 'import' }
   | { kind: 'rename'; show: Show }
   | { kind: 'duplicate'; show: Show }
   | { kind: 'delete'; show: Show }
@@ -79,6 +81,9 @@ function ShowsPanel() {
           <Button variant="primary" onClick={() => setDialog({ kind: 'create' })}>
             {t('shows.new')}
           </Button>
+        ) : null}
+        {canManage ? (
+          <Button onClick={() => setDialog({ kind: 'import' })}>{t('fileMenu.importShow')}</Button>
         ) : null}
         {can('program.edit') ? (
           <Button disabled={!currentShow} onClick={() => setDialog({ kind: 'snapshot' })}>
@@ -199,6 +204,13 @@ function ShowsPanel() {
         onClose={close}
         venues={venues.data ?? []}
         refresh={refresh}
+      />
+      <ImportShowDialog
+        open={dialog?.kind === 'import'}
+        venues={venues.data ?? []}
+        refresh={refresh}
+        onClose={close}
+        onOpenShow={(show) => open.mutate({ showId: show.id })}
       />
       <PromptDialog
         open={dialog?.kind === 'rename'}

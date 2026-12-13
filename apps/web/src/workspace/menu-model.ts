@@ -15,6 +15,7 @@ import {
 import { PlayIcon } from '../ui/program-icons.js';
 import type { IconComponent } from '../ui/icons.js';
 import { ClockIcon, LinkIcon } from '../ui/m8-icons.js';
+import { UploadIcon } from '../ui/rig-icons.js';
 import { SlidersIcon } from '../ui/icons.js';
 import type { PageId } from './pages.js';
 
@@ -24,12 +25,14 @@ export type MenuId = 'file' | 'setup' | 'admin' | 'view' | 'help';
 export type MenuActionId =
   | 'newShow'
   | 'openShow'
+  | 'importShow'
   | 'save'
   | 'saveAs'
   | 'export'
   | 'newCuelist'
   | 'openCuelist'
   | 'phoneRemote'
+  | 'setupGuide'
   | 'shortcuts'
   | 'apiDocs'
   | 'about';
@@ -88,6 +91,17 @@ function tidy(entries: MenuEntry[]): MenuEntry[] {
   return out;
 }
 
+/** Every step of the setup guide is for someone who manages the whole installation. */
+export function canSetUp(can: MenuContext['can']): boolean {
+  return (
+    can('show.manage') &&
+    can('show.open') &&
+    can('output.configure') &&
+    can('system.settings') &&
+    can('users.manage')
+  );
+}
+
 /**
  * The menu bar as data: which menus exist for this user and what is in them. Items are filtered
  * by the same permissions the panels were (a settings section carries its old panel's
@@ -140,6 +154,7 @@ export function buildMenus({ can, layoutLocked, showOpen = true }: MenuContext):
   const fileEntries: MenuEntry[] = [
     ...action('newShow', 'fileMenu.newShow', PlusIcon, can('show.manage')),
     ...action('openShow', 'fileMenu.openShow', ShowsIcon, can('show.open')),
+    ...action('importShow', 'fileMenu.importShow', UploadIcon, can('show.manage')),
     { kind: 'separator' },
     ...action('save', 'fileMenu.save', ClockIcon, showOpen && can('program.edit')),
     ...action('saveAs', 'fileMenu.saveAs', ListIcon, showOpen && can('show.manage')),
@@ -175,6 +190,7 @@ export function buildMenus({ can, layoutLocked, showOpen = true }: MenuContext):
       id: 'help',
       labelKey: 'menuBar.help',
       entries: [
+        ...(layoutLocked ? [] : action('setupGuide', 'setupGuide.open', PlayIcon, canSetUp(can))),
         {
           kind: 'action',
           id: 'shortcuts',

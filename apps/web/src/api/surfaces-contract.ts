@@ -82,6 +82,7 @@ export const surfacePortsSchema = z.object({
       peers: z
         .array(z.object({ portName: z.string(), name: z.string(), address: z.string() }))
         .default([]),
+      waiting: z.array(z.object({ name: z.string(), address: z.string() })).default([]),
     })
     .optional(),
 });

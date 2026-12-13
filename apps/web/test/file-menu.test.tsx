@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PanelOpenerContext } from '../src/panels/open-panel.js';
 import { closedCuelists } from '../src/state/closed-cuelists.js';
 import { FileMenuDialogs, exportUrl } from '../src/workspace/file-menu.js';
+import { readShowFile } from '../src/lib/show-file.js';
 import type { FileDialog } from '../src/workspace/file-menu.js';
 import { FakeProgram, makeCue, makeCuelist, renderProgram } from './program-helpers.js';
 
@@ -115,5 +116,40 @@ describe('File menu', () => {
 
   it('exports through the show export route', () => {
     expect(exportUrl('s-open')).toBe('/api/v1/shows/s-open/export');
+  });
+
+  const showFile = (venueId: string) => {
+    const manifest = new TextEncoder().encode(
+      JSON.stringify({
+        format: 1,
+        show: { id: 's1', name: 'Christmas' },
+        venue: { id: venueId, name: 'Hall' },
+      }),
+    );
+    const name = new TextEncoder().encode('manifest.json');
+    const header = new DataView(new ArrayBuffer(30));
+    header.setUint32(0, 0x04034b50, true);
+    header.setUint32(22, manifest.length, true);
+    header.setUint16(26, name.length, true);
+    return new File([header.buffer, name, manifest], 'christmas.beaconshow');
+  };
+
+  it('reads what is in a show file, and knows when it is not one', async () => {
+    expect(await readShowFile(showFile('v9'))).toMatchObject({ show: { name: 'Christmas' } });
+    expect(await readShowFile(new Blob(['hello']))).toBeNull();
+    expect(await readShowFile(new Blob(['x'.repeat(100)]))).toBeNull();
+  });
+
+  it('Import show offers the venue that is already here, and uploads the file', async () => {
+    const user = userEvent.setup();
+    const program = setup();
+    const { onClose } = render(program, 'importShow');
+    await user.upload(await screen.findByTestId('import-show-file'), showFile('v1'));
+    expect(await screen.findByText('Christmas')).toBeInTheDocument();
+    await user.click(await screen.findByRole('radio', { name: /Use Hall/ }));
+    await user.click(screen.getByRole('button', { name: 'Import' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(program.imports).toEqual([{ venue: 'existing' }]);
+    expect(program.callsOf('show.open')).toEqual([]);
   });
 });

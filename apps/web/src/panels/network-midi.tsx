@@ -1,4 +1,5 @@
-import { defineCommand } from '@beacon/core';
+import { defineCommand, networkMidiPeerSchema } from '@beacon/core';
+import type { NetworkMidiAllowedPeer } from '@beacon/core';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { z } from 'zod';
@@ -27,6 +28,7 @@ export const networkMidiSettingsUpdate = defineCommand({
     'midi.network.enabled': z.boolean().optional(),
     'midi.network.port': z.number().int().optional(),
     'midi.network.name': z.string().optional(),
+    'midi.network.allowed': z.array(networkMidiPeerSchema).optional(),
   }),
   output: z.looseObject({}),
 });
@@ -53,6 +55,8 @@ export function NetworkMidiSection() {
   const nameSetting = data['midi.network.name'];
   const savedName = typeof nameSetting === 'string' ? nameSetting : (status?.name ?? 'Beacon');
   const savedPort = Number(data['midi.network.port'] ?? status?.port ?? 5004);
+  const allowedPeers =
+    z.array(networkMidiPeerSchema).safeParse(data['midi.network.allowed']).data ?? [];
   const [name, setName] = useState(savedName);
   const [port, setPort] = useState(String(savedPort));
   useEffect(() => setName(savedName), [savedName]);
@@ -134,7 +138,21 @@ export function NetworkMidiSection() {
           </Button>
         </form>
       ) : null}
-      {status?.enabled ? <NetworkMidiStatusView status={status} addresses={addresses} /> : null}
+      {status?.enabled ? (
+        <NetworkMidiStatusView
+          status={status}
+          addresses={addresses}
+          {...(allowed && settings.data
+            ? {
+                access: {
+                  list: allowedPeers,
+                  busy: update.isPending,
+                  onChange: (list) => update.mutate({ 'midi.network.allowed': list }),
+                },
+              }
+            : {})}
+        />
+      ) : null}
     </section>
   );
 }
@@ -142,9 +160,16 @@ export function NetworkMidiSection() {
 function NetworkMidiStatusView({
   status,
   addresses,
+  access,
 }: {
   status: NonNullable<SurfacePorts['networkMidi']>;
   addresses: readonly string[];
+  /** Admins decide which computers may connect. */
+  access?: {
+    list: NetworkMidiAllowedPeer[];
+    busy: boolean;
+    onChange: (list: NetworkMidiAllowedPeer[]) => void;
+  };
 }) {
   const { t } = useTranslation();
   if (!status.listening) {
@@ -177,6 +202,52 @@ function NetworkMidiStatusView({
           ))}
         </ul>
       )}
+      {status.waiting.length > 0 ? (
+        <section aria-labelledby="network-midi-waiting" data-testid="network-midi-waiting">
+          <h4 id="network-midi-waiting">{t('surfaces.networkMidi.waiting')}</h4>
+          <p className={styles.note}>
+            {access ? t('surfaces.networkMidi.waitingHint') : t('surfaces.networkMidi.waitingAsk')}
+          </p>
+          <ul className={styles.list} aria-labelledby="network-midi-waiting">
+            {status.waiting.map((peer) => (
+              <li key={`${peer.address} ${peer.name}`} className={styles.row}>
+                <strong>{peer.name}</strong>
+                <span className={styles.note}>{peer.address}</span>
+                {access ? (
+                  <Button
+                    disabled={access.busy}
+                    aria-label={t('surfaces.networkMidi.allowPeer', peer)}
+                    onClick={() => access.onChange([...access.list, peer])}
+                  >
+                    {t('surfaces.networkMidi.allow')}
+                  </Button>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+      {access && access.list.length > 0 ? (
+        <section aria-labelledby="network-midi-allowed" data-testid="network-midi-allowed">
+          <h4 id="network-midi-allowed">{t('surfaces.networkMidi.allowed')}</h4>
+          <p className={styles.note}>{t('surfaces.networkMidi.allowedHint')}</p>
+          <ul className={styles.list} aria-labelledby="network-midi-allowed">
+            {access.list.map((peer) => (
+              <li key={`${peer.address} ${peer.name}`} className={styles.row}>
+                <strong>{peer.name}</strong>
+                <span className={styles.note}>{peer.address}</span>
+                <Button
+                  disabled={access.busy}
+                  aria-label={t('surfaces.networkMidi.removePeer', peer)}
+                  onClick={() => access.onChange(access.list.filter((other) => other !== peer))}
+                >
+                  {t('surfaces.networkMidi.remove')}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
     </div>
   );
 }
