@@ -405,6 +405,9 @@ button.outputIndicator:focus-visible {
   height: 100%;
   padding: 0 var(--space-2) 0 var(--space-3);
   font-size: var(--text-sm);
+  /* The wave of a set mark (ui/set-mark) fills the tab, behind its text. */
+  position: relative;
+  isolation: isolate;
 }
 
 .tabTitle {

@@ -1,48 +1,68 @@
 /*
  * "Something in here is set on the selected fixtures" (SPEC §10.2): when it turns on, a wave of
- * light passes once across the label of the tab (a gradient from the accent to a bright yellow
- * and back), then the label pulses between the orange and yellow of the accent with a soft glow.
- * With reduced motion it is a steady accent color.
+ * orange and yellow light passes once across the background of the tab (the nearest positioned
+ * ancestor, which is the tab: it is `position: relative; isolation: isolate`), the label turns
+ * from its own color to the accent as the wave reaches it, and then it pulses between the
+ * orange and yellow of the accent with a soft glow. With reduced motion the label is a steady
+ * accent color and there is no wave.
  */
 
 .setMark {
-  color: var(--accent);
+  color: inherit;
   font-weight: 700;
+  animation:
+    set-mark-tint 1.1s ease-in-out forwards,
+    set-mark-pulse 1.6s ease-in-out 1.1s infinite;
+}
+
+/* Behind the label, above the tab's own background. */
+.setMark::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: var(--radius-sm);
+  pointer-events: none;
   background-image: linear-gradient(
     100deg,
-    var(--accent) 0%,
-    var(--accent) 38%,
-    #fff1b8 50%,
-    var(--accent) 62%,
-    var(--accent) 100%
+    transparent 0%,
+    transparent 36%,
+    color-mix(in srgb, var(--accent) 45%, transparent) 46%,
+    color-mix(in srgb, var(--warn) 75%, transparent) 50%,
+    color-mix(in srgb, var(--accent) 45%, transparent) 54%,
+    transparent 64%,
+    transparent 100%
   );
   background-repeat: no-repeat;
   background-size: 300% 100%;
   background-position: 100% 0;
-  -webkit-background-clip: text;
-  background-clip: text;
-  /* The wave runs first; the pulse starts when it has passed. */
-  animation:
-    set-mark-wave 1.1s ease-in-out,
-    set-mark-pulse 1.6s ease-in-out 1.1s infinite;
+  animation: set-mark-wave 1.1s ease-in-out forwards;
 }
 
-/* The text is see-through while the wave runs, so the gradient shows in the letters. */
+/* The window slides from the right third of the gradient to the left third: the band enters on
+   the tab's left edge and leaves on its right. */
 @keyframes set-mark-wave {
-  0% {
-    color: transparent;
-    text-shadow: none;
+  from {
     background-position: 100% 0;
+    opacity: 1;
   }
-  99% {
-    color: transparent;
-    text-shadow: none;
+  to {
     background-position: 0 0;
+    opacity: 1;
   }
+}
+
+/* The label keeps its color until the wave is near it, then takes the accent. */
+@keyframes set-mark-tint {
+  0%,
+  30% {
+    color: inherit;
+    text-shadow: none;
+  }
+  65%,
   100% {
     color: var(--accent);
     text-shadow: none;
-    background-position: 0 0;
   }
 }
 
@@ -63,5 +83,9 @@
     animation: none !important;
     color: var(--accent);
     text-shadow: none;
+  }
+
+  .setMark::before {
+    display: none;
   }
 }

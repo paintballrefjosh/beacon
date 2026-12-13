@@ -190,6 +190,9 @@
   border-bottom: 3px solid transparent;
   color: var(--text-muted);
   font-weight: 600;
+  /* The wave of a set mark (ui/set-mark) fills the tab, behind its text. */
+  position: relative;
+  isolation: isolate;
 }
 
 .tab:hover {
