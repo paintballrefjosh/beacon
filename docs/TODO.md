@@ -27,6 +27,15 @@ Work through these in order. Items that don't touch the same code can run in par
       edit must be able to apply to all of them or split off just the selected fixtures (and, for a
       tracked effect, from this cue on). Found converting the Vista show: rate edits on fixtures
       146 and 148-150 in the Sarajevo cuelist did nothing.
+- [ ] **Import from Vista in the GUI** (File > Import): bring a Vista `.v3s` show, with its patch
+      export, into Beacon without running a script. Today this is a command-line one-off
+      (`scripts/vista-convert`, branch `feat/vista-converter`): it needs the show file, a patch
+      export CSV and a config that names a fixture profile for each patch type, and it creates a new
+      venue and show through the API. The dialog would take those files, let the user pick a profile
+      and mode for each type (library, file or none), show what will and will not be converted (the
+      script lists left-out effects and values), and refuse an existing venue name. It reads one
+      show saved by Vista 3.4.1762, so it needs more shows to test against, and SPEC §1 lists Vista
+      import as a non-goal, which would have to change.
 
 ## Done, not released yet
 
