@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
 import type { Plugin } from 'vite';
@@ -22,6 +22,15 @@ export function precompressDir(dir: string): void {
   }
 }
 
+/** The API documentation viewer, served with the app so `/api/docs` works without internet. */
+function copyApiReference(outDir: string): void {
+  const root = join(import.meta.dirname, 'node_modules', '@scalar', 'api-reference');
+  const script = join(root, 'dist', 'browser', 'standalone.js');
+  const packageFile = join(root, 'package.json');
+  const { version } = JSON.parse(readFileSync(packageFile, 'utf8')) as { version: string };
+  copyFileSync(script, join(outDir, 'assets', `api-reference-${version}.js`));
+}
+
 /**
  * Compress the built app once, at build time, so the server sends small files without spending
  * CPU on it during a show. `@beacon/server` picks them up (`static-web.ts`).
@@ -35,6 +44,7 @@ export function precompress(): Plugin {
       outDir = join(config.root, config.build.outDir);
     },
     closeBundle() {
+      copyApiReference(outDir);
       precompressDir(outDir);
     },
   };

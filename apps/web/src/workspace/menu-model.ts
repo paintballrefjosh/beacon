@@ -15,6 +15,7 @@ import {
 import { PlayIcon } from '../ui/program-icons.js';
 import type { IconComponent } from '../ui/icons.js';
 import { ClockIcon, LinkIcon } from '../ui/m8-icons.js';
+import { UploadIcon } from '../ui/rig-icons.js';
 import { SlidersIcon } from '../ui/icons.js';
 import type { PageId } from './pages.js';
 
@@ -24,6 +25,7 @@ export type MenuId = 'file' | 'setup' | 'admin' | 'view' | 'help';
 export type MenuActionId =
   | 'newShow'
   | 'openShow'
+  | 'importShow'
   | 'save'
   | 'saveAs'
   | 'export'
@@ -140,6 +142,7 @@ export function buildMenus({ can, layoutLocked, showOpen = true }: MenuContext):
   const fileEntries: MenuEntry[] = [
     ...action('newShow', 'fileMenu.newShow', PlusIcon, can('show.manage')),
     ...action('openShow', 'fileMenu.openShow', ShowsIcon, can('show.open')),
+    ...action('importShow', 'fileMenu.importShow', UploadIcon, can('show.manage')),
     { kind: 'separator' },
     ...action('save', 'fileMenu.save', ClockIcon, showOpen && can('program.edit')),
     ...action('saveAs', 'fileMenu.saveAs', ListIcon, showOpen && can('show.manage')),

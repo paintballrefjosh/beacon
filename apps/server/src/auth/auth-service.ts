@@ -250,6 +250,44 @@ export class AuthService {
     };
   }
 
+  /**
+   * A signed-in user replaces their own PIN or password. The current one is asked for, so someone
+   * at an unattended screen cannot take the account over; wrong answers count towards the same
+   * lockout as signing in. Every other session of the user ends, this one stays.
+   */
+  async changeOwnCredential(input: {
+    userId: string;
+    sessionId: string;
+    current: string;
+    credential: NewCredential;
+    ip?: string | undefined;
+  }): Promise<User> {
+    const record = this.#sys.users.require(input.userId);
+    const key = `${record.name.toLowerCase()}|${input.ip ?? 'unknown'}`;
+    const end = this.#userThrottle.begin(key);
+    try {
+      if (!(await verifySecret(record.secretHash, input.current))) {
+        this.#userThrottle.fail(key);
+        throw BeaconError.validation('The current PIN or password is wrong');
+      }
+      this.#userThrottle.succeed(key);
+    } finally {
+      end();
+    }
+    const secretHash = await hashSecret(input.credential.secret);
+    // An Admin may have reset or disabled the account during the (slow) hashing: theirs wins.
+    const latest = this.#sys.users.require(input.userId);
+    if (latest.disabled || latest.secretHash !== record.secretHash) {
+      throw BeaconError.conflict('This account was changed meanwhile. Sign in again.');
+    }
+    const updated = this.#sys.users.update(input.userId, {
+      credentialKind: input.credential.kind,
+      secretHash,
+    });
+    this.#sys.sessions.deleteOthers(input.userId, sha256Hex(input.sessionId));
+    return publicUser(updated);
+  }
+
   /** Open a session for a user without a login attempt (first-run setup). */
   openSession(userId: string, meta: { ip?: string; userAgent?: string } = {}): LoginResult {
     const user = this.#sys.users.require(userId);

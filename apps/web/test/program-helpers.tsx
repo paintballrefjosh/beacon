@@ -149,6 +149,10 @@ export class FakeProgram {
   /** `GET /snapshots` (the Shows panel's restore points). */
   snapshots: unknown[] = [];
   currentShowId: string | null = null;
+  /** Every `changeCredential` call. */
+  readonly credentials: unknown[] = [];
+  /** Options of every `importShow` call. */
+  readonly imports: unknown[] = [];
   /** The Admin screens' data: `GET /users`, `/tokens`, `/roles/permissions`, `/settings`. */
   users: unknown[] = [];
   tokens: unknown[] = [];
@@ -287,6 +291,14 @@ export class FakeProgram {
           ? Promise.resolve(structuredClone(this.settings))
           : Promise.reject(new Error('unavailable')),
       listShows: () => Promise.resolve(structuredClone(this.shows)),
+      changeCredential: (input: unknown) => {
+        this.credentials.push(input);
+        return Promise.resolve({});
+      },
+      importShow: (_file: Blob, options: unknown) => {
+        this.imports.push(options);
+        return Promise.resolve({ show: { id: 's-new', name: 'Christmas' }, venueImported: false });
+      },
       listVenues: () => Promise.resolve(structuredClone(this.venues)),
       listSnapshots: () => Promise.resolve(structuredClone(this.snapshots)),
       listUsers: () => Promise.resolve(structuredClone(this.users)),

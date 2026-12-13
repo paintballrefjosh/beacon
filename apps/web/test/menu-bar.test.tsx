@@ -68,13 +68,14 @@ describe('menu model: what each role is offered', () => {
     expect(file('admin')).toEqual([
       'newShow',
       'openShow',
+      'importShow',
       'save',
       'saveAs',
       'export',
       'newCuelist',
       'openCuelist',
     ]);
-    expect(file('admin', false)).toEqual(['newShow', 'openShow']);
+    expect(file('admin', false)).toEqual(['newShow', 'openShow', 'importShow']);
     expect(file('programmer')).toEqual(['openShow', 'save', 'newCuelist', 'openCuelist']);
   });
 

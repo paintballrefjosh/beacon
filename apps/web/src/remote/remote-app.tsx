@@ -10,6 +10,7 @@ import { Button } from '../ui/button.js';
 import { ToastProvider } from '../ui/toast.js';
 import { installRemoteMeta } from './remote-meta.js';
 import { RemoteShell } from './remote-shell.js';
+import { RemoteBoundary } from './remote-boundary.js';
 import auth from '../screens/auth.module.css';
 
 export interface RemoteAppProps {
@@ -61,6 +62,7 @@ function RemoteScreens() {
  * docking. It is loaded on demand, so the desktop bundle does not carry it.
  */
 export function RemoteApp({ client, createSocket }: RemoteAppProps) {
+  const { t } = useTranslation();
   useEffect(() => installRemoteMeta(), []);
   const queryClient = useMemo(
     () =>
@@ -74,7 +76,9 @@ export function RemoteApp({ client, createSocket }: RemoteAppProps) {
     <QueryClientProvider client={queryClient}>
       <ToastProvider>
         <AuthProvider {...(client ? { client } : {})} {...(createSocket ? { createSocket } : {})}>
-          <RemoteScreens />
+          <RemoteBoundary message={t('remote.crashed')} retry={t('common.retry')}>
+            <RemoteScreens />
+          </RemoteBoundary>
         </AuthProvider>
       </ToastProvider>
     </QueryClientProvider>

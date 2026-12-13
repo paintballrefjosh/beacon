@@ -201,9 +201,11 @@ Churches reuse one rig every week while services change. Beacon splits data into
   (masters/faders), tempo, and the venue it uses.
 
 A show references exactly one venue. Patch or focus changes in the venue apply to every show
-that uses it. **Export** produces a single portable `.beacon` file (zip) that contains the
-show, its venue and every embedded fixture profile. **Import** can bring in a whole show or
-selected parts of one (presets, groups, cuelists) from another show.
+that uses it. **Export** produces a single portable `.beaconshow` file (zip) that contains
+the show, its venue and every embedded fixture profile. **Import** adds the show of such a file as a
+new show, never replacing one: its venue comes in as a new venue, or the show uses the venue it was
+exported with when that is still here. Importing selected parts (presets, groups, cuelists) of
+another show is not built yet.
 
 Each venue and show is its own SQLite file inside the Beacon data directory.
 
@@ -1036,7 +1038,7 @@ interactive docs at `/api/docs`.
 
 | Resource | Endpoints |
 |---|---|
-| Shows | `GET/POST /shows`, `GET/PATCH/DELETE /shows/{id}`, `POST /shows/{id}/open`, `/duplicate`, `GET /shows/{id}/export` (`show.manage`: a `.beaconshow` file, a zip of `show.sqlite`, `venue.sqlite` and `manifest.json`, copied with SQLite's online backup so the open show exports while in use), `POST /shows/import` (not built yet) |
+| Shows | `POST /shows/import` (`show.manage`: the body is a `.beaconshow` file; `?venue=copy\|existing`), `GET/POST /shows`, `GET/PATCH/DELETE /shows/{id}`, `POST /shows/{id}/open`, `/duplicate`, `GET /shows/{id}/export` (`show.manage`: a `.beaconshow` file, a zip of `show.sqlite`, `venue.sqlite` and `manifest.json`, copied with SQLite's online backup so the open show exports while in use), `POST /shows/import` (not built yet) |
 | Venues | `GET/POST /venues`, `GET/PATCH/DELETE /venues/{id}` |
 | Snapshots | `GET/POST /shows/{id}/snapshots`, `POST /shows/{id}/snapshots/{sid}/restore` |
 | Profiles | `GET/POST /profiles`, `GET/PATCH/DELETE /profiles/{id}`, `POST /profiles/import` |
@@ -1466,6 +1468,9 @@ Binding {
   another program holds its port or the next one (`networkMidi.portInUse`, the panel asks again
   every 10 s): then the switch is disabled with that explanation, and the port can still be
   changed to a free one.
+  An Admin allows each computer, recognized by name and address (`midi.network.allowed`); one that
+  is not allowed is listed as waiting and gets no answer. Programs on this computer need no approval.
+  At most 16 computers connect at once.
 - **Bitfocus Companion module** (Stream Deck and more): actions from the registry, feedbacks and variables
   over the WebSocket API.
 

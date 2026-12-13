@@ -28,6 +28,10 @@ const setupBodySchema = z
   .object({ name: nameSchema, ...newCredentialShape })
   .refine(exactlyOneCredential, { message: CREDENTIAL_MESSAGE });
 
+const ownCredentialSchema = z
+  .object({ current: z.string().min(1).max(256), ...newCredentialShape })
+  .refine(exactlyOneCredential, { message: CREDENTIAL_MESSAGE });
+
 const userResponse = z.object({ user: userSchema });
 
 function setSessionCookie(reply: FastifyReply, login: LoginResult): void {
@@ -140,6 +144,41 @@ export function authRoutes(deps: RouteDeps): RouteDef[] {
         );
         setSessionCookie(reply, login);
         return { user: login.user };
+      },
+    }),
+
+    defineRoute({
+      method: 'PUT',
+      path: '/auth/credential',
+      summary: 'Change your own PIN or password',
+      description:
+        'For a signed-in user (not an API token). Needs the `current` PIN or password and the new ' +
+        '`pin` or `password`. Ends every other session of the user. Wrong attempts count towards ' +
+        'the sign-in lockout.',
+      tags: ['Auth'],
+      auth: 'authenticated',
+      body: ownCredentialSchema,
+      response: userResponse,
+      responses: { 400: 'The current PIN or password is wrong', 429: 'Locked out' },
+      async handler({ request, body, actor, auth: caller }) {
+        const sessionId = sessionCookie(request);
+        const user = caller?.user;
+        const credential = pickCredential(body);
+        if (!user || caller.token || !sessionId) {
+          throw BeaconError.forbidden('Only a signed-in user can change their PIN or password');
+        }
+        if (!credential) throw BeaconError.validation(CREDENTIAL_MESSAGE);
+        const updated = await audited(services, actor as Actor, 'auth.credential', {}, () =>
+          auth.changeOwnCredential({
+            userId: user.id,
+            sessionId,
+            current: body.current,
+            credential,
+            ip: request.ip,
+          }),
+        );
+        services.bus.publish({ topic: AUTH_CHANGED_TOPIC, data: null });
+        return { user: updated };
       },
     }),
 

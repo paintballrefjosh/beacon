@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { BeaconError, commandDescriptorSchema, describeCommand } from '@beacon/core';
 import type { Actor } from '@beacon/core';
 import { z } from 'zod';
@@ -8,10 +10,14 @@ import type { OpenApiDocument } from './openapi.js';
 import { API_PREFIX, defineRoute } from './route.js';
 import type { RouteDef } from './route.js';
 
-const SCALAR_VERSION = '1.76.2';
+/** Keep equal to the `@scalar/api-reference` version in apps/web/package.json. */
+export const SCALAR_VERSION = '1.76.2';
+/** Where the web build puts the viewer, so the page works without internet access. */
+export const LOCAL_SCALAR = `/assets/api-reference-${SCALAR_VERSION}.js`;
+const CDN_SCALAR = `https://cdn.jsdelivr.net/npm/@scalar/api-reference@${SCALAR_VERSION}`;
 
-/** The interactive docs page (Scalar, loaded from a pinned CDN version). */
-const DOCS_HTML = `<!doctype html>
+/** The interactive docs page (Scalar). */
+const page = (script: string): string => `<!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
@@ -19,8 +25,9 @@ const DOCS_HTML = `<!doctype html>
     <title>Beacon API</title>
   </head>
   <body>
-    <script id="api-reference" data-url="${API_PREFIX}/openapi.json"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@scalar/api-reference@${SCALAR_VERSION}"></script>
+    <script id="api-reference" data-url="${API_PREFIX}/openapi.json"
+      data-configuration='{"withDefaultFonts":false,"telemetry":false}'></script>
+    <script src="${script}"></script>
   </body>
 </html>
 `;
@@ -116,7 +123,11 @@ export function commandRoutes(
   ];
 }
 
-/** `/api/docs` lives outside `/api/v1` because it is a page, not part of the API. */
-export function docsHtml(): string {
-  return DOCS_HTML;
+/**
+ * `/api/docs` lives outside `/api/v1` because it is a page, not part of the API. The viewer comes
+ * from the built web UI; a server running without one (development) loads it from a CDN.
+ */
+export function docsHtml(webDir: string | null): string {
+  const local = webDir !== null && existsSync(join(webDir, LOCAL_SCALAR));
+  return page(local ? LOCAL_SCALAR : CDN_SCALAR);
 }

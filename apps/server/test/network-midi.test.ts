@@ -10,7 +10,7 @@ import {
 import { afterEach, describe, expect, it } from 'vitest';
 import { FakeMidiDriver } from '../src/surfaces/fake-midi-driver.js';
 import { NetworkMidiService, withNetworkMidi } from '../src/surfaces/network-midi-driver.js';
-import { NetworkMidiSession } from '../src/surfaces/network-midi.js';
+import { MAX_PEERS, MAX_WAITING, NetworkMidiSession } from '../src/surfaces/network-midi.js';
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
@@ -18,7 +18,10 @@ afterEach(() => {
 });
 
 /** Try ports until a pair is free (the session needs port and port + 1). */
-async function openSession(now?: () => number): Promise<NetworkMidiSession> {
+async function openSession(
+  now?: () => number,
+  isAllowed?: (name: string, address: string) => boolean,
+): Promise<NetworkMidiSession> {
   for (let attempt = 0; attempt < 20; attempt++) {
     const port = 20000 + 2 * Math.floor(Math.random() * 20000);
     const session = new NetworkMidiSession({
@@ -26,6 +29,7 @@ async function openSession(now?: () => number): Promise<NetworkMidiSession> {
       bindHost: '127.0.0.1',
       name: 'Beacon',
       ...(now ? { now } : {}),
+      ...(isAllowed ? { isAllowed } : {}),
     });
     try {
       await session.open();
@@ -158,6 +162,48 @@ describe('Network MIDI session (RTP-MIDI)', () => {
       session.port + 1,
     );
     expect(decodeControl(await p.next(p.data))).toMatchObject({ command: 'NO', token: 3 });
+  });
+});
+
+describe('which computers may connect', () => {
+  const invite = (name: string, ssrc: number) =>
+    encodeSession({ command: 'IN', token: 7, ssrc, name });
+
+  it('lists an unknown computer as waiting, and lets it in once allowed', async () => {
+    const allowed = new Set<string>();
+    const session = await openSession(undefined, (name) => allowed.has(name));
+    const p = await peer();
+    await p.send(p.control, invite('Laptop', 1), session.port);
+    await until(() => session.waiting().length === 1);
+    expect(session.waiting()).toEqual([{ name: 'Laptop', address: '127.0.0.1' }]);
+    expect(p.control.received).toHaveLength(0); // no answer: it keeps trying
+    expect(session.peers()).toEqual([]);
+
+    allowed.add('Laptop');
+    session.applyAllowed();
+    expect(session.waiting()).toEqual([]);
+    await join(session, 'Laptop', 1);
+    expect(session.portNames()).toEqual(['Network: Laptop']);
+
+    allowed.clear();
+    session.applyAllowed();
+    expect(session.peers()).toEqual([]);
+  });
+
+  it('limits how many computers connect or wait', async () => {
+    const session = await openSession();
+    for (let i = 1; i <= MAX_PEERS; i++) await join(session, `PC ${i}`, i);
+    const p = await peer();
+    await p.send(p.control, invite('One too many', 99), session.port);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(p.control.received).toHaveLength(0);
+    expect(session.peers()).toHaveLength(MAX_PEERS);
+
+    const closed = await openSession(undefined, () => false);
+    for (let i = 1; i <= MAX_WAITING + 3; i++)
+      await p.send(p.control, invite(`PC ${i}`, i), closed.port);
+    await until(() => closed.waiting().at(-1)?.name === `PC ${MAX_WAITING + 3}`);
+    expect(closed.waiting()).toHaveLength(MAX_WAITING);
   });
 });
 

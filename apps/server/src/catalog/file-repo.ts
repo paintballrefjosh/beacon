@@ -104,6 +104,25 @@ export abstract class FileRepo {
     return this.open(key);
   }
 
+  /** Put a finished database file (an import) in place as the new entity `id`. */
+  adopt(id: string, source: string): void {
+    const path = this.path(id);
+    if (existsSync(path)) throw BeaconError.conflict(`This ${this.options.kind} already exists`);
+    const staged = `${path}.importing`;
+    try {
+      copyFileSync(source, staged);
+      renameSync(staged, path);
+    } finally {
+      rmSync(staged, { force: true });
+    }
+    try {
+      this.open(id);
+    } catch (error) {
+      this.removeFile(id);
+      throw error;
+    }
+  }
+
   /** Close the handle and delete the file and its WAL/SHM companions. */
   protected removeFile(id: string): void {
     const key = id.toLowerCase();

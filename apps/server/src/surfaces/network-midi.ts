@@ -15,6 +15,12 @@ import type { MidiBytesHandler, MidiInputHandle, MidiOutputHandle } from './midi
 export const NETWORK_PORT_PREFIX = 'Network: ';
 /** A peer that sent nothing (not even a clock sync) for this long is gone. */
 export const PEER_TIMEOUT_MS = 60_000;
+/** Most computers connected at once. */
+export const MAX_PEERS = 16;
+/** Most computers listed as waiting to be let in; the oldest makes room. */
+export const MAX_WAITING = 8;
+/** A computer that stopped trying leaves the waiting list after this long. */
+export const WAITING_TIMEOUT_MS = 10 * 60_000;
 /** Receiver feedback at most this often per peer, so it can trim its journal. */
 const FEEDBACK_EVERY_MS = 1000;
 
@@ -25,6 +31,8 @@ export interface NetworkMidiOptions {
   /** The session name other computers see ("Beacon"). */
   name: string;
   now?: () => number;
+  /** Whether a computer may connect. Default: any. */
+  isAllowed?: (name: string, address: string) => boolean;
   /** Close the sockets of a test without timers keeping the process alive. */
   sweepEveryMs?: number;
 }
@@ -55,7 +63,9 @@ const clock100us = (): bigint => process.hrtime.bigint() / 100_000n;
  * An RTP-MIDI (AppleMIDI) session listener: other computers (ProPresenter, macOS Network MIDI,
  * rtpMIDI on Windows) invite Beacon, and each one that joins is a MIDI port named
  * "Network: <its session name>" that can be opened for input (and output, for feedback).
- * Beacon only answers invitations; it never invites. Any invitation is accepted.
+ * Beacon only answers invitations; it never invites. An invitation from a computer that is not
+ * allowed gets no answer: the other side keeps trying for a while, so it connects by itself when
+ * an Admin lets it in, and it is listed in {@link waiting} until then.
  */
 export class NetworkMidiSession {
   readonly #options: NetworkMidiOptions;
@@ -65,6 +75,8 @@ export class NetworkMidiSession {
   #data: Socket | undefined;
   #sweep: ReturnType<typeof setInterval> | undefined;
   readonly #peers = new Map<number, Peer>();
+  /** Computers not let in, by name and address, with when they last tried. */
+  readonly #waiting = new Map<string, { name: string; address: string; at: number }>();
   readonly #inputs = new Map<string, Set<MidiBytesHandler>>();
   readonly #listeners = new Set<() => void>();
 
@@ -118,6 +130,43 @@ export class NetworkMidiSession {
     return [...this.#peers.values()]
       .filter((peer) => peer.dataPort !== undefined)
       .map(({ portName, name, address }) => ({ portName, name, address }));
+  }
+
+  /** The computers that tried to connect lately and are not allowed. */
+  waiting(): { name: string; address: string }[] {
+    const since = this.#now() - WAITING_TIMEOUT_MS;
+    return [...this.#waiting.values()]
+      .filter((entry) => entry.at >= since)
+      .map(({ name, address }) => ({ name, address }));
+  }
+
+  /** The allowed computers changed: disconnect the ones that no longer are. */
+  applyAllowed(): void {
+    for (const [key, entry] of this.#waiting) {
+      if (this.#isAllowed(entry.name, entry.address)) this.#waiting.delete(key);
+    }
+    let changed = false;
+    for (const [ssrc, peer] of this.#peers) {
+      if (this.#isAllowed(peer.name, peer.address)) continue;
+      this.#bye(peer);
+      this.#peers.delete(ssrc);
+      changed = true;
+    }
+    if (changed) this.#changed();
+  }
+
+  #isAllowed(name: string, address: string): boolean {
+    return this.#options.isAllowed?.(name, address) ?? true;
+  }
+
+  #addWaiting(name: string, address: string): void {
+    const key = `${address} ${name}`;
+    this.#waiting.delete(key); // re-added at the end: the order is by last try
+    this.#waiting.set(key, { name, address, at: this.#now() });
+    if (this.#waiting.size > MAX_WAITING) {
+      const [oldest] = this.#waiting.keys();
+      if (oldest !== undefined) this.#waiting.delete(oldest);
+    }
   }
 
   portNames(): string[] {
@@ -192,11 +241,19 @@ export class NetworkMidiSession {
     const packet = decodeControl(data);
     if (packet?.type !== 'session') return;
     if (packet.command === 'IN') {
+      const name = (packet.name || from.address).slice(0, 200);
+      if (!this.#isAllowed(name, from.address)) {
+        this.#addWaiting(name, from.address);
+        return;
+      }
       const existing = this.#peers.get(packet.ssrc);
+      // Another computer cannot take over a connection by using its id.
+      if (existing && existing.address !== from.address) return;
+      if (!existing && this.#peers.size >= MAX_PEERS) return;
       const peer: Peer = existing ?? {
         ssrc: packet.ssrc,
-        name: packet.name || from.address,
-        portName: this.#portNameFor(packet.name || from.address, from.address),
+        name,
+        portName: this.#portNameFor(name, from.address),
         address: from.address,
         controlPort: from.port,
         dataPort: undefined,
@@ -205,14 +262,13 @@ export class NetworkMidiSession {
         lastSequence: 0,
         sendSequence: 0,
       };
-      peer.address = from.address;
       peer.controlPort = from.port;
       peer.lastSeen = this.#now();
       this.#peers.set(packet.ssrc, peer);
       this.#control?.send(this.#answer(packet.token), from.port, from.address);
     } else if (packet.command === 'BY') {
       const peer = this.#peers.get(packet.ssrc);
-      if (peer) {
+      if (peer?.address === from.address) {
         this.#peers.delete(packet.ssrc);
         if (peer.dataPort !== undefined) this.#changed();
       }
@@ -223,7 +279,7 @@ export class NetworkMidiSession {
     const control = decodeControl(data);
     if (control?.type === 'session' && control.command === 'IN') {
       const peer = this.#peers.get(control.ssrc);
-      if (!peer) {
+      if (peer?.address !== from.address) {
         // Invited on the data port without the control port first: refuse.
         this.#data?.send(
           encodeSession({
@@ -246,7 +302,8 @@ export class NetworkMidiSession {
     }
     if (control?.type === 'sync') {
       const peer = this.#peers.get(control.ssrc);
-      if (peer) peer.lastSeen = this.#now();
+      if (peer?.address !== from.address) return;
+      peer.lastSeen = this.#now();
       if (control.count === 0) {
         const [first] = control.timestamps;
         this.#data?.send(
@@ -261,7 +318,7 @@ export class NetworkMidiSession {
     const midi = decodeRtpMidi(data);
     if (!midi) return;
     const peer = this.#peers.get(midi.ssrc);
-    if (!peer || peer.dataPort === undefined) return;
+    if (peer?.address !== from.address || peer.dataPort === undefined) return;
     peer.lastSeen = this.#now();
     peer.lastSequence = midi.sequence;
     const handlers = this.#inputs.get(peer.portName);

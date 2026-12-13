@@ -53,14 +53,14 @@ import { roomRoutes } from './http/routes-room.js';
 import { registerSceneBodies, sceneRoutes } from './http/routes-scene.js';
 import { playbackRoutes } from './http/routes-playback.js';
 import { programRoutes } from './http/routes-program.js';
-import { resourceRoutes } from './http/routes-resources.js';
+import { registerShowBodies, resourceRoutes } from './http/routes-resources.js';
 import { rigRoutes } from './http/routes-rig.js';
 import { surfaceRoutes } from './http/routes-surfaces.js';
 import { ProPresenterManager } from './integrations/propresenter/manager.js';
 import type { ProPresenterManagerOptions } from './integrations/propresenter/manager.js';
 import { propresenterRoutes } from './integrations/propresenter/routes.js';
 import { timecodeRoutes } from './http/routes-timecode.js';
-import { registerStaticWeb } from './http/static-web.js';
+import { registerStaticWeb, resolveWebDir } from './http/static-web.js';
 import { API_PREFIX, decorateRequests, isSameOrigin, mountRoutes } from './http/route.js';
 import type { RouteDef } from './http/route.js';
 import { createContext } from './services.js';
@@ -359,6 +359,7 @@ export function createServer(options: ServerOptions): BeaconServer {
       enabled: system.settings.get('midi.network.enabled'),
       port: system.settings.get('midi.network.port'),
       name: system.settings.get('midi.network.name'),
+      allowed: system.settings.get('midi.network.allowed'),
       bindHost: surfaceBindHost(),
     });
   const timecode = new TimecodeService({
@@ -545,13 +546,14 @@ export function createServer(options: ServerOptions): BeaconServer {
     ...commandRoutes(deps, () => routes, SERVER_VERSION),
   );
   registerImageBodies(app);
+  registerShowBodies(app);
   registerSceneBodies(app, { maxModelBytes, maxMvrBytes });
   mountRoutes(app, routes);
   const mcp = registerMcp(app, deps, { version: SERVER_VERSION, ...options.mcp });
   registerStaticWeb(app, options.web);
 
   app.get('/api/docs', (_request, reply) =>
-    reply.type('text/html; charset=utf-8').send(docsHtml()),
+    reply.type('text/html; charset=utf-8').send(docsHtml(resolveWebDir(options.web))),
   );
 
   // The WebSocket plugin must be loaded before its routes are declared, hence the nested plugin.

@@ -11,6 +11,7 @@ import { PaletteIcon, UserIcon } from '../ui/icons.js';
 import menu from '../workspace/menu.module.css';
 import { FocusTab } from './focus-tab.js';
 import { PlaybackTab } from './playback-tab.js';
+import { RemoteBoundary } from './remote-boundary.js';
 import { syncThemeColor } from './remote-meta.js';
 import { remoteAccess } from './remote-model.js';
 import { useWakeLock } from './use-wake-lock.js';
@@ -132,15 +133,17 @@ export function RemoteShell() {
       </header>
       <ConnectionBanner />
       <main className={styles.main}>
-        {tab === 'focus' ? (
-          access === 'none' ? (
-            <NoProgrammerAccess />
+        <RemoteBoundary key={tab} message={t('remote.crashed')} retry={t('common.retry')}>
+          {tab === 'focus' ? (
+            access === 'none' ? (
+              <NoProgrammerAccess />
+            ) : (
+              <FocusTab connected={connected} />
+            )
           ) : (
-            <FocusTab connected={connected} />
-          )
-        ) : (
-          <PlaybackTab connected={connected} />
-        )}
+            <PlaybackTab connected={connected} />
+          )}
+        </RemoteBoundary>
       </main>
       <nav className={styles.tabs} role="tablist" aria-label={t('remote.tabs')}>
         <button

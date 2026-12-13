@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { ApiToken, User } from '@beacon/core';
 import { api, createToken, createUserAndLogin, disposeAll, makeServer, v1 } from './helpers.js';
+import type { TestServer } from './helpers.js';
 
 afterEach(disposeAll);
 
@@ -191,6 +192,56 @@ describe('login, logout and me', () => {
       headers: { origin: 'http://localhost:8080', host: 'localhost:8080' },
     });
     expect(same.status).toBe(200);
+  });
+});
+
+describe('changing your own PIN or password', () => {
+  const change = (server: TestServer, cookie: string, body: object) =>
+    api<ErrorBody>(server, 'PUT', v1('/auth/credential'), { cookie, body });
+  const login = (server: TestServer, body: object) =>
+    api(server, 'POST', v1('/auth/login'), { body });
+
+  it('needs the current one, keeps this session and ends the others', async () => {
+    const server = await makeServer();
+    await server.services.auth.createUser({
+      name: 'Bob',
+      role: 'operator',
+      credential: { kind: 'pin', secret: '1111' },
+    });
+    const signIn = async () => {
+      const res = await login(server, { name: 'Bob', pin: '1111' });
+      return `beacon_session=${res.cookies.find((c) => c.name === 'beacon_session')?.value ?? ''}`;
+    };
+    const here = await signIn();
+    const elsewhere = await signIn();
+
+    const wrong = await change(server, here, { current: '2222', pin: '4321' });
+    expect(wrong.status).toBe(400);
+    expect((await change(server, here, { current: '1111', pin: '12' })).status).toBe(400);
+    expect((await change(server, here, { current: '1111', pin: '4321' })).status).toBe(200);
+
+    expect((await api(server, 'GET', v1('/auth/me'), { cookie: here })).status).toBe(200);
+    expect((await api(server, 'GET', v1('/auth/me'), { cookie: elsewhere })).status).toBe(401);
+    expect((await login(server, { name: 'Bob', pin: '1111' })).status).toBe(401);
+    expect((await login(server, { name: 'Bob', pin: '4321' })).status).toBe(200);
+    const audit = server.services.system.audit.query({ command: 'auth.credential' });
+    expect(audit.filter((row) => row.ok)).toHaveLength(1);
+    expect(JSON.stringify(audit)).not.toMatch(/4321|1111/);
+  });
+
+  it('locks out after repeated wrong answers, and is not for tokens', async () => {
+    const server = await makeServer();
+    const admin = await createUserAndLogin(server, 'admin');
+    for (let i = 0; i < 5; i++) {
+      expect((await change(server, admin.cookie, { current: 'no', pin: '4321' })).status).toBe(400);
+    }
+    expect((await change(server, admin.cookie, { current: 'no', pin: '4321' })).status).toBe(429);
+    const { secret } = await createToken(server, admin.cookie, { name: 'Bot', role: 'admin' });
+    const res = await api(server, 'PUT', v1('/auth/credential'), {
+      token: secret,
+      body: { current: 'x', pin: '4321' },
+    });
+    expect(res.status).toBe(403);
   });
 });
 

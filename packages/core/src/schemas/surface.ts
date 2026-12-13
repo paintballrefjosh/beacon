@@ -335,6 +335,8 @@ export const surfacePortsSchema = z.object({
       /** While off: another program (the computer's own network MIDI, ...) holds the port. */
       portInUse: z.boolean().optional(),
       peers: z.array(z.object({ portName: z.string(), name: z.string(), address: z.string() })),
+      /** Computers that tried to connect and are not in `midi.network.allowed`. */
+      waiting: z.array(z.object({ name: z.string(), address: z.string() })),
     })
     .optional(),
 });

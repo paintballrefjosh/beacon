@@ -1,6 +1,9 @@
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { LOCAL_SCALAR, SCALAR_VERSION } from '../src/http/routes-commands.js';
 import { inputJsonSchema, outputJsonSchema } from '@beacon/core';
 import { afterEach, describe, expect, it } from 'vitest';
-import { api, disposeAll, makeServer, v1 } from './helpers.js';
+import { api, makeTempDir, disposeAll, makeServer, v1 } from './helpers.js';
 
 afterEach(disposeAll);
 
@@ -238,5 +241,21 @@ describe('OpenAPI document', () => {
     expect(String(res.headers['content-type'])).toContain('text/html');
     expect(res.body).toContain('/api/v1/openapi.json');
     expect(res.body).toMatch(/@scalar\/api-reference@\d+\.\d+\.\d+/);
+  });
+
+  it('loads the docs viewer from the built web UI when it is there', async () => {
+    const web = makeTempDir();
+    mkdirSync(join(web, 'assets'));
+    writeFileSync(join(web, 'index.html'), '<!doctype html>');
+    writeFileSync(join(web, LOCAL_SCALAR), '');
+    const server = await makeServer({ web });
+    const res = await api<string>(server, 'GET', '/api/docs');
+    expect(res.body).toContain(`src="${LOCAL_SCALAR}"`);
+    expect(res.body).not.toContain('https://');
+
+    const webPackage = JSON.parse(
+      readFileSync(new URL('../../web/package.json', import.meta.url), 'utf8'),
+    ) as { devDependencies: Record<string, string> };
+    expect(webPackage.devDependencies['@scalar/api-reference']).toBe(SCALAR_VERSION);
   });
 });

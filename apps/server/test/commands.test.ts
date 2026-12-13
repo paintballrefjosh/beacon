@@ -701,6 +701,7 @@ describe('REST convenience routes and resource reads', () => {
       'midi.network.enabled': false,
       'midi.network.port': 5004,
       'midi.network.name': 'Beacon',
+      'midi.network.allowed': [],
       'surfaces.ignoredPorts': [],
       showLock: false,
       showLockedBy: null,

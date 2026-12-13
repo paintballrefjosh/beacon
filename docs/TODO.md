@@ -19,6 +19,16 @@ _Nothing yet._
 
 ## Done, not released yet
 
+- [x] **Import a show** (File > Import show…, Shows panel, `POST /shows/import`): a `.beaconshow` file
+      comes in as a new show, with its venue as a new venue or using the one already here. Nothing is
+      replaced.
+- [x] **Network MIDI asks before a computer connects** (§12.1): an Admin allows each computer, and at
+      most 16 connect. **Upgrade note for the release:** computers that connected before have to be
+      allowed once in Setup > Network MIDI.
+- [x] **Change your own PIN or password** (user menu), without an Admin.
+- [x] **API documentation works without internet**: the viewer comes with the web app.
+- [x] **The phone remote survives an error in one tab** instead of going blank.
+- [x] **CI** on GitHub: format, lint, types, build and tests on every push.
 - [x] **Fixture and MVR files cannot exhaust the server's memory**: a description that unpacks to more
       than 16 MB is refused (a 200 KB GDTF could crash Beacon).
 - [x] **Sign-in lockout counts simultaneous attempts**: a burst of guesses at the same moment gets no
