@@ -1032,13 +1032,23 @@ interactive docs at `/api/docs`.
 - **API tokens:** created by an Admin, each bound to a role (or custom permission set), sent as
   `Authorization: Bearer …`. Used by integrations, Companion and MCP clients.
 - **Network binding:** `localhost` only by default. The Admin enables LAN access explicitly (needed for
-  phones/tablets and other machines). Optional TLS with a self-signed or user-supplied certificate.
+  phones/tablets and other machines).
+- **HTTPS (optional):** the `network.https` setting (default off, applied on restart). HTTP and HTTPS
+  share the port: the first byte of a connection tells them apart. The server machine itself may keep
+  using HTTP; for everyone else pages redirect to HTTPS and API, WebSocket and MCP requests over HTTP
+  are refused (403). Beacon makes its own authority (`<data>/tls/`, 10 years, limited by name
+  constraints to private addresses and local names) and signs a certificate for this computer's names
+  and addresses with it, renewed when those change or it is about to end. Devices that install
+  `GET /tls/ca.crt` (public) see no warning; `GET /tls` gives its state and fingerprint.
+  `BEACON_TLS_CERT` and `BEACON_TLS_KEY` (PEM files) use a certificate of your own and turn HTTPS on.
+  If it cannot be set up the server starts over HTTP and says why. The session cookie over HTTPS is
+  `beacon_session_https` (`Secure`).
 
 ### 9.2 Resources (REST)
 
 | Resource | Endpoints |
 |---|---|
-| Shows | `POST /shows/import` (`show.manage`: the body is a `.beaconshow` file; `?venue=copy\|existing`), `GET/POST /shows`, `GET/PATCH/DELETE /shows/{id}`, `POST /shows/{id}/open`, `/duplicate`, `GET /shows/{id}/export` (`show.manage`: a `.beaconshow` file, a zip of `show.sqlite`, `venue.sqlite` and `manifest.json`, copied with SQLite's online backup so the open show exports while in use), `POST /shows/import` (not built yet) |
+| Shows | `POST /shows/import` (`show.manage`: the body is a `.beaconshow` file; `?venue=copy\|existing`), `GET/POST /shows`, `GET/PATCH/DELETE /shows/{id}`, `POST /shows/{id}/open`, `/duplicate`, `GET /shows/{id}/export` (`show.manage`: a `.beaconshow` file, a zip of `show.sqlite`, `venue.sqlite` and `manifest.json`, copied with SQLite's online backup so the open show exports while in use), `GET /shows/{id}/parts` and `POST /shows/parts` (what `show.importParts` can bring in from a show here or an uploaded file) |
 | Venues | `GET/POST /venues`, `GET/PATCH/DELETE /venues/{id}` |
 | Snapshots | `GET/POST /shows/{id}/snapshots`, `POST /shows/{id}/snapshots/{sid}/restore` |
 | Profiles | `GET/POST /profiles`, `GET/PATCH/DELETE /profiles/{id}`, `POST /profiles/import` |
@@ -1343,7 +1353,7 @@ A traditional **menu bar** sits next to the Beacon logo in the top bar: text men
 
 | Menu | Items (each is shown only to a role that may use it) |
 |---|---|
-| **File** | New show… (`show.manage`; creates and opens it), Open show… (`show.open`), Save snapshot… (`program.edit`: Beacon saves every edit at once, so Save takes a named snapshot, §9), Save As… (`show.manage`: copies the open show under a new name and opens the copy), Export show (`show.manage`: downloads a `.beaconshow` file, `GET /shows/{id}/export`), New cuelist… (`program.edit`), Open cuelist… (shows a cuelist's tab, reopening a closed one). Save, Save As, Export and the cuelist items need an open show; Open cuelist is not offered with a locked layout |
+| **File** | New show… (`show.manage`; creates and opens it), Open show… (`show.open`), Save snapshot… (`program.edit`: Beacon saves every edit at once, so Save takes a named snapshot, §9), Save As… (`show.manage`: copies the open show under a new name and opens the copy), Export show (`show.manage`: downloads a `.beaconshow` file, `GET /shows/{id}/export`), New cuelist… (`program.edit`), Open cuelist… (shows a cuelist's tab, reopening a closed one), Import show… (`show.manage`), Import parts of a show… (`program.edit`: chosen cuelists, presets and groups of another show or show file, added as new with what they use; one undo). Save, Save As, Export and the cuelist items need an open show; Open cuelist is not offered with a locked layout |
 | **Setup** | Output Settings (`output.configure`), Art-Net Devices (`output.configure`; goes to the Patch page and shows the panel), Control Surfaces (`surfaces.configure`; goes to the Consoles page, §10.1, rather than opening the window), ProPresenter Triggers (`program.edit`), Integrations (`surfaces.configure`), General Settings (`system.settings`; groups Playback, Venue, Auto-save, Restore points and Server, see §13) |
 | **Admin** | Users, Role Permissions, Audit Log (`users.manage`), API Tokens (`integrations.manage`) |
 | **View** | Theme (dark, dim, light), Phone Remote (`program.edit`) |
@@ -1580,7 +1590,9 @@ Binding {
 ---
 
 ## 14. Security
-- Localhost-only by default. LAN access is opt-in with a warning, and TLS is optional.
+- Localhost-only by default. LAN access is opt-in with a warning, and HTTPS is optional (§9.1).
+- Fixture files and MVR files are parsed in a worker thread with a time and memory limit, never on the
+  main thread.
 - PINs/passwords hashed with argon2id. Lockout/backoff on repeated failures.
 - Tokens are shown once, stored hashed, and revocable. They can optionally expire.
 - CORS restricted to the server's own origin unless an Admin adds origins.

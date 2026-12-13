@@ -1,7 +1,15 @@
 import { z } from 'zod';
 import { defineCommand } from '../define.js';
-import { showIdSchema, snapshotIdSchema, venueIdSchema } from '../../ids.js';
+import {
+  cuelistIdSchema,
+  groupIdSchema,
+  presetIdSchema,
+  showIdSchema,
+  snapshotIdSchema,
+  venueIdSchema,
+} from '../../ids.js';
 import { nameSchema } from '../../schemas/common.js';
+import { showPartsResultSchema, showPartsSourceSchema } from '../../schemas/show-parts.js';
 import { showSchema, snapshotSchema } from '../../schemas/venue.js';
 
 // Show management commands edit the catalogue of shows rather than the contents of the open
@@ -125,6 +133,34 @@ export const snapshotRestore = defineCommand({
   }),
 });
 
+export const showImportParts = defineCommand({
+  name: 'show.importParts',
+  mcp: false,
+  title: 'Import parts of a show',
+  description:
+    'Bring groups, presets and cuelists of another show into the open one. The source is a show ' +
+    'on this server (`showId`) or an uploaded show file (`uploadId` from `POST /shows/parts`). ' +
+    'Everything picked is added as new: nothing is replaced, and a number that is taken becomes ' +
+    'the lowest free one. Presets are added to the show. Groups and presets that a picked item ' +
+    'uses come along unless they are already here. Lights are matched by id, then by number when ' +
+    'the make and model are the same; values of other lights are left out. Imported cuelists do ' +
+    'not play by themselves (`autoPlay` is off).',
+  category: 'recording',
+  permission: 'program.edit',
+  undoable: true,
+  input: z
+    .object({
+      source: showPartsSourceSchema,
+      groupIds: z.array(groupIdSchema).max(10_000).default([]),
+      presetIds: z.array(presetIdSchema).max(10_000).default([]),
+      cuelistIds: z.array(cuelistIdSchema).max(10_000).default([]),
+    })
+    .refine((v) => v.groupIds.length + v.presetIds.length + v.cuelistIds.length > 0, {
+      message: 'pick at least one group, preset or cuelist',
+    }),
+  output: showPartsResultSchema,
+});
+
 export const showCommands = [
   showCreate,
   showOpen,
@@ -133,4 +169,5 @@ export const showCommands = [
   showDelete,
   snapshotCreate,
   snapshotRestore,
+  showImportParts,
 ] as const;

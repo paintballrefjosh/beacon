@@ -12,6 +12,7 @@ export const queryKeys = {
   /** Prefix of every settings query (`GET /settings`, `GET /settings/ui`). */
   settings: ['settings'] as const,
   uiSettings: ['settings', 'ui'] as const,
+  tls: ['tls'] as const,
   adminSettings: ['settings', 'admin'] as const,
   users: ['admin', 'users'] as const,
   tokens: ['admin', 'tokens'] as const,

@@ -1,7 +1,7 @@
 import { BeaconError } from '@beacon/core';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { AuthService, Credentials } from '../auth/auth-service.js';
-import { SESSION_COOKIE } from './route.js';
+import { sessionCookieName } from './route.js';
 
 /** The bearer token from `Authorization: Bearer ...`, if present. */
 function bearerToken(request: FastifyRequest): string | undefined {
@@ -29,7 +29,7 @@ export function credentialsFromRequest(
       credentials.token = query.token;
     }
   }
-  const cookie = request.cookies[SESSION_COOKIE];
+  const cookie = request.cookies[sessionCookieName(request)];
   if (cookie) credentials.sessionId = cookie;
   return credentials;
 }

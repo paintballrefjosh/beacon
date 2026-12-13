@@ -152,4 +152,45 @@ describe('File menu', () => {
     expect(program.imports).toEqual([{ venue: 'existing' }]);
     expect(program.callsOf('show.open')).toEqual([]);
   });
+
+  it('Import parts lists what another show holds and imports what is ticked', async () => {
+    const user = userEvent.setup();
+    const program = setup();
+    const source = { showId: 's-other' };
+    program.parts = {
+      source,
+      show: 'Rehearsal',
+      venue: 'Chapel',
+      sameVenue: false,
+      cuelists: [{ id: 'l1', number: 1, name: 'Songs', here: false, cueCount: 12 }],
+      presets: [
+        { id: 'p1', number: 1, name: 'Warm', category: 'Color', here: false },
+        { id: 'p2', number: 2, name: 'Cold', category: 'Color', here: true },
+      ],
+      groups: [],
+      fixtures: { total: 4, missing: ['3 "Par 3"'] },
+    };
+    program.on('show.importParts', () => ({
+      groups: [],
+      presets: ['p1', 'p2'],
+      cuelists: [],
+      cues: 0,
+      alongside: 0,
+      skippedFixtures: [],
+    }));
+    const { onClose } = render(program, 'importParts');
+    const picker = await screen.findByLabelText('From a show on this computer');
+    await user.selectOptions(picker, 'Rehearsal');
+    expect(await screen.findByText(/1 of its 4 lights has no match/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Import' })).toBeDisabled();
+    await user.click(screen.getByRole('checkbox', { name: 'Presets' }));
+    await user.click(screen.getByRole('button', { name: 'Import 2 items' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(program.callsOf('show.importParts')[0]?.input).toEqual({
+      source,
+      cuelistIds: [],
+      presetIds: ['p1', 'p2'],
+      groupIds: [],
+    });
+  });
 });

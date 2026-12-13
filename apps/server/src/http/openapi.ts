@@ -341,7 +341,7 @@ export function buildOpenApiDocument({ routes, commands, version }: OpenApiInput
           type: 'apiKey',
           in: 'cookie',
           name: SESSION_COOKIE,
-          description: 'Session cookie set by `POST /auth/login`.',
+          description: `Session cookie set by \`POST /auth/login\` (\`${SESSION_COOKIE}_https\` over HTTPS).`,
         },
       },
     },

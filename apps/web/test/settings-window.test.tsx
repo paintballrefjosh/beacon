@@ -44,6 +44,7 @@ function program(): FakeProgram {
   p.adminSettings = {
     'network.host': '127.0.0.1',
     'network.port': 8080,
+    'network.https': false,
     'startup.mode': 'on-open',
     'venue.createHouseLook': true,
     'playback.backTimeSec': null,

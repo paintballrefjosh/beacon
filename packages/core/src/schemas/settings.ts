@@ -30,6 +30,11 @@ const writableShape = {
   'network.host': hostSchema,
   /** HTTP port. Applied on restart. */
   'network.port': z.number().int().min(1).max(65535),
+  /**
+   * Serve HTTPS on the same port (SPEC §9.1). This computer itself may keep using HTTP; others
+   * are sent to HTTPS. Applied on restart.
+   */
+  'network.https': z.boolean(),
   /** SPEC §3.4: start the server on boot, or only when Beacon is opened. */
   'startup.mode': z.enum(['onOpen', 'onBoot']),
   /** SPEC §4.1: create the default House Lights preset and cuelist for new venues. */
@@ -102,6 +107,7 @@ const writableShape = {
 export const writableSettingsSchema = z.object({
   'network.host': writableShape['network.host'].default(DEFAULT_NETWORK_HOST),
   'network.port': writableShape['network.port'].default(DEFAULT_NETWORK_PORT),
+  'network.https': writableShape['network.https'].default(false),
   'startup.mode': writableShape['startup.mode'].default('onOpen'),
   'venue.createHouseLook': writableShape['venue.createHouseLook'].default(true),
   'playback.backTimeSec': writableShape['playback.backTimeSec'].default(null),
@@ -138,6 +144,7 @@ export const settingsPatchSchema = z
   .object({
     'network.host': writableShape['network.host'].optional(),
     'network.port': writableShape['network.port'].optional(),
+    'network.https': writableShape['network.https'].optional(),
     'startup.mode': writableShape['startup.mode'].optional(),
     'venue.createHouseLook': writableShape['venue.createHouseLook'].optional(),
     'playback.backTimeSec': writableShape['playback.backTimeSec'].optional(),

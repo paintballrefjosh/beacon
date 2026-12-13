@@ -13,6 +13,8 @@ import { SHOW_MIGRATIONS, VENUE_MIGRATIONS } from '../db/migrations.js';
 import { nowIso } from '../system/util.js';
 import type { Catalog } from './catalog.js';
 import { SHOW_EXPORT_FORMAT } from './show-export.js';
+import { readPartsSource } from './show-parts.js';
+import type { PartsSource } from './show-parts.js';
 
 /** Largest database taken from an archive (unpacked). Venues carry room models and pictures. */
 export const MAX_IMPORT_DB_BYTES = 512 * 1024 * 1024;
@@ -116,6 +118,34 @@ export function importShow(
       venue: catalog.venues.require(venueId),
       venueImported: !useExisting,
     };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** Read the parts of a `.beaconshow` archive (`show.importParts`) without adding anything. */
+export function readArchiveParts(archive: Uint8Array): PartsSource {
+  const files = unpack(archive);
+  const dir = mkdtempSync(join(tmpdir(), 'beacon-import-'));
+  try {
+    const showPath = join(dir, 'show.sqlite');
+    const venuePath = join(dir, 'venue.sqlite');
+    writeFileSync(showPath, files.show);
+    writeFileSync(venuePath, files.venue);
+    let source: PartsSource | undefined;
+    prepare(venuePath, 'venue', VENUE_MIGRATIONS, dir, (venueDb) => {
+      const venue = firstRow(venueDb, 'venue');
+      prepare(showPath, 'show', SHOW_MIGRATIONS, dir, (showDb) => {
+        source = readPartsSource({
+          show: nameSchema.parse(firstRow(showDb, 'show').name),
+          venue: { id: venueIdSchema.parse(venue.id), name: nameSchema.parse(venue.name) },
+          venueDb,
+          showDb,
+        });
+      });
+    });
+    if (!source) throw notAnExport();
+    return source;
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

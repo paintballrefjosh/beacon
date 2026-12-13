@@ -9,6 +9,7 @@ import {
   settingsPatchSchema,
   settingsSchema,
   showLockStateSchema,
+  showPartsSchema,
   showCreate,
   showDuplicate,
   showIdSchema,
@@ -28,7 +29,9 @@ import type { Actor } from '@beacon/core';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { exportShow } from '../catalog/show-export.js';
-import { importShow } from '../catalog/show-import.js';
+import { importShow, readArchiveParts } from '../catalog/show-import.js';
+import { listShowParts } from '../commands/handlers-parts.js';
+import { openProgramReader } from '../commands/program-support.js';
 import { AUDIT_DEFAULT_LIMIT, AUDIT_MAX_LIMIT } from '../system/audit-store.js';
 import { audited, executeCommand } from './deps.js';
 import type { RouteDeps } from './deps.js';
@@ -304,6 +307,48 @@ export function resourceRoutes(deps: RouteDeps): RouteDef[] {
           });
           return result;
         });
+      },
+    }),
+    defineRoute({
+      method: 'GET',
+      path: '/shows/:id/parts',
+      summary: 'List what can be imported from a show',
+      description:
+        'The groups, presets and cuelists of another show on this server, and which of its lights ' +
+        "have no counterpart in the open show's venue. Pass the returned `source` to " +
+        '`show.importParts`.',
+      tags: ['Shows'],
+      auth: { permission: 'program.edit' },
+      params: showIdParam,
+      response: showPartsSchema,
+      handler: ({ params }) => listShowParts(services, { showId: params.id }),
+    }),
+    defineRoute({
+      method: 'POST',
+      path: '/shows/parts',
+      summary: 'Upload a show file to import parts of it',
+      description:
+        'The request body is a `.beaconshow` file from `GET /shows/{id}/export` ' +
+        `(\`Content-Type: ${SHOW_FILE_TYPE}\`). Nothing is added: the response lists what the file ` +
+        'holds, like `GET /shows/{id}/parts`. Its `source` works with `show.importParts` for ' +
+        'about 30 minutes.',
+      tags: ['Shows'],
+      auth: { permission: 'program.edit' },
+      rawBody: [SHOW_FILE_TYPE],
+      response: showPartsSchema,
+      status: 201,
+      responses: { 400: 'Not a usable show file', 413: 'Too large' },
+      handler: ({ request }) => {
+        if (!Buffer.isBuffer(request.body)) {
+          throw BeaconError.validation(`Send the show file as ${SHOW_FILE_TYPE}`);
+        }
+        // Checked first, so a file is not read for nothing.
+        openProgramReader(services);
+        const uploadId = services.uploads.showParts.put(
+          readArchiveParts(request.body),
+          request.body.length,
+        );
+        return listShowParts(services, { uploadId });
       },
     }),
     defineRoute({

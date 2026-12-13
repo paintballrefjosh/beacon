@@ -441,6 +441,21 @@ describe('Phone remote dialog and QR code', () => {
     await waitFor(() => expect(within(dialog).queryByTestId('remote-lan-off')).toBeNull());
   });
 
+  it('shows HTTPS addresses, and where to get the certificate, once HTTPS is on', async () => {
+    const rig = setup();
+    rig.program.interfaces = [nic('eth0', '10.0.0.7')];
+    rig.program.adminSettings = { 'network.host': '0.0.0.0' };
+    rig.program.tls = { active: true, ownCertificate: false, fingerprint: 'AB:CD', error: null };
+    renderProgram(<PhoneRemoteDialog open onOpenChange={() => undefined} page={page} />, {
+      program: rig.program,
+    });
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText('https://10.0.0.7:8080/remote')).toBeInTheDocument();
+    expect(within(dialog).getByText('https://10.0.0.7:8080/api/v1/tls/ca.crt')).toBeInTheDocument();
+    // This computer itself keeps its own address.
+    expect(within(dialog).getByText('http://localhost:8080/remote')).toBeInTheDocument();
+  });
+
   it("a Programmer sees this browser's own address and a loopback hint", async () => {
     const rig = setup();
     renderProgram(<PhoneRemoteDialog open onOpenChange={() => undefined} page={page} />, {

@@ -7,6 +7,14 @@ import type { Authenticated } from '../auth/auth-service.js';
 export const API_PREFIX = '/api/v1';
 export const SESSION_COOKIE = 'beacon_session';
 
+/**
+ * The session cookie's name for a request. HTTPS has its own: a browser does not let an HTTP page
+ * replace a cookie that was set over HTTPS, so with one name nobody could sign in over HTTP
+ * after HTTPS was used on the same address.
+ */
+export const sessionCookieName = (request: FastifyRequest): string =>
+  request.protocol === 'https' ? `${SESSION_COOKIE}_https` : SESSION_COOKIE;
+
 declare module 'fastify' {
   interface FastifyRequest {
     /** Credentials resolved for this request, if any (see `authenticateRequest`). */

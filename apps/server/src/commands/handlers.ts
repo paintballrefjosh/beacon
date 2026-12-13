@@ -31,6 +31,7 @@ import { registerLayoutHandlers } from './handlers-layout.js';
 import { registerPlanHandlers } from './handlers-plan.js';
 import { registerRoomHandlers } from './handlers-room.js';
 import { registerMvrHandlers } from './handlers-mvr.js';
+import { registerPartsHandlers } from './handlers-parts.js';
 import { registerSceneHandlers } from './handlers-scene.js';
 import { registerPlaybackHandlers } from './handlers-playback.js';
 import { registerRecordHandlers } from './handlers-record.js';
@@ -56,6 +57,7 @@ export function registerHandlers(registry: CommandRegistry<ServerContext>): void
   registerRoomHandlers(registry);
   registerSceneHandlers(registry);
   registerMvrHandlers(registry);
+  registerPartsHandlers(registry);
   registerProgramHandlers(registry);
   registerCueHandlers(registry);
   registerPlaybackHandlers(registry);

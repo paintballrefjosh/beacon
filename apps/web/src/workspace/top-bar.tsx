@@ -441,6 +441,7 @@ export function TopBar(props: TopBarProps) {
               action === 'newShow' ||
               action === 'openShow' ||
               action === 'importShow' ||
+              action === 'importParts' ||
               action === 'save' ||
               action === 'saveAs' ||
               action === 'newCuelist' ||

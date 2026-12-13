@@ -1,4 +1,4 @@
-import type { Actor, CommandContext } from '@beacon/core';
+import type { Actor, CommandContext, TlsStatus } from '@beacon/core';
 import type { ArtNetNode, DiscoverArtNetOptions, Ipv4Interface } from '@beacon/protocols';
 import type { FastifyBaseLogger } from 'fastify';
 import type { AuthService } from './auth/auth-service.js';
@@ -20,6 +20,7 @@ import type { TimecodeService } from './timecode/timecode-service.js';
 import type { ProgramService } from './playback/program-service.js';
 import type { ProgrammerService } from './playback/programmer-service.js';
 import type { SystemDb } from './system/system-db.js';
+import type { ImportWorker } from './import-worker/import-worker.js';
 import type { Uploads } from './uploads.js';
 import { ChangeRecorder } from './undo/recorder.js';
 import type { UndoService } from './undo/undo-service.js';
@@ -82,6 +83,10 @@ export interface Services {
   timecode: TimecodeService;
   /** Files uploaded ahead of the command that uses them (MVR files, GDTF pictures). */
   uploads: Uploads;
+  /** Converts uploaded fixture and MVR files outside the server's own thread. */
+  importer: ImportWorker;
+  /** HTTPS as it is served now (SPEC §9.1). */
+  https: { status(): TlsStatus; authorityPem(): string | null };
   /** Largest room model (glTF/GLB) accepted, in bytes. */
   maxModelBytes: number;
   logger: FastifyBaseLogger;

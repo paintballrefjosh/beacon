@@ -26,6 +26,7 @@ export type MenuActionId =
   | 'newShow'
   | 'openShow'
   | 'importShow'
+  | 'importParts'
   | 'save'
   | 'saveAs'
   | 'export'
@@ -155,6 +156,7 @@ export function buildMenus({ can, layoutLocked, showOpen = true }: MenuContext):
     ...action('newShow', 'fileMenu.newShow', PlusIcon, can('show.manage')),
     ...action('openShow', 'fileMenu.openShow', ShowsIcon, can('show.open')),
     ...action('importShow', 'fileMenu.importShow', UploadIcon, can('show.manage')),
+    ...action('importParts', 'fileMenu.importParts', UploadIcon, showOpen && can('program.edit')),
     { kind: 'separator' },
     ...action('save', 'fileMenu.save', ClockIcon, showOpen && can('program.edit')),
     ...action('saveAs', 'fileMenu.saveAs', ListIcon, showOpen && can('show.manage')),

@@ -57,3 +57,12 @@ export function useAuditLog(filters: AuditFilters) {
     getNextPageParam: (last) => last.nextCursor ?? undefined,
   });
 }
+
+/** Where other devices download the certificate that makes them trust this Beacon's HTTPS. */
+export const CERTIFICATE_PATH = '/api/v1/tls/ca.crt';
+
+/** Is HTTPS on? */
+export function useTlsStatus(enabled = true) {
+  const client = useClient();
+  return useQuery({ queryKey: queryKeys.tls, queryFn: () => client.tlsStatus(), enabled });
+}

@@ -54,6 +54,7 @@ function rolePermissions(overrides: Record<string, Record<string, boolean>> = {}
 const SETTINGS = {
   'network.host': '127.0.0.1',
   'network.port': 8080,
+  'network.https': false,
   'startup.mode': 'on-open',
   'venue.createHouseLook': true,
   'playback.backTimeSec': null,
@@ -110,6 +111,29 @@ describe('Admin screens are gated by permission, not by role name', () => {
         'adminSettings',
         'adminAudit',
       ]),
+    );
+  });
+});
+
+describe('HTTPS settings', () => {
+  const ServerSettings = adminSettingsSection.component;
+
+  it('saves the switch, and shows the certificate to trust', async () => {
+    const p = program();
+    p.tls = { active: true, ownCertificate: false, fingerprint: 'AB:CD', error: null };
+    p.on('settings.update', (input) => ({ ...p.adminSettings, ...input }));
+    const ui = userEvent.setup();
+    renderProgram(<ServerSettings />, { program: p });
+    await ui.click(await screen.findByLabelText('Use HTTPS on the network'));
+    expect(screen.getByRole('status')).toHaveTextContent(/restart/i);
+    expect(await screen.findByText('AB:CD')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Download certificate' })).toHaveAttribute(
+      'href',
+      '/api/v1/tls/ca.crt',
+    );
+    await ui.click(screen.getByRole('button', { name: 'Save settings' }));
+    await waitFor(() =>
+      expect(p.callsOf('settings.update')[0]?.input).toEqual({ 'network.https': true }),
     );
   });
 });

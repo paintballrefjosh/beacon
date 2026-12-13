@@ -3,8 +3,7 @@ import type { Actor } from '@beacon/core';
 import { libraryEntrySchema } from '@beacon/fixtures';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { importFixtureFile, MAX_IMPORT_BYTES } from '../library/import-file.js';
-import { keepProfileImages } from '../mvr/plan.js';
+import { MAX_IMPORT_BYTES } from '../library/import-file.js';
 import { LIBRARY_HINT } from '../library/library-service.js';
 import { audited } from './deps.js';
 import type { RouteDeps } from './deps.js';
@@ -187,22 +186,20 @@ export function libraryRoutes(deps: RouteDeps): RouteDef[] {
       query: importQuery,
       rawBody: ['application/octet-stream', 'application/json'],
       response: importResultSchema,
-      handler: ({ query, request }) => {
-        const { imageFiles, ...imported } = importFixtureFile(bodyBytes(request.body), {
-          filename: baseName(query.filename),
-          manufacturer: query.manufacturer,
+      handler: async ({ query, request }) => {
+        const { images, ...imported } = await services.importer.run('fixtureFile', {
+          bytes: bodyBytes(request.body),
+          hints: { filename: baseName(query.filename), manufacturer: query.manufacturer },
         });
-        if (!imageFiles) return imported;
         // Keep the wheel pictures for `profile.add`, which stores them with the profile.
-        const { profile, images } = keepProfileImages(imported.profile, imageFiles);
         if (images.length > 0) {
           services.uploads.profileResources.put(
             images,
             images.reduce((sum, i) => sum + i.bytes.length, 0),
-            profile.id,
+            imported.profile.id,
           );
         }
-        return { ...imported, profile };
+        return imported;
       },
     }),
     defineRoute({

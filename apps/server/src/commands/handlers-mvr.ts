@@ -1,22 +1,10 @@
 import { BeaconError, newId, venueImportMvr, venueSceneSchema } from '@beacon/core';
 import type { CommandRegistry } from '@beacon/core';
-import { ImportError, parseMvr } from '@beacon/fixtures';
-import type { MvrDocument } from '@beacon/fixtures';
 import { ProfileResources, SceneModels, readScene } from '../catalog/scene.js';
 import { planMvr } from '../mvr/plan.js';
 import type { ServerContext } from '../services.js';
 import { toJsonDoc } from '../undo/doc-json.js';
 import { openRigSession } from './rig-support.js';
-
-/** Read an uploaded MVR file, turning a bad archive into a validation error. */
-export function readMvrUpload(bytes: Uint8Array): MvrDocument {
-  try {
-    return parseMvr(bytes);
-  } catch (error) {
-    if (error instanceof ImportError) throw BeaconError.validation(error.message);
-    throw error;
-  }
-}
 
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
 
@@ -25,20 +13,18 @@ export function registerMvrHandlers(registry: CommandRegistry<ServerContext>): v
   registry.register(venueImportMvr, (input, ctx) => {
     const s = openRigSession(ctx);
     const { uploadId, ...options } = input;
-    const upload = ctx.services.uploads.mvr.get(uploadId);
-    if (!upload) {
+    const doc = ctx.services.uploads.mvr.get(uploadId);
+    if (!doc) {
       throw BeaconError.notFound(
         'The uploaded MVR file was not found (uploads are kept for 30 minutes). Upload it again with POST /venue/import/mvr.',
         { uploadId },
       );
     }
-    const doc = readMvrUpload(upload.bytes);
     const plan = planMvr({
       doc,
       options,
       profiles: s.rig.profiles(),
       fixtures: s.rig.fixtures(),
-      maxModelBytes: ctx.services.maxModelBytes,
     });
     if (options.dryRun) return { ...plan.preview, dryRun: true, applied: false };
 

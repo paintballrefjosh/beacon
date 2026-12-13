@@ -28,13 +28,14 @@ write the data directory can stop the server. A leftover stop file is deleted at
 
 ### Command line
 
-| Option                 | Environment                                  | Default                                                      |
-| ---------------------- | -------------------------------------------- | ------------------------------------------------------------ |
-| `--data-dir <path>`    | `BEACON_DATA_DIR`                            | per OS, see below                                            |
-| `--host <address>`     | `BEACON_HOST`                                | the `network.host` setting, `127.0.0.1` (localhost)          |
-| `--port <number>`      | `BEACON_PORT`                                | the `network.port` setting, `8080`                           |
-| `--log-level <level>`  | `BEACON_LOG_LEVEL`                           | `info` (`trace`, `debug`, `info`, `warn`, `error`, `silent`) |
-| `--pin` / `--password` | `BEACON_ADMIN_PIN` / `BEACON_ADMIN_PASSWORD` | `create-admin` only                                          |
+| Option                 | Environment                                  | Default                                                            |
+| ---------------------- | -------------------------------------------- | ------------------------------------------------------------------ |
+| `--data-dir <path>`    | `BEACON_DATA_DIR`                            | per OS, see below                                                  |
+| `--host <address>`     | `BEACON_HOST`                                | the `network.host` setting, `127.0.0.1` (localhost)                |
+| `--port <number>`      | `BEACON_PORT`                                | the `network.port` setting, `8080`                                 |
+| `--log-level <level>`  | `BEACON_LOG_LEVEL`                           | `info` (`trace`, `debug`, `info`, `warn`, `error`, `silent`)       |
+| -                      | `BEACON_TLS_CERT` and `BEACON_TLS_KEY`       | PEM files: serve HTTPS with them, else the `network.https` setting |
+| `--pin` / `--password` | `BEACON_ADMIN_PIN` / `BEACON_ADMIN_PASSWORD` | `create-admin` only                                                |
 
 The built web UI (`apps/web/dist`) is served from the same port when it exists, with `index.html`
 as the fallback for page routes (never for `/api/*`). `BEACON_WEB_DIR=<path>` serves another

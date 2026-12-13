@@ -69,6 +69,7 @@ describe('menu model: what each role is offered', () => {
       'newShow',
       'openShow',
       'importShow',
+      'importParts',
       'save',
       'saveAs',
       'export',
@@ -76,7 +77,13 @@ describe('menu model: what each role is offered', () => {
       'openCuelist',
     ]);
     expect(file('admin', false)).toEqual(['newShow', 'openShow', 'importShow']);
-    expect(file('programmer')).toEqual(['openShow', 'save', 'newCuelist', 'openCuelist']);
+    expect(file('programmer')).toEqual([
+      'openShow',
+      'importParts',
+      'save',
+      'newCuelist',
+      'openCuelist',
+    ]);
   });
 
   it('leaves out the settings menus when an administrator locked the layout', () => {

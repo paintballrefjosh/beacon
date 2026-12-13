@@ -3,7 +3,7 @@ import type { Settings, SettingsPatch } from '@beacon/core';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useAdminSettings } from '../api/admin.js';
+import { CERTIFICATE_PATH, useAdminSettings, useTlsStatus } from '../api/admin.js';
 import { useCuelists, useProgramRun } from '../api/program.js';
 import { useCan } from '../api/session.js';
 import { errorMessage } from '../lib/errors.js';
@@ -33,6 +33,7 @@ export interface SettingsDraft {
   createHouseLook: boolean;
   host: string;
   port: string;
+  https: boolean;
   startupMode: Settings['startup.mode'];
   /** Auto-save (SPEC §13): automatic snapshots of the open show. */
   autosaveEnabled: boolean;
@@ -75,6 +76,7 @@ export function draftFrom(settings: Settings): SettingsDraft {
     createHouseLook: settings['venue.createHouseLook'],
     host: settings['network.host'],
     port: String(settings['network.port']),
+    https: settings['network.https'],
     startupMode: settings['startup.mode'],
     autosaveEnabled: settings['autosave.enabled'] ?? true,
     autosaveIntervalEnabled: settings['autosave.intervalEnabled'] ?? true,
@@ -167,6 +169,8 @@ export function buildSettingsPatch(
   if (draft.port.trim() === '') errors.port = 'required';
   else if (!Number.isInteger(port) || port < 1 || port > 65535) errors.port = 'range';
   else if (port !== settings['network.port']) patch['network.port'] = port;
+
+  if (draft.https !== settings['network.https']) patch['network.https'] = draft.https;
 
   if (draft.startupMode !== settings['startup.mode']) patch['startup.mode'] = draft.startupMode;
 
@@ -327,6 +331,37 @@ function AutoPlayGroup() {
   );
 }
 
+/** Whether HTTPS is being served now, and the certificate to install on other devices. */
+function HttpsStatus() {
+  const { t } = useTranslation();
+  const tls = useTlsStatus().data;
+  if (!tls) return null;
+  if (tls.error !== null) {
+    return (
+      <p className={admin.warning} role="alert">
+        {t('admin.settings.httpsError', { error: tls.error })}
+      </p>
+    );
+  }
+  if (!tls.active) return null;
+  if (tls.fingerprint === null) {
+    return <p className={admin.note}>{t('admin.settings.httpsOwn')}</p>;
+  }
+  return (
+    <div className={admin.note}>
+      <p>{t('admin.settings.httpsTrust')}</p>
+      <p>
+        <a href={CERTIFICATE_PATH} download="beacon.crt">
+          {t('admin.settings.httpsDownload')}
+        </a>
+      </p>
+      <p>
+        {t('admin.settings.httpsFingerprint')} <code>{tls.fingerprint}</code>
+      </p>
+    </div>
+  );
+}
+
 function SettingsForm({ settings }: { settings: Settings }) {
   const { t } = useTranslation();
   const toast = useToast();
@@ -339,7 +374,8 @@ function SettingsForm({ settings }: { settings: Settings }) {
   const changed = Object.keys(patch).length > 0;
   useReportUnsaved(changed);
   const hasErrors = Object.keys(errors).length > 0;
-  const restartNeeded = 'network.host' in patch || 'network.port' in patch;
+  const restartNeeded =
+    'network.host' in patch || 'network.port' in patch || 'network.https' in patch;
 
   const save = useCommand(settingsUpdate, {
     invalidate: [queryKeys.settings],
@@ -642,6 +678,13 @@ function SettingsForm({ settings }: { settings: Settings }) {
             </select>
           </Field>
         </div>
+        <Check
+          label={t('admin.settings.https')}
+          hint={t('admin.settings.httpsHint')}
+          checked={draft.https}
+          onChange={(value) => set('https', value)}
+        />
+        <HttpsStatus />
       </Group>
       <AutoPlayGroup />
     </div>

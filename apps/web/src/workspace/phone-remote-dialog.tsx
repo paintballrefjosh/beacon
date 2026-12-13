@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useAdminSettings } from '../api/admin.js';
+import { CERTIFICATE_PATH, useAdminSettings, useTlsStatus } from '../api/admin.js';
 import { useCan, useClient } from '../api/session.js';
 import { queryKeys } from '../lib/changes.js';
 import { copyText } from '../lib/clipboard.js';
@@ -46,7 +46,8 @@ export function PhoneRemoteDialog({ open, onOpenChange, page }: PhoneRemoteDialo
     enabled: canInterfaces,
   });
   const settings = useAdminSettings(canSettings);
-  const addresses = remoteAddresses(location, interfaces.data);
+  const tls = useTlsStatus(open).data;
+  const addresses = remoteAddresses(location, interfaces.data, tls?.active === true);
   const lan = lanAccessOn(settings.data ? settings.data['network.host'] : null);
   const [chosen, setChosen] = useState<string | null>(null);
 
@@ -55,6 +56,9 @@ export function PhoneRemoteDialog({ open, onOpenChange, page }: PhoneRemoteDialo
     addresses.lan.find((entry) => entry.url === chosen)?.url ??
     addresses.lan[0]?.url ??
     addresses.current;
+
+  // The certificate comes from the same address as the remote that is shown.
+  const certificate = tls?.active && tls.fingerprint ? new URL(CERTIFICATE_PATH, shown).href : null;
 
   const copy = async (url: string) => {
     const ok = await copyText(url);
@@ -98,6 +102,12 @@ export function PhoneRemoteDialog({ open, onOpenChange, page }: PhoneRemoteDialo
         <div className={styles.qr}>
           <QrCode text={shown} label={t('remote.share.qrLabel', { url: shown })} size={220} />
         </div>
+
+        {certificate ? (
+          <p className={styles.note}>
+            {t('remote.share.certificate')} <code>{certificate}</code>
+          </p>
+        ) : null}
 
         <div className={styles.list} role="list" aria-label={t('remote.share.addresses')}>
           {addresses.lan.map((entry) => (

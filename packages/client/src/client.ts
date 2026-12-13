@@ -34,6 +34,8 @@ import {
   showLockInfoSchema,
   showLockStateSchema,
   uiSettingsSchema,
+  showPartsSchema,
+  tlsStatusSchema,
   showSchema,
   snapshotSchema,
   statePreviewSchema,
@@ -117,6 +119,7 @@ export interface BeaconClientOptions {
 export const settingsSchema = z.looseObject({
   'network.host': z.string(),
   'network.port': z.number().int(),
+  'network.https': z.boolean().default(false),
   'startup.mode': z.enum(['onOpen', 'onBoot']),
   'venue.createHouseLook': z.boolean(),
   'playback.backTimeSec': z.number().nullable(),
@@ -161,6 +164,7 @@ export type SettingsPatch = Partial<
     ServerSettings,
     | 'network.host'
     | 'network.port'
+    | 'network.https'
     | 'startup.mode'
     | 'venue.createHouseLook'
     | 'playback.backTimeSec'
@@ -352,7 +356,7 @@ export class BeaconClient implements RawCommandRunner {
    * Pass it to a WebSocket implementation that supports headers (such as `ws`).
    */
   get cookieHeader(): string | undefined {
-    return this.#sessionCookie ? `${SESSION_COOKIE}=${this.#sessionCookie}` : undefined;
+    return this.#sessionCookie;
   }
 
   // ---- low level ----------------------------------------------------------------------------
@@ -377,7 +381,7 @@ export class BeaconClient implements RawCommandRunner {
       headers['content-type'] = options.contentType ?? 'application/octet-stream';
     }
     if (this.#token) headers['authorization'] = `Bearer ${this.#token}`;
-    else if (this.#sessionCookie) headers['cookie'] = `${SESSION_COOKIE}=${this.#sessionCookie}`;
+    else if (this.#sessionCookie) headers['cookie'] = this.#sessionCookie;
 
     const timeoutMs = options.timeoutMs ?? this.#timeoutMs;
     const controller = new AbortController();
@@ -433,13 +437,19 @@ export class BeaconClient implements RawCommandRunner {
     const headers = response.headers as Headers & { getSetCookie?: () => string[] };
     const cookies = headers.getSetCookie?.() ?? [];
     for (const cookie of cookies) {
-      const match = new RegExp(`^${SESSION_COOKIE}=([^;]*)`).exec(cookie);
+      // `beacon_session_https` over HTTPS. Kept with its name, as it is sent back.
+      const match = new RegExp(`^(${SESSION_COOKIE}(?:_https)?)=([^;]*)`).exec(cookie);
       if (!match) continue;
-      this.#sessionCookie = match[1] ? match[1] : undefined;
+      this.#sessionCookie = match[2] ? `${match[1]}=${match[2]}` : undefined;
     }
   }
 
   // ---- auth ---------------------------------------------------------------------------------
+
+  /** Is HTTPS on, and the fingerprint of the certificate to trust (`GET /tls/ca.crt`). */
+  tlsStatus() {
+    return this.request('GET', '/tls', { schema: tlsStatusSchema });
+  }
 
   health() {
     return this.request('GET', '/health', {
@@ -860,6 +870,21 @@ export class BeaconClient implements RawCommandRunner {
       contentType: 'application/x-beaconshow',
       query: { venue: options.venue },
       schema: z.object({ show: showSchema, venue: venueSchema, venueImported: z.boolean() }),
+      timeoutMs: 0,
+    });
+  }
+
+  /** What another show on this server holds that `show.importParts` can bring into the open one. */
+  showParts(showId: string) {
+    return this.request('GET', `/shows/${showId}/parts`, { schema: showPartsSchema });
+  }
+
+  /** The same for a `.beaconshow` file; nothing is added until `show.importParts` runs. */
+  uploadShowParts(file: Blob | ArrayBuffer | Uint8Array) {
+    return this.request('POST', '/shows/parts', {
+      rawBody: file,
+      contentType: 'application/x-beaconshow',
+      schema: showPartsSchema,
       timeoutMs: 0,
     });
   }

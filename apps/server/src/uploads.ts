@@ -1,4 +1,6 @@
 import { newId } from '@beacon/core';
+import type { PartsSource } from './catalog/show-parts.js';
+import type { PreparedMvr } from './mvr/prepare.js';
 
 /** How long an uploaded file waits for the command that uses it. */
 export const UPLOAD_TTL_MS = 30 * 60 * 1000;
@@ -67,8 +69,10 @@ export interface ProfileResourceFile {
 }
 
 export interface Uploads {
-  /** Uploaded MVR files, by upload id. */
-  mvr: TempStore<{ bytes: Uint8Array; name: string }>;
+  /** Uploaded MVR files, unpacked, by upload id. */
+  mvr: TempStore<PreparedMvr>;
+  /** Show files read for `show.importParts`, by upload id. */
+  showParts: TempStore<PartsSource>;
   /**
    * Pictures extracted from a GDTF at import preview, by the (random) id of the previewed
    * profile; `profile.add` stores them with the profile it creates.
@@ -77,5 +81,9 @@ export interface Uploads {
 }
 
 export function createUploads(now: () => number): Uploads {
-  return { mvr: new TempStore(now), profileResources: new TempStore(now) };
+  return {
+    mvr: new TempStore(now),
+    showParts: new TempStore(now),
+    profileResources: new TempStore(now),
+  };
 }

@@ -37,6 +37,7 @@ const REGISTERED = [
   'show.rename',
   'show.duplicate',
   'show.delete',
+  'show.importParts',
   'venue.create',
   'venue.rename',
   'venue.setPlan',
@@ -674,6 +675,7 @@ describe('REST convenience routes and resource reads', () => {
     expect(initial.body).toEqual({
       'network.host': '127.0.0.1',
       'network.port': 8080,
+      'network.https': false,
       'startup.mode': 'onOpen',
       'venue.createHouseLook': true,
       'playback.backTimeSec': null,

@@ -1,5 +1,4 @@
-import { createHash } from 'node:crypto';
-import { beaconToGltf, fixtureSchema, matrixToPose, newId } from '@beacon/core';
+import { fixtureSchema, matrixToPose, newId } from '@beacon/core';
 import type {
   Fixture,
   FixtureId,
@@ -7,16 +6,11 @@ import type {
   MvrFixturePreview,
   MvrGeometryPreview,
   MvrImportOptions,
-  MvrMatrix,
   MvrPreview,
   Patch,
-  Vec3,
 } from '@beacon/core';
-import { ImportError, importGdtf } from '@beacon/fixtures';
-import type { MvrDocument } from '@beacon/fixtures';
-import { sniffPlanImage } from '../http/routes-plan.js';
-import { MAX_MERGED_NODES, mergeGlb, parseGltf } from '../scene/gltf.js';
-import type { ProfileResourceFile } from '../uploads.js';
+import { extOf } from './prepare.js';
+import type { PlannedProfile, PreparedMvr } from './prepare.js';
 
 /** The tag that links a fixture to its MVR `uuid` (re-imports update it in place). */
 export const MVR_TAG_PREFIX = 'mvr:';
@@ -24,18 +18,12 @@ export const MVR_TAG_PREFIX = 'mvr:';
 const MAX_WARNINGS = 200;
 
 export interface PlanMvrArgs {
-  doc: MvrDocument;
+  /** The unpacked file (`prepareMvr`, which runs in the import worker). */
+  doc: PreparedMvr;
   options: MvrImportOptions;
   /** The profiles and fixtures of the venue as they are now. */
   profiles: readonly FixtureProfile[];
   fixtures: readonly Fixture[];
-  maxModelBytes: number;
-}
-
-/** A GDTF profile the import adds, with the pictures that go with it. */
-export interface PlannedProfile {
-  profile: FixtureProfile;
-  images: ProfileResourceFile[];
 }
 
 export interface MvrPlan {
@@ -89,55 +77,12 @@ function findExisting(
   );
 }
 
-/**
- * Keep the images of an imported GDTF that really are PNG/JPEG/WebP/SVG (judged by content) and
- * drop the `image` reference of every slot whose picture was not kept.
- */
-export function keepProfileImages(
-  profile: FixtureProfile,
-  files: Record<string, Uint8Array> | undefined,
-): PlannedProfile {
-  const images: ProfileResourceFile[] = [];
-  const kept = new Set<string>();
-  for (const [name, bytes] of Object.entries(files ?? {})) {
-    const mime = sniffPlanImage(bytes);
-    if (!mime) continue;
-    images.push({ name, mime, bytes });
-    kept.add(name);
-  }
-  if (!profile.wheels) return { profile, images };
-  const wheels = profile.wheels.map((wheel) => ({
-    ...wheel,
-    slots: wheel.slots.map((slot) => {
-      if (slot.image === undefined || kept.has(slot.image)) return slot;
-      const { image: _dropped, ...rest } = slot;
-      return rest;
-    }),
-  }));
-  return { profile: { ...profile, wheels }, images };
-}
-
 interface ResolvedProfile {
   status: 'matched' | 'imported' | 'missing';
   profile?: FixtureProfile;
   planned?: PlannedProfile;
   reason?: string;
 }
-
-/** mm -> meters node matrix for a y-up merged scene (see `mergeGlb`): `A^-1 * M * A`. */
-export function geometryNodeMatrix(m: MvrMatrix): number[] {
-  const neg = (v: Vec3): Vec3 => ({ x: -v.x, y: -v.y, z: -v.z });
-  const g = beaconToGltf;
-  const cols = [g(m.u), g(m.w), g(neg(m.v))];
-  const t = g({ x: m.o.x * 0.001, y: m.o.y * 0.001, z: m.o.z * 0.001 });
-  const z = (n: number): number => (n === 0 ? 0 : n);
-  return [...cols.flatMap((c) => [z(c.x), z(c.y), z(c.z), 0]), z(t.x), z(t.y), z(t.z), 1];
-}
-
-const extOf = (file: string): string => {
-  const m = /\.([A-Za-z0-9]+)$/.exec(file);
-  return m?.[1]?.toLowerCase() ?? '';
-};
 
 /**
  * Work out what importing an MVR file into a venue would do, without touching anything: which
@@ -167,39 +112,29 @@ export function planMvr(args: PlanMvrArgs): MvrPlan {
   };
 
   const resolveUncached = (spec: string): ResolvedProfile => {
-    const file = doc.resolveFile(spec);
+    const file = doc.resolved.get(spec);
     if (file) {
       const known = plannedByFile.get(file);
       if (known) return known;
-      const bytes = doc.read(file);
+      const gdtf = doc.gdtfs.get(file);
       let resolved: ResolvedProfile;
-      if (!bytes) {
-        resolved = { status: 'missing', reason: `${file} cannot be read` };
+      if (!gdtf?.planned) {
+        resolved = { status: 'missing', reason: gdtf?.reason ?? `${file} cannot be read` };
       } else {
-        try {
-          const seed = `mvr:${createHash('sha256').update(bytes).digest('hex').slice(0, 24)}`;
-          const result = importGdtf(bytes, { idSeed: seed });
-          const existing = findExisting(result.profile, args.profiles);
-          const inPlan = findExisting(
-            result.profile,
-            newProfiles.map((p) => p.profile),
-          );
-          if (existing) {
-            resolved = { status: 'matched', profile: existing };
-          } else if (inPlan) {
-            resolved = { status: 'imported', profile: inPlan };
-          } else {
-            const planned = keepProfileImages(result.profile, result.resources.imageFiles);
-            for (const w of result.warnings.slice(0, 5)) warn(`${file}: ${w}`);
-            newProfiles.push(planned);
-            resolved = { status: 'imported', profile: planned.profile, planned };
-          }
-        } catch (error) {
-          if (!(error instanceof ImportError)) throw error;
-          resolved = {
-            status: 'missing',
-            reason: `${file} is not a usable GDTF (${error.message})`,
-          };
+        const { planned } = gdtf;
+        const existing = findExisting(planned.profile, args.profiles);
+        const inPlan = findExisting(
+          planned.profile,
+          newProfiles.map((p) => p.profile),
+        );
+        if (existing) {
+          resolved = { status: 'matched', profile: existing };
+        } else if (inPlan) {
+          resolved = { status: 'imported', profile: inPlan };
+        } else {
+          for (const w of gdtf.warnings) warn(`${file}: ${w}`);
+          newProfiles.push(planned);
+          resolved = { status: 'imported', profile: planned.profile, planned };
         }
       }
       plannedByFile.set(file, resolved);
@@ -433,10 +368,10 @@ export function planMvr(args: PlanMvrArgs): MvrPlan {
 
   // ---- geometry --------------------------------------------------------------------------
   const geometry: MvrGeometryPreview[] = [];
-  const usable: { name: string; file: string; matrix: MvrMatrix }[] = [];
+  let usable = 0;
   const byFile = new Map<string, MvrGeometryPreview>();
   for (const g of doc.geometries) {
-    const file = doc.resolveFile(g.file) ?? g.file;
+    const file = doc.resolved.get(g.file) ?? g.file;
     let item = byFile.get(file);
     if (!item) {
       const ext = extOf(file);
@@ -460,12 +395,17 @@ export function planMvr(args: PlanMvrArgs): MvrPlan {
       geometry.push(item);
     }
     item.instances++;
-    if (item.status === 'used') usable.push({ name: g.name, file, matrix: g.matrix });
+    if (item.status === 'used') usable++;
   }
 
   let room: MvrPlan['room'];
-  if (options.roomModel && usable.length > 0) {
-    room = buildRoom(doc, usable, geometry, args.maxModelBytes, warn);
+  if (options.roomModel && usable > 0) {
+    for (const [file, reason] of doc.room.rejected) {
+      const item = byFile.get(file);
+      if (item) Object.assign(item, { status: 'skipped', reason });
+    }
+    for (const warning of doc.room.warnings) warn(warning);
+    if (doc.room.glb) room = { name: 'MVR scene', glb: doc.room.glb };
   } else if (options.roomModel && doc.geometries.length > 0) {
     warn('No geometry in a supported format (.glb); the room model was not imported');
   }
@@ -491,70 +431,4 @@ export function planMvr(args: PlanMvrArgs): MvrPlan {
     writes,
     ...(room ? { room } : {}),
   };
-}
-
-function buildRoom(
-  doc: MvrDocument,
-  usable: { name: string; file: string; matrix: MvrMatrix }[],
-  geometry: MvrGeometryPreview[],
-  maxModelBytes: number,
-  warn: (message: string) => void,
-): MvrPlan['room'] {
-  // Every distinct file is read once; instances share the bytes so `mergeGlb` stores it once.
-  const bytesByFile = new Map<string, Uint8Array | null>();
-  const placements: { glb: Uint8Array; name: string; matrix: number[] }[] = [];
-  const reject = (file: string, reason: string): void => {
-    for (const item of geometry) {
-      if (item.file === file) {
-        item.status = 'skipped';
-        item.reason = reason;
-      }
-    }
-    warn(`${file}: ${reason}`);
-  };
-  for (const u of usable) {
-    let bytes = bytesByFile.get(u.file);
-    if (bytes === undefined) {
-      bytes = doc.read(u.file) ?? null;
-      if (bytes) {
-        try {
-          const parsed = parseGltf(bytes);
-          if (parsed.format !== 'glb') throw new Error('not a binary glTF');
-        } catch (error) {
-          bytes = null;
-          reject(
-            u.file,
-            `skipped, not a usable GLB (${error instanceof Error ? error.message : 'invalid'})`,
-          );
-        }
-      } else {
-        reject(u.file, 'skipped, the file cannot be read');
-      }
-      bytesByFile.set(u.file, bytes);
-    }
-    if (bytes) placements.push({ glb: bytes, name: u.name, matrix: geometryNodeMatrix(u.matrix) });
-  }
-  if (placements.length === 0) return undefined;
-  if (placements.length > MAX_MERGED_NODES / 4) {
-    warn('Too many geometry objects for one room model; the room model was not imported');
-    return undefined;
-  }
-  try {
-    const merged = mergeGlb(placements);
-    if (merged.glb.length > maxModelBytes) {
-      warn(
-        `The merged room model is ${Math.round(merged.glb.length / 1048576)} MB, over the limit; it was not imported`,
-      );
-      return undefined;
-    }
-    if (merged.dropped.length > 0) {
-      warn(`Dropped from the room model: ${merged.dropped.join(', ')}`);
-    }
-    return { name: 'MVR scene', glb: merged.glb };
-  } catch (error) {
-    warn(
-      `The room model could not be built: ${error instanceof Error ? error.message : 'invalid geometry'}`,
-    );
-    return undefined;
-  }
 }

@@ -10,7 +10,7 @@ import {
   importQlcPlus,
 } from '@beacon/fixtures';
 import type { GdtfImportResult, ImportResult } from '@beacon/fixtures';
-import { slug } from './library-service.js';
+import { slug } from './slug.js';
 
 export type ImportFormat = 'gdtf' | 'qlcplus' | 'ofl' | 'native';
 

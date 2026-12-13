@@ -1,5 +1,5 @@
 import { defaultOutputConfig } from '@beacon/core';
-import type { OutputConfig } from '@beacon/core';
+import type { OutputConfig, TlsStatus } from '@beacon/core';
 import type { BeaconClient } from '@beacon/client';
 import { DEFAULT_PRESET_CATEGORIES, newId } from '@beacon/core';
 import type {
@@ -155,6 +155,10 @@ export class FakeProgram {
   readonly credentials: unknown[] = [];
   /** Options of every `importShow` call. */
   readonly imports: unknown[] = [];
+  /** `GET /shows/{id}/parts` and `POST /shows/parts`. */
+  parts: unknown = null;
+  /** `GET /tls`. */
+  tls: TlsStatus = { active: false, ownCertificate: false, fingerprint: null, error: null };
   /** The Admin screens' data: `GET /users`, `/tokens`, `/roles/permissions`, `/settings`. */
   users: unknown[] = [];
   tokens: unknown[] = [];
@@ -308,6 +312,9 @@ export class FakeProgram {
         this.credentials.push(input);
         return Promise.resolve({});
       },
+      tlsStatus: () => Promise.resolve(structuredClone(this.tls)),
+      showParts: () => Promise.resolve(structuredClone(this.parts)),
+      uploadShowParts: () => Promise.resolve(structuredClone(this.parts)),
       importShow: (_file: Blob, options: unknown) => {
         this.imports.push(options);
         return Promise.resolve({ show: { id: 's-new', name: 'Christmas' }, venueImported: false });

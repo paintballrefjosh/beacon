@@ -39,6 +39,18 @@ Work through these in order. Items that don't touch the same code can run in par
 
 ## Done, not released yet
 
+- [x] **HTTPS, optional** (§9.1, Settings > General > Server): protects PINs on the network and lets
+      phones keep their screen on. On the same port; this computer itself can keep using http.
+      Beacon makes its own certificate, so devices warn until it is installed on them (download in
+      Settings), or use your own with `BEACON_TLS_CERT` and `BEACON_TLS_KEY`. Off by default; not
+      tried on real phones yet.
+- [x] **Import parts of a show** (File > Import parts of a show…): pick cuelists, presets and groups
+      of another show or a `.beaconshow` file. They are added as new, with the groups and presets
+      they use; values of lights that have no match here are left out. One undo takes it all back.
+- [x] **Fixture and MVR files are read outside the main process**, so a heavy or broken file cannot
+      hold up the lights or the server. (Show files are still read on the main process.)
+- [x] **Unreliable tests** fixed: `shortcuts`, `zz-m9-visualizer`, `m6-exit`,
+      `propresenter-runtime`, `operator`, and a message timer that outlived its page.
 - [x] **Drag a group onto the 2D plan** (§10.2): in Edit layout, drag a group tile from the Groups
       panel onto the plan to show it there as an icon (click selects its fixtures; right-click has
       Remove from plan). **Record group** is now **Create group**.
@@ -193,8 +205,6 @@ Small fixes:
 - [x] The UPSTAGE / AUDIENCE captions of a new venue are in the language of the person creating it.
 - [x] 3D: the stage deck is lighter than the floor and outlined, so it reads in the dark view.
 - [x] Flaky unit test: the status bar outputs test waits for its socket subscription.
-      Not done: the e2e flakes (`zz-m9-visualizer`, `m6-exit`, `propresenter-runtime`) need a
-      machine where Playwright runs.
 
 - [x] Colors are stored as each fixture's channel values (SPEC §4.5): a picked color (picker, Home,
       Fan, AI, API) is resolved per fixture when it is set, so it can be trimmed per fixture or
@@ -445,10 +455,4 @@ All Faster programming items are done (see "Done, not released yet").
 
 ## Small fixes
 
-- [ ] Unit test `shortcuts.test.tsx` (Space runs GO) failed once under full-suite load; passes alone
-      (did not fail in the full run of 2026-12-07)
-- [ ] e2e `zz-m9-visualizer` (3D render matches a cue) failed once under full-suite load; passes alone
-- [ ] Timing-sensitive server tests (`m6-exit` chase step rate, `propresenter-runtime`) fail now and
-      then under full-suite load; pass alone. (The tempo and Art-Net failures were a fixed port, fixed.)
-- [ ] Server test `operator.test.ts` (deleting the open show with force) failed once under full-suite
-      load on 2026-12-07; passes alone
+None open.

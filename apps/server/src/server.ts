@@ -6,7 +6,8 @@ import fastifyWebsocket from '@fastify/websocket';
 import { discoverArtNetNodes, listIPv4Interfaces } from '@beacon/protocols';
 import type { ArtnetRdmOptions, ArtnetRdmSocket, RdmControllerOptions } from '@beacon/protocols';
 import Fastify from 'fastify';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyServerFactory } from 'fastify';
+import type { Server as HttpServer } from 'node:http';
 import { AuthService } from './auth/auth-service.js';
 import type { AuthOptions } from './auth/auth-service.js';
 import { Catalog } from './catalog/catalog.js';
@@ -66,6 +67,10 @@ import type { RouteDef } from './http/route.js';
 import { createContext } from './services.js';
 import type { NetworkServices, ServerContext, Services } from './services.js';
 import { SystemDb } from './system/system-db.js';
+import { registerHttpsOnly, tlsRoutes } from './http/routes-tls.js';
+import { SharedPort } from './tls/shared-port.js';
+import { TlsService } from './tls/tls-service.js';
+import { ImportWorker } from './import-worker/import-worker.js';
 import { createUploads } from './uploads.js';
 import { RealMidiDriver } from './surfaces/real-midi-driver.js';
 import { NetworkMidiService, withNetworkMidi } from './surfaces/network-midi-driver.js';
@@ -99,6 +104,11 @@ export interface ServerOptions {
   host?: string;
   /** Port for `listen()`. Defaults to the `network.port` setting, default 8080. 0 = any free port. */
   port?: number;
+  /**
+   * Files of a certificate of your own (PEM); turns HTTPS on. Default: `BEACON_TLS_CERT` and
+   * `BEACON_TLS_KEY`. Without one the `network.https` setting decides.
+   */
+  tls?: { cert: string; key: string };
   /** pino level (`silent` in tests). Default `info`. */
   logLevel?: string;
   /**
@@ -227,6 +237,37 @@ function redactUrl(url: string | undefined): string | undefined {
   return url?.replace(/([?&]token=)[^&]*/gi, '$1[redacted]');
 }
 
+/** How often the HTTPS certificate is compared with this computer's addresses. */
+const TLS_CHECK_MS = 60_000;
+
+interface TlsState {
+  port?: SharedPort;
+  service?: TlsService;
+  error?: string;
+}
+
+/**
+ * Prepare HTTPS when it is on: by the setting, or because a certificate was given. When that
+ * fails the server still starts, over HTTP: the lights matter more.
+ */
+function startTls(options: ServerOptions, wanted: boolean, network: NetworkServices): TlsState {
+  const { BEACON_TLS_CERT: cert, BEACON_TLS_KEY: key } = process.env;
+  const own = options.tls ?? (cert && key ? { cert, key } : undefined);
+  if (!wanted && !own) return {};
+  try {
+    const service = new TlsService({
+      dataDir: options.dataDir,
+      addresses: () => network.listInterfaces().map((nic) => nic.address),
+      own,
+      ...(options.now ? { now: options.now } : {}),
+    });
+    const material = service.refresh();
+    return material ? { service, port: new SharedPort(material) } : {};
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : String(error) };
+  }
+}
+
 /**
  * Build the server: databases, registry, REST routes, WebSocket and docs. Nothing listens until
  * {@link BeaconServer.listen}, so tests can use `app.inject()` or listen on port 0.
@@ -234,8 +275,15 @@ function redactUrl(url: string | undefined): string | undefined {
 export function createServer(options: ServerOptions): BeaconServer {
   const now = options.now ?? Date.now;
   mkdirSync(options.dataDir, { recursive: true });
+  const system = new SystemDb(options.dataDir, now);
+  const network = options.network ?? { listInterfaces: listIPv4Interfaces, discoverArtNetNodes };
+  const tls = startTls(options, system.settings.get('network.https'), network);
 
-  const app = Fastify({
+  const { port: sharedPort } = tls;
+  const serverFactory: FastifyServerFactory<HttpServer> | undefined =
+    sharedPort && ((handler, timeouts) => sharedPort.createServer(handler, timeouts));
+
+  const app: FastifyInstance = Fastify<HttpServer>({
     logger: {
       level: options.logLevel ?? 'info',
       serializers: {
@@ -256,13 +304,15 @@ export function createServer(options: ServerOptions): BeaconServer {
     },
     // Never trust X-Forwarded-For: the loopback-only setup check relies on the TCP peer.
     trustProxy: false,
+    ...(serverFactory ? { serverFactory } : {}),
   });
+  if (tls.error) app.log.error(`HTTPS is off: ${tls.error}`);
+  if (tls.port) registerHttpsOnly(app);
 
   const maxModelBytes =
     options.maxModelBytes ?? bytesFromEnv('BEACON_MAX_MODEL_BYTES', DEFAULT_MAX_MODEL_BYTES);
   const maxMvrBytes =
     options.maxMvrBytes ?? bytesFromEnv('BEACON_MAX_MVR_BYTES', DEFAULT_MAX_MVR_BYTES);
-  const system = new SystemDb(options.dataDir, now);
   const catalog = new Catalog(options.dataDir, now, (error, id) => {
     app.log.error({ err: error, id }, 'skipping unreadable venue/show file');
   });
@@ -295,7 +345,6 @@ export function createServer(options: ServerOptions): BeaconServer {
         }
       : {}),
   });
-  const network = options.network ?? { listInterfaces: listIPv4Interfaces, discoverArtNetNodes };
   const artnetHub = new ArtnetHub({
     ...(hardware.artnetPort !== undefined ? { port: hardware.artnetPort } : {}),
     ...(hardware.artnetSocket ? { createSocket: hardware.artnetSocket } : {}),
@@ -463,6 +512,16 @@ export function createServer(options: ServerOptions): BeaconServer {
     propresenter,
     timecode,
     uploads: createUploads(now),
+    importer: new ImportWorker(),
+    https: {
+      status: () => ({
+        active: tls.port !== undefined,
+        ownCertificate: tls.port !== undefined && tls.service?.own === true,
+        fingerprint: tls.service?.authority()?.fingerprint ?? null,
+        error: tls.error ?? null,
+      }),
+      authorityPem: () => tls.service?.authority()?.pem ?? null,
+    },
     maxModelBytes,
     logger: app.log,
     now,
@@ -528,6 +587,7 @@ export function createServer(options: ServerOptions): BeaconServer {
   routes.push(
     ...authRoutes(deps),
     ...adminRoutes(deps),
+    ...tlsRoutes(deps),
     ...layoutRoutes(deps),
     ...resourceRoutes(deps),
     ...rigRoutes(deps),
@@ -652,7 +712,19 @@ export function createServer(options: ServerOptions): BeaconServer {
     }
   });
 
+  // A new address (another network, a new DHCP lease) needs another certificate, and so does one
+  // that is about to end.
+  const renewTls = setInterval(() => {
+    try {
+      const material = tls.port && tls.service?.refresh();
+      if (material) tls.port?.update(material);
+    } catch (error) {
+      app.log.error({ err: error }, 'the HTTPS certificate could not be renewed');
+    }
+  }, TLS_CHECK_MS).unref();
+
   app.addHook('onClose', async () => {
+    clearInterval(renewTls);
     try {
       await propresenter.stop();
     } catch (error) {
@@ -666,6 +738,7 @@ export function createServer(options: ServerOptions): BeaconServer {
     }
     services.timecode.stop();
     services.autoSave.stop();
+    await services.importer.close();
     hub.close();
     await artnetDevices.close();
     await inputs.stop();

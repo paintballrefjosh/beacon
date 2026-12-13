@@ -31,9 +31,9 @@ export function lanAccessOn(networkHost: string | null): boolean | null {
 const hostPart = (address: string): string => (address.includes(':') ? `[${address}]` : address);
 
 /** `http://192.168.1.20:8080/remote` for an address, in the scheme and port of this page. */
-export function remoteUrl(page: PageLocation, host: string): string {
+export function remoteUrl(page: PageLocation, host: string, path = REMOTE_PATH): string {
   const port = page.port === '' ? '' : `:${page.port}`;
-  return `${page.protocol}//${hostPart(host)}${port}${REMOTE_PATH}`;
+  return `${page.protocol}//${hostPart(host)}${port}${path}`;
 }
 
 export interface RemoteAddresses {
@@ -49,13 +49,16 @@ export interface RemoteAddresses {
 export function remoteAddresses(
   page: PageLocation,
   interfaces: readonly NetworkInterface[] | undefined,
+  /** HTTPS is on: other devices have to use it, even when this page was loaded over HTTP. */
+  https = false,
 ): RemoteAddresses {
+  const network = https ? { ...page, protocol: 'https:' } : page;
   const seen = new Set<string>();
   const lan: RemoteAddresses['lan'] = [];
   for (const nic of interfaces ?? []) {
     if (nic.internal || isLoopbackHost(nic.address) || seen.has(nic.address)) continue;
     seen.add(nic.address);
-    lan.push({ name: nic.name, url: remoteUrl(page, nic.address) });
+    lan.push({ name: nic.name, url: remoteUrl(network, nic.address) });
   }
   return {
     current: remoteUrl(page, page.hostname),

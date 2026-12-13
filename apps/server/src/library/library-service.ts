@@ -39,6 +39,7 @@ export const LIBRARY_HINT =
   'The bundled fixture library (Open Fixture Library) is not installed. ' +
   'Run `pnpm --filter @beacon/fixtures library:update-ofl`, or set BEACON_LIBRARY_DIR. ' +
   'You can still import fixture files and use your own library.';
+import { slug } from './slug.js';
 
 /** Resolve the library directory, or `null` when none is configured or present. */
 export function resolveLibraryDir(
@@ -49,19 +50,6 @@ export function resolveLibraryDir(
   const fromEnv = env['BEACON_LIBRARY_DIR']?.trim();
   if (option === undefined && fromEnv && DISABLED.has(fromEnv.toLowerCase())) return null;
   return resolve(option ?? (fromEnv || DEV_LIBRARY_DIR));
-}
-
-/** `acme lighting` style slug used in user-library keys and file names. */
-export function slug(text: string): string {
-  const s = text
-    .normalize('NFKD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 60)
-    .replace(/-+$/g, '');
-  return s || 'x';
 }
 
 const USER_KEY = /^user\/([a-z0-9-]+)\/([a-z0-9-]+)$/;

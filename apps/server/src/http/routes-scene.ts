@@ -17,9 +17,9 @@ import {
   SceneModels,
   readScene,
 } from '../catalog/scene.js';
-import { readMvrUpload } from '../commands/handlers-mvr.js';
 import { openRigReader } from '../commands/rig-support.js';
 import { planMvr } from '../mvr/plan.js';
+import { preparedSize } from '../mvr/prepare.js';
 import { parseGltf } from '../scene/gltf.js';
 import { executeCommand } from './deps.js';
 import type { RouteDeps } from './deps.js';
@@ -78,11 +78,6 @@ function bodyBuffer(body: unknown, what: string): Buffer {
   }
   return body;
 }
-
-const baseName = (name: string | undefined): string | undefined => {
-  const base = name?.split(/[\\/]/).pop()?.trim();
-  return base ? base.slice(0, 200) : undefined;
-};
 
 /** The 3D scene of the open show's venue: room model, MVR import and profile pictures (M9). */
 export function sceneRoutes(deps: RouteDeps): RouteDef[] {
@@ -237,9 +232,11 @@ export function sceneRoutes(deps: RouteDeps): RouteDef[] {
       response: mvrUploadSchema,
       status: 201,
       responses: { 400: 'Not an MVR file' },
-      handler: ({ request, query }) => {
-        const body = bodyBuffer(request.body, 'MVR file');
-        const doc = readMvrUpload(body);
+      handler: async ({ request }) => {
+        const doc = await services.importer.run('mvr', {
+          bytes: bodyBuffer(request.body, 'MVR file'),
+          maxModelBytes: services.maxModelBytes,
+        });
         const { rig } = openRigReader(services);
         const plan = planMvr({
           doc,
@@ -252,12 +249,8 @@ export function sceneRoutes(deps: RouteDeps): RouteDef[] {
           },
           profiles: rig.profiles(),
           fixtures: rig.fixtures(),
-          maxModelBytes: services.maxModelBytes,
         });
-        const uploadId = services.uploads.mvr.put(
-          { bytes: new Uint8Array(body), name: baseName(query.name) ?? 'MVR file' },
-          body.length,
-        );
+        const uploadId = services.uploads.mvr.put(doc, preparedSize(doc));
         return { uploadId, preview: mvrPreviewSchema.parse(plan.preview) };
       },
     }),

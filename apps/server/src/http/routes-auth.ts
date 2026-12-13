@@ -13,7 +13,7 @@ import type { LoginResult } from '../auth/auth-service.js';
 import { AUTH_CHANGED_TOPIC } from '../events/bus.js';
 import { audited } from './deps.js';
 import type { RouteDeps } from './deps.js';
-import { SESSION_COOKIE, defineRoute } from './route.js';
+import { defineRoute, sessionCookieName } from './route.js';
 import type { RouteDef } from './route.js';
 
 const loginBodySchema = z
@@ -35,7 +35,7 @@ const ownCredentialSchema = z
 const userResponse = z.object({ user: userSchema });
 
 function setSessionCookie(reply: FastifyReply, login: LoginResult): void {
-  void reply.setCookie(SESSION_COOKIE, login.sessionId, {
+  void reply.setCookie(sessionCookieName(reply.request), login.sessionId, {
     httpOnly: true,
     sameSite: 'strict',
     secure: 'auto',
@@ -46,7 +46,7 @@ function setSessionCookie(reply: FastifyReply, login: LoginResult): void {
 
 /** The raw session id from the request's cookie, if any. */
 export function sessionCookie(request: FastifyRequest): string | undefined {
-  return request.cookies[SESSION_COOKIE] || undefined;
+  return request.cookies[sessionCookieName(request)] || undefined;
 }
 
 export function authRoutes(deps: RouteDeps): RouteDef[] {
@@ -199,7 +199,7 @@ export function authRoutes(deps: RouteDeps): RouteDef[] {
             await audited(services, current.actor, 'auth.logout', {}, () => undefined);
           }
         }
-        void reply.clearCookie(SESSION_COOKIE, { path: '/' });
+        void reply.clearCookie(sessionCookieName(reply.request), { path: '/' });
         services.bus.publish({ topic: AUTH_CHANGED_TOPIC, data: null });
       },
     }),
