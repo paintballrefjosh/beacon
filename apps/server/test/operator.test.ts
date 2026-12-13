@@ -357,6 +357,8 @@ describe('deleting the open show', () => {
     const { list } = await stageCuelist(h);
     await h.ok('cuelist.go', { cuelistId: list.id });
     await settle();
+    // The first GO makes a restore point in the background, which has an event of its own.
+    await h.server.services.restorePoints.settled();
     h.events.length = 0;
     fake(h).playbackCalls.length = 0;
 

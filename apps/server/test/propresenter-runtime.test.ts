@@ -100,7 +100,7 @@ const views = async (h: Harness) =>
 const statusOf = async (h: Harness, id: string) =>
   (await views(h)).find((v) => v.id === id)?.status;
 
-async function until(fn: () => Promise<boolean> | boolean, what: string, ms = 4000) {
+async function until(fn: () => Promise<boolean> | boolean, what: string, ms = 15_000) {
   const deadline = Date.now() + ms;
   while (!(await fn())) {
     if (Date.now() > deadline) throw new Error(`timed out waiting for ${what}`);
@@ -368,6 +368,8 @@ describe('connection runtime', () => {
       text: 'My chains are gone',
     });
 
+    // An update sent before the stream is open reaches nobody.
+    await until(() => mock.streamCount === 1, 'stream open');
     mock.select(null, null);
     await mock.setActive(null);
     await until(

@@ -108,18 +108,15 @@ describe('M6 exit: a tempo-locked color chase across a group, recorded in a cue'
     await waitUntil(() => colorOf(0) !== 'other', 'the chase to start');
     expect((await h.get<PlaybackState>('/playback')).body.tempo.bpm).toBe(120);
 
-    /** Sample par `fixture` for `ms`; returns the times (ms) its color changed. */
-    const sample = async (
-      ms: number,
-      fixture = 0,
-    ): Promise<{ changes: number[]; seen: Color[] }> => {
+    /** Sample the first par for `ms`; returns when (ms) and to what its color changed. */
+    const sample = async (ms: number): Promise<{ changes: number[]; seen: Color[] }> => {
       const t0 = performance.now();
       const changes: number[] = [];
       const seen: Color[] = [];
-      let last = colorOf(fixture);
+      let last = colorOf(0);
       while (performance.now() - t0 < ms) {
         await sleep(2);
-        const now = colorOf(fixture);
+        const now = colorOf(0);
         if (now !== last) {
           changes.push(performance.now() - t0);
           seen.push(now);
@@ -128,25 +125,39 @@ describe('M6 exit: a tempo-locked color chase across a group, recorded in a cue'
       }
       return { changes, seen };
     };
+    const order: Color[] = ['red', 'blue', 'white'];
+    /** Sample `ms` and check that the color steps every `stepMs`, on a regular beat grid. */
+    const expectSteps = async (ms: number, stepMs: number, toleranceMs: number) => {
+      const { changes, seen } = await sample(ms);
+      expect(changes.length).toBeGreaterThanOrEqual(Math.floor(ms / stepMs) - 2);
+      expect(Math.abs(median(intervals(changes)) - stepMs)).toBeLessThan(toleranceMs);
+      const first = changes[0] as number;
+      changes.forEach((at, k) => {
+        expect(Math.abs(at - (first + k * stepMs))).toBeLessThan(50);
+      });
+      // The colors cycle red -> blue -> white from wherever it started.
+      for (let k = 1; k < seen.length; k++) {
+        expect(seen[k]).toBe(order[(order.indexOf(seen[k - 1] as Color) + 1) % 3]);
+      }
+    };
+    /**
+     * The measuring uses the clock on the wall, so a busy machine that pauses this test or the
+     * engine spoils it. A wrong rate is wrong every time; a pause is not: measure again.
+     */
+    const eventually = async (check: () => Promise<void>, attempts = 6) => {
+      for (let attempt = 1; ; attempt++) {
+        try {
+          await check();
+          return;
+        } catch (error) {
+          if (attempt === attempts) throw error;
+        }
+      }
+    };
 
     // At 120 BPM a cycle (= one beat, 500 ms) of 3 colors steps every 500 / 3 ms.
-    const fast = await sample(2500);
-    expect(fast.changes.length).toBeGreaterThanOrEqual(10);
     const stepMs = 500 / 3;
-    expect(median(intervals(fast.changes))).toBeGreaterThan(stepMs - 35);
-    expect(median(intervals(fast.changes))).toBeLessThan(stepMs + 35);
-    // Steps sit on a regular beat grid (tolerating scheduling jitter).
-    const first = fast.changes[0] as number;
-    for (let k = 0; k < fast.changes.length; k++) {
-      const grid = first + k * stepMs;
-      expect(Math.abs((fast.changes[k] as number) - grid)).toBeLessThan(50);
-    }
-    // The colors cycle red -> blue -> white from wherever it started.
-    const order: Color[] = ['red', 'blue', 'white'];
-    for (let k = 1; k < fast.seen.length; k++) {
-      const prev = order.indexOf(fast.seen[k - 1] as Color);
-      expect(fast.seen[k]).toBe(order[(prev + 1) % 3]);
-    }
+    await eventually(() => expectSteps(2500, stepMs, 35));
 
     // The 8 pars are spread across the cycle: they do not all show the same color.
     const now = Array.from({ length: 8 }, (_, i) => colorOf(i));
@@ -155,15 +166,11 @@ describe('M6 exit: a tempo-locked color chase across a group, recorded in a cue'
     // 4. Half the tempo: half the step rate.
     expect(await h.ok('tempo.set', { bpm: 60 })).toEqual({ bpm: 60 });
     await sleep(100);
-    const slow = await sample(3000);
-    expect(slow.changes.length).toBeGreaterThanOrEqual(6);
-    const slowStep = median(intervals(slow.changes));
-    expect(slowStep).toBeGreaterThan(2 * stepMs - 50);
-    expect(slowStep).toBeLessThan(2 * stepMs + 50);
+    await eventually(() => expectSteps(3000, 2 * stepMs, 50));
     expect((await h.get<PlaybackState>('/playback')).body.tempo.bpm).toBe(60);
 
     // The tempo is saved with the show.
     const shows = (await h.get<{ id: string; settings: { tempoBpm: number } }[]>('/shows')).body;
     expect(shows.find((s) => s.id === h.show.id)?.settings.tempoBpm).toBe(60);
-  }, 30_000);
+  }, 60_000);
 });

@@ -1,4 +1,12 @@
-import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import styles from './toast.module.css';
@@ -47,6 +55,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
   const [items, setItems] = useState<ToastItem[]>([]);
   const nextId = useRef(1);
+  const timers = useRef(new Set<ReturnType<typeof setTimeout>>());
+  useEffect(() => {
+    const running = timers.current;
+    return () => {
+      for (const timer of running) clearTimeout(timer);
+      running.clear();
+    };
+  }, []);
 
   const dismiss = useCallback((id: number) => {
     setItems((current) => current.filter((item) => item.id !== id));
@@ -59,7 +75,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         const item: ToastItem = { ...toast, id, kind: toast.kind ?? 'info' };
         setItems((current) => [...current.slice(-4), item]);
         const duration = toast.durationMs ?? DEFAULT_DURATION_MS[item.kind];
-        if (duration > 0) setTimeout(() => dismiss(id), duration);
+        if (duration <= 0) return;
+        const timer = setTimeout(() => {
+          timers.current.delete(timer);
+          dismiss(id);
+        }, duration);
+        timers.current.add(timer);
       },
     }),
     [dismiss],

@@ -1,4 +1,5 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { useEffect, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { cueFocus } from '../src/state/cue-focus.js';
 import { fixtureSelection } from '../src/state/selection.js';
@@ -63,6 +64,13 @@ describe('shortcutFor', () => {
   });
 });
 
+/** Appears once the effects of everything before it have run (so the shortcuts are listening). */
+function Ready() {
+  const [ready, setReady] = useState(false);
+  useEffect(() => setReady(true), []);
+  return ready ? <span>Ready</span> : null;
+}
+
 describe('GlobalShortcuts', () => {
   beforeEach(() => {
     resetShortcutStores();
@@ -79,6 +87,7 @@ describe('GlobalShortcuts', () => {
         <GlobalShortcuts />
         <button type="button">A button</button>
         <input aria-label="Type here" />
+        <Ready />
       </>,
       { program, role },
     );
@@ -87,7 +96,7 @@ describe('GlobalShortcuts', () => {
 
   it('Space runs GO and Shift+Space Back on the focused cuelist', async () => {
     const { program, list } = setup();
-    await screen.findByText('A button');
+    await screen.findByText('Ready');
     key({ code: 'Space', key: ' ' });
     expect(program.callsOf('cuelist.go')).toHaveLength(0); // nothing focused yet
     cueFocus.focusCuelist(list.id);
@@ -103,7 +112,8 @@ describe('GlobalShortcuts', () => {
 
   it('P pauses or resumes the cuelist GO acts on, and not while typing', async () => {
     const { program, list } = setup();
-    const input = await screen.findByLabelText('Type here');
+    await screen.findByText('Ready');
+    const input = screen.getByLabelText('Type here');
     cueFocus.focusCuelist(list.id);
     fireEvent.keyDown(input, { code: 'KeyP', key: 'p' });
     key({ code: 'KeyP', key: 'p' });
@@ -114,7 +124,8 @@ describe('GlobalShortcuts', () => {
   it('does not fire while typing or on a focused button', async () => {
     const { program, list } = setup();
     cueFocus.focusCuelist(list.id);
-    const input = await screen.findByLabelText('Type here');
+    await screen.findByText('Ready');
+    const input = screen.getByLabelText('Type here');
     fireEvent.keyDown(input, { code: 'Space', key: ' ' });
     fireEvent.keyDown(screen.getByText('A button'), { code: 'Space', key: ' ' });
     await new Promise((resolve) => setTimeout(resolve, 30));
@@ -123,7 +134,7 @@ describe('GlobalShortcuts', () => {
 
   it('Escape clears the selection', async () => {
     setup('admin');
-    await screen.findByText('A button');
+    await screen.findByText('Ready');
     fixtureSelection.set(['a', 'b']);
     key({ key: 'Escape' });
     expect(fixtureSelection.get()).toEqual([]);
@@ -132,7 +143,7 @@ describe('GlobalShortcuts', () => {
   it('follows a rebinding: the new key works and the old one stops', async () => {
     const { program, list } = setup();
     cueFocus.focusCuelist(list.id);
-    await screen.findByText('A button');
+    await screen.findByText('Ready');
     act(() => shortcutStoreFor('user-operator').assign('go', 'G'));
     key({ code: 'Space', key: ' ' });
     await new Promise((resolve) => setTimeout(resolve, 30));
@@ -144,7 +155,7 @@ describe('GlobalShortcuts', () => {
   it('runs Release and Blackout only when the user binds them', async () => {
     const { program, list } = setup();
     cueFocus.focusCuelist(list.id);
-    await screen.findByText('A button');
+    await screen.findByText('Ready');
     key({ code: 'KeyR', key: 'r' });
     key({ code: 'KeyB', key: 'b' });
     await new Promise((resolve) => setTimeout(resolve, 30));
@@ -162,7 +173,7 @@ describe('GlobalShortcuts', () => {
   it('ignores a held key', async () => {
     const { program, list } = setup();
     cueFocus.focusCuelist(list.id);
-    await screen.findByText('A button');
+    await screen.findByText('Ready');
     key({ code: 'Space', key: ' ', repeat: true });
     await new Promise((resolve) => setTimeout(resolve, 30));
     expect(program.calls).toHaveLength(0);
