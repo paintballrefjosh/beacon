@@ -291,3 +291,27 @@ export function heldColorAttributes(
     (attribute) => attributeCategory(attribute) === 'Color',
   );
 }
+
+/**
+ * What Fixture Controls shows, greyed out, while nothing is selected: every kind of control a
+ * fixture can have, so the panel reads the same before and after a selection. `labels` names the
+ * beam rows.
+ */
+export function placeholderLayout(labels: Readonly<Record<string, string>>): ProgrammerLayout {
+  const ids = ['placeholder'];
+  const row = (attribute: string): AttributeControl => ({
+    attribute,
+    label: labels[attribute] ?? attribute,
+    category: 'Beam',
+    capabilities: [],
+    fixtureIds: ids,
+  });
+  return {
+    fixtures: [],
+    intensity: { fixtureIds: ids },
+    color: { rgb: true, cmy: false, white: true, wheels: [], extras: [], fixtureIds: ids },
+    position: { pan: ids, tilt: ids, extras: [] },
+    beam: ['Zoom', 'Focus', 'Iris', 'Strobe'].map(row),
+    control: [],
+  };
+}

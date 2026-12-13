@@ -84,6 +84,8 @@ interface PresetTileProps {
   fits: boolean;
   /** The edit target uses this preset for a selected fixture. */
   assigned: boolean;
+  /** Nothing is selected: shown greyed out, a tap does nothing (the menu still opens). */
+  idle: boolean;
   canEdit: boolean;
   onSelect: () => void;
   onMenu: (x: number, y: number) => void;
@@ -99,11 +101,11 @@ function PresetTile(props: PresetTileProps) {
     <button
       type="button"
       className={`${styles.tile} ${styles.presetTile} ${props.picked ? styles.active : ''} ${
-        props.fits ? '' : styles.unfit
+        props.fits && !props.idle ? '' : styles.unfit
       } ${props.assigned ? styles.assigned : ''}`}
       data-assigned={props.assigned ? 'true' : undefined}
       aria-pressed={props.picked}
-      aria-disabled={props.fits ? undefined : true}
+      aria-disabled={props.fits && !props.idle ? undefined : true}
       aria-haspopup={canEdit ? 'menu' : undefined}
       data-number={preset.number}
       data-scope={preset.scope}
@@ -116,7 +118,7 @@ function PresetTile(props: PresetTileProps) {
             ].join('\n')
           : t('presets.noValues')
       }
-      onClick={props.onSelect}
+      onClick={props.idle ? undefined : props.onSelect}
       onContextMenu={(event) => {
         if (!canEdit) return;
         event.preventDefault();
@@ -225,7 +227,7 @@ function PresetsPanel() {
   const fits = (preset: Preset) => presetFits(preset, selection, fixtureMap);
 
   const onTile = (preset: Preset) => {
-    if (!fits(preset)) return;
+    if (selection.length === 0 || !fits(preset)) return;
     if (actions.apply) {
       void actions.apply(preset);
     } else {
@@ -368,6 +370,7 @@ function PresetsPanel() {
             picked={preset.id === picked}
             fits={fits(preset)}
             assigned={assignments.presetIds.has(preset.id)}
+            idle={selection.length === 0}
             canEdit={canEdit}
             onSelect={() => onTile(preset)}
             onMenu={(x, y) => canEdit && setMenu({ x, y, kind: 'preset', preset })}

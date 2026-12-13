@@ -9,7 +9,7 @@ import { useLiveRelease } from '../api/live-holds.js';
 import { useProgrammer } from '../api/programmer.js';
 import { profileMap, useFixtures, useProfiles } from '../api/rig-queries.js';
 import { useCan } from '../api/session.js';
-import { deriveLayout } from '../lib/programmer-model.js';
+import { deriveLayout, placeholderLayout } from '../lib/programmer-model.js';
 import { useOptimisticValue } from '../lib/use-live-value.js';
 import { useFixtureSelection } from '../state/selection.js';
 import { Button } from '../ui/button.js';
@@ -62,9 +62,18 @@ function ProgrammerPanel() {
     [fixtures.data],
   );
   const profileById = useMemo(() => profileMap(profiles.data), [profiles.data]);
+  const idle = selection.length === 0;
   const layout = useMemo(
-    () => deriveLayout(selection, fixtureById, profileById),
-    [selection, fixtureById, profileById],
+    () =>
+      idle
+        ? placeholderLayout({
+            Zoom: t('programmer.placeholder.zoom'),
+            Focus: t('programmer.placeholder.focus'),
+            Iris: t('programmer.placeholder.iris'),
+            Strobe: t('programmer.placeholder.strobe'),
+          })
+        : deriveLayout(selection, fixtureById, profileById),
+    [idle, selection, fixtureById, profileById, t],
   );
 
   // Live's own values, and what the controls show: those, or what the target cue holds.
@@ -97,7 +106,7 @@ function ProgrammerPanel() {
   const sectionProps: SectionProps = {
     layout,
     values,
-    canEdit: target.editable,
+    canEdit: target.editable && !idle,
     run: target.run,
     release: (a, f) => (editingCue ? target.release(a, f) : void releaseLive(a, f)),
   };
@@ -192,10 +201,13 @@ function ProgrammerPanel() {
         </span>
       </div>
 
-      <div className={styles.body}>
-        {selection.length === 0 ? (
-          <div className={panel.empty}>{t('programmer.emptySelection')}</div>
-        ) : nothingToControl ? (
+      {idle ? <div className={panel.empty}>{t('programmer.emptySelection')}</div> : null}
+      <div
+        className={`${styles.body} ${idle ? styles.idle : ''}`}
+        inert={idle}
+        data-idle={idle ? 'true' : undefined}
+      >
+        {nothingToControl ? (
           <div className={panel.empty}>{t('programmer.nothingToControl')}</div>
         ) : null}
         {layout.intensity ? <IntensitySection {...sectionProps} /> : null}

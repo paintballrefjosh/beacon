@@ -145,6 +145,14 @@
   flex: none;
 }
 
+/* Nothing selected: every control is shown, greyed out and out of reach. */
+.idle {
+  opacity: 0.4;
+  filter: grayscale(1);
+  pointer-events: none;
+  user-select: none;
+}
+
 .section {
   display: flex;
   flex-direction: column;

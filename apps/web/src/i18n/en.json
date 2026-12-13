@@ -1883,6 +1883,12 @@
     "editsToCue": "→ Cue {{number}}",
     "editsToHint": "Where your changes go: Live, or the one cue selected in the Cuelists panel",
     "selectHint": "Select fixtures in the Plan, Patch or Groups.",
+    "placeholder": {
+      "zoom": "Zoom",
+      "focus": "Focus",
+      "iris": "Iris",
+      "strobe": "Strobe"
+    },
     "emptySelection": "Nothing selected. Pick fixtures in the 2D Plan, the Patch or a group to program them.",
     "nothingToControl": "The selected fixtures have no controls this panel knows about.",
     "stepping": "Fixture {{index}} of {{total}}",

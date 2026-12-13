@@ -122,12 +122,14 @@ describe('Presets panel', () => {
     expect(program.callsOf('programmer.applyPreset')).toHaveLength(0);
   });
 
-  it('asks for a selection instead of applying to nothing', async () => {
+  it('greys the tiles out with nothing selected: a tap does nothing', async () => {
     const user = userEvent.setup();
     const program = setup();
     renderProgram(<PresetsPanel {...panelProps} />, { program });
-    await user.click(await screen.findByRole('button', { name: /Full/ }));
-    expect(await screen.findByText(/Select fixtures first/)).toBeInTheDocument();
+    const full = await screen.findByRole('button', { name: /Full/ });
+    expect(full).toHaveAttribute('aria-disabled', 'true');
+    await user.click(full);
+    expect(full).toHaveAttribute('aria-pressed', 'false');
     expect(program.callsOf('programmer.applyPreset')).toHaveLength(0);
   });
 
@@ -187,7 +189,8 @@ describe('Presets panel', () => {
     expect(apply).toBeDisabled();
     expect(record).toBeDisabled();
     expect(apply.parentElement).toHaveAttribute('title', expect.stringMatching(/permission/));
-    // Tapping a tile only marks it.
+    // Tapping a tile only marks it (with fixtures selected).
+    act(() => fixtureSelection.set([f]));
     const full = screen.getByRole('button', { name: /Full/ });
     await user.click(full);
     expect(full).toHaveAttribute('aria-pressed', 'true');

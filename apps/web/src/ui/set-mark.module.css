@@ -1,63 +1,31 @@
 /*
- * "Something in here is set on the selected fixtures" (SPEC §10.2): an underline under a tab's
- * label that draws itself in from the left, then a soft light runs along it every few seconds.
- * With reduced motion it is a plain line.
+ * "Something in here is set on the selected fixtures" (SPEC §10.2): the text of a tab's label
+ * pulses between the orange and yellow of the accent, with a soft glow. With reduced motion it is
+ * a steady accent color.
  */
 
 .setMark {
-  position: relative;
+  color: var(--accent);
+  font-weight: 700;
+  animation: set-mark-pulse 1.6s ease-in-out infinite;
 }
 
-.setMark::after {
-  content: '';
-  position: absolute;
-  right: 0;
-  bottom: -4px;
-  left: 0;
-  height: 2px;
-  border-radius: 1px;
-  background:
-    linear-gradient(90deg, transparent 0%, var(--accent-hover) 50%, transparent 100%) no-repeat,
-    var(--accent);
-  background-size:
-    40% 100%,
-    100% 100%;
-  background-position:
-    -60% 0,
-    0 0;
-  transform-origin: left center;
-  pointer-events: none;
-  animation:
-    set-mark-draw 0.4s ease-out both,
-    set-mark-sweep 3s ease-in-out 0.4s infinite;
-}
-
-@keyframes set-mark-draw {
-  from {
-    transform: scaleX(0);
-  }
-  to {
-    transform: scaleX(1);
-  }
-}
-
-@keyframes set-mark-sweep {
-  0% {
-    background-position:
-      -60% 0,
-      0 0;
-  }
-  45%,
+@keyframes set-mark-pulse {
+  0%,
   100% {
-    background-position:
-      160% 0,
-      0 0;
+    color: var(--accent);
+    text-shadow: 0 0 0 transparent;
+  }
+  50% {
+    color: var(--warn);
+    text-shadow: 0 0 8px var(--accent);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .setMark::after {
+  .setMark {
     animation: none !important;
-    background: var(--accent);
+    color: var(--accent);
+    text-shadow: none;
   }
 }

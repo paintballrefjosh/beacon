@@ -19,6 +19,10 @@ _Nothing yet._
 
 ## Done, not released yet
 
+- [x] **Nothing selected shows everything greyed out** (§10.2): Fixture Controls (intensity,
+      color, position and beam controls), the Effects editor and the Presets tiles stay on screen
+      but cannot be used. The "set on the selection" mark on a tab is now the label pulsing
+      orange/yellow instead of an underline.
 - [x] **Effects panel lists what is applied** (§10.2): with fixtures selected, a table at the top
       of the panel shows every effect that plays on them (Live's, the selected cue's recorded and
       tracked effects, and those of FX presets), tagged Live, Cue or Preset: name. A click shows

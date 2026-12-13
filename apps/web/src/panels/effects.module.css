@@ -460,3 +460,18 @@
   border: 1px solid var(--accent);
   border-radius: var(--radius-md);
 }
+
+/* The editor with nothing selected: every control is shown, greyed out and out of reach. */
+.editor {
+  display: contents;
+}
+
+.editor.idle {
+  display: flex;
+  flex-direction: column;
+  gap: inherit;
+  opacity: 0.4;
+  filter: grayscale(1);
+  pointer-events: none;
+  user-select: none;
+}
