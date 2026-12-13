@@ -1,4 +1,4 @@
-import { cueSetValues } from '@beacon/core';
+import { cueSetValues, expandPresetEffects, presetRefFixtures } from '@beacon/core';
 import type { EffectInstance, FixtureValues } from '@beacon/core';
 import { useCallback, useMemo, useRef } from 'react';
 import { cueEffectRows } from '../lib/fx-resolve.js';
@@ -14,6 +14,13 @@ import { useCan } from './session.js';
 import { useShowLock } from './show-lock.js';
 
 const NO_EFFECTS: readonly EffectInstance[] = [];
+const NO_PLAYING: readonly PlayingEffect[] = [];
+
+/** An effect the target plays, and the FX preset it comes from (`null`: the effect's own). */
+export interface PlayingEffect {
+  effect: EffectInstance;
+  presetId: string | null;
+}
 
 /** Why the value controls are disabled for the current target (`null`: they are enabled). */
 export type EditBlock = 'readOnly' | 'locked' | 'selectOne' | 'loading' | null;
@@ -38,9 +45,10 @@ export interface EditTarget {
   effects: readonly EffectInstance[];
   /**
    * The effects that play for the target: Live's, or the ones the cue runs (recorded in it or
-   * tracked from earlier cues, not the ones it stops). The pools mark these on the selection.
+   * tracked from earlier cues, not the ones it stops), then those of the FX presets its values
+   * reference, each tagged with its preset. The panels mark these on the selection.
    */
-  playingEffects: readonly EffectInstance[];
+  playingEffects: readonly PlayingEffect[];
   /**
    * Run a programmer command from a value control. Live: the programmer as always. A cue: the
    * same command becomes one `cue.setValues` on that cue. Anything with no meaning inside a cue
@@ -77,13 +85,30 @@ export function useEditTarget(): EditTarget {
     return cueEditValues(cuelist.data, cueId);
   }, [state.kind, buffer?.values, cuelist.data, cueId]);
 
-  const playingEffects = useMemo<readonly EffectInstance[]>(() => {
-    if (state.kind === 'live') return buffer?.effects ?? NO_EFFECTS;
-    if (state.kind !== 'cue' || !cuelist.data || !cueId) return NO_EFFECTS;
-    return cueEffectRows(cuelist.data.cues, cueId)
-      .filter((row) => row.state !== 'stopped')
-      .map((row) => row.effect);
-  }, [state.kind, buffer?.effects, cuelist.data, cueId]);
+  const presetList = presets.data;
+  const playingEffects = useMemo<readonly PlayingEffect[]>(() => {
+    let own: readonly EffectInstance[] = NO_EFFECTS;
+    if (state.kind === 'live') own = buffer?.effects ?? NO_EFFECTS;
+    else if (state.kind === 'cue' && cuelist.data && cueId) {
+      own = cueEffectRows(cuelist.data.cues, cueId)
+        .filter((row) => row.state !== 'stopped')
+        .map((row) => row.effect);
+    }
+    const out: PlayingEffect[] = own.map((effect) => ({ effect, presetId: null }));
+    if (values && Array.isArray(presetList)) {
+      const byId = new Map(presetList.map((p) => [p.id as string, p]));
+      const fixtures = presetRefFixtures(values);
+      const refs = new Map([...fixtures.keys()].map((id) => [id, true]));
+      try {
+        for (const p of expandPresetEffects(refs, { presets: byId }, fixtures)) {
+          out.push({ effect: p.effect, presetId: p.presetId });
+        }
+      } catch {
+        // A preset with an effect that cannot be read adds no effects to the list.
+      }
+    }
+    return out.length === 0 ? NO_PLAYING : out;
+  }, [state.kind, buffer?.effects, cuelist.data, cueId, values, presetList]);
 
   const mayEdit = can('program.edit');
   let blocked: EditBlock = null;

@@ -10,7 +10,8 @@ import {
 } from '../api/effects.js';
 import type { EffectLibraryEntry } from '../api/effects-contract.js';
 import { useEditTarget } from '../api/edit-target.js';
-import { useGroups } from '../api/program.js';
+import type { PlayingEffect } from '../api/edit-target.js';
+import { useGroups, usePresets } from '../api/program.js';
 import { useProgrammer } from '../api/programmer.js';
 import { useSelectionAssignments } from '../api/selection-assignments.js';
 import { SetMark } from '../ui/set-mark.js';
@@ -81,6 +82,7 @@ function EffectsPanel() {
   const fixtures = useFixtures();
   const profiles = useProfiles();
   const groups = useGroups();
+  const presetList = usePresets();
   const buffer = useProgrammer();
   const tempo = useTempo();
   const library = useEffectLibrary();
@@ -89,6 +91,8 @@ function EffectsPanel() {
 
   const [draft, setDraft] = useState<EffectDraft>(() => newDraft('waveform'));
   const [editingId, setEditingId] = useState<string | null>(null);
+  /** The applied effect whose settings the editor shows (a copy, for a preset's or a cue's). */
+  const [viewedId, setViewedId] = useState<string | null>(null);
   const [target, setTarget] = useState<TargetSource>('selection');
   const [showErrors, setShowErrors] = useState(false);
   const [paused, setPaused] = useState(false);
@@ -103,6 +107,7 @@ function EffectsPanel() {
   const dirty = useRef(false);
   /** The id being edited, as of the last load (state lags behind within one render). */
   const editingRef = useRef<string | null>(null);
+  const viewedRef = useRef<string | null>(null);
   /** The selection an outside request (Programmer's Edit, a quick add) loaded the editor for. */
   const requestedFor = useRef<string | null>(null);
   const selectionKey = selection.join(',');
@@ -115,15 +120,20 @@ function EffectsPanel() {
     setDraft((current) => ({ ...current, ...changes }));
   }, []);
 
-  const load = useCallback((next: EffectDraft, editing: boolean, targets?: TargetSource) => {
-    followed.current = false;
-    dirty.current = false;
-    editingRef.current = editing ? next.id : null;
-    setDraft(next);
-    setEditingId(editing ? next.id : null);
-    setTarget(targets ?? 'selection');
-    setShowErrors(false);
-  }, []);
+  const load = useCallback(
+    (next: EffectDraft, editing: boolean, targets?: TargetSource, viewed?: string) => {
+      followed.current = false;
+      dirty.current = false;
+      editingRef.current = editing ? next.id : null;
+      viewedRef.current = viewed ?? (editing ? next.id : null);
+      setDraft(next);
+      setEditingId(editing ? next.id : null);
+      setViewedId(viewedRef.current);
+      setTarget(targets ?? 'selection');
+      setShowErrors(false);
+    },
+    [],
+  );
   useFxEditorRequest(
     useCallback(
       (request) => {
@@ -139,12 +149,29 @@ function EffectsPanel() {
   const running = useMemo(() => buffer?.effects ?? [], [buffer?.effects]);
   const assignments = useSelectionAssignments();
   const editTarget = useEditTarget();
-  const playing = editTarget.playingEffects;
-  /** The first effect the edit target (Live, or the selected cue) plays on a selected fixture. */
-  const selectionEffect = useMemo(
-    () => playing.find((effect) => assignments.effectIds.has(effect.id)) ?? null,
-    [playing, assignments.effectIds],
+  /** Every effect the edit target (Live, or the selected cue) plays on a selected fixture. */
+  const applied = useMemo(
+    () => editTarget.playingEffects.filter((p) => assignments.effectIds.has(p.effect.id)),
+    [editTarget.playingEffects, assignments.effectIds],
   );
+  const selectionEffect = applied[0] ?? null;
+  const preferLive = editTarget.kind === 'live';
+  /**
+   * Show an applied effect's settings. A Live effect of its own is edited in place; one that
+   * comes from a preset or a cue is shown as a copy that Apply puts in Live as a new effect.
+   */
+  const showApplied = (entry: PlayingEffect) => {
+    if (entry.presetId === null && preferLive) {
+      load(effectToDraft(entry.effect), true, entry.effect.targets);
+    } else {
+      load(
+        effectToDraft({ ...entry.effect, id: newEffectId() }),
+        false,
+        entry.effect.targets,
+        entry.effect.id,
+      );
+    }
+  };
   // Selecting fixtures that play an effect loads it, as Fixture Controls shows what the
   // selection holds. An effect being edited that the selection plays stays, unapplied changes
   // and what an outside request loaded for this selection are kept, and an effect that was only
@@ -152,16 +179,16 @@ function EffectsPanel() {
   useEffect(() => {
     if (requestedFor.current === selectionKey || dirty.current) return;
     requestedFor.current = null;
-    const editing = editingRef.current;
-    if (editing !== null && assignments.effectIds.has(editing)) return;
+    const viewing = viewedRef.current;
+    if (viewing !== null && assignments.effectIds.has(viewing)) return;
     if (selectionEffect) {
-      load(effectToDraft(selectionEffect), true, selectionEffect.targets);
+      showApplied(selectionEffect);
       followed.current = true;
     } else if (followed.current) {
       load(newDraft('waveform'), false);
     }
     // Only a new selection (or its effect starting or stopping) loads; edits never do.
-  }, [selectionKey, selectionEffect?.id]);
+  }, [selectionKey, selectionEffect?.effect.id]);
 
   // ---- who the effect is for ---------------------------------------------------------------
 
@@ -232,6 +259,8 @@ function EffectsPanel() {
       if (await programmerFx.apply(effect)) {
         dirty.current = false;
         editingRef.current = named.id;
+        viewedRef.current = named.id;
+        setViewedId(named.id);
         setDraft(named);
         setEditingId(named.id);
         toast.push({
@@ -255,6 +284,8 @@ function EffectsPanel() {
     if (!editingId) return;
     if (await programmerFx.remove(editingId)) {
       editingRef.current = null;
+      viewedRef.current = null;
+      setViewedId(null);
       setEditingId(null);
       setDraft((current) => ({ ...current, id: newEffectId() }));
     }
@@ -369,7 +400,7 @@ function EffectsPanel() {
   // The cards that hold the values of the effect the selection plays: the ones that define it
   // always, the others when they differ from a new effect's (SPEC §10.2).
   const marked = useMemo(() => {
-    if (editingId === null || !assignments.effectIds.has(editingId)) return null;
+    if (viewedId === null || !assignments.effectIds.has(viewedId)) return null;
     const base = newDraft(draft.kind);
     const rateSet =
       draft.rate.mode !== base.rate.mode ||
@@ -401,7 +432,7 @@ function EffectsPanel() {
       phase: phaseSet,
       fade: draft.fadeInSec > 0 || draft.fadeOutSec > 0,
     };
-  }, [editingId, assignments.effectIds, draft, usesDuty, usesLevel, spatial]);
+  }, [viewedId, assignments.effectIds, draft, usesDuty, usesLevel, spatial]);
   const sources = target === 'selection' ? 'selection' : 'effect';
   const fixtureCount = targetFixtures.length;
   const targetText = demo
@@ -412,6 +443,70 @@ function EffectsPanel() {
 
   return (
     <div className={`${panel.root} ${styles.root}`}>
+      {selection.length > 0 ? (
+        <section
+          className={styles.section}
+          aria-label={t('fx.appliedList.title')}
+          data-testid="fx-applied"
+        >
+          <h3 className={panel.sectionTitle}>{t('fx.appliedList.title')}</h3>
+          {applied.length === 0 ? (
+            <p className={panel.muted}>{t('fx.appliedList.empty')}</p>
+          ) : (
+            <table className={styles.appliedTable}>
+              <thead>
+                <tr>
+                  <th scope="col">{t('fx.appliedList.name')}</th>
+                  <th scope="col">{t('fx.appliedList.type')}</th>
+                  <th scope="col">{t('fx.appliedList.from')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {applied.map((entry) => {
+                  const Icon = KIND_ICONS[entry.effect.kind];
+                  const shown = viewedId === entry.effect.id;
+                  const preset = entry.presetId
+                    ? presetList.data?.find((p) => p.id === entry.presetId)
+                    : undefined;
+                  return (
+                    <tr
+                      key={entry.effect.id}
+                      className={shown ? styles.appliedShown : undefined}
+                      data-effect-id={entry.effect.id}
+                      data-shown={shown ? 'true' : undefined}
+                    >
+                      <td>
+                        <button
+                          type="button"
+                          className={styles.appliedButton}
+                          aria-pressed={shown}
+                          aria-label={t('fx.appliedList.show', { name: entry.effect.name })}
+                          onClick={() => showApplied(entry)}
+                        >
+                          <Icon size={18} />
+                          <span className={styles.rowName}>{entry.effect.name}</span>
+                        </button>
+                      </td>
+                      <td className={styles.rowMeta}>{summary(entry.effect)}</td>
+                      <td>
+                        {entry.presetId !== null ? (
+                          <span className={styles.presetTag}>
+                            {t('fx.appliedList.preset', { name: preset?.name ?? '' })}
+                          </span>
+                        ) : (
+                          <span className={styles.rowMeta}>
+                            {t(preferLive ? 'fx.appliedList.live' : 'fx.appliedList.cue')}
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+        </section>
+      ) : null}
       <div className={panel.toolbar} role="toolbar" aria-label={t('fx.toolbar')}>
         <Field label={t('fx.name')} className={styles.nameField}>
           <input

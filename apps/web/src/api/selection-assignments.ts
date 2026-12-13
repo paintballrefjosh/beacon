@@ -67,16 +67,16 @@ export function useSelectionAssignments(): SelectionAssignments {
   const target = useEditTarget();
   const groups = useGroups();
   const values = target.values;
-  const effects = target.playingEffects;
+  const playing = target.playingEffects;
   const groupList = groups.data;
   return useMemo(
     () =>
       assignmentsOf({
         selection,
         values,
-        effects: effects ?? [],
+        effects: playing.map((p) => p.effect),
         groups: groupList ?? [],
       }),
-    [selection, values, effects, groupList],
+    [selection, values, playing, groupList],
   );
 }

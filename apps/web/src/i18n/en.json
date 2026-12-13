@@ -2962,6 +2962,17 @@
     "remove": "Remove effect",
     "applied": "Started effect {{name}}",
     "updated": "Updated effect {{name}}",
+    "appliedList": {
+      "title": "Applied to the selection",
+      "empty": "No effect is applied to the selected fixtures.",
+      "name": "Effect",
+      "type": "Type",
+      "from": "From",
+      "show": "Show the settings of {{name}}",
+      "preset": "Preset: {{name}}",
+      "live": "Live",
+      "cue": "Cue"
+    },
     "running": {
       "title": "Running in Live",
       "empty": "No effects are running in Live.",

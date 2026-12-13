@@ -9,7 +9,7 @@ import { fxEditorRequest } from '../src/state/fx-editor.js';
 import { editTarget } from '../src/state/edit-target.js';
 import { fixtureSelection } from '../src/state/selection.js';
 import { quickDraft } from '../src/lib/fx-model.js';
-import { FakeProgram, makeCue, makeCuelist, renderProgram } from './program-helpers.js';
+import { FakeProgram, makeCue, makeCuelist, makePreset, renderProgram } from './program-helpers.js';
 import { makeFixture, makeProfile } from './rig-fixtures.js';
 
 const EffectsPanel = effectsPanel.component;
@@ -268,6 +268,50 @@ describe('Effects panel: running effects', () => {
     await waitFor(() => expect(card('Rate')).toHaveAttribute('data-set', 'true'));
     expect(card('Drives')).toHaveAttribute('data-set', 'true');
     act(() => editTarget.reset());
+  });
+
+  it('lists every effect applied to the selection, tags a preset one and shows its settings', async () => {
+    const user = userEvent.setup();
+    const { program, fixtures } = withRunning();
+    const own = program.programmer.effects[0] as EffectInstance;
+    const preset = makePreset('effects', 1, 'Slow wave');
+    preset.effects = [
+      {
+        ...own,
+        id: newId<EffectId>(),
+        name: 'Wave',
+        targets: {},
+        rate: { mode: 'tempo', multiplier: 4 },
+      },
+    ];
+    program.presets = [preset];
+    program.programmer.values = {
+      [fixtures[0]?.id ?? '']: {
+        Preset_Effects: { kind: 'preset', presetId: preset.id },
+      },
+    } as never;
+    renderProgram(<EffectsPanel {...panelProps} />, { program });
+    await screen.findByText('Pulse');
+    // Nothing selected: no list.
+    expect(screen.queryByTestId('fx-applied')).toBeNull();
+    act(() => fixtureSelection.set([fixtures[0]?.id ?? '']));
+    const list = await screen.findByTestId('fx-applied');
+    const rows = await waitFor(() => {
+      const found = list.querySelectorAll('tbody tr');
+      if (found.length !== 2) throw new Error(`${found.length} rows`);
+      return found;
+    });
+    expect(within(list).getByText('Preset: Slow wave')).toBeVisible();
+    expect(rows[0]).toHaveTextContent('Pulse');
+    expect(rows[0]).toHaveTextContent('Live');
+    // The first one is shown; a click on the preset's effect shows its settings, as a copy.
+    expect(await screen.findByDisplayValue('Pulse')).toBeVisible();
+    await user.click(within(list).getByRole('button', { name: 'Show the settings of Wave' }));
+    expect(await screen.findByDisplayValue('Wave')).toBeVisible();
+    await waitFor(() =>
+      expect(screen.getByRole('region', { name: 'Rate' })).toHaveAttribute('data-set', 'true'),
+    );
+    expect(screen.getByRole('button', { name: 'Apply to selection' })).toBeEnabled();
   });
 
   it('keeps unapplied changes when the selection changes', async () => {
