@@ -15,7 +15,18 @@ Work through these in order. Items that don't touch the same code can run in par
 
 ## Up next
 
-_Nothing yet._
+- [ ] **Edit a cue's effects without making the cue live** (§6, §10.2, §5.4): in the Effects panel an
+      effect that plays from a cue (or a preset) opens as a copy, so changing its rate, size or
+      shape does nothing to the cue; only Live's own effects have Update and Remove. Working on a
+      cue's effects must be possible while it is not live, as Preview/blind is for the rest of a
+      cue, and this is much of why the 3D view exists: the user sees the real room and lighting for
+      a cue that is not on. Needs: Update and Remove on a cue's effects when the edit target is that
+      cue; the preview (2D plan and 3D view) showing the edited effect at once; and a decision on
+      shared effects. One effect often runs in several following cues and on more fixtures than the
+      ones selected (a converted Vista "Intensity" effect covers 10 fixtures over cues 6-9), so an
+      edit must be able to apply to all of them or split off just the selected fixtures (and, for a
+      tracked effect, from this cue on). Found converting the Vista show: rate edits on fixtures
+      146 and 148-150 in the Sarajevo cuelist did nothing.
 
 ## Done, not released yet
 
