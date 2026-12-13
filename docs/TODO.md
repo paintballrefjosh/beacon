@@ -19,6 +19,14 @@ _Nothing yet._
 
 ## Done, not released yet
 
+- [x] **Fixture and MVR files cannot exhaust the server's memory**: a description that unpacks to more
+      than 16 MB is refused (a 200 KB GDTF could crash Beacon).
+- [x] **Sign-in lockout counts simultaneous attempts**: a burst of guesses at the same moment gets no
+      more tries than guesses one after another.
+- [x] **The web app loads faster**: its files are compressed when it is built (about a fifth of the
+      size over the network).
+- [x] **Audit log** (§11.4): written in batches, and kept for 365 days, at most 500,000 entries. It
+      used to grow forever. **Upgrade note for the release:** older entries are deleted.
 - [x] **Shared layouts and a layout per computer** (§10.1): whole-workspace layouts (every page and
       the pop-out screens) saved on the server and loaded on any computer from the Layout menu. The
       layout last loaded on a computer stays through restarts and reboots; the working layout is

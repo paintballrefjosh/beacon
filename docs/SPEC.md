@@ -1405,6 +1405,8 @@ Generated from the command registry (§9.3), plus higher-level read tools design
 - **Show Lock:** a one-tap toggle in the top bar that reads **Show unlocked** and **Show locked** (Operator-accessible) that blocks all non-UI changes to live output
   and all show edits from integrations/MCP during a service. Playback from trusted surfaces still works.
 - **Audit log:** every MCP/API action records actor, token, command, input and result, and can be undone.
+  Entries are written in batches (within a quarter of a second) and kept for 365 days, at most
+  500,000 of them; older ones are deleted.
 - **Rate limiting** per token, to protect the engine from runaway agents.
 
 ---

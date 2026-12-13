@@ -195,6 +195,23 @@ describe('login, logout and me', () => {
 });
 
 describe('login lockout', () => {
+  it('a burst of simultaneous guesses gets no more tries than one after another', async () => {
+    const server = await makeServer();
+    await server.services.auth.createUser({
+      name: 'Bob',
+      role: 'admin',
+      credential: { kind: 'pin', secret: '9999' },
+    });
+    const statuses = await Promise.all(
+      Array.from({ length: 60 }, async (_, i) => {
+        const body = { name: 'Bob', pin: String(1000 + i) };
+        return (await api(server, 'POST', v1('/auth/login'), { body })).status;
+      }),
+    );
+    expect(statuses.filter((status) => status === 401)).toHaveLength(5);
+    expect(statuses.filter((status) => status === 429)).toHaveLength(55);
+  });
+
   it('locks out a user + address after repeated failures, with backoff', async () => {
     let now = 1_700_000_000_000;
     const server = await makeServer({

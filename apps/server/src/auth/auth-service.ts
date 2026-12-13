@@ -214,20 +214,27 @@ export class AuthService {
   }): Promise<LoginResult> {
     const ip = input.ip ?? 'unknown';
     const userKey = `${input.name.toLowerCase()}|${ip}`;
-    this.#userThrottle.check(userKey);
-    this.#ipThrottle.check(ip);
+    // Both count the attempt before the (slow) hash, so simultaneous guesses cannot slip through.
+    const endUser = this.#userThrottle.begin(userKey);
+    let endIp: (() => void) | undefined;
+    let record: UserRecord | undefined;
+    try {
+      endIp = this.#ipThrottle.begin(ip);
+      record = this.#sys.users.getByName(input.name);
+      let ok = false;
+      if (record && !record.disabled) ok = await verifySecret(record.secretHash, input.secret);
+      else await burnVerification(input.secret);
 
-    const record = this.#sys.users.getByName(input.name);
-    let ok = false;
-    if (record && !record.disabled) ok = await verifySecret(record.secretHash, input.secret);
-    else await burnVerification(input.secret);
-
-    if (!ok || !record) {
-      this.#userThrottle.fail(userKey);
-      this.#ipThrottle.fail(ip);
-      throw BeaconError.unauthorized('Invalid name or PIN/password');
+      if (!ok || !record) {
+        this.#userThrottle.fail(userKey);
+        this.#ipThrottle.fail(ip);
+        throw BeaconError.unauthorized('Invalid name or PIN/password');
+      }
+      this.#userThrottle.succeed(userKey);
+    } finally {
+      endUser();
+      endIp?.();
     }
-    this.#userThrottle.succeed(userKey);
 
     const sessionId = randomToken(32);
     this.#sys.sessions.create(sha256Hex(sessionId), record.id, this.#sessionTtlMs, {

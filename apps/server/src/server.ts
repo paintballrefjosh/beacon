@@ -620,6 +620,7 @@ export function createServer(options: ServerOptions): BeaconServer {
     services.program.start();
     services.timecode.start();
     services.autoSave.start();
+    system.audit.start((error) => app.log.error({ err: error }, 'audit log write failed'));
     // External input starts listening once the engine is up (a failure is the input's status).
     await inputs.start();
     // Surfaces last: they read the compiled program and never block start-up (a missing MIDI

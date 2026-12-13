@@ -21,6 +21,11 @@ import type { XmlNode } from '../xml.js';
 
 export type GdtfImportOptions = ImportOptions;
 
+/**
+ * Largest `description.xml` read (bytes, unpacked). Real ones are well under this; a tiny archive can
+ * unpack to gigabytes, and parsing that would exhaust the server's memory.
+ */
+export const MAX_GDTF_DESCRIPTION_BYTES = 16 * 1024 * 1024;
 /** Largest wheel image kept from a GDTF archive (bytes). */
 export const MAX_GDTF_IMAGE_BYTES = 1024 * 1024;
 /** Most wheel images, and most bytes of them, kept from one GDTF archive. */
@@ -961,6 +966,7 @@ export function importGdtfXml(
 /** Convert a `.gdtf` archive (zip bytes). */
 export function importGdtf(zip: Uint8Array, options: GdtfImportOptions = {}): GdtfImportResult {
   let files: Record<string, Uint8Array>;
+  let descriptionBytes: number | undefined;
   try {
     let imageCount = 0;
     let imageBytes = 0;
@@ -968,7 +974,12 @@ export function importGdtf(zip: Uint8Array, options: GdtfImportOptions = {}): Gd
       // description.xml is read; wheel images (small PNG/SVG files) are kept for the 3D view;
       // everything else (models, thumbnails) is just listed by name.
       filter: (f) => {
-        if (f.name === 'description.xml') return true;
+        if (f.name === 'description.xml') {
+          // An archive can list the same name many times: only the first one is unpacked.
+          if (descriptionBytes !== undefined) return false;
+          descriptionBytes = f.originalSize;
+          return f.originalSize <= MAX_GDTF_DESCRIPTION_BYTES;
+        }
         if (!IMAGE_FILE.test(f.name) || f.originalSize === 0) return false;
         if (f.originalSize > MAX_GDTF_IMAGE_BYTES) return false;
         if (
@@ -984,6 +995,9 @@ export function importGdtf(zip: Uint8Array, options: GdtfImportOptions = {}): Gd
     });
   } catch {
     throw new ImportError('not a valid GDTF (zip) file');
+  }
+  if (descriptionBytes !== undefined && descriptionBytes > MAX_GDTF_DESCRIPTION_BYTES) {
+    throw new ImportError('description.xml is too large');
   }
   const description = files['description.xml'];
   if (!description) throw new ImportError('GDTF archive has no description.xml');
