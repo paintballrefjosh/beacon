@@ -656,15 +656,15 @@ describe('groups', () => {
     expect(b).toBeDefined();
   });
 
-  it('Create group opens the Record group dialog for the selection', async () => {
+  it('Create group opens the Create group dialog for the selection', async () => {
     const user = userEvent.setup();
     const rig = setup();
     mount(rig);
     fixtureSelection.set(rig.fixtures.slice(0, 3).map((f) => f.id));
     fireEvent.contextMenu(await screen.findByTestId('row-1'));
     await user.click(await item('Create group…'));
-    await screen.findByRole('dialog', { name: 'Record group' });
-    expect(screen.getByText('Record the 3 selected fixtures as a group.')).toBeVisible();
+    await screen.findByRole('dialog', { name: 'Create group' });
+    expect(screen.getByText('Create a group from the 3 selected fixtures.')).toBeVisible();
   });
 });
 

@@ -466,13 +466,13 @@ test('Create group from a box selection keeps the left-to-right order; Select, O
 
   await rightClickFixture(page, canvas, 1);
   await menuItem(page, /^Create group/).click();
-  const dialog = page.getByRole('dialog', { name: 'Record group' });
+  const dialog = page.getByRole('dialog', { name: 'Create group' });
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByText('Record the 4 selected fixtures as a group.')).toBeVisible();
+  await expect(dialog.getByText('Create a group from the 4 selected fixtures.')).toBeVisible();
   await shot(page, 'group-dialog');
   await dialog.getByLabel('Name').fill('Stage left to right');
-  await dialog.getByRole('button', { name: 'Record', exact: true }).click();
-  await expect(page.getByText('Recorded group Stage left to right')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+  await expect(page.getByText('Created group Stage left to right')).toBeVisible();
   const groups = await rig.admin.request('GET', '/groups', { schema: groupsSchema });
   expect(
     groups.find((g) => g.name === 'Stage left to right')?.members.map((m) => m.fixtureId),

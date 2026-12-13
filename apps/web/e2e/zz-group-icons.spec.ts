@@ -416,10 +416,10 @@ test('creating a group from the plan right-click menu places its icon above the 
     .getByRole('menu', { name: 'Fixtures' })
     .getByRole('menuitem', { name: /^Create group/ })
     .click();
-  const dialog = page.getByRole('dialog', { name: 'Record group' });
+  const dialog = page.getByRole('dialog', { name: 'Create group' });
   await dialog.getByLabel('Name').fill('Whole row');
-  await dialog.getByRole('button', { name: 'Record', exact: true }).click();
-  await expect(page.getByText('Recorded group Whole row')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Create', exact: true }).click();
+  await expect(page.getByText('Created group Whole row')).toBeVisible();
 
   await expect.poll(async () => (await groupNamed('Whole row')).planIcon).toBeDefined();
   const icon = (await groupNamed('Whole row')).planIcon!;

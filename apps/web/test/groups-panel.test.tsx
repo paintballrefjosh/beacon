@@ -91,7 +91,7 @@ describe('Groups panel', () => {
     }));
     renderProgram(<GroupsPanel {...panelProps} />, { program });
     await screen.findByRole('button', { name: /Front/ });
-    const record = screen.getByRole('button', { name: 'Record group' });
+    const record = screen.getByRole('button', { name: 'Create group' });
     expect(record).toBeDisabled();
 
     fixtureSelection.set([f3.id, f1.id]);
@@ -100,7 +100,7 @@ describe('Groups panel', () => {
     const dialog = await screen.findByRole('dialog');
     await user.type(within(dialog).getByLabelText('Name'), 'Stage left');
     await user.click(within(dialog).getByRole('radio', { name: '#3e63dd' }));
-    await user.click(within(dialog).getByRole('button', { name: 'Record' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Create' }));
 
     await waitFor(() => expect(program.callsOf('group.record')).toHaveLength(1));
     expect(program.callsOf('group.record')[0]?.input).toEqual({
@@ -108,7 +108,7 @@ describe('Groups panel', () => {
       name: 'Stage left',
       color: '#3e63dd',
     });
-    expect(await screen.findByText('Recorded group Stage left')).toBeInTheDocument();
+    expect(await screen.findByText('Created group Stage left')).toBeInTheDocument();
   });
 
   it('asks before overwriting an existing group', async () => {
@@ -119,7 +119,7 @@ describe('Groups panel', () => {
     renderProgram(<GroupsPanel {...panelProps} />, { program });
     await screen.findByRole('button', { name: /Front/ });
     fixtureSelection.set([f1.id, f2.id]);
-    await user.click(await screen.findByRole('button', { name: 'Record group' }));
+    await user.click(await screen.findByRole('button', { name: 'Create group' }));
     const dialog = await screen.findByRole('dialog');
     await user.selectOptions(within(dialog).getByRole('combobox'), `Overwrite 2 Back`);
     await user.click(within(dialog).getByRole('button', { name: 'Overwrite…' }));
@@ -357,7 +357,7 @@ describe('Groups panel', () => {
     renderProgram(<GroupsPanel {...panelProps} />, { program: setup(), role: 'operator' });
     await user.click(await screen.findByRole('button', { name: /Back/ }));
     expect(fixtureSelection.get()).toEqual([f3.id]);
-    expect(screen.queryByRole('button', { name: 'Record group' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Create group' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Edit tiles' })).not.toBeInTheDocument();
     // The right-click menu offers selecting only.
     await user.pointer({ keys: '[MouseRight]', target: tile(/Back/) });

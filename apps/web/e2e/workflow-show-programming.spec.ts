@@ -187,7 +187,7 @@ test('programs a cuelist: create, add cues, edit timing and mode, see tracked va
   await page.getByRole('button', { name: /Front pars/ }).click();
   await expect(page.getByText('6 fixtures selected')).toBeVisible();
   await shot(page, 'groups');
-  await page.getByRole('button', { name: 'Record group' }).click();
+  await page.getByRole('button', { name: 'Create group' }).click();
   await shot(page, 'groups-record-dialog');
   await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
   await page.getByRole('button', { name: /Movers/ }).click({ button: 'right' });
