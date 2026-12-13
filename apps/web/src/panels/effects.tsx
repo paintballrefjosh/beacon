@@ -9,6 +9,7 @@ import {
   useProgrammerEffectActions,
 } from '../api/effects.js';
 import type { EffectLibraryEntry } from '../api/effects-contract.js';
+import { useEditTarget } from '../api/edit-target.js';
 import { useGroups } from '../api/program.js';
 import { useProgrammer } from '../api/programmer.js';
 import { useSelectionAssignments } from '../api/selection-assignments.js';
@@ -137,10 +138,12 @@ function EffectsPanel() {
 
   const running = useMemo(() => buffer?.effects ?? [], [buffer?.effects]);
   const assignments = useSelectionAssignments();
-  /** The first Live effect that plays on a selected fixture. */
+  const editTarget = useEditTarget();
+  const playing = editTarget.playingEffects;
+  /** The first effect the edit target (Live, or the selected cue) plays on a selected fixture. */
   const selectionEffect = useMemo(
-    () => running.find((effect) => assignments.effectIds.has(effect.id)) ?? null,
-    [running, assignments.effectIds],
+    () => playing.find((effect) => assignments.effectIds.has(effect.id)) ?? null,
+    [playing, assignments.effectIds],
   );
   // Selecting fixtures that play an effect loads it, as Fixture Controls shows what the
   // selection holds. An effect being edited that the selection plays stays, unapplied changes

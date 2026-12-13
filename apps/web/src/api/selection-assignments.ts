@@ -4,14 +4,14 @@ import { useMemo } from 'react';
 import { useFixtureSelection } from '../state/selection.js';
 import { useEditTarget } from './edit-target.js';
 import { useGroups } from './program.js';
-import { useProgrammer } from './programmer.js';
 
 /**
  * What is set on the selected fixtures, for the pools to mark (SPEC §10.2), like Fixture Controls
  * marks the attributes the target holds:
  *
  * - presets the edit target (the selected cue, or Live) uses for a selected fixture;
- * - Live's running effects that play on a selected fixture (directly or through a group);
+ * - the effects the edit target plays (Live's running ones, or a cue's) on a selected fixture
+ *   (directly or through a group);
  * - groups that contain a selected fixture (nested groups included).
  *
  * Nothing is marked with no selection.
@@ -65,10 +65,9 @@ export function assignmentsOf(input: {
 export function useSelectionAssignments(): SelectionAssignments {
   const selection = useFixtureSelection();
   const target = useEditTarget();
-  const buffer = useProgrammer();
   const groups = useGroups();
   const values = target.values;
-  const effects = buffer?.effects;
+  const effects = target.playingEffects;
   const groupList = groups.data;
   return useMemo(
     () =>

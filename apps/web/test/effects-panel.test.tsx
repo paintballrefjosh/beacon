@@ -1,14 +1,15 @@
 import { newId } from '@beacon/core';
-import type { EffectId, Fixture } from '@beacon/core';
+import type { EffectId, EffectInstance, Fixture } from '@beacon/core';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { effectsPanel } from '../src/panels/effects.js';
 import type { PanelProps } from '../src/panels/panel-definition.js';
 import { fxEditorRequest } from '../src/state/fx-editor.js';
+import { editTarget } from '../src/state/edit-target.js';
 import { fixtureSelection } from '../src/state/selection.js';
 import { quickDraft } from '../src/lib/fx-model.js';
-import { FakeProgram, renderProgram } from './program-helpers.js';
+import { FakeProgram, makeCue, makeCuelist, renderProgram } from './program-helpers.js';
 import { makeFixture, makeProfile } from './rig-fixtures.js';
 
 const EffectsPanel = effectsPanel.component;
@@ -245,6 +246,28 @@ describe('Effects panel: running effects', () => {
     act(() => fixtureSelection.clear());
     await waitFor(() => expect(screen.getByLabelText('Effect name')).toHaveValue(''));
     expect(card('Rate')).not.toHaveAttribute('data-set');
+  });
+
+  it('marks the cards of an effect a selected cue plays, recorded in it or tracked', async () => {
+    const { program, fixtures } = withRunning();
+    const effect = { ...(program.programmer.effects[0] as EffectInstance), name: 'Back wash' };
+    program.programmer.effects = [];
+    const list = makeCuelist(1, 'Sarajevo', (id) => [
+      makeCue(id, '1', { mode: 'tracking', effects: [effect] }),
+      makeCue(id, '2', { mode: 'tracking' }),
+    ]);
+    program.cuelists = [list];
+    renderProgram(<EffectsPanel {...panelProps} />, { program });
+    const card = (name: string) => screen.getByRole('region', { name });
+    act(() => {
+      fixtureSelection.set([fixtures[0]?.id ?? '']);
+      editTarget.setCues(list.id, [list.cues[1]?.id ?? '']);
+    });
+    // Cue 2 holds no effect itself; cue 1's carries over, so its cards light up.
+    expect(await screen.findByDisplayValue('Back wash')).toBeVisible();
+    await waitFor(() => expect(card('Rate')).toHaveAttribute('data-set', 'true'));
+    expect(card('Drives')).toHaveAttribute('data-set', 'true');
+    act(() => editTarget.reset());
   });
 
   it('keeps unapplied changes when the selection changes', async () => {

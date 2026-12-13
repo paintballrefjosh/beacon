@@ -1,6 +1,7 @@
 import { cueSetValues } from '@beacon/core';
 import type { EffectInstance, FixtureValues } from '@beacon/core';
 import { useCallback, useMemo, useRef } from 'react';
+import { cueEffectRows } from '../lib/fx-resolve.js';
 import { cueEditFromProgrammerCall, cueEditValues, mergeCueEditCalls } from '../lib/edit-target.js';
 import type { CueEditCall } from '../lib/edit-target.js';
 import { editTarget, useEditTargetState } from '../state/edit-target.js';
@@ -36,6 +37,11 @@ export interface EditTarget {
   /** The effects the target holds itself: Live's, or the cue's own. */
   effects: readonly EffectInstance[];
   /**
+   * The effects that play for the target: Live's, or the ones the cue runs (recorded in it or
+   * tracked from earlier cues, not the ones it stops). The pools mark these on the selection.
+   */
+  playingEffects: readonly EffectInstance[];
+  /**
    * Run a programmer command from a value control. Live: the programmer as always. A cue: the
    * same command becomes one `cue.setValues` on that cue. Anything with no meaning inside a cue
    * is dropped.
@@ -70,6 +76,14 @@ export function useEditTarget(): EditTarget {
     if (state.kind === 'many' || !cuelist.data || !cueId) return undefined;
     return cueEditValues(cuelist.data, cueId);
   }, [state.kind, buffer?.values, cuelist.data, cueId]);
+
+  const playingEffects = useMemo<readonly EffectInstance[]>(() => {
+    if (state.kind === 'live') return buffer?.effects ?? NO_EFFECTS;
+    if (state.kind !== 'cue' || !cuelist.data || !cueId) return NO_EFFECTS;
+    return cueEffectRows(cuelist.data.cues, cueId)
+      .filter((row) => row.state !== 'stopped')
+      .map((row) => row.effect);
+  }, [state.kind, buffer?.effects, cuelist.data, cueId]);
 
   const mayEdit = can('program.edit');
   let blocked: EditBlock = null;
@@ -141,6 +155,7 @@ export function useEditTarget(): EditTarget {
     blocked,
     values,
     effects: state.kind === 'live' ? (buffer?.effects ?? NO_EFFECTS) : (cue?.effects ?? NO_EFFECTS),
+    playingEffects,
     run,
     release,
     backToLive: editTarget.backToLive,
