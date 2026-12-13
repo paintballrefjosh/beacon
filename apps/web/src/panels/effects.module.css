@@ -475,3 +475,11 @@
   pointer-events: none;
   user-select: none;
 }
+
+/* A card shown with nothing selected: greyed out and out of reach. */
+.idleCard {
+  opacity: 0.4;
+  filter: grayscale(1);
+  pointer-events: none;
+  user-select: none;
+}

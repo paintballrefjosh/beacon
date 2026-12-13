@@ -201,7 +201,6 @@ function ProgrammerPanel() {
         </span>
       </div>
 
-      {idle ? <div className={panel.empty}>{t('programmer.emptySelection')}</div> : null}
       <div
         className={`${styles.body} ${idle ? styles.idle : ''}`}
         inert={idle}

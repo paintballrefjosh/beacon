@@ -1889,7 +1889,6 @@
       "iris": "Iris",
       "strobe": "Strobe"
     },
-    "emptySelection": "Nothing selected. Pick fixtures in the 2D Plan, the Patch or a group to program them.",
     "nothingToControl": "The selected fixtures have no controls this panel knows about.",
     "stepping": "Fixture {{index}} of {{total}}",
     "blindBanner": "BLIND",
@@ -2971,6 +2970,7 @@
     "appliedList": {
       "title": "Applied to the selection",
       "empty": "No effect is applied to the selected fixtures.",
+      "idle": "Select fixtures to see the effects applied to them.",
       "name": "Effect",
       "type": "Type",
       "from": "From",

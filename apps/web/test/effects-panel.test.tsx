@@ -292,8 +292,10 @@ describe('Effects panel: running effects', () => {
     } as never;
     renderProgram(<EffectsPanel {...panelProps} />, { program });
     await screen.findByText('Pulse');
-    // Nothing selected: no list.
-    expect(screen.queryByTestId('fx-applied')).toBeNull();
+    // Nothing selected: the card is there, greyed out and empty.
+    const idleCard = screen.getByTestId('fx-applied');
+    expect(idleCard).toHaveAttribute('inert');
+    expect(within(idleCard).getByText(/Select fixtures to see/)).toBeVisible();
     act(() => fixtureSelection.set([fixtures[0]?.id ?? '']));
     const list = await screen.findByTestId('fx-applied');
     const rows = await waitFor(() => {

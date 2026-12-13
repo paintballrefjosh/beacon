@@ -443,15 +443,18 @@ function EffectsPanel() {
 
   return (
     <div className={`${panel.root} ${styles.root}`}>
-      {selection.length > 0 ? (
+      <>
         <section
-          className={styles.section}
+          className={`${styles.section} ${selection.length === 0 ? styles.idleCard : ''}`}
+          inert={selection.length === 0}
           aria-label={t('fx.appliedList.title')}
           data-testid="fx-applied"
         >
           <h3 className={panel.sectionTitle}>{t('fx.appliedList.title')}</h3>
           {applied.length === 0 ? (
-            <p className={panel.muted}>{t('fx.appliedList.empty')}</p>
+            <p className={panel.muted}>
+              {t(selection.length === 0 ? 'fx.appliedList.idle' : 'fx.appliedList.empty')}
+            </p>
           ) : (
             <table className={styles.appliedTable}>
               <thead>
@@ -506,7 +509,7 @@ function EffectsPanel() {
             </table>
           )}
         </section>
-      ) : null}
+      </>
       <div
         className={`${styles.editor} ${selection.length === 0 ? styles.idle : ''}`}
         inert={selection.length === 0}

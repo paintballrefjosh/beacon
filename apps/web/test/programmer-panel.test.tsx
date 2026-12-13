@@ -116,10 +116,9 @@ beforeEach(() => {
 });
 
 describe('Programmer panel: selection and sections', () => {
-  it('asks for a selection and shows every control greyed out without one', async () => {
+  it('shows every control greyed out without a selection', async () => {
     renderProgram(<ProgrammerPanel {...panelProps} />, { program: setup().program });
-    expect(await screen.findByText(/Nothing selected/)).toBeInTheDocument();
-    expect(screen.getByText('0 fixtures selected')).toBeInTheDocument();
+    expect(await screen.findByText('0 fixtures selected')).toBeInTheDocument();
     // The controls are there, but out of reach.
     const intensity = await screen.findByRole('region', { name: 'Intensity' });
     expect(intensity.closest('[data-idle="true"]')).not.toBeNull();
