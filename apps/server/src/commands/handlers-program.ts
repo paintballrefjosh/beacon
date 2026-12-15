@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import {
   BeaconError,
+  presetRefValues,
   canNestGroup,
   effectCreate,
   effectDelete,
@@ -56,7 +57,6 @@ import {
   findPresetReferences,
   openProgramSession,
   plural,
-  presetValueFor,
   writerFor,
 } from './program-support.js';
 import type { ProgramSession } from './program-support.js';
@@ -574,19 +574,25 @@ export function registerProgramHandlers(registry: CommandRegistry<ServerContext>
       if (input.mode === 'unlink' && found.cues.length > 0) {
         const fixtureIds = found.cues.flatMap((cue) => Object.keys(cue.values));
         const fixtures = s.rig.fixturesByIds([...new Set(fixtureIds)]);
+        const source = {
+          preset: (id: string) => s.program.preset(id),
+          profileOf: (id: string) => fixtures.get(id)?.profileId,
+        };
         s.showWriter.putMany(
           'cues',
           found.cues.map((cue) => {
             const values: Record<string, AttributeValues> = {};
             for (const [fixtureId, attrs] of Object.entries(cue.values)) {
-              const profileId = fixtures.get(fixtureId)?.profileId;
+              const own: AttributeValues = {};
+              const given: AttributeValues = {};
               for (const [attribute, value] of Object.entries(attrs)) {
-                const resolved =
-                  value.kind === 'preset' && value.presetId === preset.id
-                    ? presetValueFor(preset, fixtureId, profileId, attribute)
-                    : value;
-                if (resolved) (values[fixtureId] ??= {})[attribute] = resolved;
+                if (value.kind === 'preset' && value.presetId === preset.id) {
+                  Object.assign(given, presetRefValues(value, fixtureId, source));
+                } else own[attribute] = value;
               }
+              // Values the cue set itself won over the preset, and still do.
+              const all = { ...given, ...own };
+              if (Object.keys(all).length > 0) values[fixtureId] = all;
             }
             return { after: { ...cue, values }, before: cue };
           }),

@@ -1,4 +1,11 @@
-import type { AttributeValue, FixtureValues, Preset, ShowChangeEvent } from '@beacon/core';
+import { presetRefValues } from '@beacon/core';
+import type {
+  AttributeValue,
+  FixtureValues,
+  Preset,
+  PresetRef,
+  ShowChangeEvent,
+} from '@beacon/core';
 import { describe, expect, it } from 'vitest';
 import { affectsProgram } from '../src/playback/program-service.js';
 import {
@@ -9,7 +16,6 @@ import {
   mergeFixtureValues,
   mergeOver,
   presetRefKey,
-  presetValuesFor,
 } from '../src/playback/values.js';
 
 const fv = (values: object): FixtureValues => values as FixtureValues;
@@ -34,10 +40,16 @@ const red = {
 const lookup = (id: string): Preset | undefined => (id === 'P1' ? red : undefined);
 
 describe('preset values', () => {
+  const given = (fixtureId: string, profileId: string) =>
+    presetRefValues(ref('P1') as PresetRef, fixtureId, {
+      preset: lookup,
+      profileOf: () => profileId,
+    });
+
   it('applies what a preset holds and falls back to the profile', () => {
-    expect(presetValuesFor(red, 'F1', 'PROFILE')).toEqual({ ColorAdd_R: raw(1) });
-    expect(presetValuesFor(red, 'F2', 'PROFILE')).toEqual({ ColorAdd_R: raw(0.8) });
-    expect(presetValuesFor(red, 'F3', 'OTHER')).toEqual({});
+    expect(given('F1', 'PROFILE')).toEqual({ ColorAdd_R: raw(1) });
+    expect(given('F2', 'PROFILE')).toEqual({ ColorAdd_R: raw(0.8) });
+    expect(given('F3', 'OTHER')).toEqual({});
     const intensity = new Set(['Intensity'] as const);
     expect(inFamilies('Dimmer', raw(1), intensity)).toBe(true);
     expect(inFamilies('ColorAdd_R', raw(1), intensity)).toBe(false);

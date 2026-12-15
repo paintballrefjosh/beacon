@@ -347,7 +347,7 @@ test('Presets: record from Live, the right-click menu and custom categories', as
   expect(made?.families).toEqual(['Intensity', 'Color']);
   expect(
     (await admin.request('GET', '/preset-categories', { schema: categoryList })).map((c) => c.name),
-  ).toEqual(['Intensity', 'Position', 'Color', 'Beam', 'All', 'Worship looks']);
+  ).toEqual(['Intensity', 'Position', 'Color', 'Beam', 'All', 'Effects', 'Worship looks']);
 
   // Record into it: the filter ticks Intensity and Color.
   await record.click();
@@ -374,7 +374,7 @@ test('Presets: record from Live, the right-click menu and custom categories', as
         (c) => c.name,
       ),
     )
-    .toEqual(['Intensity', 'Position', 'Color', 'Beam', 'Worship looks', 'All']);
+    .toEqual(['Intensity', 'Position', 'Color', 'Beam', 'All', 'Worship looks', 'Effects']);
   await worship.click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Delete category…' }).click();
   await expect(dialog()).toContainText('The category holds 1 preset.');

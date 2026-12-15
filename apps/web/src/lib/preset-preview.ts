@@ -3,6 +3,7 @@ import {
   buildColorModel,
   colorOfAttributeValues,
   parseAttributeKey,
+  refGives,
   wheelColorsOfModel,
 } from '@beacon/core';
 import type {
@@ -219,7 +220,7 @@ export function heldColor(
       (fixture && preset?.values.byFixture[fixture.id]) ??
       (fixture && preset?.values.byProfile[fixture.profileId]);
     for (const [key, v] of Object.entries(own ?? {})) {
-      if (v.kind !== 'preset' && isColorKey(key)) merged[key] = v;
+      if (v.kind !== 'preset' && isColorKey(key) && refGives(value, 'Color')) merged[key] = v;
     }
   }
   for (const [key, value] of Object.entries(values)) {

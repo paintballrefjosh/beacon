@@ -1,5 +1,11 @@
-import { resolveCuelist } from '@beacon/core';
-import type { AttributeValue, AttributeValues, CuelistWithCues, FixtureValues } from '@beacon/core';
+import { presetRefValues, resolveCuelist } from '@beacon/core';
+import type {
+  AttributeValue,
+  AttributeValues,
+  CuelistWithCues,
+  FixtureValues,
+  PresetSource,
+} from '@beacon/core';
 
 /**
  * Pure helpers of the edit target (SPEC §5.4): what the value controls show when a cue is the
@@ -16,10 +22,14 @@ type CueSource = Pick<CuelistWithCues, 'id' | 'unrecordedFixtures'> & {
  * tracking cue's values with the ones tracked from earlier cues folded in. `undefined` when the
  * cue is not in the cuelist.
  */
-export function cueEditValues(cuelist: CueSource, cueId: string): FixtureValues | undefined {
+export function cueEditValues(
+  cuelist: CueSource,
+  cueId: string,
+  presets?: PresetSource,
+): FixtureValues | undefined {
   const index = cuelist.cues.findIndex((c) => c.id === cueId);
   if (index < 0) return undefined;
-  const resolved = resolveCuelist(cuelist, { upTo: index, unrecorded: false }).cues[index];
+  const resolved = resolveCuelist(cuelist, { upTo: index, unrecorded: false, presets }).cues[index];
   if (!resolved) return undefined;
   const out: Record<string, AttributeValues> = {};
   for (const [fixtureId, entries] of Object.entries(resolved.look)) {
@@ -44,6 +54,21 @@ const clamp01 = (n: number): number => Math.min(1, Math.max(0, n));
 /** The base of a relative change when the cue holds nothing: centre for pan/tilt, else 0. */
 const defaultBase = (key: string): number => (HALF.has(key.split('.')[0] ?? key) ? 0.5 : 0);
 
+function heldPresetValue(
+  held: AttributeValues,
+  attribute: string,
+  fixtureId: string,
+  presets: PresetSource,
+): AttributeValue | undefined {
+  let found: AttributeValue | undefined;
+  for (const ref of Object.values(held)) {
+    if (ref.kind === 'preset') {
+      found = presetRefValues(ref, fixtureId, presets)[attribute] ?? found;
+    }
+  }
+  return found;
+}
+
 /**
  * The cue edit for a programmer command the controls send (`programmer.setAttribute`,
  * `.setIntensity`, `.setColor`, `.applyPreset`), or `null` for a command that has no meaning
@@ -55,6 +80,7 @@ export function cueEditFromProgrammerCall(
   input: unknown,
   shown: FixtureValues | undefined,
   categoryOf: (presetId: string) => string | undefined = () => undefined,
+  presets?: PresetSource,
 ): CueEditCall[] | null {
   const body = input as Record<string, unknown>;
   const fixtureIds = (body['fixtureIds'] ?? []) as string[];
@@ -86,9 +112,10 @@ export function cueEditFromProgrammerCall(
       if (value.kind !== 'relative') return [{ fixtureIds, set: { [attribute]: value } }];
       const byResult = new Map<number, string[]>();
       for (const id of fixtureIds) {
-        const own = (shown as Record<string, AttributeValues | undefined> | undefined)?.[id]?.[
-          attribute
-        ];
+        const held = (shown as Record<string, AttributeValues | undefined> | undefined)?.[id];
+        // A preset's value counts as the current one, so a nudge starts from what is shown.
+        const given = presets && held ? heldPresetValue(held, attribute, id, presets) : undefined;
+        const own = held?.[attribute] ?? given;
         const base = own?.kind === 'raw' ? own.value : defaultBase(attribute);
         const next = clamp01(base + value.delta);
         byResult.set(next, [...(byResult.get(next) ?? []), id]);

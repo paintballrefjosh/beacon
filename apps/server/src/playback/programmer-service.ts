@@ -8,6 +8,8 @@ import {
   presetFixturesKey,
   presetHasFollowingEffects,
   presetRefFixtures,
+  startedPresets,
+  yieldToPreset,
 } from '@beacon/core';
 import type {
   Actor,
@@ -16,6 +18,7 @@ import type {
   EffectInstance,
   FixtureValues,
   Preset,
+  PresetUnlinkMode,
   ProgramEffect,
   ProgrammerBuffer,
   ProgrammerMode,
@@ -24,6 +27,7 @@ import type {
 import type { EngineFacade } from '../engine/facade.js';
 import type { EventBus } from '../events/bus.js';
 import type { CompiledShow, ProgramService } from './program-service.js';
+import { UnlinkTally, unlinkForEdit } from './unlink.js';
 import { mergeOver, presetRefKey } from './values.js';
 
 /** Programmer value for a relative change (`programmer.setAttribute`). */
@@ -319,8 +323,10 @@ export class ProgrammerService {
     accepted: Readonly<FixtureValues>,
     effects: readonly EffectInstance[],
     lookup: (presetId: string) => Preset | undefined,
-  ): void {
+    unlinkMode: PresetUnlinkMode,
+  ): UnlinkTally {
     const b = this.#buffer(actor);
+    const tally = this.#unlink(b, compiled, accepted, lookup, unlinkMode);
     for (const [fixtureId, own] of Object.entries(accepted as Record<string, AttributeValues>)) {
       const profileId = compiled.ctx.fixtures.get(fixtureId)?.profileId;
       const before = b.values[fixtureId] ?? {};
@@ -335,7 +341,95 @@ export class ProgrammerService {
       b.effects.set(effect.id, structuredClone(effect));
       b.effectStamps.set(effect.id, ++this.#stamp);
     }
+    for (const [presetId, on] of startedPresets(accepted)) this.#yieldEffects(b, presetId, on);
     this.#changed(actor, b, false);
+    return tally;
+  }
+
+  /**
+   * Unlink fixtures from the presets that give what is about to change (SPEC §4.6): their look
+   * stays, from values of their own.
+   */
+  #unlink(
+    b: Buffer,
+    compiled: CompiledShow,
+    incoming: Readonly<Record<string, AttributeValues>>,
+    lookup: (presetId: string) => Preset | undefined,
+    mode: PresetUnlinkMode,
+  ): UnlinkTally {
+    const tally = new UnlinkTally();
+    const ids = Object.keys(incoming);
+    if (ids.every((id) => !Object.values(b.values[id] ?? {}).some((v) => v.kind === 'preset'))) {
+      return tally;
+    }
+    const before = b.values;
+    const next = unlinkForEdit({
+      values: before,
+      effects: [],
+      incoming,
+      mode,
+      source: { preset: lookup, profileOf: (id) => compiled.ctx.fixtures.get(id)?.profileId },
+      colorModel: (id) => compiled.ctx.index.colorModel(id),
+      tally,
+    });
+    this.#putValues(b, next.values);
+    for (const effect of next.effects) this.#putEffect(b, effect);
+    return tally;
+  }
+
+  /** Store `next` as the buffer's values, stamping only what changes. */
+  #putValues(b: Buffer, next: Readonly<Record<string, AttributeValues>>): void {
+    const before = b.values;
+    for (const id of new Set([...Object.keys(before), ...Object.keys(next)])) {
+      const own = next[id];
+      if (own === before[id]) continue;
+      if (!own) {
+        delete b.values[id];
+        continue;
+      }
+      for (const key of changedKeys(before[id] ?? {}, own, {})) {
+        b.stamps.set(stampKey(id, key), ++this.#stamp);
+      }
+      b.values[id] = own;
+    }
+  }
+
+  #putEffect(b: Buffer, effect: EffectInstance): void {
+    b.effects.set(effect.id, structuredClone(effect));
+    b.effectStamps.set(effect.id, ++this.#stamp);
+  }
+
+  /** Store an edited buffer (see `editEffect`): values and effects as given. */
+  replaceContent(
+    actor: Actor,
+    values: Readonly<Record<string, AttributeValues>>,
+    effects: readonly EffectInstance[],
+  ): void {
+    const b = this.#buffer(actor);
+    this.#putValues(b, values);
+    const kept = new Set(effects.map((effect) => effect.id as string));
+    for (const id of [...b.effects.keys()]) {
+      if (kept.has(id)) continue;
+      b.effects.delete(id);
+      b.effectStamps.delete(id);
+    }
+    for (const effect of effects) {
+      if (b.effects.get(effect.id) !== effect) this.#putEffect(b, effect);
+    }
+    this.#changed(actor, b, false);
+  }
+
+  /** A preset applied (again) takes over from the copies of its effects. */
+  #yieldEffects(b: Buffer, presetId: string, fixtureIds: ReadonlySet<string>): void {
+    for (const effect of [...b.effects.values()]) {
+      if (effect.unlinkedFrom !== presetId) continue;
+      const left = yieldToPreset([effect], presetId, fixtureIds)[0];
+      if (left) b.effects.set(effect.id, left);
+      else {
+        b.effects.delete(effect.id);
+        b.effectStamps.delete(effect.id);
+      }
+    }
   }
 
   /**
@@ -369,10 +463,12 @@ export class ProgrammerService {
     key: string,
     value: AttributeValue | RelativeChange,
     lookup: (presetId: string) => Preset | undefined,
-  ): { applied: string[]; skipped: string[] } {
+    unlinkMode: PresetUnlinkMode,
+  ): { applied: string[]; skipped: string[]; unlinked: UnlinkTally } {
     const b = this.#buffer(actor);
     const applied: string[] = [];
     const skipped: string[] = [];
+    const incoming: Record<string, AttributeValues> = {};
     for (const fixtureId of fixtureIds) {
       let next: AttributeValue;
       if (value.kind === 'relative') {
@@ -389,9 +485,12 @@ export class ProgrammerService {
         }
         next = value;
       }
+      incoming[fixtureId] = { [key]: next };
+    }
+    const unlinked = this.#unlink(b, compiled, incoming, lookup, unlinkMode);
+    for (const [fixtureId, own] of Object.entries(incoming)) {
       const profileId = compiled.ctx.fixtures.get(fixtureId)?.profileId;
       const before = b.values[fixtureId] ?? {};
-      const own = { [key]: next };
       const model = compiled.ctx.index.colorModel(fixtureId);
       const merged = mergeOver(before, own, fixtureId, profileId, lookup, model);
       b.values[fixtureId] = merged;
@@ -400,8 +499,9 @@ export class ProgrammerService {
       }
       applied.push(fixtureId);
     }
+    for (const [presetId, on] of startedPresets(incoming)) this.#yieldEffects(b, presetId, on);
     this.#changed(actor, b, false);
-    return { applied, skipped };
+    return { applied, skipped, unlinked };
   }
 
   /**
@@ -440,6 +540,7 @@ export class ProgrammerService {
       b.stamps.set(stampKey(fixtureId, key), ++this.#stamp);
       applied.push(fixtureId);
     }
+    this.#yieldEffects(b, preset.id, new Set(applied));
     this.#changed(actor, b, false);
     return { applied, skipped };
   }

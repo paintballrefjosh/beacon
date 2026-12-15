@@ -2,6 +2,8 @@ import {
   ATTRIBUTE_CATEGORIES,
   KNOWN_ATTRIBUTES,
   attributeCategory,
+  isEndedRef,
+  refGives,
   parseAttributeKey,
   resolveCuelist,
 } from '@beacon/core';
@@ -14,6 +16,7 @@ import type {
   FixtureProfile,
   FixtureValues,
   Preset,
+  PresetSource,
   ResolvedCue,
 } from '@beacon/core';
 
@@ -89,16 +92,24 @@ type LookCuelist = Pick<CuelistWithCues, 'id' | 'unrecordedFixtures' | 'cues'>;
  * however many panels show it, and only the cues the user looks at are resolved (up to that cue,
  * never the ones after it).
  */
-const resolvedCache = new WeakMap<object, Map<number, ResolvedCue | null>>();
+const resolvedCache = new WeakMap<
+  object,
+  { presets: PresetSource | undefined; byIndex: Map<number, ResolvedCue | null> }
+>();
 
-function resolvedCue(cuelist: LookCuelist, index: number): ResolvedCue | null {
-  let byIndex = resolvedCache.get(cuelist);
-  if (!byIndex) {
-    byIndex = new Map();
-    resolvedCache.set(cuelist, byIndex);
+function resolvedCue(
+  cuelist: LookCuelist,
+  index: number,
+  presets?: PresetSource,
+): ResolvedCue | null {
+  let cached = resolvedCache.get(cuelist);
+  if (!cached || (presets && cached.presets !== presets)) {
+    cached = { presets, byIndex: new Map() };
+    resolvedCache.set(cuelist, cached);
   }
+  const { byIndex } = cached;
   if (!byIndex.has(index)) {
-    byIndex.set(index, resolveCuelist(cuelist, { upTo: index }).cues[index] ?? null);
+    byIndex.set(index, resolveCuelist(cuelist, { upTo: index, presets }).cues[index] ?? null);
   }
   return byIndex.get(index) ?? null;
 }
@@ -115,10 +126,11 @@ export function buildCueLook(
   cueId: string,
   fixtures: readonly Fixture[],
   profiles: readonly FixtureProfile[],
+  presets?: PresetSource,
 ): FixtureLookRows[] | null {
   const index = cuelist.cues.findIndex((c) => c.id === cueId);
   if (index < 0) return null;
-  const resolved = resolvedCue(cuelist, index);
+  const resolved = resolvedCue(cuelist, index, presets);
   if (!resolved) return null;
 
   const fixtureById = new Map<string, Fixture>(fixtures.map((f) => [f.id, f]));
@@ -134,6 +146,8 @@ export function buildCueLook(
     const profile = fixture ? (profileById.get(fixture.profileId) ?? null) : null;
     const rows: LookRow[] = [];
     for (const [key, entry] of Object.entries(entries ?? {})) {
+      // It only ends a preset an earlier cue applied: there is no value to show.
+      if (isEndedRef(entry.value)) continue;
       const { attribute, cell } = parseAttributeKey(key);
       const source = entry.source as
         { kind: 'recorded' } | { kind: 'tracked'; cueId: string; cueNumber: string };
@@ -188,7 +202,7 @@ export function cueEffectCount(
   const referenced = new Set<string>();
   for (const entries of Object.values(resolved.look)) {
     for (const { value } of Object.values(entries)) {
-      if (value.kind === 'preset') referenced.add(value.presetId);
+      if (value.kind === 'preset' && refGives(value, 'Effects')) referenced.add(value.presetId);
     }
   }
   return presets.reduce(

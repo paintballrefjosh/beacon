@@ -4,7 +4,6 @@ import type {
   CueRecord,
   FixtureValues,
   Group,
-  Preset,
   ShowId,
   VenueId,
 } from '@beacon/core';
@@ -142,19 +141,6 @@ export function assertValuesValid(
 export const keyed = (
   values: Readonly<Record<string, AttributeValues>>,
 ): Readonly<Record<string, AttributeValues>> => values;
-
-/** The value a preset gives one attribute of one fixture, if it has one. */
-export function presetValueFor(
-  preset: Preset,
-  fixtureId: string,
-  profileId: string | undefined,
-  attribute: string,
-): AttributeValues[string] | undefined {
-  return (
-    keyed(preset.values.byFixture)[fixtureId]?.[attribute] ??
-    (profileId === undefined ? undefined : keyed(preset.values.byProfile)[profileId]?.[attribute])
-  );
-}
 
 export interface PresetReferences {
   cues: number;

@@ -127,7 +127,7 @@ describe('PCO connection', () => {
   it('never leaks the secret: settings, audit log, status, errors, change events', async () => {
     const { h, mock } = await setup(false);
     await h.ok('pco.configure', { appId: mock.appId, secret: mock.secret });
-    await h.run('pco.configure', { appId: mock.appId, secret: `${mock.secret}-bad` });
+    await h.run('pco.configure', { appId: mock.appId, secret: `${mock.secret}-wrong-one` });
     await h.ok('pco.configure', { appId: mock.appId, secret: mock.secret });
     mock.rejectAll = true;
     const failed = await h.get('/integrations/pco/service-types');
@@ -144,7 +144,7 @@ describe('PCO connection', () => {
       (await h.get('/commands')).body,
     ]);
     expect(everything).not.toContain(mock.secret);
-    expect(everything).not.toContain('-bad');
+    expect(everything).not.toContain('-wrong-one');
     // The audit log did record the calls, with the secret masked.
     const audit = (await h.get<{ command: string; input: unknown }[]>('/audit?limit=200')).body;
     const configured = audit.filter((e) => e.command === 'pco.configure');

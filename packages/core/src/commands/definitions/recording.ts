@@ -3,12 +3,8 @@ import { defineCommand } from '../define.js';
 import { cueIdSchema, cuelistIdSchema, fixtureIdSchema } from '../../ids.js';
 import { cueModeSchema, cueNumberSchema, cueRecordSchema } from '../../schemas/cuelist.js';
 import { nameSchema } from '../../schemas/common.js';
-import {
-  presetCategoryIdSchema,
-  presetFamilySchema,
-  presetSchema,
-  presetScopeSchema,
-} from '../../schemas/preset.js';
+import { presetCategoryIdSchema, presetSchema, presetScopeSchema } from '../../schemas/preset.js';
+import { presetFamilySchema } from '../../schemas/preset-family.js';
 
 // Recording (SPEC §5.2, §9.3). `cue.record` reads the CALLER's programmer buffer (the AI
 // assistant builds its look in its own blind workspace, then records it), needs `program.edit`,

@@ -1,4 +1,5 @@
-import type { EffectInstance } from '@beacon/core';
+import { startedPresets, yieldToPreset } from '@beacon/core';
+import type { AttributeValues, EffectInstance } from '@beacon/core';
 import { stopEffectsOf } from '../api/effects-contract.js';
 
 /** The cue fields effect resolution reads. */
@@ -7,6 +8,8 @@ export interface FxCue {
   number: string;
   mode: 'blocked' | 'tracking';
   effects: readonly EffectInstance[];
+  /** Its own values: a preset applied in it takes over from earlier copies of its effects. */
+  values?: Readonly<Record<string, AttributeValues | undefined>>;
 }
 
 export interface CueEffectRow {
@@ -41,6 +44,15 @@ export function cueEffectRows(cues: readonly FxCue[], cueId: string): CueEffectR
           state: 'stopped',
           from: { cueId: before.cue.id, cueNumber: before.cue.number },
         });
+      }
+    }
+    if (cue.mode === 'tracking') {
+      for (const [presetId, on] of startedPresets(cue.values ?? {})) {
+        for (const [id, entry] of state) {
+          const left = yieldToPreset([entry.effect], presetId, on)[0];
+          if (left) state.set(id, { ...entry, effect: left });
+          else state.delete(id);
+        }
       }
     }
     for (const effect of cue.effects) state.set(effect.id, { effect, cue });

@@ -28,6 +28,8 @@ export interface SettingsDraft {
   backTime: string;
   /** What Back does on the first cue of a cuelist that has no choice of its own. */
   backFromFirst: Settings['playback.backFromFirst'];
+  /** What changing a value a preset gives unlinks. */
+  presetUnlink: Settings['presets.unlink'];
   snapAt: '0' | '0.5';
   restoreHouseReleaseSec: string;
   createHouseLook: boolean;
@@ -71,6 +73,7 @@ export function draftFrom(settings: Settings): SettingsDraft {
     backTimeEnabled: back !== null,
     backTime: back === null ? '' : String(back),
     backFromFirst: settings['playback.backFromFirst'],
+    presetUnlink: settings['presets.unlink'],
     snapAt: settings['playback.snapAt'] === 0.5 ? '0.5' : '0',
     restoreHouseReleaseSec: String(settings['playback.restoreHouseReleaseSec']),
     createHouseLook: settings['venue.createHouseLook'],
@@ -145,6 +148,10 @@ export function buildSettingsPatch(
 
   if (draft.backFromFirst !== settings['playback.backFromFirst']) {
     patch['playback.backFromFirst'] = draft.backFromFirst;
+  }
+
+  if (draft.presetUnlink !== settings['presets.unlink']) {
+    patch['presets.unlink'] = draft.presetUnlink;
   }
 
   const snapAt = draft.snapAt === '0.5' ? 0.5 : 0;
@@ -486,6 +493,21 @@ function SettingsForm({ settings }: { settings: Settings }) {
               <option value="stay">{t('backFromFirst.stay')}</option>
               <option value="release">{t('backFromFirst.release')}</option>
               <option value="last">{t('backFromFirst.last')}</option>
+            </select>
+          </Field>
+          <Field
+            label={t('admin.settings.presetUnlink')}
+            hint={t('admin.settings.presetUnlinkHint')}
+          >
+            <select
+              className={controls.select}
+              value={draft.presetUnlink}
+              onChange={(event) =>
+                set('presetUnlink', event.target.value as SettingsDraft['presetUnlink'])
+              }
+            >
+              <option value="type">{t('admin.settings.presetUnlinkType')}</option>
+              <option value="preset">{t('admin.settings.presetUnlinkAll')}</option>
             </select>
           </Field>
         </div>

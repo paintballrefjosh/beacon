@@ -1,13 +1,7 @@
 import { z } from 'zod';
 import { defineCommand } from '../define.js';
 import { attributeKeySchema } from '../../attributes.js';
-import {
-  effectIdSchema,
-  fixtureIdSchema,
-  groupIdSchema,
-  presetIdSchema,
-  venueIdSchema,
-} from '../../ids.js';
+import { fixtureIdSchema, groupIdSchema, presetIdSchema, venueIdSchema } from '../../ids.js';
 import {
   attributeValueSchema,
   attributeValuesSchema,
@@ -15,7 +9,12 @@ import {
 } from '../../schemas/attribute-value.js';
 import { colorIntentSchema } from '../../schemas/color.js';
 import { normalizedSchema } from '../../schemas/common.js';
-import { effectInstanceSchema, effectTemplateSchema } from '../../schemas/effect.js';
+import {
+  effectInstanceSchema,
+  effectTemplateSchema,
+  playingEffectIdSchema,
+} from '../../schemas/effect.js';
+import { presetUnlinkedSchema } from '../../schemas/preset-family.js';
 import { programmerModeSchema, relativeValueSchema } from '../../protocol/state.js';
 
 // The programmer (SPEC §5.1, §9.3). Every actor (user, token, surface) has their own buffer:
@@ -133,6 +132,8 @@ export const programmerEditResultSchema = z.object({
   /** Fixtures skipped because they have no such attribute (e.g. Pan on a par). */
   skipped: z.array(fixtureIdSchema),
   mode: programmerModeSchema,
+  /** Presets the change unlinked fixtures from (SPEC §4.6); their look is otherwise unchanged. */
+  unlinked: z.array(presetUnlinkedSchema).optional(),
 });
 
 /** A value for `programmer.setAttribute`: any attribute value, or a relative change. */
@@ -180,6 +181,7 @@ export const programmerSetValues = defineCommand({
     effects: z.array(effectInstanceSchema).max(200).optional(),
   }),
   output: z.object({
+    unlinked: z.array(presetUnlinkedSchema).optional(),
     /** Attribute values written. */
     applied: z.number().int().min(0),
     /** Fixtures that received nothing (unknown, or none of the attributes exist on them). */
@@ -268,9 +270,19 @@ export const programmerSetEffect = defineCommand({
     'the output at once (tempo-mode rates follow the global tempo, see `tempo.set`); in blind ' +
     'mode it is only staged and previewed. Recording (`cue.record`) ' +
     "stores the programmer's effects. The output is the effect as stored, with its targets " +
-    'filled in.',
-  input: z.object({ effect: effectTemplateSchema }),
-  output: z.object({ effect: effectInstanceSchema, mode: programmerModeSchema }),
+    'filled in. `replaces` changes another effect that plays in the programmer, such as one a ' +
+    'preset gives (`presetId:effectId`): it becomes a copy of its own, unlinked from the preset. ' +
+    '`fixtureIds` changes it for those fixtures only; the rest keep it as it was.',
+  input: z.object({
+    effect: effectTemplateSchema,
+    replaces: playingEffectIdSchema.optional(),
+    fixtureIds: z.array(fixtureIdSchema).min(1).max(5000).optional(),
+  }),
+  output: z.object({
+    effect: effectInstanceSchema,
+    mode: programmerModeSchema,
+    unlinked: z.array(presetUnlinkedSchema).optional(),
+  }),
 });
 
 export const programmerRemoveEffect = defineCommand({
@@ -280,9 +292,14 @@ export const programmerRemoveEffect = defineCommand({
   title: 'Remove Live effect',
   description:
     "Remove one effect from the caller's programmer by its id (it fades out on the output over " +
-    'its `fadeOutSec`). `removed` is false when the programmer had no such effect.',
-  input: z.object({ effectId: effectIdSchema }),
-  output: z.object({ removed: z.boolean() }),
+    'its `fadeOutSec`). `removed` is false when the programmer had no such effect. The id of an ' +
+    "effect a preset gives (`presetId:effectId`) unlinks the preset's effects and drops that " +
+    'one. `fixtureIds` takes only those fixtures out of the effect.',
+  input: z.object({
+    effectId: playingEffectIdSchema,
+    fixtureIds: z.array(fixtureIdSchema).min(1).max(5000).optional(),
+  }),
+  output: z.object({ removed: z.boolean(), unlinked: z.array(presetUnlinkedSchema).optional() }),
 });
 
 export const programmerClearEffects = defineCommand({

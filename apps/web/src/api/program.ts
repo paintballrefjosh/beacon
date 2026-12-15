@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next';
 import { z } from 'zod';
 import { cuelistKey, queryKeys } from '../lib/changes.js';
 import { errorMessage } from '../lib/errors.js';
+import { unlinkNote } from '../lib/unlink-note.js';
 import { useToast } from '../ui/toast.js';
 import { reviewedCueRecordSchema } from './review-model.js';
 import { retry } from './rig-queries.js';
@@ -121,12 +122,16 @@ const PROGRAM_KEYS = [
 export function useProgramRun() {
   const client = useClient();
   const queryClient = useQueryClient();
+  const toast = useToast();
+  const { t } = useTranslation();
   return useCallback(
     async <D extends AnyCommandDefinition>(
       def: D,
       input: CommandRawInput<D>,
     ): Promise<CommandOutput<D>> => {
       const output = await client.command(def, input);
+      const note = unlinkNote(t, output);
+      if (note) toast.push({ message: note });
       // The AI review list follows without holding the caller back.
       void queryClient.invalidateQueries({ queryKey: queryKeys.reviews });
       await Promise.all(
@@ -134,7 +139,7 @@ export function useProgramRun() {
       );
       return output;
     },
-    [client, queryClient],
+    [client, queryClient, toast, t],
   );
 }
 

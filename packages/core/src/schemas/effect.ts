@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { attributeCategorySchema, attributeNameSchema } from '../attributes.js';
-import { effectIdSchema, fixtureIdSchema, groupIdSchema } from '../ids.js';
+import { effectIdSchema, fixtureIdSchema, groupIdSchema, presetIdSchema } from '../ids.js';
 import { colorIntentSchema } from './color.js';
 import { nameSchema } from './common.js';
 
@@ -61,6 +61,11 @@ const effectShape = {
   duty: z.number().min(0).max(1).optional(),
   fadeInSec: z.number().min(0).optional(),
   fadeOutSec: z.number().min(0).optional(),
+  /**
+   * The preset this effect was copied from when it was changed (SPEC §6). The copy gives way
+   * where the preset is applied again.
+   */
+  unlinkedFrom: presetIdSchema.optional(),
   spatial: z
     .object({
       axis: z.enum(['x', 'y', 'radial']),
@@ -118,3 +123,6 @@ export const effectTemplateDraftSchema = z
   .object({ ...effectShape, id: effectIdSchema.optional() })
   .superRefine((fx, ctx) => checkKind(fx, ctx));
 export type EffectTemplateDraft = z.input<typeof effectTemplateDraftSchema>;
+
+/** An effect that plays somewhere: its own id, or `presetId:effectId` for one a preset gives. */
+export const playingEffectIdSchema = z.string().min(1).max(200);

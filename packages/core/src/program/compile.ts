@@ -29,7 +29,7 @@ import type {
   SlotValues,
 } from './types.js';
 import { checkTimecode, parseTimecodeFrames } from './timecode.js';
-import { createProgramContext, resolveFixtureInto } from './values.js';
+import { createProgramContext, presetSourceOf, resolveFixtureInto } from './values.js';
 import type { ProgramContext, ValueSink } from './values.js';
 
 /** Input of {@link compileProgram}: the whole show, already loaded. */
@@ -165,7 +165,7 @@ export function compileProgram(input: CompileInput): CompileResult {
     const cues = isSorted(cuelist.cues)
       ? cuelist.cues
       : [...cuelist.cues].sort((a, b) => compareCueNumbers(a.number, b.number));
-    const looks = resolveCuelistValues({ ...cuelist, cues });
+    const looks = resolveCuelistValues({ ...cuelist, cues }, presetSourceOf(ctx));
     const fxLooks = resolveCuelistEffects({ ...cuelist, cues });
     const indexById = new Map(cues.map((c, i) => [c.id as string, i]));
 

@@ -31,6 +31,7 @@ import {
   mergeEffectsById,
   mergeFixtureValues,
 } from '../playback/values.js';
+import { UnlinkTally, inheritedValues, unlinkForEdit } from '../playback/unlink.js';
 import { readCueValues, readOutputValues } from '../playback/output-values.js';
 import type { ServerContext } from '../services.js';
 import { savePreset } from './handlers-program.js';
@@ -201,11 +202,34 @@ function recordCue(
   }
 
   const start: FixtureValues = merging ? (existing as CueRecord).values : base;
-  const values = mergeFixtureValues(start, programmed, source.profileOf, source.lookup);
-  const effects = mergeEffectsById(
-    merging ? (existing as CueRecord).effects : baseEffects,
-    source.effects,
-  );
+  // Like an edit by hand, recorded values unlink fixtures from the presets that gave them.
+  const presets = { preset: source.lookup, profileOf: source.profileOf };
+  const place = { id: existing?.id ?? newId<CueId>(), number, mode: cueMode, values: start };
+  const compiled = services.program.ensureFresh();
+  const unlinked =
+    compiled && (merging || cueMode === 'tracking')
+      ? unlinkForEdit({
+          values: start,
+          effects: merging ? (existing as CueRecord).effects : baseEffects,
+          inherited: inheritedValues(
+            {
+              ...list,
+              cues: [...siblings.filter((c) => c.id !== place.id), place as CueRecord].sort(
+                (a, b) => cueNumberToHundredths(a.number) - cueNumberToHundredths(b.number),
+              ),
+            },
+            place.id,
+            presets,
+          ),
+          incoming: programmed,
+          mode: services.system.settings.get('presets.unlink'),
+          source: presets,
+          colorModel: (id) => compiled.ctx.index.colorModel(id),
+          tally: new UnlinkTally(),
+        })
+      : { values: start, effects: merging ? (existing as CueRecord).effects : baseEffects };
+  const values = mergeFixtureValues(unlinked.values, programmed, source.profileOf, source.lookup);
+  const effects = mergeEffectsById(unlinked.effects, source.effects);
   assertValuesValid(s, values, existing?.values);
 
   let cue: CueRecord;
@@ -297,7 +321,8 @@ function presetEffectsFor(
     const id = (fx.id.split(':').pop() ?? fx.id) as EffectInstance['id'];
     if (seen.has(id)) continue;
     seen.add(id);
-    out.push({ ...structuredClone(fx), id, targets: {} });
+    const { unlinkedFrom: _from, ...copy } = structuredClone(fx);
+    out.push({ ...copy, id, targets: {} });
   }
   return out;
 }

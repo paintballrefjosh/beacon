@@ -2,6 +2,7 @@ import {
   attributeCategory,
   attributeFamily,
   parseAttributeKey,
+  presetRefValues,
   resolveColorChannels,
 } from '@beacon/core';
 import type {
@@ -12,6 +13,7 @@ import type {
   Preset,
   PresetCategoryId,
   PresetFamily,
+  PresetSource,
 } from '@beacon/core';
 
 /**
@@ -42,20 +44,11 @@ export function inFamilies(
   return families.has(value.kind === 'color' ? 'Color' : attributeFamily(attributeOf(key)));
 }
 
-/**
- * What a preset gives one fixture: its `byFixture` entry, else the `byProfile` entry of the
- * fixture's profile. A preset applies everything it holds (its category only organizes it).
- */
-export function presetValuesFor(
-  preset: Preset,
-  fixtureId: string,
-  profileId: string | undefined,
-): AttributeValues {
-  const byFixture = preset.values.byFixture as Record<string, AttributeValues | undefined>;
-  const byProfile = preset.values.byProfile as Record<string, AttributeValues | undefined>;
-  const own = byFixture[fixtureId] ?? (profileId === undefined ? undefined : byProfile[profileId]);
-  return own ? { ...own } : {};
-}
+/** A {@link PresetSource} for one fixture whose profile is known. */
+const sourceFor = (profileId: string | undefined, lookup: PresetLookup): PresetSource => ({
+  preset: lookup,
+  profileOf: () => profileId,
+});
 
 /** Whether a stored value is overridden by a preset covering the attribute names `covered`. */
 function isCovered(covered: ReadonlySet<string>, key: string, value: AttributeValue): boolean {
@@ -91,14 +84,10 @@ export function mergeOver(
   for (const key in incoming) {
     const value = incoming[key] as AttributeValue;
     if (value.kind === 'preset') {
-      const preset = lookup(value.presetId);
-      if (preset) {
-        const covered = new Set(
-          Object.keys(presetValuesFor(preset, fixtureId, profileId)).map(attributeOf),
-        );
-        for (const k in out) {
-          if (k !== key && isCovered(covered, k, out[k] as AttributeValue)) delete out[k];
-        }
+      const given = presetRefValues(value, fixtureId, sourceFor(profileId, lookup));
+      const covered = new Set(Object.keys(given).map(attributeOf));
+      for (const k in out) {
+        if (k !== key && isCovered(covered, k, out[k] as AttributeValue)) delete out[k];
       }
     } else if (value.kind === 'color' && colorModel) {
       const cell = parseAttributeKey(key).cell;
@@ -165,8 +154,7 @@ export function expandPresetRefs(
       explicit[key] = value;
       continue;
     }
-    const preset = lookup(value.presetId);
-    if (preset) Object.assign(expanded, presetValuesFor(preset, fixtureId, profileId));
+    Object.assign(expanded, presetRefValues(value, fixtureId, sourceFor(profileId, lookup)));
   }
   return { ...expanded, ...explicit };
 }

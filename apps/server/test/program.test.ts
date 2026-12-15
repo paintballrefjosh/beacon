@@ -339,7 +339,7 @@ describe('presets', () => {
     expect(cues[0]?.values[ids[0] as never]).toEqual({ Dimmer: preset(p.id) });
   });
 
-  it('unlinks references into values, dropping entries the preset had no value for', async () => {
+  it('unlinks references into the values the preset gave, so the look stays', async () => {
     const { h, ids, fixtures } = await rig();
     const [f0, f1, f2] = ids as [string, string, string];
     const profileId = (fixtures[0] as Fixture).profileId;
@@ -365,7 +365,8 @@ describe('presets', () => {
     expect(after.id).toBe(cue.id);
     expect(after.values[f0 as never]).toEqual({ Dimmer: raw(0.9) }); // byFixture wins
     expect(after.values[f1 as never]).toEqual({ Dimmer: raw(0.4), ColorAdd_R: raw(1) }); // byProfile
-    expect(after.values[f2 as never]).toBeUndefined(); // no value for ColorAdd_G: dropped
+    // A reference gives everything the preset holds, whatever key it is stored under.
+    expect(after.values[f2 as never]).toEqual({ Dimmer: raw(0.4) });
   });
 
   it('undoes and redoes preset commands in both scopes', async () => {

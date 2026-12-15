@@ -200,6 +200,18 @@
   letter-spacing: 0.05em;
 }
 
+.presetLink {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .activeBadge {
   white-space: nowrap;
   padding: 0 var(--space-2);

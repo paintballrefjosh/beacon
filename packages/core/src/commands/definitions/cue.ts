@@ -3,7 +3,11 @@ import { defineCommand } from '../define.js';
 import { cuelistIdSchema, cueIdSchema, effectIdSchema, fixtureIdSchema } from '../../ids.js';
 import { attributeKeySchema } from '../../attributes.js';
 import { attributeValueSchema, fixtureValuesSchema } from '../../schemas/attribute-value.js';
-import { effectInstanceSchema } from '../../schemas/effect.js';
+import {
+  effectInstanceSchema,
+  effectTemplateSchema,
+  playingEffectIdSchema,
+} from '../../schemas/effect.js';
 import {
   cueLinkSchema,
   cueModeSchema,
@@ -14,6 +18,7 @@ import {
   secondsSchema,
   timingStrictError,
 } from '../../schemas/cuelist.js';
+import { presetUnlinkedSchema } from '../../schemas/preset-family.js';
 import { cueExternalRefSchema } from '../../schemas/external-ref.js';
 import { fixtureValuesPatchSchema } from '../values-patch.js';
 
@@ -226,12 +231,64 @@ export const cueSetValues = defineCommand({
     "fixture then follows the cuelist's unrecorded-fixtures rule, in a tracking cue it goes " +
     'back to what earlier cues give it. Undoable; a burst of edits to the same attributes ' +
     '(a fader drag) merges into one undo step. Unlike `cue.update` with `valuesPatch` it ' +
-    'skips fixtures that lack the attribute and resolves color precedence.',
+    'skips fixtures that lack the attribute and resolves color precedence. Changing a value ' +
+    'that a preset gives unlinks the fixture from that preset from this cue on (`unlinked`): ' +
+    'it keeps the values, and later changes to the preset no longer reach it. The ' +
+    '`presets.unlink` setting says whether only that kind of value is unlinked or all.',
   input: cueSetValuesInput,
   output: z.object({
     cue: cueRecordSchema,
     applied: z.array(fixtureIdSchema),
     skipped: z.array(fixtureIdSchema),
+    /** Presets the change unlinked fixtures from, in this cue and what tracks from it. */
+    unlinked: z.array(presetUnlinkedSchema).optional(),
+  }),
+});
+
+export const cueSetEffect = defineCommand({
+  ...programming,
+  name: 'cue.setEffect',
+  title: 'Edit a cue effect',
+  description:
+    'Add an effect to a cue, or change one that plays in it, without touching the output (unless ' +
+    'the cue is the active cue of a running cuelist). `replaces` is the id of the effect to ' +
+    'change (default: `effect.id`): one stored in the cue changes in place; one tracked from an ' +
+    'earlier cue is stored in this cue under the same id, so it changes from this cue on; one a ' +
+    'preset gives (`presetId:effectId`) becomes a copy of its own for every fixture it runs on, ' +
+    'unlinked from the preset from this cue on (`unlinked`). `fixtureIds` changes it for those ' +
+    'fixtures only, and the rest keep it as it was. Without an effect to change, `effect` is ' +
+    'added and needs targets; CONFLICT when another effect already drives the same attributes ' +
+    'there. Undoable. The output has the effect as stored.',
+  input: z.object({
+    cueId: cueIdSchema,
+    effect: effectTemplateSchema,
+    replaces: playingEffectIdSchema.optional(),
+    fixtureIds: z.array(fixtureIdSchema).min(1).max(5000).optional(),
+  }),
+  output: z.object({
+    cue: cueRecordSchema,
+    effect: effectInstanceSchema,
+    unlinked: z.array(presetUnlinkedSchema).optional(),
+  }),
+});
+
+export const cueRemoveEffect = defineCommand({
+  ...programming,
+  name: 'cue.removeEffect',
+  title: 'Remove a cue effect',
+  description:
+    'Stop an effect that plays in a cue, from this cue on: one stored in the cue is removed, a ' +
+    'tracked one is listed in `stopEffects`, and one a preset gives (`presetId:effectId`) is ' +
+    "left out by unlinking the preset's effects. `fixtureIds` takes only those fixtures out of " +
+    'the effect. Undoable.',
+  input: z.object({
+    cueId: cueIdSchema,
+    effectId: playingEffectIdSchema,
+    fixtureIds: z.array(fixtureIdSchema).min(1).max(5000).optional(),
+  }),
+  output: z.object({
+    cue: cueRecordSchema,
+    unlinked: z.array(presetUnlinkedSchema).optional(),
   }),
 });
 
@@ -259,6 +316,7 @@ export const cuePasteValues = defineCommand({
     applied: z.number().int().min(0),
     /** Fixtures that received nothing. */
     skipped: z.array(fixtureIdSchema),
+    unlinked: z.array(presetUnlinkedSchema).optional(),
   }),
 });
 
@@ -391,6 +449,8 @@ export const cueDataCommands = [
   cuePaste,
   cueUpdate,
   cueSetValues,
+  cueSetEffect,
+  cueRemoveEffect,
   cuePasteValues,
   cueDelete,
   cueMove,

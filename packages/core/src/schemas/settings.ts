@@ -3,6 +3,7 @@ import { actorSummarySchema } from '../commands/actor.js';
 import { showIdSchema } from '../ids.js';
 import { timestampSchema } from './common.js';
 import { backFromFirstSchema } from './cuelist.js';
+import { presetUnlinkModeSchema } from './preset-family.js';
 import { inputSourceSchema } from './hardware.js';
 import { ignoredConsoleSchema } from './surface.js';
 import { defaultOutputConfig, outputConfigSchema } from './output.js';
@@ -43,6 +44,11 @@ const writableShape = {
   'playback.backTimeSec': z.number().min(0).max(3600).nullable(),
   /** SPEC §5.3: what Back does on a cuelist's first cue (a cuelist can override it). */
   'playback.backFromFirst': backFromFirstSchema,
+  /**
+   * What a value changed on a fixture that uses a preset unlinks (SPEC §4.6): the kind of value
+   * changed (`type`), or everything the preset gives it (`preset`).
+   */
+  'presets.unlink': presetUnlinkModeSchema,
   /** SPEC §5.3: discrete values snap at the end of the delay (0) or at 50 % of the fade (0.5). */
   'playback.snapAt': z.union([z.literal(0), z.literal(0.5)]),
   /** SPEC §10.3: how fast `playback.restoreHouseLook` releases the running cuelists (seconds). */
@@ -112,6 +118,7 @@ export const writableSettingsSchema = z.object({
   'venue.createHouseLook': writableShape['venue.createHouseLook'].default(true),
   'playback.backTimeSec': writableShape['playback.backTimeSec'].default(null),
   'playback.backFromFirst': writableShape['playback.backFromFirst'].default('stay'),
+  'presets.unlink': writableShape['presets.unlink'].default('type'),
   'playback.snapAt': writableShape['playback.snapAt'].default(0),
   'playback.restoreHouseReleaseSec': writableShape['playback.restoreHouseReleaseSec'].default(1),
   'playback.confirmReleaseAll': writableShape['playback.confirmReleaseAll'].default(true),
@@ -149,6 +156,7 @@ export const settingsPatchSchema = z
     'venue.createHouseLook': writableShape['venue.createHouseLook'].optional(),
     'playback.backTimeSec': writableShape['playback.backTimeSec'].optional(),
     'playback.backFromFirst': writableShape['playback.backFromFirst'].optional(),
+    'presets.unlink': writableShape['presets.unlink'].optional(),
     'playback.snapAt': writableShape['playback.snapAt'].optional(),
     'playback.restoreHouseReleaseSec': writableShape['playback.restoreHouseReleaseSec'].optional(),
     'playback.confirmReleaseAll': writableShape['playback.confirmReleaseAll'].optional(),

@@ -1,8 +1,15 @@
-import { resolveGroupFixtures } from '@beacon/core';
-import type { AttributeValues, EffectInstance, FixtureValues, Group } from '@beacon/core';
+import { isEndedRef, isLinked, resolveGroupFixtures } from '@beacon/core';
+import type {
+  AttributeValues,
+  EffectInstance,
+  FixtureValues,
+  Group,
+  PresetSource,
+} from '@beacon/core';
 import { useMemo } from 'react';
 import { useFixtureSelection } from '../state/selection.js';
 import { useEditTarget } from './edit-target.js';
+import { usePresetSource } from './preset-links.js';
 import { useGroups } from './program.js';
 
 /**
@@ -33,6 +40,7 @@ export function assignmentsOf(input: {
   values: FixtureValues | undefined;
   effects: readonly EffectInstance[];
   groups: readonly Group[];
+  presets?: PresetSource | undefined;
 }): SelectionAssignments {
   if (input.selection.length === 0) return NONE;
   const selected = new Set(input.selection);
@@ -41,8 +49,12 @@ export function assignmentsOf(input: {
   const presetIds = new Set<string>();
   const values: Readonly<Record<string, AttributeValues>> = input.values ?? {};
   for (const fixtureId of input.selection) {
-    for (const value of Object.values(values[fixtureId] ?? {})) {
-      if (value.kind === 'preset') presetIds.add(value.presetId);
+    const own = values[fixtureId] ?? {};
+    for (const value of Object.values(own)) {
+      if (value.kind !== 'preset' || isEndedRef(value)) continue;
+      // A preset whose values were all changed since is not "set" any more.
+      const known = input.presets?.preset(value.presetId) ? input.presets : undefined;
+      if (!known || isLinked(value, own, fixtureId, known)) presetIds.add(value.presetId);
     }
   }
 
@@ -69,6 +81,7 @@ export function useSelectionAssignments(): SelectionAssignments {
   const values = target.values;
   const playing = target.playingEffects;
   const groupList = groups.data;
+  const presets = usePresetSource();
   return useMemo(
     () =>
       assignmentsOf({
@@ -76,7 +89,8 @@ export function useSelectionAssignments(): SelectionAssignments {
         values,
         effects: playing.map((p) => p.effect),
         groups: groupList ?? [],
+        presets,
       }),
-    [selection, values, playing, groupList],
+    [selection, values, playing, groupList, presets],
   );
 }

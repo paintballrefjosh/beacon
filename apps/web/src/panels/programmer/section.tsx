@@ -1,11 +1,14 @@
-import type { FixtureValues } from '@beacon/core';
+import type { FixtureValues, PresetFamily } from '@beacon/core';
+import { useContext } from 'react';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { PresetLinksContext } from '../../api/preset-links.js';
 import type { LiveCommand } from '../../api/live-command.js';
 import type { ProgrammerLayout } from '../../lib/programmer-model.js';
 import { useEditTargetState } from '../../state/edit-target.js';
 import { Button } from '../../ui/button.js';
 import { CloseIcon } from '../../ui/icons.js';
+import { LinkIcon } from '../../ui/m8-icons.js';
 import styles from '../programmer.module.css';
 
 /** What every section of the programmer panel gets. */
@@ -32,10 +35,20 @@ export interface SectionFrameProps {
   children: ReactNode;
 }
 
+const FAMILY_OF_SECTION: Readonly<Record<string, PresetFamily>> = {
+  intensity: 'Intensity',
+  color: 'Color',
+  position: 'Position',
+  beam: 'Beam',
+};
+
 export function SectionFrame(props: SectionFrameProps) {
   const { t } = useTranslation();
   // Values live in the programmer, or in the cue being edited.
   const inCue = useEditTargetState().kind === 'cue';
+  const family = FAMILY_OF_SECTION[props.testId ?? ''];
+  const links = useContext(PresetLinksContext);
+  const linked = (family && links.get(family)) ?? [];
   const releaseLabel =
     props.releaseLabel ??
     (inCue
@@ -53,6 +66,16 @@ export function SectionFrame(props: SectionFrameProps) {
         {props.active ? (
           <span className={styles.activeBadge}>
             {inCue ? t('editTarget.inCue') : t('programmer.inProgrammer')}
+          </span>
+        ) : null}
+        {linked.length > 0 ? (
+          <span
+            className={styles.presetLink}
+            title={t('presetLink.linkedHint')}
+            data-testid="preset-link"
+          >
+            <LinkIcon size={12} />
+            {linked.join(', ')}
           </span>
         ) : null}
         <span className={styles.spacer} />

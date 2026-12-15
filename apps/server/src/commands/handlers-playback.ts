@@ -10,7 +10,6 @@ import {
   cuelistSetMaster,
   effectInstanceSchema,
   expandPresetEffects,
-  findEffectOverlaps,
   fixturePark,
   fixtureUnpark,
   masterBlackoutToggle,
@@ -48,6 +47,7 @@ import type {
   Id,
   Preset,
   ProgrammerBuffer,
+  PresetUnlinked,
   ProgrammerMode,
   VenueId,
 } from '@beacon/core';
@@ -56,6 +56,8 @@ import type { RelativeChange } from '../playback/programmer-service.js';
 import { presetRefKey } from '../playback/values.js';
 import { PlaybackService } from '../playback/playback-service.js';
 import type { ServerContext } from '../services.js';
+import { assertNoOverlap, editEffect, targetFixtures } from '../playback/effect-edit.js';
+import { UnlinkTally } from '../playback/unlink.js';
 import { openProgramReader } from './program-support.js';
 import { listSome } from './rig-support.js';
 
@@ -76,40 +78,58 @@ function presetLookup(ctx: ServerContext): (id: string) => Preset | undefined {
 }
 
 /**
- * Refuse effects that would drive a channel another running effect of the caller's already
- * drives (a second color effect on a fixture with a color wave). `candidates` are the new
- * effects, `values` the programmer values they would run with. Effects on different attributes
- * of a fixture (a color wave and a pan/tilt shape) coexist. An effect replacing one with its id
- * is not a conflict.
+ * Refuse effects that fight with what the caller's Live (or blind) buffer plays. `candidates` are
+ * the new effects, `values` and `effects` what they would run with.
  */
 function assertNoEffectOverlap(
-  ctx: ServerContext,
   compiled: CompiledShow,
   candidates: readonly EffectInstance[],
   values: FixtureValues,
+  effects: readonly EffectInstance[],
 ): void {
-  const { programmer } = ctx.services;
-  const candidateIds = new Set(candidates.map((fx) => fx.id as string));
   const fromPresets = expandPresetEffects(
     presetRefsOf(values),
     compiled.ctx,
     presetRefFixtures(values),
   ).map((p) => p.effect);
-  const others = [...fromPresets, ...programmer.effects(ctx.actor)].filter(
-    (fx) => !candidateIds.has(fx.id as string),
+  // A copy of a preset's effect gives way when that preset is applied again.
+  const own = effects.filter(
+    (fx) => !(fx.unlinkedFrom && candidates.some((c) => c.id.startsWith(`${fx.unlinkedFrom}:`))),
   );
-  const overlaps = findEffectOverlaps(candidates, others, compiled.ctx);
-  if (overlaps.length === 0) return;
-  const first = overlaps[0]!;
-  const fixture = compiled.ctx.fixtures.get(first.fixtureId)?.name ?? first.fixtureId;
-  const fixtureIds = [...new Set(overlaps.map((o) => o.fixtureId))];
-  throw BeaconError.conflict(
-    `"${first.candidate.name}" drives attributes that "${first.other.name}" already drives on ` +
-      `${fixture}` +
-      (fixtureIds.length > 1 ? ` and ${fixtureIds.length - 1} more` : '') +
-      '. Remove that effect first, or choose different attributes.',
-    { fixtureIds, effects: overlaps.map((o) => [o.candidate.id, o.other.id]) },
+  assertNoOverlap(compiled, candidates, [...fromPresets, ...own]);
+}
+
+/** Change or remove one effect of the caller's buffer; `null` when it does not play there. */
+function editLiveEffect(
+  ctx: ServerContext,
+  compiled: CompiledShow,
+  effectId: string,
+  next: EffectInstance | null,
+  fixtureIds: readonly string[] | undefined,
+): { stored: EffectInstance | null; unlinked: { unlinked?: PresetUnlinked[] } } | null {
+  const { programmer, system } = ctx.services;
+  const lookup = presetLookup(ctx);
+  const tally = new UnlinkTally();
+  const effects = programmer.effects(ctx.actor);
+  const result = editEffect(
+    { values: programmer.values(ctx.actor), effects, playing: effects },
+    effectId,
+    next,
+    fixtureIds,
+    {
+      mode: system.settings.get('presets.unlink'),
+      source: { preset: lookup, profileOf: (id) => compiled.ctx.fixtures.get(id)?.profileId },
+      colorModel: (id) => compiled.ctx.index.colorModel(id),
+      fixturesOf: (targets) => targetFixtures(targets, compiled),
+      tally,
+    },
   );
+  if (!result) return null;
+  if (result.stored) {
+    assertNoEffectOverlap(compiled, [result.stored], result.values, result.effects);
+  }
+  programmer.replaceContent(ctx.actor, result.values, result.effects);
+  return { stored: result.stored, unlinked: tally.output(lookup) };
 }
 
 /** Fixtures a programmer command edits: those given, else the caller's selection. */
@@ -135,6 +155,7 @@ interface EditResult {
   applied: number;
   skipped: Id<'Fixture'>[];
   mode: ProgrammerMode;
+  unlinked?: PresetUnlinked[];
 }
 
 function editResult(
@@ -167,7 +188,9 @@ function setValue(
   if (value.kind === 'preset' && !lookup(value.presetId)) {
     throw BeaconError.notFound('Preset not found', { presetId: value.presetId });
   }
-  return editResult(ctx, programmer.setValue(ctx.actor, compiled, ids, key, value, lookup));
+  const mode = ctx.services.system.settings.get('presets.unlink');
+  const result = programmer.setValue(ctx.actor, compiled, ids, key, value, lookup, mode);
+  return { ...editResult(ctx, result), ...result.unlinked.output(lookup) };
 }
 
 /** Bind the programmer, selection, parking and playback transport commands. */
@@ -232,11 +255,20 @@ export function registerPlaybackHandlers(registry: CommandRegistry<ServerContext
         }
       }
     }
-    programmer.setValues(ctx.actor, compiled, accepted, effects, lookup);
+    const unlinkMode = ctx.services.system.settings.get('presets.unlink');
+    const unlinked = programmer.setValues(
+      ctx.actor,
+      compiled,
+      accepted,
+      effects,
+      lookup,
+      unlinkMode,
+    );
     return {
       applied: count,
       skipped: skipped as Id<'Fixture'>[],
       mode: programmer.mode(ctx.actor),
+      ...unlinked.output(lookup),
     };
   });
 
@@ -272,10 +304,10 @@ export function registerPlaybackHandlers(registry: CommandRegistry<ServerContext
         fixtures,
       );
       assertNoEffectOverlap(
-        ctx,
         compiled,
         mine.map((p) => p.effect),
         next,
+        programmer.effects(ctx.actor),
       );
     }
     return editResult(ctx, programmer.applyPreset(ctx.actor, compiled, preset, ids, lookup));
@@ -297,6 +329,12 @@ export function registerPlaybackHandlers(registry: CommandRegistry<ServerContext
     const { programmer } = ctx.services;
     programmer.assertMayUse(ctx.actor, programmer.mode(ctx.actor));
     const compiled = compiledShow(ctx);
+    if (input.replaces !== undefined || input.fixtureIds !== undefined) {
+      const id = input.replaces ?? input.effect.id;
+      const edited = editLiveEffect(ctx, compiled, id, input.effect, input.fixtureIds);
+      if (!edited?.stored) throw BeaconError.notFound('Effect not found', { effectId: id });
+      return { effect: edited.stored, mode: programmer.mode(ctx.actor), ...edited.unlinked };
+    }
     const given = input.effect.targets;
     const fixtureIds = given.fixtureIds ?? [];
     let targets = given;
@@ -314,7 +352,12 @@ export function registerPlaybackHandlers(registry: CommandRegistry<ServerContext
       programmer.expand({ fixtureIds, groupIds: given.groupId ? [given.groupId] : [] }, compiled);
     }
     const effect = effectInstanceSchema.parse({ ...input.effect, targets });
-    assertNoEffectOverlap(ctx, compiled, [effect], programmer.values(ctx.actor));
+    assertNoEffectOverlap(
+      compiled,
+      [effect],
+      programmer.values(ctx.actor),
+      programmer.effects(ctx.actor),
+    );
     programmer.setEffect(ctx.actor, effect);
     return { effect, mode: programmer.mode(ctx.actor) };
   });
@@ -322,7 +365,12 @@ export function registerPlaybackHandlers(registry: CommandRegistry<ServerContext
   registry.register(programmerRemoveEffect, (input, ctx) => {
     const { programmer } = ctx.services;
     programmer.assertMayUse(ctx.actor, programmer.mode(ctx.actor));
-    return { removed: programmer.removeEffect(ctx.actor, input.effectId) };
+    const own = programmer.effects(ctx.actor).some((fx) => fx.id === input.effectId);
+    if (own && input.fixtureIds === undefined) {
+      return { removed: programmer.removeEffect(ctx.actor, input.effectId) };
+    }
+    const edited = editLiveEffect(ctx, compiledShow(ctx), input.effectId, null, input.fixtureIds);
+    return { removed: edited !== null, ...edited?.unlinked };
   });
 
   registry.register(programmerClearEffects, (_input, ctx) => {

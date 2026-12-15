@@ -1,3 +1,4 @@
+import { isEndedRef } from '@beacon/core';
 import type { AttributeValue, EffectInstance, StatePreview } from '@beacon/core';
 import { z } from 'zod';
 import { nameColor } from './colors.js';
@@ -48,8 +49,10 @@ function otherOf(rig: RigModel, attrs: Record<string, { value: AttributeValue }>
     if (base === 'Dimmer' || base === 'Pan' || base === 'Tilt' || COLOR_KEYS.test(base)) continue;
     const v = entry.value;
     if (v.kind === 'preset') {
+      if (isEndedRef(v)) continue;
       const preset = rig.presets.find((p) => p.id === v.presetId);
-      out.push(`preset "${preset?.name ?? v.presetId}"`);
+      const changed = v.except ? ` (except ${v.except.join(', ')})` : '';
+      out.push(`preset "${preset?.name ?? v.presetId}"${changed}`);
     } else if (v.kind === 'raw') out.push(`${key} ${Math.round(v.value * 100)}%`);
     else if (v.kind === 'capability') out.push(`${key}: ${v.id}`);
   }

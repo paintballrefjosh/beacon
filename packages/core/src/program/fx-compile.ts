@@ -12,6 +12,7 @@ import { resolveColor } from './color.js';
 import type { Diagnostic, DiagnosticRef } from './diagnostics.js';
 import { expandSelection } from './selection.js';
 import type { ProgramEffect, ProgramWaveformId } from './types.js';
+import { refGives } from './preset-link.js';
 import type { ProgramContext, Reporter } from './values.js';
 
 /**
@@ -399,14 +400,18 @@ export function presetEffectId(presetId: string, effectId: string): string {
 
 const presetIdCache = new WeakMap<object, readonly string[]>();
 
-/** Preset ids referenced (`kind: 'preset'`) by one fixture's attribute values, in key order. */
+/**
+ * The presets whose **effects** one fixture's attribute values run (`kind: 'preset'`), in key
+ * order: a reference that was unlinked from the effects is left out.
+ */
 export function presetIdsOf(values: AttributeValues): readonly string[] {
   const cached = presetIdCache.get(values);
   if (cached) return cached;
   const ids: string[] = [];
   for (const key in values) {
     const v = values[key];
-    if (v?.kind === 'preset' && !ids.includes(v.presetId)) ids.push(v.presetId);
+    if (v?.kind === 'preset' && refGives(v, 'Effects') && !ids.includes(v.presetId))
+      ids.push(v.presetId);
   }
   presetIdCache.set(values, ids);
   return ids;

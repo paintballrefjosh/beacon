@@ -6,6 +6,12 @@ import {
   cuePaste,
   cuePasteValues,
   cueRecordSchema,
+  cueRemoveEffect,
+  cueSetEffect,
+  expandPresetEffects,
+  presetRefFixtures,
+  presetRefsOf,
+  resolveCuelistEffects,
   cueRenumber,
   cueSetMode,
   cueSetTiming,
@@ -24,8 +30,10 @@ import {
   parseAttributeKey,
   patchFixtureValues,
   sequenceCueNumbers,
+  startedPresets,
   suggestCueNumber,
   validateCueTimecode,
+  yieldToPreset,
 } from '@beacon/core';
 import type {
   AttributeValues,
@@ -38,11 +46,23 @@ import type {
   CueTimingPatch,
   CuelistId,
   CuelistRecord,
+  EffectInstance,
   FixtureId,
+  PresetSource,
+  PresetUnlinked,
 } from '@beacon/core';
 import type { z } from 'zod';
 import { deepEqual } from '../undo/doc-json.js';
+import { assertNoOverlap, editEffect, targetFixtures } from '../playback/effect-edit.js';
+import {
+  UnlinkTally,
+  alreadyOwn,
+  inheritedValues,
+  lookOf,
+  unlinkForEdit,
+} from '../playback/unlink.js';
 import { mergeEffectsById, mergeOver } from '../playback/values.js';
+import type { CompiledShow } from '../playback/program-service.js';
 import type { ServerContext } from '../services.js';
 import {
   assertFixturesExist,
@@ -262,6 +282,52 @@ function releaseKeys(values: AttributeValues, release: readonly string[]): Attri
   return out;
 }
 
+/**
+ * A cue's values and effects once `incoming` (accepted values per fixture) is laid over them:
+ * fixtures whose values change are unlinked from the presets that gave them (SPEC §4.6), and a
+ * preset applied here takes over from copies of its effects.
+ */
+function editCueContent(
+  ctx: ServerContext,
+  s: ProgramSession,
+  compiled: CompiledShow,
+  current: CueRecord,
+  base: Readonly<Record<string, AttributeValues>>,
+  incoming: Readonly<Record<string, AttributeValues>>,
+  tally: UnlinkTally,
+): { values: Record<string, AttributeValues>; effects: EffectInstance[] } {
+  const lookup = (id: string) => s.program.preset(id);
+  const source: PresetSource = {
+    preset: lookup,
+    profileOf: (id) => compiled.ctx.fixtures.get(id)?.profileId,
+  };
+  const colorModel = (id: string) => compiled.ctx.index.colorModel(id);
+  let values: Record<string, AttributeValues> = { ...base };
+  let effects = current.effects;
+  if (Object.entries(incoming).some(([id, own]) => !alreadyOwn(base[id], own))) {
+    const list = s.program.cuelistWithCues(current.cuelistId);
+    ({ values, effects } = unlinkForEdit({
+      values,
+      effects,
+      inherited: list ? inheritedValues(list, current.id, source) : {},
+      incoming,
+      mode: ctx.services.system.settings.get('presets.unlink'),
+      source,
+      colorModel,
+      tally,
+    }));
+  }
+  for (const [id, own] of Object.entries(incoming)) {
+    const next = mergeOver(values[id] ?? {}, own, id, source.profileOf(id), lookup, colorModel(id));
+    if (Object.keys(next).length > 0) values[id] = next;
+    else delete values[id];
+  }
+  for (const [presetId, on] of startedPresets(incoming)) {
+    effects = yieldToPreset(effects, presetId, on);
+  }
+  return { values, effects };
+}
+
 /** `cue.setValues` (see its description): edit some fixtures' values inside one cue. */
 function setCueValues(
   ctx: ServerContext,
@@ -281,11 +347,11 @@ function setCueValues(
   }
   if (!compiled?.showId) throw BeaconError.conflict('No show is open. Open a show first.');
   const { programmer } = ctx.services;
-  const lookup = (id: string) => s.program.preset(id);
   const release = input.release ?? [];
 
-  const values: Record<string, AttributeValues> = {};
-  for (const [id, own] of Object.entries(current.values)) values[id] = { ...own };
+  const base: Record<string, AttributeValues> = {};
+  for (const [id, own] of Object.entries(current.values)) base[id] = { ...own };
+  const incoming: Record<string, AttributeValues> = {};
   const applied: FixtureId[] = [];
   const skipped: FixtureId[] = [];
   for (const fixtureId of fixtureIds) {
@@ -293,18 +359,16 @@ function setCueValues(
     for (const [key, value] of Object.entries(set)) {
       if (programmer.hasAttribute(compiled, fixtureId, key, value)) accepted[key] = value;
     }
-    const before = values[fixtureId] ?? {};
+    const before = base[fixtureId] ?? {};
     const released = release.length > 0 ? releaseKeys(before, release) : before;
     const releasedSome = Object.keys(released).length !== Object.keys(before).length;
     if (Object.keys(accepted).length === 0 && !releasedSome) {
       skipped.push(fixtureId);
       continue;
     }
-    const profileId = compiled.ctx.fixtures.get(fixtureId)?.profileId;
-    const model = compiled.ctx.index.colorModel(fixtureId);
-    const next = mergeOver(released, accepted, fixtureId, profileId, lookup, model);
-    if (Object.keys(next).length > 0) values[fixtureId] = next;
-    else delete values[fixtureId];
+    if (Object.keys(released).length > 0) base[fixtureId] = released;
+    else delete base[fixtureId];
+    incoming[fixtureId] = accepted;
     applied.push(fixtureId);
   }
   if (applied.length === 0 && release.length === 0) {
@@ -315,16 +379,101 @@ function setCueValues(
 
   // A blocked cue is the whole look and a tracking cue only the changes: either way the entries
   // not touched here stay exactly as they were.
-  const stored = deepEqual(values, current.values)
-    ? current
-    : s.atomic(() => s.putCue(cueRecordSchema.parse({ ...current, values }), current));
+  const tally = new UnlinkTally();
+  const { values, effects } = editCueContent(ctx, s, compiled, current, base, incoming, tally);
+  const stored =
+    deepEqual(values, current.values) && deepEqual(effects, current.effects)
+      ? current
+      : s.atomic(() => s.putCue(cueRecordSchema.parse({ ...current, values, effects }), current));
   const keys = [...Object.keys(set), ...release.map((k) => `-${k}`)].sort();
   ctx.recorder.summary = `Edited ${cueLabel(stored)} (${keys.join(', ')})`;
   ctx.recorder.coalesce = {
     key: `cue.setValues:${current.id}:${keys.join(',')}:${[...applied].sort().join(',')}`,
     windowMs: CUE_EDIT_COALESCE_MS,
   };
-  return { cue: stored, applied, skipped };
+  return { cue: stored, applied, skipped, ...tally.output((id) => s.program.preset(id)) };
+}
+
+/** `cue.setEffect` and `cue.removeEffect` (see their descriptions). */
+function editCueEffect(
+  ctx: ServerContext,
+  cueId: string,
+  effectId: string,
+  next: EffectInstance | null,
+  fixtureIds: readonly string[] | undefined,
+): { cue: CueRecord; effect: EffectInstance | null; unlinked?: PresetUnlinked[] } {
+  const s = openProgramSession(ctx);
+  const current = requireCue(s, cueId);
+  const compiled = ctx.services.program.ensureFresh();
+  const list = s.program.cuelistWithCues(current.cuelistId);
+  if (!compiled?.showId || !list) {
+    throw BeaconError.conflict('No show is open. Open a show first.');
+  }
+  const lookup = (id: string) => s.program.preset(id);
+  const source: PresetSource = {
+    preset: lookup,
+    profileOf: (id) => compiled.ctx.fixtures.get(id)?.profileId,
+  };
+  const at = list.cues.findIndex((cue) => cue.id === current.id);
+  const playing = resolveCuelistEffects({ ...list, cues: list.cues.slice(0, at + 1) });
+  const inherited = inheritedValues(list, current.id, source);
+  const tracked = current.mode === 'tracking' ? (playing[at - 1] ?? []) : [];
+  const tally = new UnlinkTally();
+  const result = editEffect(
+    {
+      values: current.values,
+      effects: current.effects,
+      playing: playing[at] ?? [],
+      tracked: new Set(tracked.map((fx) => fx.id as string)),
+      inherited,
+    },
+    effectId,
+    next,
+    fixtureIds,
+    {
+      mode: ctx.services.system.settings.get('presets.unlink'),
+      source,
+      colorModel: (id) => compiled.ctx.index.colorModel(id),
+      fixturesOf: (targets) => targetFixtures(targets, compiled),
+      tally,
+    },
+  );
+  const values = result?.values ?? current.values;
+  let effects = result?.effects ?? current.effects;
+  if (!result) {
+    if (!next || fixtureIds) throw BeaconError.notFound('Effect not found', { effectId });
+    // A new effect: it needs fixtures, and must not fight with what already plays.
+    const ids = targetFixtures(next.targets, compiled);
+    if (ids.length === 0) {
+      throw BeaconError.conflict('The effect has no targets. Give the fixtures it plays on.');
+    }
+    const unknown = ids.find((id) => !compiled.ctx.fixtures.has(id));
+    if (unknown) throw BeaconError.notFound('Fixture not found', { fixtureId: unknown });
+    const look: Record<string, AttributeValues> = {};
+    for (const id of new Set([...Object.keys(inherited), ...Object.keys(current.values)])) {
+      look[id] = lookOf(current.values, inherited, id, source);
+    }
+    const fromPresets = expandPresetEffects(
+      presetRefsOf(look),
+      compiled.ctx,
+      presetRefFixtures(look),
+    ).map((p) => p.effect);
+    assertNoOverlap(compiled, [next], [...(playing[at] ?? []), ...fromPresets]);
+    effects = [...current.effects, next];
+  }
+  const stop = [...new Set([...(current.stopEffects ?? []), ...(result?.stop ?? [])])];
+  const cue = s.atomic(() =>
+    s.putCue(
+      cueRecordSchema.parse({
+        ...current,
+        values,
+        effects,
+        ...(stop.length > 0 ? { stopEffects: stop } : {}),
+      }),
+      current,
+    ),
+  );
+  return { cue, effect: result ? result.stored : next, ...tally.output(lookup) };
 }
 
 /** Bind the cuelist and cue data commands (no playback, no programmer recording). */
@@ -437,6 +586,26 @@ export function registerCueHandlers(registry: CommandRegistry<ServerContext>): v
 
   registry.register(cueSetValues, (input, ctx) => setCueValues(ctx, input));
 
+  registry.register(cueSetEffect, (input, ctx) => {
+    const next: EffectInstance = input.effect;
+    const id = input.replaces ?? next.id;
+    const out = editCueEffect(ctx, input.cueId, id, next, input.fixtureIds);
+    ctx.recorder.summary = `Edited effect "${next.name}" in ${cueLabel(out.cue)}`;
+    return { ...out, effect: out.effect ?? next };
+  });
+
+  registry.register(cueRemoveEffect, (input, ctx) => {
+    const { effect: _removed, ...out } = editCueEffect(
+      ctx,
+      input.cueId,
+      input.effectId,
+      null,
+      input.fixtureIds,
+    );
+    ctx.recorder.summary = `Removed an effect from ${cueLabel(out.cue)}`;
+    return out;
+  });
+
   registry.register(cuePasteValues, (input, ctx) => {
     const s = openProgramSession(ctx);
     const ids = [...new Set(input.cueIds)];
@@ -453,31 +622,33 @@ export function registerCueHandlers(registry: CommandRegistry<ServerContext>): v
       });
     }
     assertValuesValid(s, accepted);
-    const lookup = (id: string) => s.program.preset(id);
+    const tally = new UnlinkTally();
     const cues = s.atomic(() =>
       currents.map((current) => {
-        const values: Record<string, AttributeValues> = {};
-        for (const [id, own] of Object.entries(current.values)) values[id] = { ...own };
-        for (const [fixtureId, own] of Object.entries(
-          accepted as Record<string, AttributeValues>,
-        )) {
-          const profileId = compiled.ctx.fixtures.get(fixtureId)?.profileId;
-          const model = compiled.ctx.index.colorModel(fixtureId);
-          values[fixtureId] = mergeOver(
-            values[fixtureId] ?? {},
-            own,
-            fixtureId,
-            profileId,
-            lookup,
-            model,
-          );
-        }
-        const merged = mergeEffectsById(current.effects, effects);
-        return s.putCue(cueRecordSchema.parse({ ...current, values, effects: merged }), current);
+        const edited = editCueContent(
+          ctx,
+          s,
+          compiled,
+          // Read again: the cue may track from one that was just pasted into.
+          requireCue(s, current.id),
+          current.values,
+          accepted,
+          tally,
+        );
+        const merged = mergeEffectsById(edited.effects, effects);
+        return s.putCue(
+          cueRecordSchema.parse({ ...current, values: edited.values, effects: merged }),
+          current,
+        );
       }),
     );
     ctx.recorder.summary = `Pasted values into ${plural(cues.length, 'cue')}`;
-    return { cues, applied: count * cues.length, skipped: skipped as FixtureId[] };
+    return {
+      cues,
+      applied: count * cues.length,
+      skipped: skipped as FixtureId[],
+      ...tally.output((id) => s.program.preset(id)),
+    };
   });
 
   registry.register(cuePaste, (input, ctx) => {

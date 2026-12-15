@@ -270,6 +270,7 @@ export class FakeProgram {
       const at = list.findIndex((e) => e.id === effect.id);
       if (at >= 0) list[at] = effect;
       else list.push(effect);
+      return { effect, mode: this.programmer.mode };
     } else if (name === 'programmer.removeEffect') {
       this.programmer.effects = list.filter((e) => e.id !== input['effectId']);
     } else if (name === 'programmer.clearEffects') {

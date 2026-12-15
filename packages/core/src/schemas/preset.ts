@@ -1,35 +1,10 @@
 import { z } from 'zod';
-import { attributeCategory } from '../attributes.js';
 import { presetIdSchema } from '../ids.js';
 import { fixtureValuesSchema, profileValuesSchema } from './attribute-value.js';
 import { nameSchema } from './common.js';
 import { effectTemplateSchema } from './effect.js';
-
-/**
- * Attribute families: the kinds of values a preset can hold (SPEC §4.6). The first four are the
- * attribute categories of the same name; `Other` is everything else (the `Control` category:
- * resets, macros, lamp control, unknown channels). `Effects` is not an attribute family: it
- * stands for the effects a preset holds (an FX preset), so no attribute belongs to it.
- */
-export const PRESET_FAMILIES = [
-  'Intensity',
-  'Color',
-  'Position',
-  'Beam',
-  'Other',
-  'Effects',
-] as const;
-export const presetFamilySchema = z.enum(PRESET_FAMILIES);
-export type PresetFamily = z.infer<typeof presetFamilySchema>;
-
-/** The families that hold attribute values (every family but `Effects`). */
-export const VALUE_FAMILIES = PRESET_FAMILIES.filter((f) => f !== 'Effects');
-
-/** The family an attribute (name or key without cell suffix) belongs to. */
-export function attributeFamily(attribute: string): Exclude<PresetFamily, 'Effects'> {
-  const category = attributeCategory(attribute);
-  return category === 'Control' ? 'Other' : category;
-}
+import { PRESET_FAMILIES, VALUE_FAMILIES, presetFamilySchema } from './preset-family.js';
+import type { PresetFamily } from './preset-family.js';
 
 /**
  * The id of a preset category (pool). The built-in ones keep the names the fixed categories had

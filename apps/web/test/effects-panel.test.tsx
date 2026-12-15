@@ -28,6 +28,7 @@ beforeAll(() => {
 
 beforeEach(() => {
   fixtureSelection.clear();
+  editTarget.reset();
   fxEditorRequest.take();
 });
 
@@ -306,14 +307,77 @@ describe('Effects panel: running effects', () => {
     expect(within(list).getByText('Preset: Slow wave')).toBeVisible();
     expect(rows[0]).toHaveTextContent('Pulse');
     expect(rows[0]).toHaveTextContent('Live');
-    // The first one is shown; a click on the preset's effect shows its settings, as a copy.
+    // The first one is shown; a click on the preset's effect shows its settings, to change them.
     expect(await screen.findByDisplayValue('Pulse')).toBeVisible();
     await user.click(within(list).getByRole('button', { name: 'Show the settings of Wave' }));
     expect(await screen.findByDisplayValue('Wave')).toBeVisible();
     await waitFor(() =>
       expect(screen.getByRole('region', { name: 'Rate' })).toHaveAttribute('data-set', 'true'),
     );
-    expect(screen.getByRole('button', { name: 'Apply to selection' })).toBeEnabled();
+    await user.click(screen.getByRole('button', { name: 'Update effect' }));
+    await waitFor(() => expect(program.callsOf('programmer.setEffect')).toHaveLength(1));
+    expect(program.callsOf('programmer.setEffect')[0]?.input['replaces']).toBe(
+      `${preset.id}:${preset.effects?.[0]?.id ?? ''}`,
+    );
+  });
+
+  it('changes and removes an effect of the selected cue, for all its lights or the selected', async () => {
+    const user = userEvent.setup();
+    const { program, fixtures, id } = withRunning();
+    const effect = { ...(program.programmer.effects[0] as EffectInstance), name: 'Back wash' };
+    program.programmer.effects = [];
+    const list = makeCuelist(1, 'Sarajevo', (listId) => [
+      makeCue(listId, '1', { mode: 'tracking', effects: [effect] }),
+      makeCue(listId, '2', { mode: 'tracking' }),
+    ]);
+    program.cuelists = [list];
+    const cue = list.cues[1];
+    program.on('cue.setEffect', (input) => ({ cue, effect: input['effect'] }));
+    program.on('cue.removeEffect', () => ({ cue }));
+    renderProgram(<EffectsPanel {...panelProps} />, { program });
+    act(() => {
+      fixtureSelection.set([fixtures[0]?.id ?? '']);
+      editTarget.setCues(list.id, [cue?.id ?? '']);
+    });
+    expect(await screen.findByDisplayValue('Back wash')).toBeVisible();
+    await user.click(await screen.findByRole('button', { name: 'Update in cue 2' }));
+    await waitFor(() => expect(program.callsOf('cue.setEffect')).toHaveLength(1));
+    expect(program.callsOf('cue.setEffect')[0]?.input).toMatchObject({
+      cueId: cue?.id,
+      effect: { id, targets: { fixtureIds: fixtures.map((f) => f.id) } },
+    });
+    await user.click(await screen.findByRole('button', { name: 'Update the selected light only' }));
+    await waitFor(() => expect(program.callsOf('cue.setEffect')).toHaveLength(2));
+    expect(program.callsOf('cue.setEffect')[1]?.input).toMatchObject({
+      replaces: id,
+      fixtureIds: [fixtures[0]?.id],
+    });
+    await user.click(await screen.findByRole('button', { name: 'Remove effect' }));
+    await waitFor(() => expect(program.callsOf('cue.removeEffect')).toHaveLength(1));
+    expect(program.callsOf('cue.removeEffect')[0]?.input).toEqual({
+      cueId: cue?.id,
+      effectId: id,
+    });
+    expect(program.callsOf('programmer.setEffect')).toHaveLength(0);
+    act(() => editTarget.reset());
+  });
+
+  it('adds a new effect to the selected cue instead of Live', async () => {
+    const user = userEvent.setup();
+    const { program, fixtures } = setup(2);
+    const list = makeCuelist(1, 'Main', (listId) => [makeCue(listId, '7', { mode: 'tracking' })]);
+    program.cuelists = [list];
+    program.on('cue.setEffect', (input) => ({ cue: list.cues[0], effect: input['effect'] }));
+    renderProgram(<EffectsPanel {...panelProps} />, { program });
+    act(() => {
+      fixtureSelection.set(fixtures.map((f) => f.id));
+      editTarget.setCues(list.id, [list.cues[0]?.id ?? '']);
+    });
+    await user.click(await screen.findByRole('button', { name: 'Add to cue 7' }));
+    await waitFor(() => expect(program.callsOf('cue.setEffect')).toHaveLength(1));
+    expect(program.callsOf('programmer.setEffect')).toHaveLength(0);
+    expect(await screen.findByText('Added Waveform effect to cue 7')).toBeVisible();
+    act(() => editTarget.reset());
   });
 
   it('keeps unapplied changes when the selection changes', async () => {

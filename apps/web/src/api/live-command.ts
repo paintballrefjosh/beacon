@@ -2,6 +2,7 @@ import type { AnyCommandDefinition, CommandOutput, CommandRawInput } from '@beac
 import { useCallback, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { errorMessage } from '../lib/errors.js';
+import { unlinkNote } from '../lib/unlink-note.js';
 import { useToast } from '../ui/toast.js';
 import { useClient } from './session.js';
 
@@ -24,7 +25,10 @@ export function useLiveCommand() {
       input: CommandRawInput<D>,
     ): Promise<CommandOutput<D> | undefined> => {
       try {
-        return await client.command(def, input);
+        const output = await client.command(def, input);
+        const note = unlinkNote(t, output);
+        if (note) toast.push({ message: note });
+        return output;
       } catch (error) {
         const message = errorMessage(t, error);
         const now = Date.now();

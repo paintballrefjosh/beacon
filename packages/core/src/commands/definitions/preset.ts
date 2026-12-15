@@ -6,10 +6,10 @@ import { nameSchema } from '../../schemas/common.js';
 import {
   presetCategoryIdSchema,
   presetCategorySchema,
-  presetFamilySchema,
   presetSchema,
   presetScopeSchema,
 } from '../../schemas/preset.js';
+import { presetFamilySchema } from '../../schemas/preset-family.js';
 import { fixtureValuesPatchSchema, profileValuesPatchSchema } from '../values-patch.js';
 
 // Presets (palettes, SPEC §4.6). Venue presets live in the venue (focus, house looks) and show

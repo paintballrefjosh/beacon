@@ -1,4 +1,10 @@
-import type { EffectTemplateDraft, effectTemplateSchema } from '@beacon/core';
+import { cueRemoveEffect, cueSetEffect } from '@beacon/core';
+import type {
+  EffectInstance,
+  EffectTemplateDraft,
+  FixtureId,
+  effectTemplateSchema,
+} from '@beacon/core';
 import type { z } from 'zod';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback } from 'react';
@@ -13,6 +19,8 @@ import {
   programmerSetEffect,
 } from './effects-contract.js';
 import type { EffectLibraryEntry } from './effects-contract.js';
+import type { EditTarget } from './edit-target.js';
+import { useProgramAction } from './program.js';
 import { useCommand } from './use-command.js';
 import { liveKeys } from './live-feed.js';
 import { useLiveCommand } from './live-command.js';
@@ -81,4 +89,52 @@ export function useProgrammerEffectActions() {
     return result !== undefined;
   }, [run, refresh]);
   return { apply, remove, clear };
+}
+
+/** How an effect is changed: which one that plays, and for which of its fixtures. */
+export interface EffectEdit {
+  /** The id of the playing effect to change (`presetId:effectId` for one a preset gives). */
+  replaces?: string | undefined;
+  /** Change it for these fixtures only; the rest keep it as it was. */
+  fixtureIds?: readonly string[] | undefined;
+}
+
+/**
+ * Change the effects of the edit target (SPEC §5.4): Live, or the one selected cue, which does
+ * not have to be running. Failures toast; `set` resolves to the effect as stored.
+ */
+export function useTargetEffectActions(target: Pick<EditTarget, 'kind' | 'cueId'>) {
+  const live = useLiveCommand();
+  const program = useProgramAction();
+  const queryClient = useQueryClient();
+  const cueId = target.kind === 'cue' ? target.cueId : null;
+  const isLive = target.kind === 'live';
+  const set = useCallback(
+    async (effect: EffectInstance, edit: EffectEdit = {}): Promise<EffectInstance | undefined> => {
+      const how = {
+        ...(edit.replaces !== undefined ? { replaces: edit.replaces } : {}),
+        ...(edit.fixtureIds ? { fixtureIds: edit.fixtureIds as FixtureId[] } : {}),
+      };
+      if (cueId !== null) return (await program(cueSetEffect, { cueId, effect, ...how }))?.effect;
+      if (!isLive) return undefined;
+      const result = await live(programmerSetEffect, { effect, ...how });
+      await queryClient.invalidateQueries({ queryKey: liveKeys.programmer });
+      return result?.effect;
+    },
+    [cueId, isLive, live, program, queryClient],
+  );
+  const remove = useCallback(
+    async (effectId: string, fixtureIds?: readonly string[]): Promise<boolean> => {
+      const how = fixtureIds ? { fixtureIds: fixtureIds as FixtureId[] } : {};
+      if (cueId !== null) {
+        return (await program(cueRemoveEffect, { cueId, effectId, ...how })) !== undefined;
+      }
+      if (!isLive) return false;
+      const result = await live(programmerRemoveEffect, { effectId, ...how });
+      await queryClient.invalidateQueries({ queryKey: liveKeys.programmer });
+      return result !== undefined;
+    },
+    [cueId, isLive, live, program, queryClient],
+  );
+  return { set, remove };
 }

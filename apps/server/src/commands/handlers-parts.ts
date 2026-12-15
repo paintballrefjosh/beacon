@@ -207,8 +207,11 @@ export function registerPartsHandlers(registry: CommandRegistry<ServerContext>):
       const { groupId, fixtureIds } = effect.targets;
       const group = groupId && groupHere(groupId);
       const fixtures = fixtureIds?.flatMap((id) => fixtureHere(id) ?? []);
+      // The preset a copied effect came from, when it is here too.
+      const origin = effect.unlinkedFrom && presetIds.get(effect.unlinkedFrom);
       return {
         ...effect,
+        unlinkedFrom: origin,
         targets: {
           ...(group ? { groupId: group } : {}),
           ...(fixtures ? { fixtureIds: fixtures } : {}),
@@ -231,7 +234,7 @@ export function registerPartsHandlers(registry: CommandRegistry<ServerContext>):
         const there = from.presets.find((p) => p.id === value.presetId);
         const refKey = there && key === presetRefKey(there.category);
         out[refKey ? presetRefKey(categoryHere(there.category)) : key] = {
-          kind: 'preset',
+          ...value,
           presetId,
         };
       }

@@ -1,4 +1,5 @@
 import { parseAttributeKey } from '../attributes.js';
+import { attributeFamily } from '../schemas/index.js';
 import type {
   AttributeValue,
   AttributeValues,
@@ -11,6 +12,8 @@ import { resolveColor } from './color.js';
 import type { Diagnostic, DiagnosticRef } from './diagnostics.js';
 import { buildSlotLayout } from './layout.js';
 import type { SlotIndex } from './layout.js';
+import { isEndedRef } from './preset-link.js';
+import type { PresetRef, PresetSource } from './preset-link.js';
 import type { ProgramSlot } from './types.js';
 
 /** Maximum nesting of preset-in-preset references before resolution stops with an error. */
@@ -56,6 +59,14 @@ export function createProgramContext(input: ProgramContextInput): {
   };
 }
 
+/** Preset and profile lookups of a context, for the preset link helpers. */
+export const presetSourceOf = (
+  ctx: Pick<ProgramContext, 'presets' | 'fixtures'>,
+): PresetSource => ({
+  preset: (id) => ctx.presets.get(id),
+  profileOf: (fixtureId) => ctx.fixtures.get(fixtureId)?.profileId,
+});
+
 /** Receives resolved slot values; later writes win. */
 export interface ValueSink {
   set(slot: number, value: number): void;
@@ -69,6 +80,8 @@ interface State {
   ref: DiagnosticRef;
   report: Reporter;
 }
+
+const attributeName = (key: string): string => parseAttributeKey(key).attribute;
 
 function clamp01(v: number): number {
   return v < 0 ? 0 : v > 1 ? 1 : v;
@@ -106,10 +119,12 @@ function applyPreset(
   sink: ValueSink,
   fixtureId: string,
   key: string,
-  presetId: string,
+  link: PresetRef,
   ctx: ProgramContext,
   st: State,
 ): void {
+  const { presetId, except } = link;
+  if (isEndedRef(link)) return;
   const ref = { ...st.ref, fixtureId, presetId };
   const preset = ctx.presets.get(presetId);
   if (!preset) {
@@ -139,11 +154,16 @@ function applyPreset(
   if (!values) return; // the preset simply has nothing for this fixture
   const cell = parseAttributeKey(key).cell;
   const target: ValueSink =
-    cell === undefined
+    cell === undefined && !except
       ? sink
       : {
           set: (slot, v) => {
-            if (ctx.index.cellOf(slot) === cell) sink.set(slot, v);
+            if (cell !== undefined && ctx.index.cellOf(slot) !== cell) return;
+            const attribute = ctx.slots[slot]?.attribute;
+            if (except && attribute && except.includes(attributeFamily(attributeName(attribute)))) {
+              return;
+            }
+            sink.set(slot, v);
           },
         };
   applyValues(target, fixtureId, values, ctx, { ...st, chain: [...st.chain, presetId] });
@@ -161,7 +181,7 @@ function applyValues(
   // which beats a preset, independent of key order.
   for (const key in values) {
     const v = values[key];
-    if (v?.kind === 'preset') applyPreset(sink, fixtureId, key, v.presetId, ctx, st);
+    if (v?.kind === 'preset') applyPreset(sink, fixtureId, key, v, ctx, st);
   }
   const model = ctx.index.colorModel(fixtureId);
   for (const key in values) {
@@ -220,6 +240,7 @@ export function resolveFixtureInto(
  * - `preset`: expands the preset (`byFixture[fixtureId]`, else `byProfile[profileId]`),
  *   applying everything it holds (its category only organizes it) and nesting
  *   up to {@link MAX_PRESET_DEPTH}. Missing presets and cycles are skipped with a diagnostic.
+ *   Families in `except` are left out (the fixture was unlinked for them).
  *   A `.N` suffix on the key restricts the preset's effect to cell N.
  *
  * Precedence within one call: presets < color < explicit raw/capability values.

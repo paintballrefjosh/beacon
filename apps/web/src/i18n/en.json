@@ -1503,7 +1503,7 @@
     "inCue": "In cue",
     "releaseSection": "Remove {{section}} from the cue",
     "releaseAttribute": "Remove {{attribute}} from the cue",
-    "effectsNote": "Effects are edited in the Effects panel; they are not changed by editing a cue here.",
+    "effectsNote": "This cue's effects are edited in the Effects panel.",
     "values": "Values in the target",
     "valuesCue": "Values this cue holds",
     "valuesLive": "Values set in Live",
@@ -2629,6 +2629,10 @@
         }
       },
       "sectionTitle": "General settings",
+      "presetUnlink": "Changing a value that comes from a preset",
+      "presetUnlinkHint": "The light keeps its look, but later changes to the preset no longer reach what was unlinked. Starts at the cue you edit; earlier cues stay linked.",
+      "presetUnlinkType": "Unlinks only that kind of value (color, position...)",
+      "presetUnlinkAll": "Unlinks the whole preset",
       "backFromFirst": "Back on the first cue",
       "backFromFirstHint": "What Back does on cue 1. Stay: nothing happens, or the last cue if the cuelist wraps. Each cuelist can use its own choice instead."
     },
@@ -2968,6 +2972,18 @@
     "actions": "Effect actions",
     "apply": "Apply to selection",
     "update": "Update effect",
+    "updateInCue": "Update in cue {{number}}",
+    "updateInCueHint": "Changes this effect from cue {{number}} on. Earlier cues keep it as it was.",
+    "addToCue": "Add to cue {{number}}",
+    "addToCueHint": "Store this effect in cue {{number}} for the selected fixtures",
+    "updateSelected_one": "Update the selected light only",
+    "updateSelected_other": "Update the {{count}} selected lights only",
+    "updateSelectedHint": "The other lights keep the effect as it was",
+    "removeSelected_one": "Remove from the selected light",
+    "removeSelected_other": "Remove from the {{count}} selected lights",
+    "removeInCueHint": "Stops this effect from this cue on. Earlier cues keep it.",
+    "updatedInCue": "Updated {{name}} in cue {{number}}",
+    "addedToCue": "Added {{name}} to cue {{number}}",
     "applyHint": "Start this effect on the selected fixtures in Live",
     "applyNeedsSelection": "Select fixtures first",
     "saveNeedsSelection": "Select fixtures first, or load a running effect",
@@ -2992,6 +3008,7 @@
       "clear": "Stop all",
       "edit": "Edit effect {{name}}",
       "editShort": "Edit",
+      "editLiveOnly": "Your edits go to the selected cue. Go back to Live to edit this effect.",
       "stop": "Stop effect {{name}}",
       "stopShort": "Stop"
     },
@@ -4338,6 +4355,20 @@
     "importAndOpen": "Import and open",
     "importing": "Importing…",
     "done": "Imported {{name}}"
+  },
+  "presetLink": {
+    "unlinked_one": "{{what}} unlinked from {{name}} on 1 light.",
+    "unlinked_other": "{{what}} unlinked from {{name}} on {{count}} lights.",
+    "linkedHint": "Follows this preset. Changing a value here unlinks it from the preset.",
+    "except": "(not {{what}})",
+    "family": {
+      "Intensity": "Intensity",
+      "Color": "Color",
+      "Position": "Position",
+      "Beam": "Beam",
+      "Other": "Other values",
+      "Effects": "Effects"
+    }
   },
   "importParts": {
     "title": "Import parts of a show",

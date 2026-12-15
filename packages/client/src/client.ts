@@ -35,6 +35,7 @@ import {
   showLockStateSchema,
   uiSettingsSchema,
   showPartsSchema,
+  presetUnlinkModeSchema,
   tlsStatusSchema,
   showSchema,
   snapshotSchema,
@@ -124,6 +125,7 @@ export const settingsSchema = z.looseObject({
   'venue.createHouseLook': z.boolean(),
   'playback.backTimeSec': z.number().nullable(),
   'playback.backFromFirst': z.enum(['stay', 'release', 'last']),
+  'presets.unlink': presetUnlinkModeSchema.default('type'),
   'playback.snapAt': z.union([z.literal(0), z.literal(0.5)]),
   'playback.restoreHouseReleaseSec': z.number(),
   'playback.confirmReleaseAll': z.boolean(),
@@ -169,6 +171,7 @@ export type SettingsPatch = Partial<
     | 'venue.createHouseLook'
     | 'playback.backTimeSec'
     | 'playback.backFromFirst'
+    | 'presets.unlink'
     | 'playback.snapAt'
     | 'playback.restoreHouseReleaseSec'
     | 'playback.confirmReleaseAll'

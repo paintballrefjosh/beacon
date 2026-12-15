@@ -7,8 +7,10 @@ import type {
 } from '../schemas/index.js';
 import type { Diagnostic } from './diagnostics.js';
 import { compileEffectWith, expandPresetEffects } from './fx-compile.js';
+import { refGives, startedPresets, withoutCovered, yieldToPreset } from './preset-link.js';
+import type { PresetSource } from './preset-link.js';
 import type { ProgramEffect } from './types.js';
-import { resolveFixtureInto } from './values.js';
+import { presetSourceOf, resolveFixtureInto } from './values.js';
 import type { ProgramContext } from './values.js';
 
 /**
@@ -94,6 +96,11 @@ export interface ResolveCuelistOptions {
   upTo?: number;
   /** Compute `released`/`held` (default true). The compiler turns this off. */
   unrecorded?: boolean;
+  /**
+   * The show's presets. With them, a preset applied in a tracking cue wins over values of its
+   * attributes changed in earlier cues; playback always has them.
+   */
+  presets?: PresetSource | undefined;
 }
 
 const RECORDED: LookSource = { kind: 'recorded' };
@@ -169,13 +176,21 @@ export function resolveCuelist(
       if (!own) continue;
       let entries: FixtureLook | undefined;
       for (const k in own) {
-        entries ??= { ...(state.get(f)?.entries ?? {}) };
+        entries ??= trackedEntries(state.get(f)?.entries, own, f, options.presets);
         entries[k] = { value: own[k] as AttributeValue, source: RECORDED };
       }
       if (entries) state.set(f, { entries, hasRecorded: true });
     }
 
-    if (cue.mode !== 'blocked') for (const id of cue.stopEffects ?? []) fxState.delete(id);
+    if (cue.mode !== 'blocked') {
+      for (const id of cue.stopEffects ?? []) fxState.delete(id);
+      yieldEntries(
+        fxState,
+        cueValues,
+        (e) => e.effect,
+        (e, effect) => ({ ...e, effect }),
+      );
+    }
     for (const fx of cue.effects ?? []) fxState.set(fx.id, { effect: fx, source: RECORDED });
 
     const look: CueLook = {};
@@ -216,7 +231,10 @@ export function resolveCuelist(
  * unchanged and tracking cues copy only the fixtures they touch, so this is the cheap path the
  * compiler uses. Results share objects with the input and with each other: read-only.
  */
-export function resolveCuelistValues(cuelist: ResolvableCuelist): FixtureValuesLike[] {
+export function resolveCuelistValues(
+  cuelist: ResolvableCuelist,
+  presets?: PresetSource,
+): FixtureValuesLike[] {
   const out: FixtureValuesLike[] = [];
   let state: Record<string, AttributeValues> = {};
   for (const cue of cuelist.cues) {
@@ -233,7 +251,11 @@ export function resolveCuelistValues(cuelist: ResolvableCuelist): FixtureValuesL
         const values = own[f];
         if (!hasKeys(values)) continue;
         const previous = state[f];
-        state[f] = previous ? { ...previous, ...values } : (values as AttributeValues);
+        if (!previous || !values) state[f] = values as AttributeValues;
+        else {
+          const kept = presets ? withoutCovered(previous, values, f, presets) : previous;
+          state[f] = { ...kept, ...values };
+        }
       }
     }
     out.push(state);
@@ -254,11 +276,51 @@ export function resolveCuelistEffects(cuelist: ResolvableCuelist): EffectInstanc
     else {
       state = new Map(state);
       for (const id of cue.stopEffects ?? []) state.delete(id);
+      const own = cue.values as Record<string, AttributeValues | undefined>;
+      yieldEntries(
+        state,
+        own,
+        (fx) => fx,
+        (_, fx) => fx,
+      );
     }
     for (const fx of cue.effects ?? []) state.set(fx.id, fx);
     out.push([...state.values()]);
   }
   return out;
+}
+
+/** The entries a cue tracks for a fixture, without the ones its own presets replace. */
+function trackedEntries(
+  tracked: FixtureLook | undefined,
+  own: AttributeValues,
+  fixtureId: string,
+  presets: PresetSource | undefined,
+): FixtureLook {
+  if (!tracked || !presets) return { ...tracked };
+  const kept = withoutCovered(lookToValues(tracked), own, fixtureId, presets);
+  const out: FixtureLook = {};
+  for (const key in kept) out[key] = tracked[key] as LookEntry;
+  return out;
+}
+
+/** Tracked copies of a preset's effects give way to the presets a cue applies itself. */
+function yieldEntries<T>(
+  state: Map<string, T>,
+  values: Readonly<Record<string, AttributeValues | undefined>>,
+  effectOf: (entry: T) => EffectInstance,
+  withEffect: (entry: T, effect: EffectInstance) => T,
+): void {
+  if (![...state.values()].some((entry) => effectOf(entry).unlinkedFrom)) return;
+  const started = startedPresets(values);
+  for (const [id, entry] of state) {
+    const effect = effectOf(entry);
+    const on = effect.unlinkedFrom && started.get(effect.unlinkedFrom);
+    if (!effect.unlinkedFrom || !on) continue;
+    const left = yieldToPreset([effect], effect.unlinkedFrom, on)[0];
+    if (!left) state.delete(id);
+    else if (left !== effect) state.set(id, withEffect(entry, left));
+  }
 }
 
 /** Fixture id → attribute values. */
@@ -341,7 +403,9 @@ export function resolveCueState(
 ): ResolvedCueState | undefined {
   const index = cuelist.cues.findIndex((c) => c.id === cueId);
   if (index < 0) return undefined;
-  const resolved = resolveCuelist(cuelist, { upTo: index }).cues[index];
+  const resolved = resolveCuelist(cuelist, { upTo: index, presets: presetSourceOf(ctx) }).cues[
+    index
+  ];
   if (!resolved) return undefined;
   const diagnostics: Diagnostic[] = [];
   const refs = new Map<string, LookSource>();
@@ -350,7 +414,7 @@ export function resolveCueState(
     const fixtureLook = resolved.look[f] as FixtureLook;
     for (const k in fixtureLook) {
       const e = fixtureLook[k] as LookEntry;
-      if (e.value.kind !== 'preset') continue;
+      if (e.value.kind !== 'preset' || !refGives(e.value, 'Effects')) continue;
       const id = e.value.presetId;
       if (!refs.has(id)) refs.set(id, e.source);
       const list = fixtures.get(id) ?? [];

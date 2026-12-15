@@ -411,6 +411,25 @@ PresetCategory {                      // stored in the show (table preset_catego
 Cues store **references** to presets. Updating a preset updates every cue that uses it, and Live,
 wherever it was applied. Recording offers "record by reference" (default) or "record as values".
 
+**Unlinking by hand edits.** Changing a value that a preset gives unlinks the changed fixtures from
+it: they keep the look, as values of their own, and later changes to the preset no longer reach what
+was unlinked. Other fixtures, the preset itself and earlier cues stay as they were; in a cuelist it
+counts **from the edited cue on**, until a cue applies a preset again.
+- The admin setting **Changing a value that comes from a preset** (`presets.unlink`, Setup > General
+  settings) says how much: `type` (default) unlinks only that kind of value (all Color when red
+  changes; position stays linked), `preset` unlinks everything the preset gives, its effects too.
+- The editor gets a short note once ("Color unlinked from Warm White on 4 lights."), never a question.
+  Commands return the same as `unlinked`. Fixture Controls shows the linked preset's name in the
+  Intensity, Color, Position and Beam headings while the selection follows one.
+- Stored as `except` on the reference (`{ kind: 'preset', presetId, except: ['Color'] }`): the kinds of
+  value it no longer gives. A tracking cue that unlinks everything an earlier cue's preset gives
+  stores a reference that gives nothing, which ends it.
+- **A preset applied in a later cue wins** over values changed by hand in an earlier cue, for
+  everything the preset gives.
+- Effects: changing an effect a preset gives copies the preset's effects into the cue (or Live), for
+  all fixtures running them there, so the pattern stays whole (§6). The copy remembers the preset
+  (`unlinkedFrom`) and gives way where that preset is applied again.
+
 **Presets per fixture type.** "Global: apply to any fixture of the same profile" in the Record
 preset dialog stores one set of values per fixture type (`byProfile`, from the first recorded
 fixture of each type) instead of per fixture. It is ticked by default when the category is Color.
@@ -805,8 +824,9 @@ selection in the Cuelists panel, the way a lighting console edits the cue you ha
   animate when the person prefers reduced motion. The **2D plan** and the **3D visualizer** mark a
   fixture that Live holds with a small **"L"** badge (the same count as the card, shown while a cue is
   the edit target), so the cause is visible where the fixture is.
-- **Not covered by the edit target:** effects (edited in the Effects panel and shown in Fixture Controls),
-  highlight and Clear (they always act on Live; Clear is in the Cuelists panel's Live tab), and cue timing, trigger and
+- **Effects follow the edit target** too: the Effects panel's Apply, Update and Remove act on the
+  selected cue or on Live, and its buttons say which (§6).
+- **Not covered by the edit target:** highlight and Clear (they always act on Live; Clear is in the Cuelists panel's Live tab), and cue timing, trigger and
   mode (the Cuelists panel). Applying a preset from the Presets pool follows the target (stored as
   a reference in the cue).
 
@@ -857,6 +877,11 @@ EffectInstance {
 - **Spatial effects** use fixture positions from the venue (e.g. a wipe across the stage left to
   right), which makes effects that suit a pixel bar or wash rig easy to build.
 - Effects live in cues (starting/stopping with the cue) and in presets (FX presets).
+- **Editing an effect in a cue** (`cue.setEffect`, `cue.removeEffect`): the Effects panel changes the
+  edit target (§5.4), so a cue's effects can be changed while it is not running. A change counts from
+  that cue on: a tracked effect is stored in the cue under the same id, a removed one is listed in its
+  `stopEffects`. It applies to every fixture the effect runs on, or, with **Update the selected lights
+  only**, splits off the selected ones and leaves the rest as they were.
 
 ---
 
@@ -1082,7 +1107,7 @@ description (used for OpenAPI, MCP and surface binding).
   `selection.prev`, `programmer.setAttribute`, `programmer.setValues` (merge a whole set of per-fixture values and effects into Live: what pasting into Live does), `programmer.applyPreset`, `programmer.highlight`,
   `programmer.clear`, `programmer.setMode` (live/blind)
 - **Recording:** `cue.record` (the caller's staged values into a cue; used by the AI assistant, which clears its workspace afterwards unless `clearProgrammer: false`), `cue.update` (`valuesPatch`, `effectsPatch` and `stopEffectsPatch` change only the values and effects they name), `cue.pasteValues` (merge per-fixture values and effects into cues in one undo step: what pasting fixture settings does), `cue.delete`, `cue.move`, `cue.setMode`,
-  `cue.setTiming`, `cue.setValues` (set or release attribute values of some fixtures inside one cue; the edit target, §5.4), `cue.paste` (several cues added and/or changed in one undo step), `preset.record`, `preset.recordFromOutput` (the current values of Live, before the masters, or of a given cue; selected or all fixtures, chosen value types; §4.6), `preset.update`, `preset.duplicate`, `presetCategory.create` / `.update` / `.reorder` / `.delete` (admin, `show.manage`), `group.record` (and `group.create`, `group.update`, `group.duplicate`, `group.delete` with nested members, `group.iconPlace`, `group.iconMove`, `group.iconRemove`, §4.4), `effect.create`, `effect.update`
+  `cue.setTiming`, `cue.setValues` (set or release attribute values of some fixtures inside one cue; the edit target, §5.4), `cue.setEffect` / `cue.removeEffect` (one effect that plays in a cue, from that cue on, for all or some of its fixtures; §6), `cue.paste` (several cues added and/or changed in one undo step), `preset.record`, `preset.recordFromOutput` (the current values of Live, before the masters, or of a given cue; selected or all fixtures, chosen value types; §4.6), `preset.update`, `preset.duplicate`, `presetCategory.create` / `.update` / `.reorder` / `.delete` (admin, `show.manage`), `group.record` (and `group.create`, `group.update`, `group.duplicate`, `group.delete` with nested members, `group.iconPlace`, `group.iconMove`, `group.iconRemove`, §4.4), `effect.create`, `effect.update`
 - **Patch:** `fixture.add`, `fixture.patch`, `fixture.unpatch`, `fixture.move`, `fixture.update`,
   `fixture.delete`
 - **RDM:** `rdm.discover`, `rdm.identify`, `rdm.setAddress`, `rdm.setPersonality`, `rdm.setLabel`

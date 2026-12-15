@@ -8,6 +8,7 @@ import { editTarget, useEditTargetState } from '../state/edit-target.js';
 import { useLiveCommand } from './live-command.js';
 import type { LiveCommand } from './live-command.js';
 import { useActiveCue } from './playback.js';
+import { usePresetSource } from './preset-links.js';
 import { useProgrammer } from './programmer.js';
 import { useCuelist, usePresets } from './program.js';
 import { useCan } from './session.js';
@@ -73,6 +74,7 @@ export function useEditTarget(): EditTarget {
   const live = useLiveCommand();
   const buffer = useProgrammer();
   const presets = usePresets();
+  const presetSource = usePresetSource();
   const cuelistId = state.kind === 'live' ? null : state.cuelistId;
   const cueId = state.kind === 'cue' ? state.cueId : null;
   const cuelist = useCuelist(cuelistId);
@@ -82,8 +84,8 @@ export function useEditTarget(): EditTarget {
   const values = useMemo<FixtureValues | undefined>(() => {
     if (state.kind === 'live') return buffer?.values;
     if (state.kind === 'many' || !cuelist.data || !cueId) return undefined;
-    return cueEditValues(cuelist.data, cueId);
-  }, [state.kind, buffer?.values, cuelist.data, cueId]);
+    return cueEditValues(cuelist.data, cueId, presetSource);
+  }, [state.kind, buffer?.values, cuelist.data, cueId, presetSource]);
 
   const presetList = presets.data;
   const playingEffects = useMemo<readonly PlayingEffect[]>(() => {
@@ -120,8 +122,8 @@ export function useEditTarget(): EditTarget {
   }
 
   // The controls send through refs so a command always sees the latest target and values.
-  const latest = useRef({ state, values, blocked, presets: presets.data });
-  latest.current = { state, values, blocked, presets: presets.data };
+  const latest = useRef({ state, values, blocked, presets: presets.data, presetSource });
+  latest.current = { state, values, blocked, presets: presets.data, presetSource };
 
   // Edits made in the same moment (a pan/tilt pad sends two commands) go out as one cue edit,
   // so one gesture is one undo step.
@@ -144,7 +146,13 @@ export function useEditTarget(): EditTarget {
       }
       if (now.state.kind !== 'cue' || now.blocked !== null) return undefined;
       const categoryOf = (id: string) => now.presets?.find((p) => p.id === id)?.category;
-      const calls = cueEditFromProgrammerCall(def.name, input, now.values, categoryOf);
+      const calls = cueEditFromProgrammerCall(
+        def.name,
+        input,
+        now.values,
+        categoryOf,
+        now.presetSource,
+      );
       if (!calls) return undefined;
       const first = queue.current.length === 0;
       for (const call of calls) queue.current.push({ cueId: now.state.cueId, call });

@@ -5,6 +5,7 @@ export * from './profile.js';
 export * from './fixture.js';
 export * from './group.js';
 export * from './effect.js';
+export * from './preset-family.js';
 export * from './preset.js';
 export * from './cuelist.js';
 export * from './external-ref.js';

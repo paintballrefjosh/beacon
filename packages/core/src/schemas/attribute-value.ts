@@ -3,6 +3,7 @@ import { attributeKeySchema } from '../attributes.js';
 import { fixtureIdSchema, fixtureProfileIdSchema, presetIdSchema } from '../ids.js';
 import { colorIntentSchema } from './color.js';
 import { normalizedSchema } from './common.js';
+import { PRESET_FAMILIES, presetFamilySchema } from './preset-family.js';
 
 export const attributeValueSchema = z.discriminatedUnion('kind', [
   /** Normalized 0..1 channel value. */
@@ -16,7 +17,12 @@ export const attributeValueSchema = z.discriminatedUnion('kind', [
   /** A color resolved per fixture by the color engine. */
   z.object({ kind: z.literal('color'), color: colorIntentSchema }),
   /** A reference to a preset, resolved at playback time. */
-  z.object({ kind: z.literal('preset'), presetId: presetIdSchema }),
+  z.object({
+    kind: z.literal('preset'),
+    presetId: presetIdSchema,
+    /** Kinds of value the reference no longer gives: they were changed here (SPEC §4.6). */
+    except: z.array(presetFamilySchema).min(1).max(PRESET_FAMILIES.length).optional(),
+  }),
 ]);
 export type AttributeValue = z.infer<typeof attributeValueSchema>;
 

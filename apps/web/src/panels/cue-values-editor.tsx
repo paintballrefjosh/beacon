@@ -1,3 +1,4 @@
+import { usePresetSource } from '../api/preset-links.js';
 import { ATTRIBUTE_CATEGORIES, cueUpdate } from '@beacon/core';
 import type {
   AttributeCategory,
@@ -93,6 +94,7 @@ export function CueValuesEditor(props: CueValuesEditorProps) {
   const review = reviewOf(cue);
   const previous = review?.status === 'pending' ? review.previous : null;
   const showingPrevious = props.showingPrevious === true && previous !== null;
+  const presetSource = usePresetSource();
   const presetById = useMemo(
     () => new Map<string, Preset>((presets.data ?? []).map((p) => [p.id, p])),
     [presets.data],
@@ -118,8 +120,8 @@ export function CueValuesEditor(props: CueValuesEditorProps) {
 
   const look = useMemo<FixtureLookRows[] | null>(() => {
     if (!shownCuelist || !cueId || !fixtures.data || !profiles.data) return null;
-    return buildCueLook(shownCuelist, cueId, fixtures.data, profiles.data);
-  }, [shownCuelist, cueId, fixtures.data, profiles.data]);
+    return buildCueLook(shownCuelist, cueId, fixtures.data, profiles.data, presetSource);
+  }, [shownCuelist, cueId, fixtures.data, profiles.data, presetSource]);
   const shownCue = shownCuelist?.cues.find((c) => c.id === cueId) ?? null;
 
   const selected = useMemo(() => new Set(selection), [selection]);

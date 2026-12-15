@@ -149,8 +149,12 @@ test('Ctrl+C and Ctrl+V move fixture settings between cues and Live, with a toas
   };
   const liveValues = async () =>
     (await admin.request('GET', '/programmer', { schema: programmerSchema })).values;
-  const colorOf = (values: Record<string, Record<string, unknown>>, id: string) =>
-    (values[id]?.['Color'] as { color?: { r: number; g: number; b: number } } | undefined)?.color;
+  /** A fixture's color, from its channel values (how edited colors are stored, SPEC §4.5). */
+  const colorOf = (values: Record<string, Record<string, unknown>>, id: string) => {
+    const level = (name: string) =>
+      (values[id]?.[name] as { value?: number } | undefined)?.value ?? -1;
+    return { r: level('ColorAdd_R'), g: level('ColorAdd_G'), b: level('ColorAdd_B') };
+  };
 
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.goto('/#/custom');

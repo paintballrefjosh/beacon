@@ -45,6 +45,7 @@ function program(): FakeProgram {
     'network.host': '127.0.0.1',
     'network.port': 8080,
     'network.https': false,
+    'presets.unlink': 'type',
     'startup.mode': 'on-open',
     'venue.createHouseLook': true,
     'playback.backTimeSec': null,

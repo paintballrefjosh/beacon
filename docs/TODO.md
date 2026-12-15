@@ -15,18 +15,6 @@ Work through these in order. Items that don't touch the same code can run in par
 
 ## Up next
 
-- [ ] **Edit a cue's effects without making the cue live** (§6, §10.2, §5.4): in the Effects panel an
-      effect that plays from a cue (or a preset) opens as a copy, so changing its rate, size or
-      shape does nothing to the cue; only Live's own effects have Update and Remove. Working on a
-      cue's effects must be possible while it is not live, as Preview/blind is for the rest of a
-      cue, and this is much of why the 3D view exists: the user sees the real room and lighting for
-      a cue that is not on. Needs: Update and Remove on a cue's effects when the edit target is that
-      cue; the preview (2D plan and 3D view) showing the edited effect at once; and a decision on
-      shared effects. One effect often runs in several following cues and on more fixtures than the
-      ones selected (a converted Vista "Intensity" effect covers 10 fixtures over cues 6-9), so an
-      edit must be able to apply to all of them or split off just the selected fixtures (and, for a
-      tracked effect, from this cue on). Found converting the Vista show: rate edits on fixtures
-      146 and 148-150 in the Sarajevo cuelist did nothing.
 - [ ] **Import from Vista in the GUI** (File > Import): bring a Vista `.v3s` show, with its patch
       export, into Beacon without running a script. Today this is a command-line one-off
       (`scripts/vista-convert`, branch `feat/vista-converter`): it needs the show file, a patch
@@ -39,6 +27,15 @@ Work through these in order. Items that don't touch the same code can run in par
 
 ## Done, not released yet
 
+- [x] **Changing a preset's value by hand unlinks it** (§4.6): the lights keep their look, and later
+      changes to the preset no longer reach them, from that cue on. A short note says so. An admin
+      setting chooses: only that kind of value (default), or the whole preset. Fixture Controls
+      shows which preset a value follows. A preset applied in a later cue now wins over values
+      changed by hand in an earlier one, and deleting a preset with "Unlink first" keeps the look.
+- [x] **Edit a cue's effects without making the cue live** (§6, §10.2, §5.4): with a cue selected, the
+      Effects panel adds, updates and removes effects in that cue, from that cue on, for all the
+      lights an effect runs on or only the selected ones. An effect from a preset becomes the cue's
+      own.
 - [x] **HTTPS, optional** (§9.1, Settings > General > Server): protects PINs on the network and lets
       phones keep their screen on. On the same port; this computer itself can keep using http.
       Beacon makes its own certificate, so devices warn until it is installed on them (download in

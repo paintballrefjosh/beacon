@@ -6,6 +6,7 @@ import { useEditTarget } from '../api/edit-target.js';
 import { useProgramHistory } from '../api/history.js';
 import { useLiveCommand } from '../api/live-command.js';
 import { useLiveRelease } from '../api/live-holds.js';
+import { PresetLinksContext, presetLinksOf, usePresetSource } from '../api/preset-links.js';
 import { useProgrammer } from '../api/programmer.js';
 import { profileMap, useFixtures, useProfiles } from '../api/rig-queries.js';
 import { useCan } from '../api/session.js';
@@ -85,6 +86,11 @@ function ProgrammerPanel() {
   const valueCount = useMemo(
     () => Object.values(programmerValues ?? {}).reduce((n, own) => n + Object.keys(own).length, 0),
     [programmerValues],
+  );
+  const presetSource = usePresetSource();
+  const links = useMemo(
+    () => presetLinksOf(selection, values, presetSource),
+    [selection, values, presetSource],
   );
   const effects = useMemo(() => buffer?.effects ?? [], [buffer?.effects]);
   /** Anything the programmer holds that a clear would act on. */
@@ -204,40 +210,42 @@ function ProgrammerPanel() {
         </span>
       </div>
 
-      <div
-        className={`${styles.body} ${idle ? styles.idle : ''}`}
-        inert={idle}
-        data-idle={idle ? 'true' : undefined}
-      >
-        {nothingToControl ? (
-          <div className={panel.empty}>{t('programmer.nothingToControl')}</div>
-        ) : null}
-        {layout.intensity ? <IntensitySection {...sectionProps} /> : null}
-        {layout.color ? <ColorSection {...sectionProps} /> : null}
-        {layout.position ? <PositionSection {...sectionProps} /> : null}
-        {layout.beam.length > 0 ? (
-          <SectionFrame
-            title={t('programmer.beam')}
-            active={layout.beam.some((c) => valuesHeld(values, c.fixtureIds, c.attribute))}
-            testId="beam"
-          >
-            <AttributeRows {...sectionProps} controls={layout.beam} />
-          </SectionFrame>
-        ) : null}
-        {layout.control.length > 0 ? (
-          <details className={styles.controlDetails}>
-            <summary>{t('programmer.control')}</summary>
-            <AttributeRows {...sectionProps} controls={layout.control} />
-          </details>
-        ) : null}
-        {editingCue ? (
-          <p className={panel.muted} data-testid="edit-target-effects-note">
-            {t('editTarget.effectsNote')}
-          </p>
-        ) : (
-          <EffectsSection effects={effects} canEdit={canEdit} />
-        )}
-      </div>
+      <PresetLinksContext value={links}>
+        <div
+          className={`${styles.body} ${idle ? styles.idle : ''}`}
+          inert={idle}
+          data-idle={idle ? 'true' : undefined}
+        >
+          {nothingToControl ? (
+            <div className={panel.empty}>{t('programmer.nothingToControl')}</div>
+          ) : null}
+          {layout.intensity ? <IntensitySection {...sectionProps} /> : null}
+          {layout.color ? <ColorSection {...sectionProps} /> : null}
+          {layout.position ? <PositionSection {...sectionProps} /> : null}
+          {layout.beam.length > 0 ? (
+            <SectionFrame
+              title={t('programmer.beam')}
+              active={layout.beam.some((c) => valuesHeld(values, c.fixtureIds, c.attribute))}
+              testId="beam"
+            >
+              <AttributeRows {...sectionProps} controls={layout.beam} />
+            </SectionFrame>
+          ) : null}
+          {layout.control.length > 0 ? (
+            <details className={styles.controlDetails}>
+              <summary>{t('programmer.control')}</summary>
+              <AttributeRows {...sectionProps} controls={layout.control} />
+            </details>
+          ) : null}
+          {editingCue ? (
+            <p className={panel.muted} data-testid="edit-target-effects-note">
+              {t('editTarget.effectsNote')}
+            </p>
+          ) : (
+            <EffectsSection effects={effects} canEdit={canEdit} />
+          )}
+        </div>
+      </PresetLinksContext>
 
       <p className={styles.shortcuts}>{t('programmer.nudgeHint')}</p>
       <p className={styles.shortcuts}>{t('shortcuts.help')}</p>

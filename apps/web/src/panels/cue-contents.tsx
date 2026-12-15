@@ -50,6 +50,11 @@ export function ValueChip(props: { row: LookRow; presets: ReadonlyMap<string, Pr
         })}
       >
         {t('cueEditor.presetChip', { number: preset.number, name: preset.name })}
+        {value.except
+          ? ` ${t('presetLink.except', {
+              what: value.except.map((family) => t(`presetLink.family.${family}`)).join(', '),
+            })}`
+          : ''}
       </span>
     ) : (
       <span className={`${styles.presetChip} ${styles.missing}`}>
