@@ -1,0 +1,235 @@
+// Turns what vista-cues.mjs read into Beacon presets, cues and effects. Pure: fixtures are
+// addressed by number and presets by their Vista id until convert.mjs knows Beacon's ids.
+import { createHash } from 'node:crypto';
+
+const clamp = (v) => Math.min(1, Math.max(0, v));
+const round = (v) => Math.round(v * 1e6) / 1e6;
+
+const RGB = {
+  '0005': ['ColorAdd_R', 'ColorSub_C'],
+  '0006': ['ColorAdd_G', 'ColorSub_M'],
+  '0007': ['ColorAdd_B', 'ColorSub_Y'],
+};
+/** Vista's codes for the emitters beyond RGB, in the order the fixture's channels have them. */
+const EXTRA = ['0023', '0024', '0025'];
+
+/**
+ * The Beacon attribute and 0..1 value for one Vista value on a fixture mode, or null when the
+ * code is one this converter does not understand (or the mode has no such channel).
+ */
+export function mapValue({ code, instance, value }, mode) {
+  const has = new Set(mode.channels.map((c) => c.attribute));
+  const out = (attribute, v) => (has.has(attribute) ? { attribute, value: round(clamp(v)) } : null);
+  if (code === '0000') {
+    // A fixture with colour channels but no dimmer gets Beacon's virtual dimmer.
+    const virtual = !has.has('Dimmer') && [...has].some((a) => a.startsWith('ColorAdd_'));
+    return virtual
+      ? { attribute: 'Dimmer', value: round(clamp(value / 100)) }
+      : out('Dimmer', value / 100);
+  }
+  if (RGB[code]) {
+    const [add, sub] = RGB[code];
+    return out(add, value / 100) ?? out(sub, 1 - value / 100);
+  }
+  if (EXTRA.includes(code)) {
+    const extras = mode.channels
+      .map((c) => c.attribute)
+      .filter((a) => a.startsWith('ColorAdd_') && !/_[RGB]$/.test(a));
+    const attribute = extras[EXTRA.indexOf(code)];
+    return attribute ? out(attribute, value / 100) : null;
+  }
+  // Pan and tilt run from -100 to +100 over the fixture's whole travel.
+  if (code === '0003') return out('Pan', value / 200 + 0.5);
+  if (code === '0004') return out('Tilt', value / 200 + 0.5);
+  if (code === '002d') return out(instance === 0 ? 'Haze1' : 'Fan1', value / 100);
+  return null;
+}
+
+function uuid(text) {
+  const h = createHash('sha1').update(text).digest('hex');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
+}
+
+const WAVEFORMS = { Sine: 'sine', Square: 'square', Ramp: 'triangle' };
+
+/** Where a wave sits against the cue's level, as a multiple of its size. */
+const SWING = { above: 0.5, around: 0, below: -0.5 };
+
+/**
+ * A Beacon effect (targets as fixture numbers), or a reason it could not be made. How Vista
+ * places a wave against the cue's level is not known from the file, so `swing` chooses it.
+ */
+export function mapEffect(effect, patched, swing = 'above') {
+  if (!(swing in SWING)) throw new Error(`effectSwing must be one of ${Object.keys(SWING)}`);
+  if (effect.kind === 'unknown') return { skipped: 'no fixtures or settings found' };
+  if (effect.kind === 'ColourEffect') return { skipped: 'colour effects are not converted' };
+  // Beacon starts the fixtures with a larger phase first, so the play order is reversed.
+  const fixtures = effect.playOrder.filter((n) => patched.has(n)).reverse();
+  if (fixtures.length === 0) return { skipped: 'none of its fixtures are patched' };
+
+  const base = {
+    name: effect.name ?? 'Vista effect',
+    targets: { fixtureIds: fixtures },
+    kind: 'waveform',
+    attributes: ['Dimmer'],
+    rate: { mode: 'hz', hz: round((effect.bpm * effect.rate) / 60) },
+    grouping: { blocks: 1, wings: 1, direction: 'forward' },
+  };
+  const spreadDeg = round(clamp(effect.stagger) * 360);
+  const degrees = (cycles) => round((((cycles % 1) + 1) % 1) * 360);
+
+  if (effect.kind === 'WaveEffect') {
+    const saw = effect.backward ? 'sawDown' : 'sawUp';
+    const waveform = effect.waveform === 'Sawtooth' ? saw : WAVEFORMS[effect.waveform];
+    if (!waveform) return { skipped: 'unknown wave shape' };
+    const size = round(clamp(effect.size * effect.masterSize));
+    return {
+      effects: [
+        {
+          ...base,
+          waveform,
+          size,
+          offset: round(size * SWING[swing]),
+          mode: 'relative',
+          phase: { start: degrees(effect.offset), spreadDeg },
+        },
+      ],
+    };
+  }
+
+  // A swing between two held levels is a square wave between them. Each step names the fixtures
+  // it holds a level for (nothing there means off), and only those fixtures run the effect, even
+  // when the effect's own fixture lists name more of them. Fixtures with different levels need
+  // their own wave.
+  const [a, b] = effect.steps;
+  const sane = (s) => s.beats > 0 && s.beats <= 64 && s.levels !== null;
+  if (effect.steps.length !== 2 || !sane(a) || !sane(b)) {
+    return { skipped: 'only two-step swings are converted' };
+  }
+  const groups = new Map(); // "levelA levelB" -> its fixtures, in play order
+  for (const n of fixtures) {
+    if (!a.levels.has(n) && !b.levels.has(n)) continue;
+    const key = `${round(a.levels.get(n) ?? 0)} ${round(b.levels.get(n) ?? 0)}`;
+    groups.set(key, [...(groups.get(key) ?? []), n]);
+  }
+  if (groups.size === 0) return { skipped: 'no fixture has a level in its steps' };
+  const made = [];
+  for (const [key, members] of groups) {
+    const [levelA, levelB] = key.split(' ').map(Number);
+    if (levelA < 0 || levelA > 100 || levelB < 0 || levelB > 100) {
+      return { skipped: 'step level out of range' };
+    }
+    const high = levelA >= levelB ? a : b;
+    const highLevel = Math.max(levelA, levelB);
+    const lowLevel = Math.min(levelA, levelB);
+    const duty = round(high.beats / (a.beats + b.beats));
+    made.push({
+      ...base,
+      targets: { fixtureIds: members },
+      waveform: 'square',
+      duty,
+      size: round(clamp(((highLevel - lowLevel) / 100) * effect.size * effect.masterSize)),
+      offset: round(lowLevel / 100),
+      mode: 'absolute',
+      phase: { start: high === a ? 0 : degrees(duty), spreadDeg },
+    });
+  }
+  return { effects: made };
+}
+
+function category(attributes) {
+  if (attributes.every((a) => a.startsWith('Color'))) return 'Color';
+  if (attributes.every((a) => a === 'Pan' || a === 'Tilt')) return 'Position';
+  return 'All';
+}
+
+function mostCommon(values) {
+  const counts = new Map();
+  for (const v of values) counts.set(v, (counts.get(v) ?? 0) + 1);
+  return [...counts].sort((a, b) => b[1] - a[1])[0][0];
+}
+
+/**
+ * @param cuelists what readCuelists returned, already narrowed to the ones wanted
+ * @param modes fixture number to its Beacon fixture mode (patched fixtures only)
+ */
+export function buildProgram({ cuelists, presetNames, modes, cueNumbers = {}, effectSwing }) {
+  const skippedValues = new Map();
+  const skippedEffects = new Map();
+  const seen = new Map(); // preset id -> "fixture attribute" -> values
+  const count = (map, key) => map.set(key, (map.get(key) ?? 0) + 1);
+
+  const mapped = cuelists.map((list) => ({
+    name: list.name,
+    cues: list.cues.map((cue) => {
+      const values = new Map(); // "fixture attribute" -> value
+      for (const raw of cue.values) {
+        const mode = modes.get(raw.fixture);
+        if (!mode) continue;
+        const result = mapValue(raw, mode);
+        if (!result) {
+          count(skippedValues, raw.code);
+          continue;
+        }
+        const key = `${raw.fixture} ${result.attribute}`;
+        values.set(key, { value: result.value, preset: raw.preset });
+        if (!raw.preset) continue;
+        if (!seen.has(raw.preset)) seen.set(raw.preset, new Map());
+        const preset = seen.get(raw.preset);
+        if (!preset.has(key)) preset.set(key, []);
+        preset.get(key).push(result.value);
+      }
+      return { cue, values };
+    }),
+  }));
+
+  let unnamed = 0;
+  const presets = [...seen].map(([id, entries]) => {
+    const values = new Map([...entries].map(([key, all]) => [key, mostCommon(all)]));
+    return {
+      id,
+      name: presetNames.get(id) ?? `Vista preset ${++unnamed}`,
+      category: category([...values.keys()].map((key) => key.split(' ')[1])),
+      values,
+    };
+  });
+  const byId = new Map(presets.map((p) => [p.id, p]));
+
+  const lists = mapped.map((list) => ({
+    name: list.name || 'Unnamed cuelist',
+    cues: list.cues.map(({ cue, values }, index) => {
+      const effects = [];
+      const used = new Map();
+      for (const source of cue.effects) {
+        const result = mapEffect(source, modes, effectSwing);
+        if (!result.effects) {
+          count(skippedEffects, `${list.name}: ${source.name} (${result.skipped})`);
+          continue;
+        }
+        for (const effect of result.effects) {
+          // The same effect in the next cue keeps its id.
+          const text = JSON.stringify(effect);
+          const copy = used.get(text) ?? 0;
+          used.set(text, copy + 1);
+          effects.push({ id: uuid(`${list.name} ${copy} ${text}`), ...effect });
+        }
+      }
+      return {
+        number: String(cueNumbers[list.name]?.[index] ?? index + 1),
+        name: cue.name,
+        fadeSec: cue.fadeSec,
+        // The first cue has nothing to follow.
+        followSec: index === 0 ? null : cue.followSec,
+        values: [...values].map(([key, { value, preset }]) => {
+          const [fixture, attribute] = key.split(' ');
+          // Link to the preset only where it holds exactly this value.
+          const linked = preset && byId.get(preset).values.get(key) === value;
+          return { fixture: Number(fixture), attribute, value, preset: linked ? preset : null };
+        }),
+        effects,
+      };
+    }),
+  }));
+
+  return { presets, cuelists: lists, skippedValues, skippedEffects };
+}
