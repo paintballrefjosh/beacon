@@ -208,6 +208,7 @@ function createCueIn(s: ProgramSession, list: CuelistRecord, raw: CreateCueInput
     trigger: input.trigger,
     ...(input.link ? { link: input.link } : {}),
     markEnabled: input.markEnabled,
+    ...(input.restartEffects ? { restartEffects: true } : {}),
     ...(input.externalRef ? { externalRef: input.externalRef } : {}),
   });
   return s.putCue(cue, null);
@@ -263,6 +264,8 @@ function updateCueIn(s: ProgramSession, input: z.output<typeof cueUpdate.input>)
     draft['link'] = input.link;
   }
   if (input.markEnabled !== undefined) draft['markEnabled'] = input.markEnabled;
+  if (input.restartEffects === true) draft['restartEffects'] = true;
+  else if (input.restartEffects === false) delete draft['restartEffects'];
   if (input.externalRef === null) delete draft['externalRef'];
   else if (input.externalRef !== undefined) draft['externalRef'] = input.externalRef;
 
@@ -496,6 +499,7 @@ export function registerCueHandlers(registry: CommandRegistry<ServerContext>): v
       backFromFirst: input.backFromFirst,
       masterLevel: input.masterLevel,
       autoPlay: input.autoPlay,
+      effectSync: input.effectSync,
     });
     s.atomic(() => s.showWriter.put('cuelists', list, null));
     ctx.recorder.summary = `Created ${cuelistLabel(list)}`;

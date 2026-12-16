@@ -1450,9 +1450,15 @@
       "master": "Master level (%)",
       "wrap": "Wrap: after the last cue, GO returns to the first",
       "autoPlay": "Auto play when a show opens",
+      "effectSync": "Effects count from",
       "backFromFirst": "Back on the first cue"
     },
     "autoPlayHint": "Runs GO on this cuelist by itself each time the show has opened (when Beacon starts, or when this show is opened).",
+    "effectSyncHint": "Cuelist start: every effect counts from the GO that starts the cuelist, so they stay together. Shared beat: effects that follow the tempo stay on the global beat, and others start when first run.",
+    "effectSyncOption": {
+      "cuelist": "Cuelist start",
+      "tempo": "Shared beat"
+    },
     "nameRequired": "A name is required.",
     "numberHint": "Leave empty to use the next free number.",
     "numberInvalid": "Use a whole number from 1 to 999999.",
@@ -1733,6 +1739,8 @@
       "effects": "Effects"
     },
     "mark": "Mark (move in black)",
+    "restartEffects": "Restart effects",
+    "restartEffectsHint": "Firing this cue starts its effects from their beginning, also the ones already running.",
     "externalRef": "Made from Planning Center plan {{plan}}, item {{item}}.",
     "fade": "Fade time (seconds)",
     "curve": "Fade curve",
@@ -2731,6 +2739,7 @@
       "trigger": "Trigger",
       "link": "Link",
       "mark": "Mark",
+      "restart": "Restart effects",
       "effects": "Effects"
     },
     "on": "On",
@@ -2895,15 +2904,15 @@
     "rate": {
       "title": "Rate",
       "mode": "Rate mode",
-      "tempo": "Locked to BPM",
-      "hz": "Free (Hz)",
+      "tempo": "Follow tempo",
+      "bpm": "Own BPM",
       "multiplier": "Cycles per beat",
       "multiplierOption": "Rate {{value}} of the beat",
       "custom": "Cycles per beat (custom)",
       "cyclesPerBeat": "cycles per beat",
-      "hzValue": "Cycles per second",
-      "hzUnit": "Hz",
-      "tempoHint": "Stays on the beat of the global tempo, set with TAP or the BPM field in Playback."
+      "bpmValue": "Beats per minute (one cycle per beat)",
+      "bpmUnit": "BPM",
+      "tempoHint": "Runs at the speed of the global tempo, set with TAP or the BPM field in Playback. Where it starts is set by the cuelist (Effects count from)."
     },
     "level": {
       "title": "Level",

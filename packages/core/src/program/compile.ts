@@ -258,6 +258,7 @@ export function compileProgram(input: CompileInput): CompileResult {
         trigger,
         link,
         markEnabled: cue.markEnabled,
+        restartEffects: cue.restartEffects ?? false,
         effects,
       };
     });
@@ -285,6 +286,7 @@ export function compileProgram(input: CompileInput): CompileResult {
         cuelist.backFromFirst === 'default' ? input.settings.backFromFirst : cuelist.backFromFirst,
       masterLevel: cuelist.masterLevel,
       autoPlay: cuelist.autoPlay,
+      effectSync: cuelist.effectSync,
       cues: programCues,
     };
   });

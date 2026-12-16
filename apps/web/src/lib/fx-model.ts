@@ -286,10 +286,10 @@ export function formatMultiplier(multiplier: number): string {
   return `${fraction ?? String(Math.round(multiplier * 1000) / 1000)}×`;
 }
 
-/** Hz and multipliers as short text ("½× beat", "2 Hz"). `beat` is the translated word. */
+/** A rate as short text ("½× beat", "120 BPM"). `beat` is the translated word. */
 export function formatRate(rate: EffectRate, beat: string): string {
   return rate.mode === 'hz'
-    ? `${Math.round(rate.hz * 100) / 100} Hz`
+    ? `${Math.round(rate.hz * 6000) / 100} BPM`
     : `${formatMultiplier(rate.multiplier)} ${beat}`;
 }
 

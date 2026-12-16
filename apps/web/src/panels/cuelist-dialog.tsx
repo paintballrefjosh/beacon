@@ -24,6 +24,7 @@ interface FormState {
   releaseTime: string;
   wrap: boolean;
   autoPlay: boolean;
+  effectSync: 'cuelist' | 'tempo';
   backFromFirst: BackFromFirstChoice;
   master: string;
 }
@@ -37,6 +38,7 @@ const NEW_FORM: FormState = {
   releaseTime: '2',
   wrap: false,
   autoPlay: false,
+  effectSync: 'cuelist',
   backFromFirst: 'default',
   master: '100',
 };
@@ -52,6 +54,7 @@ function formFor(cuelist: CuelistListItem | null): FormState {
     releaseTime: formatSeconds(cuelist.releaseTimeSec),
     wrap: cuelist.wrap,
     autoPlay: cuelist.autoPlay,
+    effectSync: cuelist.effectSync,
     backFromFirst: cuelist.backFromFirst,
     master: String(Math.round(cuelist.masterLevel * 1000) / 10),
   };
@@ -108,6 +111,7 @@ export function CuelistDialog(props: {
         releaseTimeSec: release,
         wrap: form.wrap,
         autoPlay: form.autoPlay,
+        effectSync: form.effectSync,
         backFromFirst: form.backFromFirst,
         masterLevel: Math.round(master * 10) / 1000,
       };
@@ -254,6 +258,16 @@ export function CuelistDialog(props: {
           </label>
           <div className={controls.hint}>{t('cuelists.autoPlayHint')}</div>
         </div>
+        <Field label={t('cuelists.field.effectSync')} hint={t('cuelists.effectSyncHint')}>
+          <select
+            className={controls.select}
+            value={form.effectSync}
+            onChange={(event) => set('effectSync', event.target.value as FormState['effectSync'])}
+          >
+            <option value="cuelist">{t('cuelists.effectSyncOption.cuelist')}</option>
+            <option value="tempo">{t('cuelists.effectSyncOption.tempo')}</option>
+          </select>
+        </Field>
         {error ? (
           <div className={controls.errorBanner} role="alert">
             {error}

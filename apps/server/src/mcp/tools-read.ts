@@ -427,6 +427,9 @@ const getCuelist = defineTool({
         ),
       master: z.number(),
       autoPlay: z.boolean().describe('Runs GO by itself each time a show has opened.'),
+      effectSync: z
+        .enum(['cuelist', 'tempo'])
+        .describe('Where effects count from: the cuelist start, or the shared tempo beat.'),
     }),
     activeCue: z.string().nullable(),
     cues: z.array(cueOut),
@@ -461,6 +464,7 @@ const getCuelist = defineTool({
           backFromFirst: list.backFromFirst,
           master: list.masterLevel,
           autoPlay: list.autoPlay,
+          effectSync: list.effectSync,
         },
         activeCue: active?.number ?? null,
         cues: cues.map(cueData),

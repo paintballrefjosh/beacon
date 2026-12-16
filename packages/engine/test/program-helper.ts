@@ -85,6 +85,7 @@ export function cuelist(
     backFromFirst: 'stay',
     masterLevel: 1,
     autoPlay: false,
+    effectSync: 'tempo',
     cues,
     ...options,
   };

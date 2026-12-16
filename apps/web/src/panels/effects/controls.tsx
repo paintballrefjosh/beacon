@@ -108,7 +108,10 @@ export function RangeNumber(props: {
   );
 }
 
-/** Tempo-locked (a multiplier of the beat) or free-running (Hz). */
+/** BPM shown for a rate in cycles per second, and back. */
+const toBpm = (hz: number): number => Math.round(hz * 60_000) / 1000;
+
+/** Following the global tempo (a multiplier of the beat) or the effect's own BPM. */
 export function RateControl(props: {
   rate: EffectRate;
   onChange: (rate: EffectRate) => void;
@@ -131,9 +134,9 @@ export function RateControl(props: {
           type="button"
           className={styles.segment}
           aria-pressed={rate.mode === 'hz'}
-          onClick={() => props.onChange({ mode: 'hz', hz: 1 })}
+          onClick={() => props.onChange({ mode: 'hz', hz: 2 })}
         >
-          {t('fx.rate.hz')}
+          {t('fx.rate.bpm')}
         </button>
       </div>
       {rate.mode === 'tempo' ? (
@@ -168,15 +171,15 @@ export function RateControl(props: {
       ) : (
         <div className={styles.inline}>
           <NumberField
-            aria-label={t('fx.rate.hzValue')}
+            aria-label={t('fx.rate.bpmValue')}
             className={styles.numberInput}
-            value={rate.hz}
-            min={0.01}
-            max={100}
-            step={0.1}
-            onCommit={(hz) => props.onChange({ mode: 'hz', hz })}
+            value={toBpm(rate.hz)}
+            min={1}
+            max={6000}
+            step={1}
+            onCommit={(bpm) => props.onChange({ mode: 'hz', hz: bpm / 60 })}
           />
-          <span className={styles.unit}>{t('fx.rate.hzUnit')}</span>
+          <span className={styles.unit}>{t('fx.rate.bpmUnit')}</span>
         </div>
       )}
       {props.error ? (

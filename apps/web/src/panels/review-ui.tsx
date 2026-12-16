@@ -146,7 +146,8 @@ function useFieldText() {
       const name = t(`cueSheet.trigger.${kind === 'follow' || kind === 'wait' ? kind : 'go'}`);
       return wait === undefined ? name : `${name} ${wait} s`;
     }
-    if (field === 'mark') return t(raw === 'true' ? 'aiReview.on' : 'aiReview.off');
+    if (field === 'mark' || field === 'restart')
+      return t(raw === 'true' ? 'aiReview.on' : 'aiReview.off');
     if (field === 'link') return raw === '' ? t('aiReview.diff.none') : t('aiReview.linked');
     if (field === 'fade') {
       return `${raw} s`;

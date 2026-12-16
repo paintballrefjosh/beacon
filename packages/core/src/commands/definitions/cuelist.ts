@@ -7,6 +7,7 @@ import {
   backFromFirstChoiceSchema,
   cuelistWithCuesSchema,
   secondsSchema,
+  effectSyncSchema,
 } from '../../schemas/cuelist.js';
 import { cuelistTimecodeSchema } from '../../schemas/timecode.js';
 
@@ -31,6 +32,7 @@ const settingsShape = {
   backFromFirst: backFromFirstChoiceSchema,
   masterLevel: normalizedSchema,
   autoPlay: z.boolean(),
+  effectSync: effectSyncSchema,
 } as const;
 
 export const cuelistCreate = defineCommand({
@@ -41,7 +43,7 @@ export const cuelistCreate = defineCommand({
     'Create an empty cuelist in the open show. `number` defaults to the lowest unused cuelist ' +
     'number (numbers are unique per show: CONFLICT). Defaults: priority 0, HTP intensity, ' +
     'unrecorded fixtures released, 2 s release, no wrap, Back on cue 1 follows the general ' +
-    'setting, master 1, no auto play.',
+    'setting, master 1, no auto play, effects counted from the cuelist start.',
   input: z.object({
     name: nameSchema,
     number: cuelistNumber.optional(),
@@ -53,6 +55,7 @@ export const cuelistCreate = defineCommand({
     backFromFirst: settingsShape.backFromFirst.default('default'),
     masterLevel: settingsShape.masterLevel.default(1),
     autoPlay: settingsShape.autoPlay.default(false),
+    effectSync: settingsShape.effectSync.default('cuelist'),
   }),
   output: cuelistRecordSchema,
 });
@@ -67,7 +70,7 @@ export const cuelistUpdate = defineCommand({
     'fixtures a cue does not record (release/hold), release time, wrap, what Back does on the ' +
     'first cue (`backFromFirst`: default = the general setting, stay = stay on cue 1 (a wrapping ' +
     'list goes to its last cue), release = release the cuelist, last = go to the last cue), ' +
-    'master level, auto play (`autoPlay`: run GO on the cuelist by itself each time a show has opened) and timecode settings. Only the given fields change (`timecode: null` turns timecode off). ' +
+    'master level, auto play (`autoPlay`: run GO on the cuelist by itself each time a show has opened), where its effects count from (`effectSync`: cuelist = the GO that started the cuelist, tempo = the shared tempo beat) and timecode settings. Only the given fields change (`timecode: null` turns timecode off). ' +
     '`timecode` is { enabled, source (a MIDI surface id with mtcIn, or "internal"), rate? (24, ' +
     '25, 29.97 drop-frame or 30; default: the source rate), offsetFrames? (added to incoming ' +
     'timecode), followMode (chase | trigger) }; cues with a timecode trigger then fire from ' +
@@ -84,6 +87,7 @@ export const cuelistUpdate = defineCommand({
     backFromFirst: settingsShape.backFromFirst.optional(),
     masterLevel: settingsShape.masterLevel.optional(),
     autoPlay: settingsShape.autoPlay.optional(),
+    effectSync: settingsShape.effectSync.optional(),
     timecode: cuelistTimecodeSchema.nullable().optional(),
   }),
   output: cuelistRecordSchema,

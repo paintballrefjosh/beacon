@@ -44,6 +44,7 @@ interface Draft {
   notes: string;
   mode: 'blocked' | 'tracking';
   markEnabled: boolean;
+  restartEffects: boolean;
   fade: string;
   curve: Curve;
   trigger: TriggerKind;
@@ -60,6 +61,7 @@ function draftOf(cue: CueRecord): Draft {
     notes: cue.notes ?? '',
     mode: cue.mode,
     markEnabled: cue.markEnabled,
+    restartEffects: cue.restartEffects ?? false,
     fade: formatSeconds(cue.timing.fadeSec),
     curve: cue.timing.curve ?? 'linear',
     trigger: cue.trigger.kind,
@@ -178,6 +180,7 @@ function changesOf(base: Draft, draft: Draft, checked: Checked, cueId: string): 
   if (draft.notes !== base.notes) set('notes', draft.notes.trim() === '' ? null : draft.notes);
   if (draft.mode !== base.mode) set('mode', draft.mode);
   if (draft.markEnabled !== base.markEnabled) set('markEnabled', draft.markEnabled);
+  if (draft.restartEffects !== base.restartEffects) set('restartEffects', draft.restartEffects);
 
   const timing: Record<string, unknown> = {};
   if (draft.fade !== base.fade && checked.fade !== null) timing['fadeSec'] = checked.fade;
@@ -455,6 +458,18 @@ function CueEditModal(props: CueEditDialogProps & { target: CueEditTarget }) {
               {t('cueEdit.mark')}
             </label>
             <span className={controls.hint}>{t('cueSheet.help.mark')}</span>
+          </div>
+          <div className={styles.markField}>
+            <label className={controls.checkbox}>
+              <input
+                type="checkbox"
+                checked={draft.restartEffects}
+                disabled={ro}
+                onChange={(event) => set('restartEffects', event.target.checked)}
+              />
+              {t('cueEdit.restartEffects')}
+            </label>
+            <span className={controls.hint}>{t('cueEdit.restartEffectsHint')}</span>
           </div>
         </div>
         <Field label={t('cueSheet.column.notes')} hint={t('cueSheet.help.notes')}>

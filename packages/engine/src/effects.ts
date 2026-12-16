@@ -11,6 +11,9 @@ import type { ProgramEffect } from '@beacon/core';
  * - **start**: the effect was not running; `startMs` = now, the fade level goes 0 -> 1 over its
  *   fade-in time. `hz` effects begin at cycle 0 (tempo effects are locked to the global beat
  *   counter instead, see `TempoClock`).
+ * - **anchor**: a caller may give the time and beat an effect counts from (a cuelist synced to
+ *   its start, or a cue that restarts its effects). It then replaces the two rules above and the
+ *   next one: the effect counts from the anchor, running or not.
  * - **continue**: the effect is already running (or still fading out) when a new cue/set also
  *   contains its id. It keeps running: no phase reset. When its definition changes (a different
  *   rate in the new cue) the start time is re-anchored so the elapsed cycles are unchanged, so
@@ -38,6 +41,8 @@ export class FxState {
   t1 = 0;
   /** `hz` effects: elapsed seconds = (now - startMs) / 1000. */
   startMs = 0;
+  /** `tempo` effects: elapsed beats = beat counter - beat0 (0 = locked to the shared beat). */
+  beat0 = 0;
   /** Marks the states a set of effects asked for (see `FxSet.beginSync`). */
   wanted = 0;
   /**
@@ -100,23 +105,31 @@ export class FxSet {
     fadeInMs: number,
     snap: boolean,
     beats: number,
+    anchorMs = Number.NaN,
+    anchorBeat = 0,
   ): void {
     state.wanted = this.epoch;
+    const anchored = !Number.isNaN(anchorMs);
     if (state.alive) {
       const old = state.def;
-      if (old !== null && def.rate.mode === 'hz') {
+      if (!anchored && old !== null && def.rate.mode === 'hz') {
         // Keep the elapsed cycles: cycles = hz * (now - start) / 1000 stays the same.
-        const cycles = effectCycles(old, (t - state.startMs) / 1000, beats);
+        const cycles = effectCycles(old, (t - state.startMs) / 1000, beats - state.beat0);
         state.startMs = t - (cycles / def.rate.hz) * 1000;
       }
       state.def = def;
+      if (anchored) {
+        state.startMs = anchorMs;
+        state.beat0 = anchorBeat;
+      }
       if (state.target !== 1) this.retarget(state, 1, t, snap ? 0 : fadeInMs);
       return;
     }
     state.def = def;
     state.alive = true;
     this.aliveCount++;
-    state.startMs = t;
+    state.startMs = anchored ? anchorMs : t;
+    state.beat0 = anchored ? anchorBeat : 0;
     state.level = 0;
     state.from = 0;
     state.target = 0;
@@ -220,6 +233,7 @@ export class FxSet {
       to.t0 = from.t0;
       to.t1 = from.t1;
       to.startMs = from.startMs;
+      to.beat0 = from.beat0;
     }
   }
 }

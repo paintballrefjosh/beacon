@@ -115,11 +115,11 @@ describe('Effects panel: editor', () => {
       attributes: 'Intensity',
       rate: { mode: 'tempo', multiplier: 2 },
     });
-    // Free-running rate.
-    await user.click(screen.getByRole('button', { name: 'Free (Hz)' }));
+    // The effect's own BPM.
+    await user.click(screen.getByRole('button', { name: 'Own BPM' }));
     await user.click(screen.getByRole('button', { name: 'Update effect' }));
     await waitFor(() => expect(program.callsOf('programmer.setEffect')).toHaveLength(2));
-    expect(lastSetEffect(program)).toMatchObject({ rate: { mode: 'hz', hz: 1 } });
+    expect(lastSetEffect(program)).toMatchObject({ rate: { mode: 'hz', hz: 2 } });
   });
 
   it('needs a selection to apply and says why', async () => {
