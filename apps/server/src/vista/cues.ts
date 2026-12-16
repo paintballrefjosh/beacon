@@ -4,33 +4,94 @@
 // Records start with their type name as a string, then a 4-byte object id. `Clip` is a cuelist;
 // the `Cue` records after it are its cues. A cue holds one `FeatureEvent` per fixture and value,
 // and a `MultiFeatureEffect` per effect.
-import { encodeString, readString } from './vista.mjs';
+import { encodeString, readString } from './show-file.js';
+import type { FixtureNumbers } from './show-file.js';
 
-const tag = (name) => encodeString(name);
-const after = (name) => tag(name).length;
+export interface RawValue {
+  fixture: number | undefined;
+  value: number;
+  code: string;
+  instance: number;
+  preset: string | null;
+}
+export interface VistaStep {
+  beats: number;
+  level: number;
+  levels: Map<number, number> | null;
+}
+export interface VistaEffect {
+  name: string | null;
+  kind: 'SwingEffect' | 'WaveEffect' | 'ColourEffect' | 'unknown';
+  bpm: number;
+  masterSize: number;
+  stagger: number;
+  playOrder: number[];
+  size: number;
+  backward: boolean;
+  rate: number;
+  offset: number;
+  waveform: string | null;
+  steps: VistaStep[];
+}
+export interface VistaCue {
+  name: string;
+  values: RawValue[];
+  fadeSec: number;
+  followSec: number | null;
+  effects: VistaEffect[];
+}
+export interface VistaCuelist {
+  name: string;
+  cues: VistaCue[];
+}
 
-function positions(data, name) {
+const tag = (name: string): Buffer => encodeString(name);
+const after = (name: string): number => tag(name).length;
+
+function positions(data: Buffer, name: string): number[] {
   const needle = tag(name);
-  const found = [];
+  const found: number[] = [];
   for (let at = data.indexOf(needle); at >= 0; at = data.indexOf(needle, at + 1)) found.push(at);
   return found;
 }
 
+type Index = Record<
+  | 'Clip'
+  | 'Cue'
+  | 'Step'
+  | 'FeatureEvent'
+  | 'MultiFeatureEffect'
+  | 'SwingEffect'
+  | 'WaveEffect'
+  | 'ColourEffect'
+  | 'EffectRateController'
+  | 'EffectSizeController'
+  | 'EffectPhaser'
+  | 'FixtureEffectSequencer'
+  | 'SineWaveform'
+  | 'SquareWaveform'
+  | 'SawtoothWaveform'
+  | 'RampWaveform'
+  | 'Preset',
+  number[]
+>;
+
 /** The positions in a sorted list that fall inside [from, to). */
-const within = (sorted, from, to) => sorted.filter((p) => p >= from && p < to);
+const within = (sorted: number[], from: number, to: number): number[] =>
+  sorted.filter((p) => p >= from && p < to);
 
 /**
  * Seven fade slots: a "no value" flag, microseconds when it has one, then 6 bytes we skip. They
  * follow a count of six and one more byte, after a header whose length varies a little.
  */
-function readFade(data, nameEnd) {
+function readFade(data: Buffer, nameEnd: number): number {
   const marker = data.indexOf(Buffer.from([0, 0, 0, 6, 1]), nameEnd + 30);
   if (marker < 0 || marker > nameEnd + 100) throw new Error(`no fade times at byte ${nameEnd}`);
   let at = marker + 5;
-  const slots = [];
+  const slots: (number | null)[] = [];
   for (let i = 0; i < 7; i++) {
     const empty = data[at];
-    if (empty > 1) throw new Error(`unreadable fade time at byte ${at}`);
+    if (empty === undefined || empty > 1) throw new Error(`unreadable fade time at byte ${at}`);
     if (empty === 0) {
       slots.push(Number(data.readBigUInt64BE(at + 1)) / 1e6);
       at += 15;
@@ -51,7 +112,7 @@ function readFade(data, nameEnd) {
  * follow cue, 13 bytes later the wait after the previous cue completed. The previous cue's start
  * and fade say what the start must be, which both finds the field and checks it.
  */
-function readFollow(data, from, to, previousEnd) {
+function readFollow(data: Buffer, from: number, to: number, previousEnd: number) {
   const expected = Math.round(previousEnd * 1e6);
   for (let at = from; at + 17 <= to; at++) {
     const start = data.readUInt32BE(at);
@@ -64,7 +125,7 @@ function readFollow(data, from, to, previousEnd) {
   return { followSec: null, startSec: previousEnd };
 }
 
-function readValue(data, at, fixtures) {
+function readValue(data: Buffer, at: number, fixtures: FixtureNumbers): RawValue {
   const preset = data.toString('hex', at + 46, at + 50);
   return {
     fixture: fixtures.get(data.toString('hex', at + 28, at + 32)),
@@ -76,17 +137,19 @@ function readValue(data, at, fixtures) {
 }
 
 /** Counted lists of 5-byte entries, each starting with a fixture id. */
-function readLists(data, at, fixtures) {
-  const lists = [];
+function readLists(data: Buffer, at: number, fixtures: FixtureNumbers): number[][] {
+  const lists: number[][] = [];
   for (;;) {
     const count = data.readUInt32BE(at);
     if (count < 1 || count > 200) break;
-    const list = [];
+    const list: number[] = [];
     for (let i = 0; i < count; i++) {
       const entry = at + 4 + i * 5;
-      list.push(fixtures.get(data.toString('hex', entry, entry + 4)));
+      const number = fixtures.get(data.toString('hex', entry, entry + 4));
+      if (number === undefined) break;
+      list.push(number);
     }
-    if (list.some((n) => n === undefined)) break;
+    if (list.length !== count) break;
     lists.push(list);
     at += 4 + count * 5;
   }
@@ -99,7 +162,7 @@ function readLists(data, at, fixtures) {
  * first entry is a placeholder that belongs to no fixture. A step with nothing in it (the "off"
  * half of a blink) holds only the placeholder. Null when the preset is not laid out like that.
  */
-function readLevels(data, from, to, fixtures) {
+function readLevels(data: Buffer, from: number, to: number, fixtures: FixtureNumbers) {
   const marker = data.indexOf(Buffer.from([1, 1, 0, 0, 0, 1]), from);
   if (marker < 0 || marker > from + 150 || marker + 10 > to) {
     return null;
@@ -108,7 +171,7 @@ function readLevels(data, from, to, fixtures) {
   if (count < 1 || marker + 10 + count * 14 > to) {
     return null;
   }
-  const levels = new Map();
+  const levels = new Map<number, number>();
   for (let k = 0; k < count; k++) {
     const entry = marker + 10 + k * 14;
     const fixture = fixtures.get(data.toString('hex', entry, entry + 4));
@@ -119,43 +182,64 @@ function readLevels(data, from, to, fixtures) {
   return levels;
 }
 
-function nextAfter(sorted, from, to, what) {
+function nextAfter(sorted: number[], from: number, to: number, what: string): number {
   const found = sorted.find((p) => p >= from && p < to);
   if (found === undefined) throw new Error(`effect at byte ${from}: no ${what}`);
   return found;
 }
 
-function readEffect(data, from, to, index, fixtures) {
-  let name = null;
+function readEffect(
+  data: Buffer,
+  from: number,
+  to: number,
+  index: Index,
+  fixtures: FixtureNumbers,
+): VistaEffect {
+  let name: string | null = null;
   for (let k = 5; k <= 8 && !name; k++) {
     const at = from + after('MultiFeatureEffect') + k;
     const length = data.readUInt32BE(at);
     if (length > 0 && length < 100 && length % 2 === 0) name = readString(data, at).text;
   }
-  const kind = ['SwingEffect', 'WaveEffect', 'ColourEffect'].find(
+  const kind = (['SwingEffect', 'WaveEffect', 'ColourEffect'] as const).find(
     (k) => within(index[k], from, to).length > 0,
   );
-  if (!kind) return { name, kind: 'unknown' };
-  const body = within(index[kind], from, to)[0];
+  const unknown: VistaEffect = {
+    name,
+    kind: 'unknown',
+    bpm: 0,
+    masterSize: 0,
+    stagger: 0,
+    playOrder: [],
+    size: 0,
+    backward: false,
+    rate: 0,
+    offset: 0,
+    waveform: null,
+    steps: [],
+  };
+  if (!kind) return unknown;
+  const body = within(index[kind], from, to)[0] ?? from;
 
   const rate = nextAfter(index.EffectRateController, from, to, 'rate');
   const master = nextAfter(index.EffectSizeController, from, to, 'size');
   const phaser = nextAfter(index.EffectPhaser, from, to, 'phaser');
   const sequencer = nextAfter(index.FixtureEffectSequencer, from, to, 'sequence');
-  let lists = [];
+  let lists: number[][] = [];
   const start = sequencer + after('FixtureEffectSequencer');
   for (let at = start; at < start + 24 && lists.length === 0; at++) {
     lists = readLists(data, at, fixtures);
   }
-  if (lists.length < 2) return { name, kind: 'unknown' }; // reported by the converter
+  const playOrder = lists[1];
+  if (!playOrder) return unknown; // reported by the import
 
-  const effect = {
-    name,
+  const effect: VistaEffect = {
+    ...unknown,
     kind,
     bpm: data.readDoubleBE(rate + 48),
     masterSize: data.readDoubleBE(master + after('EffectSizeController') + 4),
     stagger: data.readDoubleBE(phaser + after('EffectPhaser')),
-    playOrder: lists[1],
+    playOrder,
   };
   if (kind === 'ColourEffect') return effect;
 
@@ -169,7 +253,7 @@ function readEffect(data, from, to, index, fixtures) {
   });
 
   if (kind === 'WaveEffect') {
-    const waveform = ['Sine', 'Square', 'Sawtooth', 'Ramp'].find(
+    const waveform = (['Sine', 'Square', 'Sawtooth', 'Ramp'] as const).find(
       (w) => within(index[`${w}Waveform`], own, to).length > 0,
     );
     effect.waveform = waveform ?? null;
@@ -191,7 +275,7 @@ function readEffect(data, from, to, index, fixtures) {
  * A cue's name and where it ends. Some cues carry extra fields before the name, so it is found
  * from what follows it: a u32, then these eight bytes.
  */
-function readCueName(data, at) {
+function readCueName(data: Buffer, at: number): { text: string | null; end: number } {
   const simple = at + after('Cue') + 5;
   if (data.readUInt32BE(simple) === 0xffffffff) return { text: '', end: simple + 4 };
   const header = data.indexOf(Buffer.from('1fffffffffffffff', 'hex'), at + after('Cue'));
@@ -205,7 +289,7 @@ function readCueName(data, at) {
 }
 
 /** Every cuelist in file order, with its cues. `fixtures` maps internal ids to numbers. */
-export function readCuelists(data, fixtures) {
+export function readCuelists(data: Buffer, fixtures: FixtureNumbers): VistaCuelist[] {
   const names = [
     'Clip',
     'Cue',
@@ -224,14 +308,14 @@ export function readCuelists(data, fixtures) {
     'SawtoothWaveform',
     'RampWaveform',
     'Preset',
-  ];
-  const index = Object.fromEntries(names.map((name) => [name, positions(data, name)]));
-  const marks = ['Clip', 'Cue', 'Step']
+  ] as const;
+  const index = Object.fromEntries(names.map((name) => [name, positions(data, name)])) as Index;
+  const marks = (['Clip', 'Cue', 'Step'] as const)
     .flatMap((type) => index[type].map((at) => ({ type, at })))
     .sort((a, b) => a.at - b.at);
 
-  const cuelists = [];
-  let list = null;
+  const cuelists: VistaCuelist[] = [];
+  let list: VistaCuelist | null = null;
   let nextEvent = 0;
   let previousEnd = 0;
   marks.forEach(({ type, at }, i) => {
@@ -248,11 +332,11 @@ export function readCuelists(data, fixtures) {
     const end = marks[i + 1]?.at ?? data.length;
     const name = readCueName(data, at);
 
-    while (index.FeatureEvent[nextEvent] < at) nextEvent++;
-    const values = [];
+    while ((index.FeatureEvent[nextEvent] ?? Infinity) < at) nextEvent++;
+    const values: RawValue[] = [];
     let lastEvent = name.end;
-    for (let e = nextEvent; index.FeatureEvent[e] < end; e++) {
-      lastEvent = index.FeatureEvent[e];
+    for (let e = nextEvent; (index.FeatureEvent[e] ?? Infinity) < end; e++) {
+      lastEvent = index.FeatureEvent[e] ?? end;
       values.push(readValue(data, lastEvent, fixtures));
     }
 
@@ -261,7 +345,7 @@ export function readCuelists(data, fixtures) {
     const follow = readFollow(data, lastEvent, end, previousEnd);
     previousEnd = follow.startSec + fadeSec;
     list.cues.push({
-      name: name.text,
+      name: name.text ?? '',
       values,
       fadeSec,
       followSec: follow.followSec,
@@ -274,14 +358,14 @@ export function readCuelists(data, fixtures) {
 }
 
 /** Preset object id (hex) to name, for the presets that have one. */
-export function readPresetNames(data) {
-  const names = new Map();
+export function readPresetNames(data: Buffer): Map<string, string> {
+  const names = new Map<string, string>();
   for (const at of positions(data, 'Preset')) {
     const id = data.toString('hex', at + after('Preset'), at + after('Preset') + 4);
     const length = data.readUInt32BE(at + after('Preset') + 8);
     if (length === 0 || length > 200 || length % 2 !== 0) continue;
     const name = readString(data, at + after('Preset') + 8).text;
-    if (!names.has(id) && /^[\x20-\x7e]+$/.test(name)) names.set(id, name);
+    if (name && !names.has(id) && /^[\x20-\x7e]+$/.test(name)) names.set(id, name);
   }
   return names;
 }

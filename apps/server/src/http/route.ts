@@ -67,6 +67,8 @@ export interface RouteSpec<
    * itself (file uploads). Documented in OpenAPI as binary; no schema validation is applied.
    */
   rawBody?: string[];
+  /** Largest request body in bytes, when the server's default is too small. */
+  bodyLimit?: number;
   /** Success body schema (documentation, and the output when no `status` override). */
   response?: R;
   /** Success status. Default 200; use 204 for no content. */
@@ -91,6 +93,7 @@ export interface RouteDef {
   query?: z.ZodType | undefined;
   body?: z.ZodType | undefined;
   rawBody?: string[] | undefined;
+  bodyLimit?: number | undefined;
   response?: z.ZodType | undefined;
   status: number;
   responses: Record<number, string>;
@@ -169,6 +172,7 @@ export function defineRoute<
     query: spec.query,
     body: spec.body,
     rawBody: spec.rawBody,
+    bodyLimit: spec.bodyLimit,
     response: spec.response,
     status,
     responses: spec.responses ?? {},
@@ -206,6 +210,7 @@ export function mountRoutes(app: FastifyInstance, routes: readonly RouteDef[]): 
     app.route({
       method: route.method,
       url: route.url,
+      ...(route.bodyLimit === undefined ? {} : { bodyLimit: route.bodyLimit }),
       handler: (request, reply) => route.run(request, reply),
     });
   }

@@ -1,14 +1,21 @@
 // Turns Vista icon positions into Beacon plan positions (meters; x to the right, y upstage, so the
 // top of the Vista view is the largest y). Vista layouts are not to scale, so neither is this.
 
+import type { VistaBlock } from '@beacon/core';
+import type { Point } from './show-file.js';
+
 /**
  * `layout.blocks` lists fixtures whose stored position is relative to a grid object on the view (a
  * matrix) rather than to the view itself: `originX`/`originY` is that object's top left corner.
  */
-export function layOut(stored, numbers, layout) {
+export function layOut(
+  stored: ReadonlyMap<number, Point>,
+  numbers: Iterable<number>,
+  layout: { unitsPerMeter: number; marginM?: number; blocks?: readonly VistaBlock[] },
+) {
   const { unitsPerMeter, marginM = 1, blocks = [] } = layout;
-  const view = new Map();
-  const unplaced = [];
+  const view = new Map<number, Point>();
+  const unplaced: number[] = [];
   for (const number of numbers) {
     const point = stored.get(number);
     if (!point) {
@@ -24,9 +31,9 @@ export function layOut(stored, numbers, layout) {
 
   const xs = [...view.values()].map((p) => p.x);
   const ys = [...view.values()].map((p) => p.y);
-  const [minX, maxX] = [Math.min(...xs), Math.max(...xs)];
-  const [minY, maxY] = [Math.min(...ys), Math.max(...ys)];
-  const round = (meters) => Math.round(meters * 100) / 100;
+  const [minX, maxX] = xs.length > 0 ? [Math.min(...xs), Math.max(...xs)] : [0, 0];
+  const [minY, maxY] = ys.length > 0 ? [Math.min(...ys), Math.max(...ys)] : [0, 0];
+  const round = (meters: number): number => Math.round(meters * 100) / 100;
 
   const positions = new Map(
     [...view].map(([number, p]) => [

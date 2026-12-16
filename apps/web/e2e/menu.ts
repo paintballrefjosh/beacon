@@ -3,7 +3,7 @@ import type { Locator, Page } from '@playwright/test';
 
 /** Helpers for the menu bar and the Settings window it opens. */
 
-export type MenuName = 'Setup' | 'Admin' | 'View' | 'Help';
+export type MenuName = 'File' | 'Setup' | 'Admin' | 'View' | 'Help';
 
 /** The Settings window. */
 export const settingsWindow = (page: Page): Locator =>
