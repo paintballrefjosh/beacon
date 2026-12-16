@@ -20,6 +20,10 @@ Work through these in order. Items that don't touch the same code can run in par
 
 ## Done, not released yet
 
+- [x] **Effects start with the music** (§6): a cuelist's effects now count from the GO that started
+      it, and a cue can restart its effects. Effects can have their own BPM (it replaces the Hz
+      box). **Upgrade note for the release:** existing cuelists change to "Cuelist start"; choose
+      "Shared beat" in the cuelist's settings for the old behavior.
 - [x] **Import from Vista** (§4.1): File > Import from Vista… makes a new venue and show from a
       `.v3s` show and its patch export, with a fixture profile picked per type and a list of what
       is left out. Replaces the `scripts/vista-convert` command-line script.

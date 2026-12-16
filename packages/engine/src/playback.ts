@@ -240,6 +240,9 @@ class CuelistRt {
   seq = 0;
   cueIndex = -1;
   startMs = 0;
+  /** When the cuelist started (NaN = not running): synced effects count from here (SPEC §6). */
+  originMs = Number.NaN;
+  originBeat = 0;
   completeAt = 0;
   completed = true;
   /** When the next automatic cue fires (Infinity = none). */
@@ -987,7 +990,9 @@ export class PlaybackEngine {
       const def = state.def!;
       const rate = def.rate;
       fxArgs[0] =
-        rate.mode === 'hz' ? ((t - state.startMs) / 1000) * rate.hz : beats * rate.multiplier;
+        rate.mode === 'hz'
+          ? ((t - state.startMs) / 1000) * rate.hz
+          : (beats - state.beat0) * rate.multiplier;
       fxArgs[1] = state.level;
       applyEffectArgs(def, fxArgs, fxVal, fxVal);
     }
@@ -1092,7 +1097,9 @@ export class PlaybackEngine {
       // fractional doubles passed to calls that are not inlined).
       const rate = def.rate;
       fxArgs[0] =
-        rate.mode === 'hz' ? ((t - state.startMs) / 1000) * rate.hz : beats * rate.multiplier;
+        rate.mode === 'hz'
+          ? ((t - state.startMs) / 1000) * rate.hz
+          : (beats - state.beat0) * rate.multiplier;
       fxArgs[1] = state.level;
       applyEffectArgs(def, fxArgs, fxVal, fxVal);
     }
@@ -1222,7 +1229,9 @@ export class PlaybackEngine {
       const def = state.def!;
       const rate = def.rate;
       fxArgs[0] =
-        rate.mode === 'hz' ? ((t - state.startMs) / 1000) * rate.hz : beats * rate.multiplier;
+        rate.mode === 'hz'
+          ? ((t - state.startMs) / 1000) * rate.hz
+          : (beats - state.beat0) * rate.multiplier;
       fxArgs[1] = state.level;
       applyEffectArgs(def, fxArgs, cur, cur);
     }
@@ -1430,10 +1439,14 @@ export class PlaybackEngine {
       }
       case 'tempo':
         this.tempo.setBpm(command.bpm);
-        if (command.beatPhase !== undefined) this.tempo.setPhase(command.beatPhase);
+        if (command.beatPhase !== undefined) {
+          this.tempo.setPhase(command.beatPhase);
+          this.alignOrigins();
+        }
         break;
       case 'tap':
         this.tempo.tap(command.at === undefined ? t : command.at - this.wallOffsetMs, t);
+        this.alignOrigins();
         break;
       case 'programmerFx':
         this.applyProgrammerFx(command.effects, command.instant, t);
@@ -1693,6 +1706,8 @@ export class PlaybackEngine {
     // A Back recedes the fill of the cue it leaves; the cue it lands on counts as reached.
     const leaving = isBack && rt.active && !rt.releasing && rt.cueIndex !== idx ? rt.cueIndex : -1;
     const leavingFrom = leaving >= 0 ? this.cueFill(rt, t) : 1;
+    const restart = cue.restartEffects === true;
+    if (!rt.active || rt.releasing || restart) this.setOrigin(rt, t);
     if (!rt.active) {
       rt.active = true;
       this.activeCount++;
@@ -1707,7 +1722,7 @@ export class PlaybackEngine {
     }
     rt.releasing = false;
     this.resolveTiming(cue.timing, isBack, t);
-    this.syncCueEffects(rt, idx, t, false);
+    this.syncCueEffects(rt, idx, t, false, restart);
     // Progress of the *old* groups at `t` (current values), then start over with fresh groups.
     this.refreshP(rt, t);
     this.keyGroup.fill(0);
@@ -2127,6 +2142,7 @@ export class PlaybackEngine {
     rt.backing = false;
     rt.leavingIdx = -1;
     rt.cueIndex = -1;
+    rt.originMs = Number.NaN;
     rt.completed = true;
     rt.triggerAt = Infinity;
   }
@@ -2135,6 +2151,7 @@ export class PlaybackEngine {
   private snapActivate(rt: CuelistRt, idx: number, t: number): void {
     const cue = rt.def.cues[idx]!;
     const local = rt.cueLocal[idx]!;
+    if (Number.isNaN(rt.originMs)) this.setOrigin(rt, t);
     rt.active = true;
     this.activeCount++;
     this.orderDirty = true;
@@ -2182,7 +2199,13 @@ export class PlaybackEngine {
    * brings its effects in over 3 s too; delays are not applied). `snap` (reload/restart):
    * everything is at full level at once and unlisted effects stop at once.
    */
-  private syncCueEffects(rt: CuelistRt, idx: number, t: number, snap: boolean): void {
+  private syncCueEffects(
+    rt: CuelistRt,
+    idx: number,
+    t: number,
+    snap: boolean,
+    restart = false,
+  ): void {
     const fx = rt.fx;
     if (fx.states.length === 0) return;
     const effects = rt.def.cues[idx]!.effects;
@@ -2190,11 +2213,15 @@ export class PlaybackEngine {
     const cueIn = this.selFade[0]!;
     const cueOut = this.selFade[1]!;
     const beats = this.tempo.beats;
+    // Synced to the cuelist, or restarted by this cue: the effects count from the origin.
+    const anchored = restart || rt.def.effectSync === 'cuelist';
+    const anchorMs = anchored ? rt.originMs : Number.NaN;
     fx.beginSync();
     for (let j = 0; j < effects.length; j++) {
       const def = effects[j]!;
       const state = fx.states[indexes[j]!]!;
-      fx.begin(state, def, t, def.fadeInSec > 0 ? def.fadeInSec * 1000 : cueIn, snap, beats);
+      const fadeIn = def.fadeInSec > 0 ? def.fadeInSec * 1000 : cueIn;
+      fx.begin(state, def, t, fadeIn, snap, beats, anchorMs, rt.originBeat);
       let outside = rt.fxOutside.get(def);
       if (outside === undefined) {
         const list: number[] = [];
@@ -2212,6 +2239,23 @@ export class PlaybackEngine {
       return own > 0 ? own * 1000 : cueOut;
     });
     this.forceCompute = true;
+  }
+
+  private setOrigin(rt: CuelistRt, t: number): void {
+    rt.originMs = t;
+    rt.originBeat = this.tempo.beats;
+  }
+
+  /**
+   * A tap or a set beat position moved the shared beat: put every anchored beat origin on a whole
+   * beat, so synced tempo effects land on the new downbeat.
+   */
+  private alignOrigins(): void {
+    for (let i = 0; i < this.cuelists.length; i++) {
+      const rt = this.cuelists[i]!;
+      rt.originBeat = Math.round(rt.originBeat);
+      for (const state of rt.fx.states) state.beat0 = Math.round(state.beat0);
+    }
   }
 
   /** Per frame: advance fade levels of every effect set; note whether anything is alive. */
@@ -2509,6 +2553,12 @@ export class PlaybackEngine {
       if (!old.active || old.releasing || def.cues.length === 0) return;
       // Effects keep their phase and fade state by effect id (continued in `snapActivate`).
       rt.fx.carryFrom(old.fx);
+      rt.originMs = old.originMs;
+      rt.originBeat = old.originBeat;
+      // Back to the shared beat: forget where the cuelist's effects were counted from.
+      if (old.def.effectSync === 'cuelist' && def.effectSync !== 'cuelist') {
+        for (const state of rt.fx.states) state.beat0 = 0;
+      }
       let idx = def.cues.findIndex((c) => c.id === old.def.cues[old.cueIndex]?.id);
       if (idx < 0) {
         idx = Math.min(old.cueIndex, def.cues.length - 1);

@@ -87,6 +87,8 @@ export interface ProgramCue {
   link: { cueIndex: number; loopCount: number | null } | null;
   /** Move-in-black allowed for this cue's non-intensity values (SPEC §5.3). */
   markEnabled: boolean;
+  /** Firing this cue restarts its effects (SPEC §6). Absent = false. */
+  restartEffects?: boolean;
   /** Effects that run while this cue is the cuelist's active cue (SPEC §6). */
   effects: ProgramEffect[];
 }
@@ -114,6 +116,8 @@ export interface ProgramCuelist {
   masterLevel: number;
   /** GO runs by itself each time a show has opened. */
   autoPlay: boolean;
+  /** Where effects count from (SPEC §6). Absent = `tempo`. */
+  effectSync?: 'cuelist' | 'tempo';
   cues: ProgramCue[];
 }
 

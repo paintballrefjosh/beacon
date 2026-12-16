@@ -178,6 +178,6 @@ describe('preview maths', () => {
   it('formats rates', () => {
     expect(formatRate({ mode: 'tempo', multiplier: 0.5 }, 'beat')).toBe('½× beat');
     expect(formatRate({ mode: 'tempo', multiplier: 2 }, 'beat')).toBe('2× beat');
-    expect(formatRate({ mode: 'hz', hz: 1.5 }, 'beat')).toBe('1.5 Hz');
+    expect(formatRate({ mode: 'hz', hz: 1.5 }, 'beat')).toBe('90 BPM');
   });
 });

@@ -148,6 +148,11 @@ export const cueBaseSchema = z.object({
   link: cueLinkSchema.optional(),
   /** Move-in-black (SPEC §5.3). */
   markEnabled: z.boolean().default(true),
+  /**
+   * Firing this cue starts its effects again from their beginning, also those already running
+   * (SPEC §6). Absent = false.
+   */
+  restartEffects: z.boolean().optional(),
   /** The outside item this cue was made from (Planning Center plan item), if any. */
   externalRef: cueExternalRefSchema.optional(),
 });
@@ -201,6 +206,10 @@ export const backFromFirstSchema = z.enum(BACK_FROM_FIRST);
 export const backFromFirstChoiceSchema = z.enum(['default', ...BACK_FROM_FIRST]);
 export type BackFromFirstChoice = z.infer<typeof backFromFirstChoiceSchema>;
 
+export const EFFECT_SYNC = ['cuelist', 'tempo'] as const;
+export const effectSyncSchema = z.enum(EFFECT_SYNC);
+export type EffectSync = z.infer<typeof effectSyncSchema>;
+
 /** The fields of a cuelist without its cues (what the `cuelists` table stores). */
 export const cuelistRecordSchema = z.object({
   id: cuelistIdSchema,
@@ -215,6 +224,11 @@ export const cuelistRecordSchema = z.object({
   /** What Back does on the first cue: follow the general setting, or this list's own choice. */
   backFromFirst: backFromFirstChoiceSchema.default('default'),
   masterLevel: normalizedSchema.default(1),
+  /**
+   * Where the cuelist's effects count from (SPEC §6): `cuelist` = the GO that started the
+   * cuelist; `tempo` = the shared tempo beat (tempo effects) and each effect's own start (others).
+   */
+  effectSync: effectSyncSchema.default('cuelist'),
   /** Run GO on this cuelist by itself each time a show has opened. */
   autoPlay: z.boolean().default(false),
   /** The outside plan this cuelist was imported from (Planning Center), if any. */

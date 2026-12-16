@@ -245,6 +245,7 @@ describe('RealEngine', () => {
           wrap: false,
           backFromFirst: 'stay',
           autoPlay: false,
+          effectSync: 'cuelist',
           masterLevel: 1,
           cues: [
             {

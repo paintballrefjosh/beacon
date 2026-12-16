@@ -80,6 +80,7 @@ export const cueCreateShape = {
   trigger: cueTriggerSchema.default({ kind: 'go' }),
   link: cueLinkSchema.optional(),
   markEnabled: z.boolean().default(true),
+  restartEffects: z.boolean().optional(),
   externalRef: cueExternalRefSchema.optional(),
 };
 
@@ -132,6 +133,7 @@ export const cueUpdateShape = {
   trigger: cueTriggerSchema.optional(),
   link: cueLinkSchema.nullable().optional(),
   markEnabled: z.boolean().optional(),
+  restartEffects: z.boolean().optional(),
   externalRef: cueExternalRefSchema.nullable().optional(),
 };
 

@@ -173,6 +173,7 @@ export function cuelist(cues: Cue[], extra: Partial<Cuelist> = {}): Cuelist {
     backFromFirst: 'default',
     masterLevel: 1,
     autoPlay: false,
+    effectSync: 'cuelist',
     cues,
     ...extra,
   };

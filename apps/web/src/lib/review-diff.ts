@@ -12,7 +12,7 @@ export interface ValueChange {
 }
 
 export type FieldName =
-  'name' | 'notes' | 'mode' | 'fade' | 'trigger' | 'link' | 'mark' | 'effects';
+  'name' | 'notes' | 'mode' | 'fade' | 'trigger' | 'link' | 'mark' | 'restart' | 'effects';
 
 /** A non-value setting of the cue that changed (timing, name, trigger, ...). */
 export interface FieldChange {
@@ -62,6 +62,7 @@ function fieldChanges(before: Cue, after: Cue): FieldChange[] {
     ['trigger', triggerText(before), triggerText(after)],
     ['link', before.link?.cueId ?? '', after.link?.cueId ?? ''],
     ['mark', String(before.markEnabled), String(after.markEnabled)],
+    ['restart', String(before.restartEffects ?? false), String(after.restartEffects ?? false)],
     ['effects', canonical(before.effects), canonical(after.effects)],
   ];
   return candidates

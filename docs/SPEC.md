@@ -898,7 +898,17 @@ EffectInstance {
 ```
 
 - **Tempo:** a global tempo master with tap tempo, a BPM entry field, and MIDI clock input. Ableton Link comes in
-  a later milestone. Effects in `tempo` mode stay locked to it.
+  a later milestone. Effects in `tempo` mode run at its speed. The app calls the two rate modes
+  **Follow tempo** and **Own BPM** (`hz` = BPM / 60).
+- **Where effects count from** (cuelist setting `effectSync`, **Effects count from**):
+  - `cuelist` (default): the GO that starts the cuelist. Every effect of the cuelist, also one that
+    a later cue adds, is on the same count. An effect whose speed changes is counted from the same
+    start at its new speed. A tap moves tempo effects onto the tapped downbeat.
+  - `tempo` (**Shared beat**): tempo effects stay on the global beat; other effects start at the GO
+    of the first cue that runs them and keep their phase from cue to cue.
+- **Restart effects** (cue setting `restartEffects`): firing the cue starts its effects from their
+  beginning, also those already running. In a `cuelist` cuelist the count of the whole cuelist
+  starts again there.
 - **Spatial effects** use fixture positions from the venue (e.g. a wipe across the stage left to
   right), which makes effects that suit a pixel bar or wash rig easy to build.
 - Effects live in cues (starting/stopping with the cue) and in presets (FX presets).
