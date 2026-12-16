@@ -6,6 +6,8 @@ import type { ImportHints, ImportedFile } from '../library/import-file.js';
 import { keepProfileImages, prepareMvr } from '../mvr/prepare.js';
 import type { PreparedMvr } from '../mvr/prepare.js';
 import type { ProfileResourceFile } from '../uploads.js';
+import { parseVistaShow } from '../vista/parse.js';
+import type { ParsedVistaShow } from '../vista/parse.js';
 
 /** A converted fixture file with the pictures worth keeping. */
 export type PreparedFixtureFile = Omit<ImportedFile, 'imageFiles'> & {
@@ -16,6 +18,7 @@ export type PreparedFixtureFile = Omit<ImportedFile, 'imageFiles'> & {
 export interface ImportJobs {
   fixtureFile: { input: { bytes: Uint8Array; hints: ImportHints }; output: PreparedFixtureFile };
   mvr: { input: { bytes: Uint8Array; maxModelBytes: number }; output: PreparedMvr };
+  vistaShow: { input: { bytes: Uint8Array }; output: ParsedVistaShow };
 }
 export type ImportJobName = keyof ImportJobs;
 
@@ -38,6 +41,16 @@ const jobs: { [K in ImportJobName]: (input: ImportJobs[K]['input']) => ImportJob
     } catch (error) {
       if (error instanceof ImportError) throw BeaconError.validation(error.message);
       throw error;
+    }
+  },
+  vistaShow: ({ bytes }) => {
+    try {
+      return parseVistaShow(bytes);
+    } catch {
+      // The reader reports byte offsets, which mean nothing to the person importing.
+      throw BeaconError.validation(
+        'This could not be read as a Vista show file. Only shows saved by Vista 3.4 are known to work.',
+      );
     }
   },
 };

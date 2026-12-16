@@ -1,6 +1,7 @@
 import { newId } from '@beacon/core';
 import type { PartsSource } from './catalog/show-parts.js';
 import type { PreparedMvr } from './mvr/prepare.js';
+import type { ParsedVistaShow } from './vista/parse.js';
 
 /** How long an uploaded file waits for the command that uses it. */
 export const UPLOAD_TTL_MS = 30 * 60 * 1000;
@@ -71,6 +72,8 @@ export interface ProfileResourceFile {
 export interface Uploads {
   /** Uploaded MVR files, unpacked, by upload id. */
   mvr: TempStore<PreparedMvr>;
+  /** Vista show files read for import, by upload id. */
+  vista: TempStore<ParsedVistaShow>;
   /** Show files read for `show.importParts`, by upload id. */
   showParts: TempStore<PartsSource>;
   /**
@@ -83,6 +86,7 @@ export interface Uploads {
 export function createUploads(now: () => number): Uploads {
   return {
     mvr: new TempStore(now),
+    vista: new TempStore(now),
     showParts: new TempStore(now),
     profileResources: new TempStore(now),
   };

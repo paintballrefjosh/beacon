@@ -27,3 +27,4 @@ export * from './propresenter.js';
 export * from './settings.js';
 export * from './show-parts.js';
 export * from './audit.js';
+export * from './vista.js';

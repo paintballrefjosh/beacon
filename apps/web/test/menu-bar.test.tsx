@@ -69,6 +69,7 @@ describe('menu model: what each role is offered', () => {
       'newShow',
       'openShow',
       'importShow',
+      'importVista',
       'importParts',
       'save',
       'saveAs',
@@ -76,7 +77,7 @@ describe('menu model: what each role is offered', () => {
       'newCuelist',
       'openCuelist',
     ]);
-    expect(file('admin', false)).toEqual(['newShow', 'openShow', 'importShow']);
+    expect(file('admin', false)).toEqual(['newShow', 'openShow', 'importShow', 'importVista']);
     expect(file('programmer')).toEqual([
       'openShow',
       'importParts',

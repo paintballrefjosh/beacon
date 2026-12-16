@@ -1,0 +1,73 @@
+.form,
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.section h3 {
+  margin: 0;
+  font-size: var(--text-md, 1rem);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.grow {
+  flex: 1 1 12rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.number {
+  width: 6rem;
+}
+
+.hint {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.type {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-2) 0 0;
+  border: 0;
+}
+
+.type legend {
+  padding: 0;
+  font-weight: 600;
+}
+
+.results,
+.notes {
+  margin: 0;
+  padding-left: var(--space-4);
+}
+
+.results {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: 0;
+  list-style: none;
+}
+
+.results button {
+  width: 100%;
+  padding: var(--space-2);
+  text-align: left;
+}
+
+.row input.cueNumbers {
+  flex: 1 1 10rem;
+  width: auto;
+}

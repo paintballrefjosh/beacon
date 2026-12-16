@@ -55,6 +55,7 @@ import { registerSceneBodies, sceneRoutes } from './http/routes-scene.js';
 import { playbackRoutes } from './http/routes-playback.js';
 import { programRoutes } from './http/routes-program.js';
 import { registerShowBodies, resourceRoutes } from './http/routes-resources.js';
+import { registerVistaBodies, vistaRoutes } from './http/routes-vista.js';
 import { rigRoutes } from './http/routes-rig.js';
 import { surfaceRoutes } from './http/routes-surfaces.js';
 import { ProPresenterManager } from './integrations/propresenter/manager.js';
@@ -590,6 +591,7 @@ export function createServer(options: ServerOptions): BeaconServer {
     ...tlsRoutes(deps),
     ...layoutRoutes(deps),
     ...resourceRoutes(deps),
+    ...vistaRoutes(deps),
     ...rigRoutes(deps),
     ...programRoutes(deps),
     ...playbackRoutes(deps),
@@ -607,6 +609,7 @@ export function createServer(options: ServerOptions): BeaconServer {
   );
   registerImageBodies(app);
   registerShowBodies(app);
+  registerVistaBodies(app);
   registerSceneBodies(app, { maxModelBytes, maxMvrBytes });
   mountRoutes(app, routes);
   const mcp = registerMcp(app, deps, { version: SERVER_VERSION, ...options.mcp });

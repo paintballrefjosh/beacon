@@ -10,6 +10,7 @@ import { CuelistDialog } from '../panels/cuelist-dialog.js';
 import { useOpenPanel } from '../panels/open-panel.js';
 import { ImportPartsDialog } from '../panels/import-parts-dialog.js';
 import { ImportShowDialog } from '../panels/import-show-dialog.js';
+import { ImportVistaDialog } from '../panels/import-vista-dialog.js';
 import { CreateShowDialog } from '../panels/shows.js';
 import { requestCuelistTab, useClosedCuelists } from '../state/closed-cuelists.js';
 import { Button } from '../ui/button.js';
@@ -23,6 +24,7 @@ export type FileDialog =
   | 'openShow'
   | 'importShow'
   | 'importParts'
+  | 'importVista'
   | 'save'
   | 'saveAs'
   | 'newCuelist'
@@ -106,6 +108,12 @@ export function FileMenuDialogs(props: { dialog: FileDialog | null; onClose: () 
       <ImportShowDialog
         open={dialog === 'importShow'}
         venues={venues.data ?? []}
+        refresh={REFRESH}
+        onClose={onClose}
+        onOpenShow={(show) => open.mutate({ showId: show.id })}
+      />
+      <ImportVistaDialog
+        open={dialog === 'importVista'}
         refresh={REFRESH}
         onClose={onClose}
         onOpenShow={(show) => open.mutate({ showId: show.id })}

@@ -38,6 +38,9 @@ import {
   presetUnlinkModeSchema,
   tlsStatusSchema,
   showSchema,
+  vistaFileSchema,
+  vistaImportResultSchema,
+  vistaReportSchema,
   snapshotSchema,
   statePreviewSchema,
   bindingSchema,
@@ -70,6 +73,7 @@ import type {
   cueIdSchema,
   cuelistIdSchema,
   roleSchema,
+  VistaImportInput,
 } from '@beacon/core';
 import { surfaceTemplateSchema } from '@beacon/surfaces';
 import { z } from 'zod';
@@ -873,6 +877,34 @@ export class BeaconClient implements RawCommandRunner {
       contentType: 'application/x-beaconshow',
       query: { venue: options.venue },
       schema: z.object({ show: showSchema, venue: venueSchema, venueImported: z.boolean() }),
+      timeoutMs: 0,
+    });
+  }
+
+  /** Upload a Vista `.v3s` file; nothing is added until `importVista`. */
+  uploadVista(file: Blob | ArrayBuffer | Uint8Array) {
+    return this.request('POST', '/shows/vista', {
+      rawBody: file,
+      contentType: 'application/x-vista-show',
+      schema: vistaFileSchema,
+      timeoutMs: 0,
+    });
+  }
+
+  /** What these choices would import, and why they cannot yet. */
+  checkVista(source: string, choices: VistaImportInput) {
+    return this.request('POST', `/shows/vista/${source}/check`, {
+      body: choices,
+      schema: vistaReportSchema,
+      timeoutMs: 0,
+    });
+  }
+
+  /** Add the venue and show of an uploaded Vista file. The show is not opened. */
+  importVista(source: string, choices: VistaImportInput) {
+    return this.request('POST', `/shows/vista/${source}/import`, {
+      body: choices,
+      schema: vistaImportResultSchema,
       timeoutMs: 0,
     });
   }

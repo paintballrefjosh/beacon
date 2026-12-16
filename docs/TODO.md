@@ -15,18 +15,14 @@ Work through these in order. Items that don't touch the same code can run in par
 
 ## Up next
 
-- [ ] **Import from Vista in the GUI** (File > Import): bring a Vista `.v3s` show, with its patch
-      export, into Beacon without running a script. Today this is a command-line one-off
-      (`scripts/vista-convert`, branch `feat/vista-converter`): it needs the show file, a patch
-      export CSV and a config that names a fixture profile for each patch type, and it creates a new
-      venue and show through the API. The dialog would take those files, let the user pick a profile
-      and mode for each type (library, file or none), show what will and will not be converted (the
-      script lists left-out effects and values), and refuse an existing venue name. It reads one
-      show saved by Vista 3.4.1762, so it needs more shows to test against, and SPEC §1 lists Vista
-      import as a non-goal, which would have to change.
+- [ ] **Vista import: more shows** (§4.1): it has read one show, saved by Vista 3.4.1762. Try others,
+      and check effect speed and direction and CMY color on the rig.
 
 ## Done, not released yet
 
+- [x] **Import from Vista** (§4.1): File > Import from Vista… makes a new venue and show from a
+      `.v3s` show and its patch export, with a fixture profile picked per type and a list of what
+      is left out. Replaces the `scripts/vista-convert` command-line script.
 - [x] **Changing a preset's value by hand unlinks it** (§4.6): the lights keep their look, and later
       changes to the preset no longer reach them, from that cue on. A short note says so. An admin
       setting chooses: only that kind of value (default), or the whole preset. Fixture Controls

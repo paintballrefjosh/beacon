@@ -24,7 +24,8 @@ API-first, and AI-ready through a built-in MCP server.
 
 ### Non-Goals (v1)
 - The 3D visualizer (the page exists with a "Coming soon" placeholder; it is the last milestone).
-- Importing Vista (or other proprietary) fixture libraries or show files.
+- Importing proprietary fixture libraries, or show files of other consoles. The one exception is
+  the limited Vista show import of §4.1.
 - Media servers, video playback, video-source pixel mapping.
 - LTC (audio) timecode. MTC (MIDI timecode) is supported (M8): a MIDI surface with `mtcIn`, or the internal generator, drives `trigger: timecode` cues of cuelists with `timecode` enabled (chase or trigger follow mode).
 - Multi-server tracking backup / redundancy.
@@ -213,6 +214,30 @@ Each venue and show is its own SQLite file inside the Beacon data directory.
 **"House"** cuelist (one cue) that the Operator's "Restore House Look" action fires (§10.3). A
 setting (`venue.createHouseLook`, default on) controls this. Each venue also has a setting for which
 cuelist/cue counts as its house look, so users can point it at their own.
+
+**Import from Vista** (File > Import from Vista…, `show.manage`). Adds a **new** venue and show from
+a Chroma-Q Vista `.v3s` show file and Vista's patch export (a CSV of `number, universe:address,
+type, name`). The person picks a fixture profile and mode (library or file) for every type in the
+patch. The show is not opened, so output does not change, and nothing existing is replaced: a venue
+name that is taken is refused. The file format is undocumented and was worked out from one show
+saved by Vista 3.4.1762, so other versions may not read.
+
+- **Comes across:** fixture numbers, names and addresses; 2D plan positions (not to scale, height 0);
+  static groups; cuelists and blocked cues with fade and follow; intensity, color, pan, tilt and
+  haze values; the presets cues refer to, rebuilt from the cues; wave and two-step swing effects on
+  intensity.
+- **Does not:** zoom, focus, gobo, prism, color wheel and other settings; color effects; presets no
+  cue refers to; Vista's cue numbers (1, 2, 3 unless typed in); dynamic groups, group icons, labels,
+  rotation and pan/tilt inversion. Before importing, the dialog lists the fixtures and effects left
+  out and counts the values left out.
+- **Choices:** which cuelists, their cue numbers, where waves sit against the cue's level (above,
+  centered, below), the plan scale, and the top left corner of a matrix whose fixtures are stored
+  relative to it.
+- **Not confirmed against Vista:** effect speed, wave position, sawtooth and phase direction, and
+  color on CMY fixtures.
+
+The server reads the file in the import worker (§15), with a limit on what it may unpack to
+(`POST /shows/vista`, then `/shows/vista/{source}/check` and `/import`).
 
 ### 4.2 Fixture Profiles (Fixture Types)
 
@@ -1073,7 +1098,7 @@ interactive docs at `/api/docs`.
 
 | Resource | Endpoints |
 |---|---|
-| Shows | `POST /shows/import` (`show.manage`: the body is a `.beaconshow` file; `?venue=copy\|existing`), `GET/POST /shows`, `GET/PATCH/DELETE /shows/{id}`, `POST /shows/{id}/open`, `/duplicate`, `GET /shows/{id}/export` (`show.manage`: a `.beaconshow` file, a zip of `show.sqlite`, `venue.sqlite` and `manifest.json`, copied with SQLite's online backup so the open show exports while in use), `GET /shows/{id}/parts` and `POST /shows/parts` (what `show.importParts` can bring in from a show here or an uploaded file) |
+| Shows | `POST /shows/vista`, `/shows/vista/{source}/check` and `/import` (`show.manage`, §4.1), `POST /shows/import` (`show.manage`: the body is a `.beaconshow` file; `?venue=copy\|existing`), `GET/POST /shows`, `GET/PATCH/DELETE /shows/{id}`, `POST /shows/{id}/open`, `/duplicate`, `GET /shows/{id}/export` (`show.manage`: a `.beaconshow` file, a zip of `show.sqlite`, `venue.sqlite` and `manifest.json`, copied with SQLite's online backup so the open show exports while in use), `GET /shows/{id}/parts` and `POST /shows/parts` (what `show.importParts` can bring in from a show here or an uploaded file) |
 | Venues | `GET/POST /venues`, `GET/PATCH/DELETE /venues/{id}` |
 | Snapshots | `GET/POST /shows/{id}/snapshots`, `POST /shows/{id}/snapshots/{sid}/restore` |
 | Profiles | `GET/POST /profiles`, `GET/PATCH/DELETE /profiles/{id}`, `POST /profiles/import` |
@@ -1378,7 +1403,7 @@ A traditional **menu bar** sits next to the Beacon logo in the top bar: text men
 
 | Menu | Items (each is shown only to a role that may use it) |
 |---|---|
-| **File** | New show… (`show.manage`; creates and opens it), Open show… (`show.open`), Save snapshot… (`program.edit`: Beacon saves every edit at once, so Save takes a named snapshot, §9), Save As… (`show.manage`: copies the open show under a new name and opens the copy), Export show (`show.manage`: downloads a `.beaconshow` file, `GET /shows/{id}/export`), New cuelist… (`program.edit`), Open cuelist… (shows a cuelist's tab, reopening a closed one), Import show… (`show.manage`), Import parts of a show… (`program.edit`: chosen cuelists, presets and groups of another show or show file, added as new with what they use; one undo). Save, Save As, Export and the cuelist items need an open show; Open cuelist is not offered with a locked layout |
+| **File** | New show… (`show.manage`; creates and opens it), Open show… (`show.open`), Save snapshot… (`program.edit`: Beacon saves every edit at once, so Save takes a named snapshot, §9), Save As… (`show.manage`: copies the open show under a new name and opens the copy), Export show (`show.manage`: downloads a `.beaconshow` file, `GET /shows/{id}/export`), New cuelist… (`program.edit`), Open cuelist… (shows a cuelist's tab, reopening a closed one), Import show… (`show.manage`), Import from Vista… (`show.manage`, §4.1), Import parts of a show… (`program.edit`: chosen cuelists, presets and groups of another show or show file, added as new with what they use; one undo). Save, Save As, Export and the cuelist items need an open show; Open cuelist is not offered with a locked layout |
 | **Setup** | Output Settings (`output.configure`), Art-Net Devices (`output.configure`; goes to the Patch page and shows the panel), Control Surfaces (`surfaces.configure`; goes to the Consoles page, §10.1, rather than opening the window), ProPresenter Triggers (`program.edit`), Integrations (`surfaces.configure`), General Settings (`system.settings`; groups Playback, Venue, Auto-save, Restore points and Server, see §13) |
 | **Admin** | Users, Role Permissions, Audit Log (`users.manage`), API Tokens (`integrations.manage`) |
 | **View** | Theme (dark, dim, light), Phone Remote (`program.edit`) |
