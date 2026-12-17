@@ -232,6 +232,7 @@ test('M6 exit: tempo-locked color chase across a group, recorded in a cue', asyn
     value: { kind: 'raw', value: 1 },
   });
   await page.getByRole('tab', { name: 'Effects' }).click();
+  await page.getByRole('button', { name: 'Add effect' }).click();
   await expect(page.getByTestId('fx-target')).toHaveText('Applies to the 8 selected fixtures');
 
   await page
@@ -256,7 +257,7 @@ test('M6 exit: tempo-locked color chase across a group, recorded in a cue', asyn
   expect(effect?.colors).toHaveLength(3);
   expect(effect?.rate['mode']).toBe('tempo');
   expect(effect?.phase.spreadDeg).toBe(360);
-  await expect(page.getByTestId('fx-running')).toContainText('Color chase');
+  await expect(page.getByTestId('fx-list')).toContainText('Color chase');
 
   // ---- Tempo 120 from the Playback panel's tempo controls -----------------------------------
   const bpm = page.getByLabel('Tempo in BPM').first();

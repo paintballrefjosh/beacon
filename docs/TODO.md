@@ -20,6 +20,8 @@ Work through these in order. Items that don't touch the same code can run in par
 
 ## Done, not released yet
 
+- [x] **Effects panel cleanup** (§10.2): one list of effects with Filter by selection and Stop; a
+      click selects an effect's fixtures and opens its settings, which are otherwise hidden.
 - [x] **Effects editor tooltips** (§10.2): hovering a choice or setting says what it does.
 - [x] **Effects start with the music** (§6): a cuelist's effects now count from the GO that started
       it, and a cue can restart its effects. Effects can have their own BPM (it replaces the Hz

@@ -2878,8 +2878,6 @@
       "name": "The name shown in effect lists"
     },
     "name": "Effect name",
-    "new": "New effect",
-    "newHint": "Start again with a new effect",
     "beat": "beat",
     "bpm": "{{bpm}} BPM",
     "bpmUnknown": "Tempo not set",
@@ -3059,31 +3057,8 @@
     "applyHint": "Start this effect on the selected fixtures in Live",
     "applyNeedsSelection": "Select fixtures first",
     "saveNeedsSelection": "Select fixtures first, or load a running effect",
-    "remove": "Remove effect",
     "applied": "Started effect {{name}}",
     "updated": "Updated effect {{name}}",
-    "appliedList": {
-      "title": "Applied to the selection",
-      "empty": "No effect is applied to the selected fixtures.",
-      "idle": "Select fixtures to see the effects applied to them.",
-      "name": "Effect",
-      "type": "Type",
-      "from": "From",
-      "show": "Show the settings of {{name}}",
-      "preset": "Preset: {{name}}",
-      "live": "Live",
-      "cue": "Cue"
-    },
-    "running": {
-      "title": "Running in Live",
-      "empty": "No effects are running in Live.",
-      "clear": "Stop all",
-      "edit": "Edit effect {{name}}",
-      "editShort": "Edit",
-      "editLiveOnly": "Your edits go to the selected cue. Go back to Live to edit this effect.",
-      "stop": "Stop effect {{name}}",
-      "stopShort": "Stop"
-    },
     "library": {
       "title": "Effect library",
       "empty": "No saved effects yet. Save the effect you are building as a template.",
@@ -3120,6 +3095,28 @@
       "save": "Save as preset",
       "saveHint": "Record the effects the selected fixtures play as an FX preset, to apply to any selection",
       "needsEffect": "Select fixtures that play an effect first"
+    },
+    "close": "Close",
+    "closeHint": "Close the settings without applying changes",
+    "list": {
+      "titleLive": "Effects in Live",
+      "titleCue": "Effects in cue {{number}}",
+      "filter": "Filter by selection",
+      "filterHint": "List only the effects that play on the selected fixtures",
+      "empty": "No effects.",
+      "emptyFiltered": "No effects on the selected fixtures.",
+      "open": "Edit {{name}}",
+      "preset": "Preset: {{name}}",
+      "live": "Live",
+      "liveOverCue": "Runs in Live on top of this cue. Go back to Live to change it.",
+      "stop": "Stop effect {{name}}",
+      "stopShort": "Stop",
+      "stopAll": "Stop all",
+      "add": "Add effect"
+    },
+    "running": {
+      "edit": "Edit effect {{name}}",
+      "editShort": "Edit"
     }
   },
   "tempo": {
