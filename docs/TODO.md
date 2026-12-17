@@ -20,6 +20,10 @@ Work through these in order. Items that don't touch the same code can run in par
 
 ## Done, not released yet
 
+Nothing yet.
+
+## Released in 0.27
+
 - [x] **Effects panel cleanup** (§10.2): one list of effects with Filter by selection and Stop; a
       click selects an effect's fixtures and opens its settings, which are otherwise hidden.
 - [x] **Effects editor tooltips** (§10.2): hovering a choice or setting says what it does.
@@ -51,17 +55,6 @@ Work through these in order. Items that don't touch the same code can run in par
       hold up the lights or the server. (Show files are still read on the main process.)
 - [x] **Unreliable tests** fixed: `shortcuts`, `zz-m9-visualizer`, `m6-exit`,
       `propresenter-runtime`, `operator`, and a message timer that outlived its page.
-- [x] **Drag a group onto the 2D plan** (§10.2): in Edit layout, drag a group tile from the Groups
-      panel onto the plan to show it there as an icon (click selects its fixtures; right-click has
-      Remove from plan). **Record group** is now **Create group**.
-- [x] **Nothing selected shows everything greyed out** (§10.2): Fixture Controls (intensity,
-      color, position and beam controls), the Effects editor and the Presets tiles stay on screen
-      but cannot be used. The "set on the selection" mark on a tab is now the label pulsing
-      orange/yellow instead of an underline.
-- [x] **Effects panel lists what is applied** (§10.2): with fixtures selected, a table at the top
-      of the panel shows every effect that plays on them (Live's, the selected cue's recorded and
-      tracked effects, and those of FX presets), tagged Live, Cue or Preset: name. A click shows
-      its settings and lights its cards. Fixes the cards staying dark for effects stored in a cue.
 - [x] **Import a show** (File > Import show…, Shows panel, `POST /shows/import`): a `.beaconshow` file
       comes in as a new show, with its venue as a new venue or using the one already here. Nothing is
       replaced.
@@ -84,6 +77,20 @@ Work through these in order. Items that don't touch the same code can run in par
       size over the network).
 - [x] **Audit log** (§11.4): written in batches, and kept for 365 days, at most 500,000 entries. It
       used to grow forever. **Upgrade note for the release:** older entries are deleted.
+
+## Released in 0.20 to 0.26
+
+- [x] **Drag a group onto the 2D plan** (§10.2): in Edit layout, drag a group tile from the Groups
+      panel onto the plan to show it there as an icon (click selects its fixtures; right-click has
+      Remove from plan). **Record group** is now **Create group**.
+- [x] **Nothing selected shows everything greyed out** (§10.2): Fixture Controls (intensity,
+      color, position and beam controls), the Effects editor and the Presets tiles stay on screen
+      but cannot be used. The "set on the selection" mark on a tab is now the label pulsing
+      orange/yellow instead of an underline.
+- [x] **Effects panel lists what is applied** (§10.2): with fixtures selected, a table at the top
+      of the panel shows every effect that plays on them (Live's, the selected cue's recorded and
+      tracked effects, and those of FX presets), tagged Live, Cue or Preset: name. A click shows
+      its settings and lights its cards. Fixes the cards staying dark for effects stored in a cue.
 - [x] **Shared layouts and a layout per computer** (§10.1): whole-workspace layouts (every page and
       the pop-out screens) saved on the server and loaded on any computer from the Layout menu. The
       layout last loaded on a computer stays through restarts and reboots; the working layout is
