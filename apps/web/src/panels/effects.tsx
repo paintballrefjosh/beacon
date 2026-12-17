@@ -349,15 +349,18 @@ function EffectsPanel() {
 
   const kindOptions = EFFECT_KINDS.map((kind) => {
     const Icon = KIND_ICONS[kind];
-    return { value: kind, label: t(`fx.kind.${kind}`), icon: <Icon size={20} /> };
+    const tip = t(`fx.tips.kind.${kind}`);
+    return { value: kind, label: t(`fx.kind.${kind}`), tip, icon: <Icon size={20} /> };
   });
   const waveformOptions = WAVEFORMS.map((w) => {
     const Icon = WAVEFORM_ICONS[w];
-    return { value: w, label: t(`fx.waveform.${w}`), icon: <Icon size={26} /> };
+    const tip = t(`fx.tips.waveform.${w}`);
+    return { value: w, label: t(`fx.waveform.${w}`), tip, icon: <Icon size={26} /> };
   });
   const shapeOptions = POSITION_SHAPES.map((s) => {
     const Icon = SHAPE_ICONS[s];
-    return { value: s, label: t(`fx.shape.${s}`), icon: <Icon size={26} /> };
+    const tip = t(`fx.tips.shape.${s}`);
+    return { value: s, label: t(`fx.shape.${s}`), tip, icon: <Icon size={26} /> };
   });
 
   const setKind = (kind: EffectKind) => {
@@ -532,7 +535,7 @@ function EffectsPanel() {
         data-idle={selection.length === 0 ? 'true' : undefined}
       >
         <div className={panel.toolbar} role="toolbar" aria-label={t('fx.toolbar')}>
-          <Field label={t('fx.name')} className={styles.nameField}>
+          <Field label={t('fx.name')} tip={t('fx.tips.name')} className={styles.nameField}>
             <input
               className={controls.input}
               value={draft.name}
@@ -605,6 +608,7 @@ function EffectsPanel() {
                   type="button"
                   className={styles.segment}
                   aria-pressed={category !== null}
+                  title={t('fx.tips.drives.category')}
                   disabled={!canEdit}
                   onClick={() => {
                     if (category === null) patch({ attributes: categories[0] ?? 'Intensity' });
@@ -616,6 +620,7 @@ function EffectsPanel() {
                   type="button"
                   className={styles.segment}
                   aria-pressed={attributeList !== null}
+                  title={t('fx.tips.drives.attributes')}
                   disabled={!canEdit}
                   onClick={() => {
                     if (category === null) return;
@@ -633,6 +638,7 @@ function EffectsPanel() {
                   options={categories.map((c) => ({
                     value: c,
                     label: t(`cueEditor.category.${c}`),
+                    tip: t('fx.tips.categories'),
                   }))}
                   disabled={!canEdit}
                   onChange={(value) => patch({ attributes: value })}
@@ -729,6 +735,7 @@ function EffectsPanel() {
                 <>
                   <RangeNumber
                     label={t('fx.level.size')}
+                    tip={t('fx.tips.level.size')}
                     value={Math.round(draft.size * 100)}
                     min={0}
                     max={100}
@@ -740,6 +747,7 @@ function EffectsPanel() {
                   />
                   <RangeNumber
                     label={t('fx.level.offset')}
+                    tip={t('fx.tips.level.offset')}
                     value={Math.round(draft.offset * 100)}
                     min={-100}
                     max={100}
@@ -754,6 +762,9 @@ function EffectsPanel() {
               {usesDuty ? (
                 <RangeNumber
                   label={t(draft.kind === 'color-chase' ? 'fx.level.hold' : 'fx.level.duty')}
+                  tip={t(
+                    draft.kind === 'color-chase' ? 'fx.tips.level.hold' : 'fx.tips.level.duty',
+                  )}
                   value={Math.round((draft.duty ?? 0.5) * 100)}
                   min={1}
                   max={100}
@@ -789,6 +800,7 @@ function EffectsPanel() {
             <div className={styles.fields}>
               <RangeNumber
                 label={t('fx.phase.start')}
+                tip={t('fx.tips.phase.start')}
                 value={draft.phase.start}
                 min={0}
                 max={360}
@@ -801,6 +813,7 @@ function EffectsPanel() {
               {!spatial ? (
                 <RangeNumber
                   label={t('fx.phase.spread')}
+                  tip={t('fx.tips.phase.spread')}
                   value={draft.phase.spreadDeg}
                   min={0}
                   max={360}
@@ -814,7 +827,11 @@ function EffectsPanel() {
             </div>
             {!spatial ? (
               <div className={styles.fields}>
-                <Field label={t('fx.phase.blocks')} error={errorOf('grouping')}>
+                <Field
+                  label={t('fx.phase.blocks')}
+                  tip={t('fx.tips.phase.blocks')}
+                  error={errorOf('grouping')}
+                >
                   <input
                     className={controls.input}
                     type="number"
@@ -832,7 +849,7 @@ function EffectsPanel() {
                     }
                   />
                 </Field>
-                <Field label={t('fx.phase.wings')}>
+                <Field label={t('fx.phase.wings')} tip={t('fx.tips.phase.wings')}>
                   <input
                     className={controls.input}
                     type="number"
@@ -850,7 +867,10 @@ function EffectsPanel() {
                     }
                   />
                 </Field>
-                <Field label={t('fx.phase.direction')}>
+                <Field
+                  label={t('fx.phase.direction')}
+                  tip={t(`fx.tips.phase.${draft.grouping.direction}`)}
+                >
                   <select
                     className={controls.select}
                     value={draft.grouping.direction}
@@ -865,7 +885,7 @@ function EffectsPanel() {
                     }
                   >
                     {GROUPING_DIRECTIONS.map((d) => (
-                      <option key={d} value={d}>
+                      <option key={d} value={d} title={t(`fx.tips.phase.${d}`)}>
                         {t(`fx.phase.directions.${d}`)}
                       </option>
                     ))}
@@ -874,7 +894,7 @@ function EffectsPanel() {
               </div>
             ) : (
               <div className={styles.fields}>
-                <Field label={t('fx.spatial.axis')}>
+                <Field label={t('fx.spatial.axis')} tip={t('fx.tips.spatial.axis')}>
                   <select
                     className={controls.select}
                     value={draft.spatial.axis}
@@ -897,6 +917,7 @@ function EffectsPanel() {
                 </Field>
                 <RangeNumber
                   label={t('fx.spatial.width')}
+                  tip={t('fx.tips.spatial.width')}
                   value={draft.spatial.widthM}
                   min={0.5}
                   max={40}
@@ -907,7 +928,7 @@ function EffectsPanel() {
                   hint={t('fx.spatial.widthHint')}
                   onChange={(widthM) => patch({ spatial: { ...draft.spatial, widthM } })}
                 />
-                <label className={controls.checkbox}>
+                <label className={controls.checkbox} title={t('fx.tips.spatial.reverse')}>
                   <input
                     type="checkbox"
                     checked={draft.grouping.direction === 'reverse'}
@@ -929,7 +950,11 @@ function EffectsPanel() {
 
           <FxCard title={t('fx.fade.title')} set={marked?.fade ?? false}>
             <div className={styles.fields}>
-              <Field label={t('fx.fade.in')} error={errorOf('fadeInSec')}>
+              <Field
+                label={t('fx.fade.in')}
+                tip={t('fx.tips.fade.in')}
+                error={errorOf('fadeInSec')}
+              >
                 <input
                   className={controls.input}
                   type="number"
@@ -942,7 +967,11 @@ function EffectsPanel() {
                   }
                 />
               </Field>
-              <Field label={t('fx.fade.out')} error={errorOf('fadeOutSec')}>
+              <Field
+                label={t('fx.fade.out')}
+                tip={t('fx.tips.fade.out')}
+                error={errorOf('fadeOutSec')}
+              >
                 <input
                   className={controls.input}
                   type="number"

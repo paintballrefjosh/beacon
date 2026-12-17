@@ -2814,6 +2814,69 @@
     "panelTitle": "Effects",
     "panelDescription": "Build waveform, position, color-chase and spatial effects with a live preview",
     "toolbar": "Effect editor tools",
+    "tips": {
+      "kind": {
+        "waveform": "Moves a level or other attribute up and down in a repeating wave",
+        "position-shape": "Moves pan and tilt around a shape",
+        "color-chase": "Steps each fixture through a list of colors",
+        "spatial": "A wave that travels across the stage, timed by where each fixture hangs"
+      },
+      "waveform": {
+        "sine": "Smooth rise and fall",
+        "triangle": "Steady rise, then steady fall",
+        "square": "Snaps fully on, then fully off. Duty sets how long it is on",
+        "sawUp": "Rises steadily, then drops at once",
+        "sawDown": "Jumps to full, then falls steadily",
+        "ramp": "Rises with a soft start and end, then drops at once",
+        "random": "Each fixture jumps to its own random level every cycle, so several can be on at once. Duty has no effect",
+        "step": "Climbs in equal steps. Duty sets the step size: 25% gives four steps"
+      },
+      "shape": {
+        "circle": "Pan and tilt move in a circle",
+        "figure8": "Pan and tilt move in a figure 8",
+        "panWave": "Sweeps pan only, side to side",
+        "tiltWave": "Sweeps tilt only, up and down",
+        "square": "Pan and tilt trace a square"
+      },
+      "drives": {
+        "category": "Drive everything of one type, such as intensity or color",
+        "attributes": "Pick the individual attributes to drive"
+      },
+      "categories": "The type of attribute this effect changes",
+      "rate": {
+        "tempo": "Runs at the speed of the global tempo (TAP or the BPM field in Playback)",
+        "bpm": "Runs at its own speed, whatever the global tempo is",
+        "multiplier": "Cycles per beat: 2× runs twice per beat, ½× once every two beats",
+        "custom": "Type any number of cycles per beat",
+        "bpmValue": "Full cycles per minute. One cycle runs through every fixture's turn once"
+      },
+      "level": {
+        "size": "How far the effect swings between its lowest and highest value",
+        "offset": "Shifts the whole effect up or down",
+        "duty": "For Square, the share of each cycle a fixture is on. For Step, the size of each step",
+        "hold": "The share of each color step that the color stays lit"
+      },
+      "phase": {
+        "start": "Shifts where in the cycle the effect begins",
+        "spread": "How far apart the fixtures are in the cycle. 0 moves them together; 360 spreads them over one full cycle",
+        "blocks": "How many neighboring fixtures act as one",
+        "wings": "Splits the fixtures into sections that mirror each other. 1 is off",
+        "forward": "Runs from the first fixture to the last",
+        "reverse": "Runs from the last fixture to the first",
+        "bounce": "Fixtures mirrored from both ends share timing; the ends and the middle are furthest apart",
+        "center-out": "Fixtures the same distance from the middle share timing"
+      },
+      "spatial": {
+        "axis": "The direction the wave travels across the plan",
+        "width": "Metres covered by one cycle. Smaller gives more waves on stage",
+        "reverse": "Send the wave the other way"
+      },
+      "fade": {
+        "in": "Seconds for the effect to reach full strength when it starts",
+        "out": "Seconds for the effect to die away when it stops"
+      },
+      "name": "The name shown in effect lists"
+    },
     "name": "Effect name",
     "new": "New effect",
     "newHint": "Start again with a new effect",
