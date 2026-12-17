@@ -30,6 +30,7 @@ beforeEach(() => {
   fixtureSelection.clear();
   editTarget.reset();
   fxEditorRequest.take();
+  localStorage.removeItem('beacon.fx.filterSelection');
 });
 
 function setup(count = 4) {
@@ -46,11 +47,22 @@ function setup(count = 4) {
 const lastSetEffect = (program: FakeProgram) =>
   program.callsOf('programmer.setEffect').at(-1)?.input['effect'] as Record<string, unknown>;
 
+/** Open the editor on a new effect (needs a selection). */
+async function addEffect(user = userEvent.setup()): Promise<void> {
+  const add = await screen.findByRole('button', { name: 'Add effect' });
+  await waitFor(() => expect(add).toBeEnabled());
+  await user.click(add);
+  await screen.findByTestId('fx-preview');
+}
+
+const list = () => screen.getByTestId('fx-list');
+
 describe('Effects panel: editor', () => {
   it('shows the preview with one dot per selected fixture at its baked phase', async () => {
     const { program, fixtures } = setup(4);
     fixtureSelection.set(fixtures.map((f) => f.id));
     renderProgram(<EffectsPanel {...panelProps} />, { program });
+    await addEffect();
     const preview = await screen.findByTestId('fx-preview');
     await waitFor(() => expect(preview).toHaveAttribute('data-dots', '4'));
     // Sine pulse in unison: every fixture at phase 0.
@@ -66,6 +78,7 @@ describe('Effects panel: editor', () => {
     const { program, fixtures } = setup(2);
     fixtureSelection.set(fixtures.map((f) => f.id));
     renderProgram(<EffectsPanel {...panelProps} />, { program });
+    await addEffect();
     const preview = await screen.findByTestId('fx-preview');
     const first = preview.getAttribute('data-cycles');
     await waitFor(() => expect(preview.getAttribute('data-cycles')).not.toBe(first), {
@@ -78,7 +91,7 @@ describe('Effects panel: editor', () => {
     const { program, fixtures } = setup(3);
     fixtureSelection.set(fixtures.map((f) => f.id));
     renderProgram(<EffectsPanel {...panelProps} />, { program });
-    await screen.findByTestId('fx-preview');
+    await addEffect();
     await user.click(within(screen.getByTestId('fx-kinds')).getByText('Color chase'));
     await user.type(screen.getByLabelText('Effect name'), 'Red blue');
     await user.click(screen.getByRole('button', { name: 'Apply to selection' }));
@@ -95,7 +108,7 @@ describe('Effects panel: editor', () => {
     });
     expect(effect['colors']).toHaveLength(2);
     // The programmer now lists it as running, and the editor switched to "Update".
-    expect(await within(screen.getByTestId('fx-running')).findByText('Red blue')).toBeVisible();
+    expect(await within(list()).findByText('Red blue')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Update effect' })).toBeEnabled();
   });
 
@@ -104,7 +117,7 @@ describe('Effects panel: editor', () => {
     const { program, fixtures } = setup(2);
     fixtureSelection.set(fixtures.map((f) => f.id));
     renderProgram(<EffectsPanel {...panelProps} />, { program });
-    await screen.findByTestId('fx-preview');
+    await addEffect();
     await user.click(screen.getByRole('button', { name: 'Rate 2× of the beat' }));
     await user.click(within(screen.getByTestId('fx-waveforms')).getByText('Triangle'));
     await user.click(screen.getByRole('button', { name: 'Apply to selection' }));
@@ -122,18 +135,15 @@ describe('Effects panel: editor', () => {
     expect(lastSetEffect(program)).toMatchObject({ rate: { mode: 'hz', hz: 2 } });
   });
 
-  it('needs a selection to apply and says why', async () => {
+  it('shows only the list and a disabled Add effect with nothing selected', async () => {
     const { program } = setup();
     renderProgram(<EffectsPanel {...panelProps} />, { program });
-    await screen.findByTestId('fx-preview');
-    const apply = screen.getByRole('button', { name: 'Apply to selection' });
-    expect(apply).toBeDisabled();
-    expect(apply).toHaveAttribute('title', 'Select fixtures first');
-    expect(screen.getByTestId('fx-target')).toHaveTextContent(
-      'Select fixtures to see their phases',
-    );
-    // The preview still shows demo fixtures.
-    expect(screen.getByTestId('fx-preview')).toHaveAttribute('data-dots', '8');
+    const add = await screen.findByRole('button', { name: 'Add effect' });
+    expect(add).toBeDisabled();
+    expect(add).toHaveAttribute('title', 'Select fixtures first');
+    expect(within(list()).getByText('No effects.')).toBeVisible();
+    expect(screen.queryByTestId('fx-preview')).toBeNull();
+    expect(screen.queryByTestId('fx-library')).toBeNull();
   });
 
   it('reports invalid settings instead of applying', async () => {
@@ -141,7 +151,7 @@ describe('Effects panel: editor', () => {
     const { program, fixtures } = setup(2);
     fixtureSelection.set(fixtures.map((f) => f.id));
     renderProgram(<EffectsPanel {...panelProps} />, { program });
-    await screen.findByTestId('fx-preview');
+    await addEffect();
     await user.click(within(screen.getByTestId('fx-kinds')).getByText('Spatial'));
     const width = screen
       .getAllByLabelText('Width of one cycle')
@@ -157,7 +167,7 @@ describe('Effects panel: editor', () => {
     const { program, fixtures } = setup(2);
     fixtureSelection.set(fixtures.map((f) => f.id));
     renderProgram(<EffectsPanel {...panelProps} />, { program });
-    await screen.findByTestId('fx-preview');
+    await addEffect();
     act(() =>
       fxEditorRequest.request({ ...quickDraft('rainbowChase'), name: 'Rainbow chase' }, false),
     );
@@ -169,9 +179,7 @@ describe('Effects panel: editor', () => {
     const { program, fixtures } = setup(2);
     fixtureSelection.set(fixtures.map((f) => f.id));
     renderProgram(<EffectsPanel {...panelProps} />, { program, role: 'operator' });
-    await screen.findByTestId('fx-preview');
-    expect(screen.getByRole('button', { name: 'Apply to selection' })).toBeDisabled();
-    expect(screen.getByLabelText('Effect name')).toBeDisabled();
+    expect(await screen.findByRole('button', { name: 'Add effect' })).toBeDisabled();
   });
 });
 
@@ -198,167 +206,111 @@ describe('Effects panel: running effects', () => {
     return { program, fixtures, id };
   }
 
-  it('marks a running effect that plays on a selected fixture, and the tab', async () => {
+  const open = async (user: ReturnType<typeof userEvent.setup>, name: string) => {
+    await user.click(await screen.findByRole('button', { name: `Edit ${name}` }));
+  };
+  const card = (name: string) => screen.getByRole('region', { name });
+
+  it('lists all effects, and only the selection’s while filtering by selection', async () => {
+    const user = userEvent.setup();
     const { program, fixtures } = withRunning();
-    const TabMark = effectsPanel.tabMark;
-    if (!TabMark) throw new Error('the Effects panel has no tab mark');
-    renderProgram(
-      <>
-        <TabMark>
-          <span>Effects</span>
-        </TabMark>
-        <EffectsPanel {...panelProps} />
-      </>,
-      { program },
-    );
-    const running = await screen.findByTestId('fx-running');
-    const row = await waitFor(() => {
-      const found = running.querySelector('[data-effect-id]');
-      if (!found) throw new Error('no running effect');
-      return found;
-    });
-    expect(row).not.toHaveAttribute('data-assigned');
+    const own = program.programmer.effects[0] as EffectInstance;
+    program.programmer.effects = [
+      { ...own, targets: { fixtureIds: [fixtures[0]?.id ?? ''] as never } },
+    ];
+    renderProgram(<EffectsPanel {...panelProps} />, { program });
+    await screen.findByTestId('fx-list');
+    expect(await within(list()).findByText('Pulse')).toBeVisible();
+    expect(within(list()).getByText('Sine · 2× beat')).toBeVisible();
     act(() => fixtureSelection.set([fixtures[1]?.id ?? '']));
-    await waitFor(() => expect(row).toHaveAttribute('data-assigned', 'true'));
-    expect(screen.getByText('Effects').parentElement).toHaveAttribute('data-set', 'true');
+    expect(within(list()).getByText('No effects on the selected fixtures.')).toBeVisible();
+    await user.click(screen.getByRole('checkbox', { name: 'Filter by selection' }));
+    expect(within(list()).getByText('Pulse')).toBeVisible();
+    expect(screen.queryByTestId('fx-preview')).toBeNull();
   });
 
-  it('loads the effect a newly selected fixture plays and marks the cards it sets', async () => {
-    const { program, fixtures } = withRunning();
+  it('a click on a row selects the effect’s fixtures and opens its settings', async () => {
+    const user = userEvent.setup();
+    const { program, fixtures, id } = withRunning();
     renderProgram(<EffectsPanel {...panelProps} />, { program });
-    await screen.findByText('Pulse');
-    const card = (name: string) => screen.getByRole('region', { name });
-    // Nothing selected: a new effect, no card marked.
-    expect(screen.getByLabelText('Effect name')).toHaveValue('');
-    expect(card('Rate')).not.toHaveAttribute('data-set');
-
-    act(() => fixtureSelection.set([fixtures[0]?.id ?? '']));
-    expect(await screen.findByDisplayValue('Pulse')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Update effect' })).toBeEnabled();
-    // What it drives and its waveform always; Rate is 2× (not the default 1×); the rest are
-    // a new effect's values.
+    await open(user, 'Pulse');
+    expect(fixtureSelection.get()).toEqual(fixtures.map((f) => f.id));
+    expect(screen.getByDisplayValue('Pulse')).toBeVisible();
     await waitFor(() => expect(card('Rate')).toHaveAttribute('data-set', 'true'));
-    expect(card('Drives')).toHaveAttribute('data-set', 'true');
-    expect(within(card('Rate')).getByText('Set')).toBeVisible();
     expect(card('Level')).not.toHaveAttribute('data-set');
-    expect(card('Fades')).not.toHaveAttribute('data-set');
-
-    // A selection without an effect makes way for a new one.
-    act(() => fixtureSelection.clear());
-    await waitFor(() => expect(screen.getByLabelText('Effect name')).toHaveValue(''));
-    expect(card('Rate')).not.toHaveAttribute('data-set');
-  });
-
-  it('marks the cards of an effect a selected cue plays, recorded in it or tracked', async () => {
-    const { program, fixtures } = withRunning();
-    const effect = { ...(program.programmer.effects[0] as EffectInstance), name: 'Back wash' };
-    program.programmer.effects = [];
-    const list = makeCuelist(1, 'Sarajevo', (id) => [
-      makeCue(id, '1', { mode: 'tracking', effects: [effect] }),
-      makeCue(id, '2', { mode: 'tracking' }),
-    ]);
-    program.cuelists = [list];
-    renderProgram(<EffectsPanel {...panelProps} />, { program });
-    const card = (name: string) => screen.getByRole('region', { name });
-    act(() => {
-      fixtureSelection.set([fixtures[0]?.id ?? '']);
-      editTarget.setCues(list.id, [list.cues[1]?.id ?? '']);
+    await user.click(screen.getByRole('button', { name: 'Update effect' }));
+    await waitFor(() => expect(program.callsOf('programmer.setEffect')).toHaveLength(1));
+    expect(lastSetEffect(program)).toMatchObject({
+      id,
+      targets: { fixtureIds: fixtures.map((f) => f.id) },
     });
-    // Cue 2 holds no effect itself; cue 1's carries over, so its cards light up.
-    expect(await screen.findByDisplayValue('Back wash')).toBeVisible();
-    await waitFor(() => expect(card('Rate')).toHaveAttribute('data-set', 'true'));
-    expect(card('Drives')).toHaveAttribute('data-set', 'true');
-    act(() => editTarget.reset());
+    // Another selection that the effect does not play on closes it.
+    act(() => fixtureSelection.clear());
+    await waitFor(() => expect(screen.queryByTestId('fx-preview')).toBeNull());
   });
 
-  it('lists every effect applied to the selection, tags a preset one and shows its settings', async () => {
+  it('tags a preset’s effect and changes a copy of it', async () => {
     const user = userEvent.setup();
     const { program, fixtures } = withRunning();
     const own = program.programmer.effects[0] as EffectInstance;
     const preset = makePreset('effects', 1, 'Slow wave');
-    preset.effects = [
-      {
-        ...own,
-        id: newId<EffectId>(),
-        name: 'Wave',
-        targets: {},
-        rate: { mode: 'tempo', multiplier: 4 },
-      },
-    ];
+    preset.effects = [{ ...own, id: newId<EffectId>(), name: 'Wave', targets: {} }];
     program.presets = [preset];
     program.programmer.values = {
-      [fixtures[0]?.id ?? '']: {
-        Preset_Effects: { kind: 'preset', presetId: preset.id },
-      },
+      [fixtures[0]?.id ?? '']: { Preset_Effects: { kind: 'preset', presetId: preset.id } },
     } as never;
     renderProgram(<EffectsPanel {...panelProps} />, { program });
-    await screen.findByText('Pulse');
-    // Nothing selected: the card is there, greyed out and empty.
-    const idleCard = screen.getByTestId('fx-applied');
-    expect(idleCard).toHaveAttribute('inert');
-    expect(within(idleCard).getByText(/Select fixtures to see/)).toBeVisible();
-    act(() => fixtureSelection.set([fixtures[0]?.id ?? '']));
-    const list = await screen.findByTestId('fx-applied');
-    const rows = await waitFor(() => {
-      const found = list.querySelectorAll('tbody tr');
-      if (found.length !== 2) throw new Error(`${found.length} rows`);
-      return found;
-    });
-    expect(within(list).getByText('Preset: Slow wave')).toBeVisible();
-    expect(rows[0]).toHaveTextContent('Pulse');
-    expect(rows[0]).toHaveTextContent('Live');
-    // The first one is shown; a click on the preset's effect shows its settings, to change them.
-    expect(await screen.findByDisplayValue('Pulse')).toBeVisible();
-    await user.click(within(list).getByRole('button', { name: 'Show the settings of Wave' }));
-    expect(await screen.findByDisplayValue('Wave')).toBeVisible();
-    await waitFor(() =>
-      expect(screen.getByRole('region', { name: 'Rate' })).toHaveAttribute('data-set', 'true'),
-    );
-    await user.click(screen.getByRole('button', { name: 'Update effect' }));
+    await screen.findByTestId('fx-list');
+    expect(await within(list()).findByText('Preset: Slow wave')).toBeVisible();
+    await open(user, 'Wave');
+    await user.click(await screen.findByRole('button', { name: 'Update effect' }));
     await waitFor(() => expect(program.callsOf('programmer.setEffect')).toHaveLength(1));
     expect(program.callsOf('programmer.setEffect')[0]?.input['replaces']).toBe(
       `${preset.id}:${preset.effects?.[0]?.id ?? ''}`,
     );
   });
 
-  it('changes and removes an effect of the selected cue, for all its lights or the selected', async () => {
+  it('lists, changes and stops the effects of the selected cue, Live’s tagged', async () => {
     const user = userEvent.setup();
     const { program, fixtures, id } = withRunning();
     const effect = { ...(program.programmer.effects[0] as EffectInstance), name: 'Back wash' };
-    program.programmer.effects = [];
-    const list = makeCuelist(1, 'Sarajevo', (listId) => [
+    const cues = makeCuelist(1, 'Sarajevo', (listId) => [
       makeCue(listId, '1', { mode: 'tracking', effects: [effect] }),
       makeCue(listId, '2', { mode: 'tracking' }),
     ]);
-    program.cuelists = [list];
-    const cue = list.cues[1];
+    // Live still runs "Pulse" on top of the cue.
+    program.programmer.effects = [{ ...effect, id: newId<EffectId>(), name: 'Pulse' }];
+    program.cuelists = [cues];
+    const cue = cues.cues[1];
     program.on('cue.setEffect', (input) => ({ cue, effect: input['effect'] }));
     program.on('cue.removeEffect', () => ({ cue }));
     renderProgram(<EffectsPanel {...panelProps} />, { program });
-    act(() => {
-      fixtureSelection.set([fixtures[0]?.id ?? '']);
-      editTarget.setCues(list.id, [cue?.id ?? '']);
-    });
-    expect(await screen.findByDisplayValue('Back wash')).toBeVisible();
+    act(() => editTarget.setCues(cues.id, [cue?.id ?? '']));
+    expect(await screen.findByRole('region', { name: 'Effects in cue 2' })).toBeVisible();
+    expect(await within(list()).findByText('Live')).toBeVisible();
+    // A Live effect over a cue only selects its fixtures; it can be stopped here.
+    await open(user, 'Pulse');
+    expect(screen.queryByTestId('fx-preview')).toBeNull();
+
+    await open(user, 'Back wash');
+    expect(fixtureSelection.get()).toEqual(fixtures.map((f) => f.id));
     await user.click(await screen.findByRole('button', { name: 'Update in cue 2' }));
     await waitFor(() => expect(program.callsOf('cue.setEffect')).toHaveLength(1));
-    expect(program.callsOf('cue.setEffect')[0]?.input).toMatchObject({
-      cueId: cue?.id,
-      effect: { id, targets: { fixtureIds: fixtures.map((f) => f.id) } },
-    });
+    act(() => fixtureSelection.set([fixtures[0]?.id ?? '']));
     await user.click(await screen.findByRole('button', { name: 'Update the selected light only' }));
     await waitFor(() => expect(program.callsOf('cue.setEffect')).toHaveLength(2));
     expect(program.callsOf('cue.setEffect')[1]?.input).toMatchObject({
       replaces: id,
       fixtureIds: [fixtures[0]?.id],
     });
-    await user.click(await screen.findByRole('button', { name: 'Remove effect' }));
+    await user.click(screen.getByRole('button', { name: 'Stop effect Back wash' }));
     await waitFor(() => expect(program.callsOf('cue.removeEffect')).toHaveLength(1));
     expect(program.callsOf('cue.removeEffect')[0]?.input).toEqual({
       cueId: cue?.id,
       effectId: id,
     });
-    expect(program.callsOf('programmer.setEffect')).toHaveLength(0);
+    await user.click(screen.getByRole('button', { name: 'Stop effect Pulse' }));
+    await waitFor(() => expect(program.callsOf('programmer.removeEffect')).toHaveLength(1));
     act(() => editTarget.reset());
   });
 
@@ -373,6 +325,7 @@ describe('Effects panel: running effects', () => {
       fixtureSelection.set(fixtures.map((f) => f.id));
       editTarget.setCues(list.id, [list.cues[0]?.id ?? '']);
     });
+    await addEffect(user);
     await user.click(await screen.findByRole('button', { name: 'Add to cue 7' }));
     await waitFor(() => expect(program.callsOf('cue.setEffect')).toHaveLength(1));
     expect(program.callsOf('programmer.setEffect')).toHaveLength(0);
@@ -380,14 +333,14 @@ describe('Effects panel: running effects', () => {
     act(() => editTarget.reset());
   });
 
-  it('keeps unapplied changes when the selection changes', async () => {
+  it('keeps a new effect being built when the selection changes', async () => {
     const user = userEvent.setup();
     const { program, fixtures } = withRunning();
+    fixtureSelection.set([fixtures[1]?.id ?? '']);
     renderProgram(<EffectsPanel {...panelProps} />, { program });
-    await screen.findByText('Pulse');
+    await addEffect(user);
     await user.type(screen.getByLabelText('Effect name'), 'Mine');
     act(() => fixtureSelection.set([fixtures[0]?.id ?? '']));
-    await screen.findByRole('button', { name: 'Apply to selection' });
     expect(screen.getByLabelText('Effect name')).toHaveValue('Mine');
   });
 
@@ -395,10 +348,9 @@ describe('Effects panel: running effects', () => {
     const user = userEvent.setup();
     const { program, fixtures } = withRunning();
     renderProgram(<EffectsPanel {...panelProps} />, { program });
-    await screen.findByText('Pulse');
-    const save = screen.getByRole('button', { name: 'Save as preset' });
-    expect(save).toBeDisabled();
+    await open(user, 'Pulse');
     act(() => fixtureSelection.set([fixtures[0]?.id ?? '']));
+    const save = screen.getByRole('button', { name: 'Save as preset' });
     await waitFor(() => expect(save).toBeEnabled());
     await user.click(save);
     const dialog = await screen.findByRole('dialog', { name: 'Record preset' });
@@ -407,20 +359,17 @@ describe('Effects panel: running effects', () => {
     expect(within(dialog).getByRole('checkbox', { name: 'Intensity' })).not.toBeChecked();
   });
 
-  it('lists them with their rate and stops one', async () => {
+  it('stops one', async () => {
     const user = userEvent.setup();
     const { program, id } = withRunning();
     renderProgram(<EffectsPanel {...panelProps} />, { program });
-    const running = await screen.findByTestId('fx-running');
-    expect(await within(running).findByText('Pulse')).toBeVisible();
-    expect(within(running).getByText('Sine · 2× beat')).toBeVisible();
-    await user.click(screen.getByRole('button', { name: 'Stop effect Pulse' }));
+    await user.click(await screen.findByRole('button', { name: 'Stop effect Pulse' }));
     await waitFor(() =>
       expect(program.callsOf('programmer.removeEffect').map((c) => c.input)).toEqual([
         { effectId: id },
       ]),
     );
-    await waitFor(() => expect(within(running).getByText(/No effects are running/)).toBeVisible());
+    await waitFor(() => expect(within(list()).getByText('No effects.')).toBeVisible());
   });
 
   it('stops them all', async () => {
@@ -430,37 +379,6 @@ describe('Effects panel: running effects', () => {
     await screen.findByText('Pulse');
     await user.click(screen.getByRole('button', { name: 'Stop all' }));
     await waitFor(() => expect(program.callsOf('programmer.clearEffects')).toHaveLength(1));
-  });
-
-  it('edits a running effect in place: Update re-sends the same id and targets', async () => {
-    const user = userEvent.setup();
-    const { program, fixtures, id } = withRunning();
-    renderProgram(<EffectsPanel {...panelProps} />, { program });
-    await user.click(await screen.findByRole('button', { name: 'Edit effect Pulse' }));
-    expect(screen.getByDisplayValue('Pulse')).toBeVisible();
-    expect(screen.getByTestId('fx-target')).toHaveTextContent(
-      'Targets 2 fixtures (from the effect)',
-    );
-    await user.click(screen.getByRole('button', { name: 'Update effect' }));
-    await waitFor(() => expect(program.callsOf('programmer.setEffect')).toHaveLength(1));
-    expect(lastSetEffect(program)).toMatchObject({
-      id,
-      name: 'Pulse',
-      targets: { fixtureIds: fixtures.map((f) => f.id) },
-    });
-  });
-
-  it('removes the effect being edited', async () => {
-    const user = userEvent.setup();
-    const { program, id } = withRunning();
-    renderProgram(<EffectsPanel {...panelProps} />, { program });
-    await user.click(await screen.findByRole('button', { name: 'Edit effect Pulse' }));
-    await user.click(screen.getByRole('button', { name: 'Remove effect' }));
-    await waitFor(() =>
-      expect(program.callsOf('programmer.removeEffect').map((c) => c.input['effectId'])).toEqual([
-        id,
-      ]),
-    );
   });
 });
 
@@ -486,10 +404,16 @@ describe('Effects panel: library', () => {
     },
   });
 
+  /** The library shows with the editor. */
+  function renderEditor(program: FakeProgram) {
+    renderProgram(<EffectsPanel {...panelProps} />, { program });
+    act(() => fxEditorRequest.request(quickDraft('intensityPulse'), false));
+  }
+
   it('lists the saved effects', async () => {
     const { program } = setup();
     program.library = [template('Police')];
-    renderProgram(<EffectsPanel {...panelProps} />, { program });
+    renderEditor(program);
     const library = await screen.findByTestId('fx-library');
     expect(await within(library).findByText('Police')).toBeVisible();
     expect(within(library).getByText('Color chase · 1× beat')).toBeVisible();
@@ -497,7 +421,7 @@ describe('Effects panel: library', () => {
 
   it('says when it is empty', async () => {
     const { program } = setup();
-    renderProgram(<EffectsPanel {...panelProps} />, { program });
+    renderEditor(program);
     expect(await screen.findByText(/No saved effects yet/)).toBeVisible();
   });
 
@@ -505,7 +429,7 @@ describe('Effects panel: library', () => {
     const user = userEvent.setup();
     const { program, fixtures } = setup(2);
     fixtureSelection.set(fixtures.map((f) => f.id));
-    renderProgram(<EffectsPanel {...panelProps} />, { program });
+    renderEditor(program);
     await screen.findByTestId('fx-preview');
     await user.click(within(screen.getByTestId('fx-kinds')).getByText('Color chase'));
     await user.click(screen.getByRole('button', { name: 'Save as template' }));
@@ -527,7 +451,7 @@ describe('Effects panel: library', () => {
     const entry = template('Police');
     program.library = [entry];
     fixtureSelection.set(fixtures.map((f) => f.id));
-    renderProgram(<EffectsPanel {...panelProps} />, { program });
+    renderEditor(program);
     await user.click(await screen.findByRole('button', { name: 'Apply Police to the selection' }));
     await waitFor(() => expect(program.callsOf('programmer.setEffect')).toHaveLength(1));
     const effect = lastSetEffect(program);
@@ -542,7 +466,7 @@ describe('Effects panel: library', () => {
   it('cannot apply a template without a selection', async () => {
     const { program } = setup();
     program.library = [template('Police')];
-    renderProgram(<EffectsPanel {...panelProps} />, { program });
+    renderEditor(program);
     expect(
       await screen.findByRole('button', { name: 'Apply Police to the selection' }),
     ).toBeDisabled();
@@ -553,7 +477,7 @@ describe('Effects panel: library', () => {
     const { program } = setup();
     const entry = template('Police');
     program.library = [entry];
-    renderProgram(<EffectsPanel {...panelProps} />, { program });
+    renderEditor(program);
     await user.click(await screen.findByRole('button', { name: 'Rename Police' }));
     const dialog = await screen.findByRole('dialog');
     const input = within(dialog).getByLabelText('Effect name');
@@ -573,7 +497,7 @@ describe('Effects panel: library', () => {
     const { program } = setup();
     const entry = template('Police');
     program.library = [entry];
-    renderProgram(<EffectsPanel {...panelProps} />, { program });
+    renderEditor(program);
     await user.click(await screen.findByRole('button', { name: 'Delete Police' }));
     const dialog = await screen.findByRole('dialog');
     expect(program.callsOf('effect.delete')).toHaveLength(0);
@@ -590,7 +514,7 @@ describe('Effects panel: library', () => {
     const user = userEvent.setup();
     const { program } = setup();
     program.library = [template('Police')];
-    renderProgram(<EffectsPanel {...panelProps} />, { program });
+    renderEditor(program);
     await user.click(await screen.findByRole('button', { name: 'Edit a copy of Police' }));
     expect(screen.getByDisplayValue('Police')).toBeVisible();
     expect(screen.getByTestId('fx-preview')).toHaveAttribute('data-kind', 'color-chase');

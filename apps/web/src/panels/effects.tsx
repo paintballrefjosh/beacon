@@ -43,7 +43,7 @@ import type {
   PreviewFixture,
 } from '../lib/fx-model.js';
 import { useFxEditorRequest } from '../state/fx-editor.js';
-import { useFixtureSelection } from '../state/selection.js';
+import { fixtureSelection, useFixtureSelection } from '../state/selection.js';
 import { Button } from '../ui/button.js';
 import controls from '../ui/controls.module.css';
 import { ConfirmDialog, PromptDialog } from '../ui/dialog.js';
@@ -51,6 +51,8 @@ import { Field } from '../ui/field.js';
 import panel from '../ui/panel.module.css';
 import { useToast } from '../ui/toast.js';
 import { ChaseColors, IconChoices, RangeNumber, RateControl } from './effects/controls.js';
+import { EffectList } from './effects/effect-list.js';
+import type { EffectRow } from './effects/effect-list.js';
 import { EffectsIcon, KIND_ICONS, SHAPE_ICONS, WAVEFORM_ICONS } from './effects/fx-icons.js';
 import { FxPreview } from './effects/fx-preview.js';
 import styles from './effects.module.css';
@@ -68,9 +70,21 @@ const demoFixtures = (): PreviewFixture[] =>
 
 type TargetSource = 'selection' | EffectTargets;
 
+const FILTER_KEY = 'beacon.fx.filterSelection';
+
+/** "Filter by selection" (on unless switched off), remembered in this browser. */
+function useSelectionFilter(): [boolean, (on: boolean) => void] {
+  const [on, setOn] = useState(() => localStorage.getItem(FILTER_KEY) !== 'false');
+  const set = useCallback((next: boolean) => {
+    localStorage.setItem(FILTER_KEY, String(next));
+    setOn(next);
+  }, []);
+  return [on, set];
+}
+
 /**
- * Effects (SPEC §6, §10.2): build an effect for the selected fixtures with a live preview, put
- * it in the programmer, save it to the library, and stop the effects the programmer is running.
+ * Effects (SPEC §6, §10.2): the list of the effects of the edit target, and, after a click on
+ * one or on Add effect, the editor with its live preview and the effect library.
  * The preview draws the effect's curve with one dot per fixture at the phase the server will
  * bake for it, on the beat of the output.
  */
@@ -102,27 +116,26 @@ function EffectsPanel() {
   const [deleting, setDeleting] = useState<EffectLibraryEntry | null>(null);
   const [busy, setBusy] = useState(false);
   const [recording, setRecording] = useState(false);
-  /** The editor holds an effect it loaded because the selection plays it, unchanged since. */
-  const followed = useRef(false);
+  const [open, setOpen] = useState(false);
+  const [filter, setFilter] = useSelectionFilter();
   /** The draft has changes that were not applied (a new selection then does not replace it). */
   const dirty = useRef(false);
   /** The id being edited, as of the last load (state lags behind within one render). */
   const viewedRef = useRef<string | null>(null);
-  /** The selection an outside request (Programmer's Edit, a quick add) loaded the editor for. */
+  /** The selection the editor was last opened for by an outside request. */
   const requestedFor = useRef<string | null>(null);
   const selectionKey = selection.join(',');
   const selectionKeyRef = useRef(selectionKey);
   selectionKeyRef.current = selectionKey;
 
   const patch = useCallback((changes: Partial<EffectDraft>) => {
-    followed.current = false;
     dirty.current = true;
     setDraft((current) => ({ ...current, ...changes }));
   }, []);
 
   const load = useCallback((next: EffectDraft, editing: string | null, targets?: TargetSource) => {
-    followed.current = false;
     dirty.current = false;
+    setOpen(true);
     viewedRef.current = editing;
     setDraft(next);
     setEditingId(editing);
@@ -140,7 +153,7 @@ function EffectsPanel() {
     ),
   );
 
-  // ---- the effect the selection plays ------------------------------------------------------
+  // ---- the effects of the edit target ------------------------------------------------------
 
   const running = useMemo(() => buffer?.effects ?? [], [buffer?.effects]);
   const assignments = useSelectionAssignments();
@@ -157,8 +170,8 @@ function EffectsPanel() {
   const mayApply = canEdit && editTarget.editable;
   const actions = useTargetEffectActions(editTarget);
   /**
-   * Show an applied effect's settings, to change it where it plays. One a preset gives gets an id
-   * of its own when it is stored (the preset's effect is not changed, SPEC §4.6).
+   * Show an effect's settings, to change it where it plays. One a preset gives gets an id of its
+   * own when it is stored (the preset's effect is not changed, SPEC §4.6).
    */
   const showApplied = (entry: PlayingEffect) => {
     const id = entry.presetId === null ? entry.effect.id : newEffectId();
@@ -166,23 +179,32 @@ function EffectsPanel() {
   };
   /** The effect being edited, while it plays in the edit target (else Apply makes a new one). */
   const edited = editTarget.playingEffects.find((p) => p.effect.id === editingId) ?? null;
-  // Selecting fixtures that play an effect loads it, as Fixture Controls shows what the
-  // selection holds. An effect being edited that the selection plays stays, unapplied changes
-  // and what an outside request loaded for this selection are kept, and an effect that was only
-  // loaded for an earlier selection makes way for a new effect when the selection has none.
-  useEffect(() => {
-    if (requestedFor.current === selectionKey || dirty.current) return;
+
+  const close = useCallback(() => {
+    setOpen(false);
+    dirty.current = false;
+    viewedRef.current = null;
     requestedFor.current = null;
+    setViewedId(null);
+    setEditingId(null);
+    setTarget('selection');
+  }, []);
+  // A selection the open effect does not play on closes it, and so does a new effect that was
+  // not touched.
+  useEffect(() => {
+    if (!open || requestedFor.current === selectionKey) return;
     const viewing = viewedRef.current;
-    if (viewing !== null && assignments.effectIds.has(viewing)) return;
-    if (selectionEffect) {
-      showApplied(selectionEffect);
-      followed.current = true;
-    } else if (followed.current) {
-      load(newDraft('waveform'), null);
-    }
-    // Only a new selection (or its effect starting or stopping) loads; edits never do.
-  }, [selectionKey, selectionEffect?.effect.id]);
+    if (viewing !== null ? !assignments.effectIds.has(viewing) : !dirty.current) close();
+    // Only a new selection closes; edits never do.
+  }, [selectionKey]);
+  // Another cue (or Live) has its own effects: an effect opened in the old one is closed.
+  const targetKey = `${editTarget.kind}:${editTarget.cueId ?? ''}`;
+  const openedIn = useRef(targetKey);
+  useEffect(() => {
+    if (openedIn.current === targetKey) return;
+    openedIn.current = targetKey;
+    if (viewedRef.current !== null) close();
+  }, [targetKey, close]);
 
   // ---- who the effect is for ---------------------------------------------------------------
 
@@ -334,10 +356,6 @@ function EffectsPanel() {
     load(effectToDraft({ ...entry.effect, id: newEffectId(), name: entry.name }), null);
   };
 
-  const editRunning = (effect: EffectInstance) => {
-    load(effectToDraft(effect), effect.id, effect.targets);
-  };
-
   // ---- kind-specific parts -----------------------------------------------------------------
 
   const usesAttributes = draft.kind === 'waveform' || draft.kind === 'spatial';
@@ -349,15 +367,18 @@ function EffectsPanel() {
 
   const kindOptions = EFFECT_KINDS.map((kind) => {
     const Icon = KIND_ICONS[kind];
-    return { value: kind, label: t(`fx.kind.${kind}`), icon: <Icon size={20} /> };
+    const tip = t(`fx.tips.kind.${kind}`);
+    return { value: kind, label: t(`fx.kind.${kind}`), tip, icon: <Icon size={20} /> };
   });
   const waveformOptions = WAVEFORMS.map((w) => {
     const Icon = WAVEFORM_ICONS[w];
-    return { value: w, label: t(`fx.waveform.${w}`), icon: <Icon size={26} /> };
+    const tip = t(`fx.tips.waveform.${w}`);
+    return { value: w, label: t(`fx.waveform.${w}`), tip, icon: <Icon size={26} /> };
   });
   const shapeOptions = POSITION_SHAPES.map((s) => {
     const Icon = SHAPE_ICONS[s];
-    return { value: s, label: t(`fx.shape.${s}`), icon: <Icon size={26} /> };
+    const tip = t(`fx.tips.shape.${s}`);
+    return { value: s, label: t(`fx.shape.${s}`), tip, icon: <Icon size={26} /> };
   });
 
   const setKind = (kind: EffectKind) => {
@@ -457,692 +478,646 @@ function EffectsPanel() {
           number: editTarget.cueNumber,
         });
 
+  // ---- the list ----------------------------------------------------------------------------
+
+  const groupList = groups.data ?? [];
+  const fixturesOf = (effect: EffectInstance): string[] => [
+    ...(effect.targets.groupId ? resolveGroupFixtures(effect.targets.groupId, groupList) : []),
+    ...(effect.targets.fixtureIds ?? []),
+  ];
+  // Over a cue, Live's effects run on top of it: list them too.
+  const listed: (PlayingEffect & { overCue: boolean })[] = [
+    ...editTarget.playingEffects.map((p) => ({ ...p, overCue: false })),
+    ...(preferLive ? [] : running.map((effect) => ({ effect, presetId: null, overCue: true }))),
+  ];
+  const selected = new Set<string>(selection);
+  const rows: EffectRow[] = listed
+    .map((p) => ({
+      effect: p.effect,
+      summary: summary(p.effect),
+      preset:
+        p.presetId === null
+          ? null
+          : (presetList.data?.find((preset) => preset.id === p.presetId)?.name ?? ''),
+      overCue: p.overCue,
+      assigned: fixturesOf(p.effect).some((id) => selected.has(id)),
+      open: open && !p.overCue && viewedId === p.effect.id,
+    }))
+    .filter((row) => !filter || selected.size === 0 || row.assigned);
+
+  const openRow = (effect: EffectInstance) => {
+    fixtureSelection.set([...new Set(fixturesOf(effect))] as FixtureId[]);
+    const entry = editTarget.playingEffects.find((p) => p.effect.id === effect.id);
+    // A Live effect over a cue is only selected: it is changed with Live as the edit target.
+    if (entry) showApplied(entry);
+    else close();
+  };
+
+  const stopRow = async (effect: EffectInstance) => {
+    const overCue = !editTarget.playingEffects.some((p) => p.effect.id === effect.id);
+    const stopped = overCue
+      ? await programmerFx.remove(effect.id)
+      : await actions.remove(effect.id);
+    if (stopped && viewedRef.current === effect.id) close();
+  };
+
   return (
     <div className={`${panel.root} ${styles.root}`}>
-      <>
-        <section
-          className={`${styles.section} ${selection.length === 0 ? styles.idleCard : ''}`}
-          inert={selection.length === 0}
-          aria-label={t('fx.appliedList.title')}
-          data-testid="fx-applied"
-        >
-          <h3 className={panel.sectionTitle}>{t('fx.appliedList.title')}</h3>
-          {applied.length === 0 ? (
-            <p className={panel.muted}>
-              {t(selection.length === 0 ? 'fx.appliedList.idle' : 'fx.appliedList.empty')}
-            </p>
-          ) : (
-            <table className={styles.appliedTable}>
-              <thead>
-                <tr>
-                  <th scope="col">{t('fx.appliedList.name')}</th>
-                  <th scope="col">{t('fx.appliedList.type')}</th>
-                  <th scope="col">{t('fx.appliedList.from')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {applied.map((entry) => {
-                  const Icon = KIND_ICONS[entry.effect.kind];
-                  const shown = viewedId === entry.effect.id;
-                  const preset = entry.presetId
-                    ? presetList.data?.find((p) => p.id === entry.presetId)
-                    : undefined;
-                  return (
-                    <tr
-                      key={entry.effect.id}
-                      className={shown ? styles.appliedShown : undefined}
-                      data-effect-id={entry.effect.id}
-                      data-shown={shown ? 'true' : undefined}
-                    >
-                      <td>
-                        <button
-                          type="button"
-                          className={styles.appliedButton}
-                          aria-pressed={shown}
-                          aria-label={t('fx.appliedList.show', { name: entry.effect.name })}
-                          onClick={() => showApplied(entry)}
-                        >
-                          <Icon size={18} />
-                          <span className={styles.rowName}>{entry.effect.name}</span>
-                        </button>
-                      </td>
-                      <td className={styles.rowMeta}>{summary(entry.effect)}</td>
-                      <td>
-                        {entry.presetId !== null ? (
-                          <span className={styles.presetTag}>
-                            {t('fx.appliedList.preset', { name: preset?.name ?? '' })}
-                          </span>
-                        ) : (
-                          <span className={styles.rowMeta}>
-                            {t(preferLive ? 'fx.appliedList.live' : 'fx.appliedList.cue')}
-                          </span>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          )}
-        </section>
-      </>
-      <div
-        className={`${styles.editor} ${selection.length === 0 ? styles.idle : ''}`}
-        inert={selection.length === 0}
-        data-idle={selection.length === 0 ? 'true' : undefined}
-      >
-        <div className={panel.toolbar} role="toolbar" aria-label={t('fx.toolbar')}>
-          <Field label={t('fx.name')} className={styles.nameField}>
-            <input
-              className={controls.input}
-              value={draft.name}
-              maxLength={200}
-              placeholder={defaultName}
-              disabled={!canEdit}
-              onChange={(event) => patch({ name: event.target.value })}
-            />
-          </Field>
-          <Button
-            size="touch"
-            onClick={() => load(newDraft('waveform'), null)}
-            title={t('fx.newHint')}
-          >
-            {t('fx.new')}
-          </Button>
-          <span className={panel.spacer} />
-          <span className={styles.bpm} data-testid="fx-bpm">
-            {tempo.bpm === null
-              ? t('fx.bpmUnknown')
-              : t('fx.bpm', { bpm: Math.round(tempo.bpm * 10) / 10 })}
-          </span>
-        </div>
-
-        <IconChoices
-          label={t('fx.kindLabel')}
-          value={draft.kind}
-          options={kindOptions}
-          disabled={!canEdit}
-          onChange={setKind}
-          testId="fx-kinds"
-        />
-
-        <section className={styles.previewCard} aria-label={t('fx.preview.title')}>
-          <FxPreview
-            model={model}
-            beat={tempo.clock}
-            paused={paused}
-            label={t('fx.preview.label', {
-              kind: t(`fx.kind.${draft.kind}`),
-              count: previewFixtures.length,
-            })}
-          />
-          <div className={styles.previewBar}>
-            <span className={styles.targetText} data-testid="fx-target" aria-live="polite">
-              {targetText}
-            </span>
-            {target !== 'selection' ? (
-              <Button variant="ghost" onClick={() => setTarget('selection')}>
-                {t('fx.target.useSelection')}
-              </Button>
-            ) : null}
-            <span className={panel.spacer} />
-            <Button
-              aria-pressed={paused}
-              onClick={() => setPaused((p) => !p)}
-              title={t('fx.preview.pauseHint')}
-            >
-              {paused ? t('fx.preview.play') : t('fx.preview.pause')}
+      <EffectList
+        title={
+          inCue ? t('fx.list.titleCue', { number: editTarget.cueNumber }) : t('fx.list.titleLive')
+        }
+        rows={rows}
+        filter={filter}
+        onFilter={setFilter}
+        empty={t(listed.length === 0 ? 'fx.list.empty' : 'fx.list.emptyFiltered')}
+        onOpen={openRow}
+        onStop={(effect) => void stopRow(effect)}
+        canStop={(row) => (row.overCue ? canEdit : mayApply)}
+        stopHint={inCue ? t('fx.removeInCueHint') : undefined}
+        onAdd={() => load(newDraft('waveform'), null)}
+        canAdd={canEdit && selection.length > 0}
+        addHint={selection.length === 0 ? t('fx.applyNeedsSelection') : undefined}
+        onStopAll={preferLive ? () => void programmerFx.clear() : undefined}
+        canStopAll={canEdit && running.length > 0}
+      />
+      {open ? (
+        <div className={styles.editor}>
+          <div className={panel.toolbar} role="toolbar" aria-label={t('fx.toolbar')}>
+            <Field label={t('fx.name')} tip={t('fx.tips.name')} className={styles.nameField}>
+              <input
+                className={controls.input}
+                value={draft.name}
+                maxLength={200}
+                placeholder={defaultName}
+                disabled={!canEdit}
+                onChange={(event) => patch({ name: event.target.value })}
+              />
+            </Field>
+            <Button size="touch" onClick={close} title={t('fx.closeHint')}>
+              {t('fx.close')}
             </Button>
+            <span className={panel.spacer} />
+            <span className={styles.bpm} data-testid="fx-bpm">
+              {tempo.bpm === null
+                ? t('fx.bpmUnknown')
+                : t('fx.bpm', { bpm: Math.round(tempo.bpm * 10) / 10 })}
+            </span>
           </div>
-          <p className={panel.muted}>{t(`fx.preview.hint.${draft.kind}`)}</p>
-        </section>
 
-        <div className={styles.sections}>
-          {usesAttributes ? (
-            <FxCard title={t('fx.drives.title')} set={marked?.drives ?? false}>
-              <div className={styles.segmented} role="group" aria-label={t('fx.drives.mode')}>
-                <button
-                  type="button"
-                  className={styles.segment}
-                  aria-pressed={category !== null}
-                  disabled={!canEdit}
-                  onClick={() => {
-                    if (category === null) patch({ attributes: categories[0] ?? 'Intensity' });
-                  }}
-                >
-                  {t('fx.drives.category')}
-                </button>
-                <button
-                  type="button"
-                  className={styles.segment}
-                  aria-pressed={attributeList !== null}
-                  disabled={!canEdit}
-                  onClick={() => {
-                    if (category === null) return;
-                    const first = choices.attributes.find((a) => a.category === category)?.name;
-                    patch({ attributes: [first ?? 'Dimmer'] });
-                  }}
-                >
-                  {t('fx.drives.attributes')}
-                </button>
-              </div>
-              {category !== null ? (
-                <IconChoices
-                  label={t('fx.drives.categoryLabel')}
-                  value={category}
-                  options={categories.map((c) => ({
-                    value: c,
-                    label: t(`cueEditor.category.${c}`),
-                  }))}
-                  disabled={!canEdit}
-                  onChange={(value) => patch({ attributes: value })}
-                  testId="fx-categories"
-                />
-              ) : (
-                <div
-                  className={styles.attributeList}
-                  role="group"
-                  aria-label={t('fx.drives.attributeList')}
-                >
-                  {choices.attributes.length === 0 ? (
-                    <p className={panel.muted}>{t('fx.drives.noAttributes')}</p>
-                  ) : null}
-                  {choices.attributes.map((a) => (
-                    <label key={a.name} className={controls.checkbox}>
-                      <input
-                        type="checkbox"
-                        checked={attributeList?.includes(a.name) ?? false}
-                        disabled={!canEdit}
-                        onChange={() => toggleAttribute(a.name)}
-                      />
-                      {a.name}
-                      <span className={panel.muted}>
-                        {' '}
-                        · {t(`cueEditor.category.${a.category}`)}
-                      </span>
-                    </label>
-                  ))}
-                  {errorOf('attributes') ? (
-                    <span className={controls.error} role="alert">
-                      {errorOf('attributes')}
-                    </span>
-                  ) : null}
-                </div>
-              )}
-            </FxCard>
-          ) : (
-            <p className={panel.muted}>
-              {draft.kind === 'position-shape' ? t('fx.drives.panTilt') : t('fx.drives.color')}
-            </p>
-          )}
+          <IconChoices
+            label={t('fx.kindLabel')}
+            value={draft.kind}
+            options={kindOptions}
+            disabled={!canEdit}
+            onChange={setKind}
+            testId="fx-kinds"
+          />
 
-          {usesWaveform ? (
-            <FxCard title={t('fx.waveform.title')} set={marked?.waveform ?? false}>
-              <IconChoices
-                label={t('fx.waveform.title')}
-                value={draft.waveform}
-                options={waveformOptions}
-                disabled={!canEdit}
-                onChange={(waveform) => patch({ waveform })}
-                testId="fx-waveforms"
-              />
-            </FxCard>
-          ) : null}
-
-          {draft.kind === 'position-shape' ? (
-            <FxCard title={t('fx.shape.title')} set={marked?.shape ?? false}>
-              <IconChoices
-                label={t('fx.shape.title')}
-                value={draft.shape}
-                options={shapeOptions}
-                disabled={!canEdit}
-                onChange={(shape) => patch({ shape })}
-                testId="fx-shapes"
-              />
-            </FxCard>
-          ) : null}
-
-          {draft.kind === 'color-chase' ? (
-            <FxCard title={t('fx.colors.title')} set={marked?.colors ?? false}>
-              <ChaseColors
-                colors={draft.colors}
-                onChange={(colors) => patch({ colors })}
-                error={errorOf('colors')}
-              />
-            </FxCard>
-          ) : null}
-
-          <FxCard title={t('fx.rate.title')} set={marked?.rate ?? false}>
-            <RateControl
-              rate={draft.rate}
-              onChange={(rate) => patch({ rate })}
-              error={errorOf('rate')}
+          <section className={styles.previewCard} aria-label={t('fx.preview.title')}>
+            <FxPreview
+              model={model}
+              beat={tempo.clock}
+              paused={paused}
+              label={t('fx.preview.label', {
+                kind: t(`fx.kind.${draft.kind}`),
+                count: previewFixtures.length,
+              })}
             />
-            {draft.rate.mode === 'tempo' ? (
-              <p className={panel.muted}>{t('fx.rate.tempoHint')}</p>
-            ) : null}
-          </FxCard>
-
-          <FxCard title={t('fx.level.title')} set={marked?.level ?? false}>
-            <div className={styles.fields}>
-              {usesLevel ? (
-                <>
-                  <RangeNumber
-                    label={t('fx.level.size')}
-                    value={Math.round(draft.size * 100)}
-                    min={0}
-                    max={100}
-                    step={1}
-                    unit="%"
-                    disabled={!canEdit}
-                    error={errorOf('size')}
-                    onChange={(v) => patch({ size: Math.max(0, v) / 100 })}
-                  />
-                  <RangeNumber
-                    label={t('fx.level.offset')}
-                    value={Math.round(draft.offset * 100)}
-                    min={-100}
-                    max={100}
-                    step={1}
-                    unit="%"
-                    disabled={!canEdit}
-                    error={errorOf('offset')}
-                    onChange={(v) => patch({ offset: v / 100 })}
-                  />
-                </>
+            <div className={styles.previewBar}>
+              <span className={styles.targetText} data-testid="fx-target" aria-live="polite">
+                {targetText}
+              </span>
+              {target !== 'selection' ? (
+                <Button variant="ghost" onClick={() => setTarget('selection')}>
+                  {t('fx.target.useSelection')}
+                </Button>
               ) : null}
-              {usesDuty ? (
-                <RangeNumber
-                  label={t(draft.kind === 'color-chase' ? 'fx.level.hold' : 'fx.level.duty')}
-                  value={Math.round((draft.duty ?? 0.5) * 100)}
-                  min={1}
-                  max={100}
-                  step={1}
-                  unit="%"
-                  disabled={!canEdit}
-                  error={errorOf('duty')}
-                  hint={draft.kind === 'color-chase' ? t('fx.level.holdHint') : undefined}
-                  onChange={(v) => patch({ duty: Math.min(1, Math.max(0.01, v / 100)) })}
-                />
-              ) : null}
+              <span className={panel.spacer} />
+              <Button
+                aria-pressed={paused}
+                onClick={() => setPaused((p) => !p)}
+                title={t('fx.preview.pauseHint')}
+              >
+                {paused ? t('fx.preview.play') : t('fx.preview.pause')}
+              </Button>
             </div>
-            {usesLevel ? (
-              <div className={styles.segmented} role="group" aria-label={t('fx.level.mode')}>
-                {(['relative', 'absolute'] as const).map((mode) => (
+            <p className={panel.muted}>{t(`fx.preview.hint.${draft.kind}`)}</p>
+          </section>
+
+          <div className={styles.sections}>
+            {usesAttributes ? (
+              <FxCard title={t('fx.drives.title')} set={marked?.drives ?? false}>
+                <div className={styles.segmented} role="group" aria-label={t('fx.drives.mode')}>
                   <button
-                    key={mode}
                     type="button"
                     className={styles.segment}
-                    aria-pressed={draft.mode === mode}
+                    aria-pressed={category !== null}
+                    title={t('fx.tips.drives.category')}
                     disabled={!canEdit}
-                    title={t(`fx.level.modeHint.${mode}`)}
-                    onClick={() => patch({ mode })}
+                    onClick={() => {
+                      if (category === null) patch({ attributes: categories[0] ?? 'Intensity' });
+                    }}
                   >
-                    {t(`fx.level.${mode}`)}
+                    {t('fx.drives.category')}
                   </button>
-                ))}
-              </div>
-            ) : null}
-          </FxCard>
+                  <button
+                    type="button"
+                    className={styles.segment}
+                    aria-pressed={attributeList !== null}
+                    title={t('fx.tips.drives.attributes')}
+                    disabled={!canEdit}
+                    onClick={() => {
+                      if (category === null) return;
+                      const first = choices.attributes.find((a) => a.category === category)?.name;
+                      patch({ attributes: [first ?? 'Dimmer'] });
+                    }}
+                  >
+                    {t('fx.drives.attributes')}
+                  </button>
+                </div>
+                {category !== null ? (
+                  <IconChoices
+                    label={t('fx.drives.categoryLabel')}
+                    value={category}
+                    options={categories.map((c) => ({
+                      value: c,
+                      label: t(`cueEditor.category.${c}`),
+                      tip: t('fx.tips.categories'),
+                    }))}
+                    disabled={!canEdit}
+                    onChange={(value) => patch({ attributes: value })}
+                    testId="fx-categories"
+                  />
+                ) : (
+                  <div
+                    className={styles.attributeList}
+                    role="group"
+                    aria-label={t('fx.drives.attributeList')}
+                  >
+                    {choices.attributes.length === 0 ? (
+                      <p className={panel.muted}>{t('fx.drives.noAttributes')}</p>
+                    ) : null}
+                    {choices.attributes.map((a) => (
+                      <label key={a.name} className={controls.checkbox}>
+                        <input
+                          type="checkbox"
+                          checked={attributeList?.includes(a.name) ?? false}
+                          disabled={!canEdit}
+                          onChange={() => toggleAttribute(a.name)}
+                        />
+                        {a.name}
+                        <span className={panel.muted}>
+                          {' '}
+                          · {t(`cueEditor.category.${a.category}`)}
+                        </span>
+                      </label>
+                    ))}
+                    {errorOf('attributes') ? (
+                      <span className={controls.error} role="alert">
+                        {errorOf('attributes')}
+                      </span>
+                    ) : null}
+                  </div>
+                )}
+              </FxCard>
+            ) : (
+              <p className={panel.muted}>
+                {draft.kind === 'position-shape' ? t('fx.drives.panTilt') : t('fx.drives.color')}
+              </p>
+            )}
 
-          <FxCard title={t('fx.phase.title')} set={marked?.phase ?? false}>
-            <div className={styles.fields}>
-              <RangeNumber
-                label={t('fx.phase.start')}
-                value={draft.phase.start}
-                min={0}
-                max={360}
-                step={1}
-                unit="°"
-                disabled={!canEdit}
-                error={errorOf('phase')}
-                onChange={(start) => patch({ phase: { ...draft.phase, start } })}
+            {usesWaveform ? (
+              <FxCard title={t('fx.waveform.title')} set={marked?.waveform ?? false}>
+                <IconChoices
+                  label={t('fx.waveform.title')}
+                  value={draft.waveform}
+                  options={waveformOptions}
+                  disabled={!canEdit}
+                  onChange={(waveform) => patch({ waveform })}
+                  testId="fx-waveforms"
+                />
+              </FxCard>
+            ) : null}
+
+            {draft.kind === 'position-shape' ? (
+              <FxCard title={t('fx.shape.title')} set={marked?.shape ?? false}>
+                <IconChoices
+                  label={t('fx.shape.title')}
+                  value={draft.shape}
+                  options={shapeOptions}
+                  disabled={!canEdit}
+                  onChange={(shape) => patch({ shape })}
+                  testId="fx-shapes"
+                />
+              </FxCard>
+            ) : null}
+
+            {draft.kind === 'color-chase' ? (
+              <FxCard title={t('fx.colors.title')} set={marked?.colors ?? false}>
+                <ChaseColors
+                  colors={draft.colors}
+                  onChange={(colors) => patch({ colors })}
+                  error={errorOf('colors')}
+                />
+              </FxCard>
+            ) : null}
+
+            <FxCard title={t('fx.rate.title')} set={marked?.rate ?? false}>
+              <RateControl
+                rate={draft.rate}
+                onChange={(rate) => patch({ rate })}
+                error={errorOf('rate')}
               />
-              {!spatial ? (
+              {draft.rate.mode === 'tempo' ? (
+                <p className={panel.muted}>{t('fx.rate.tempoHint')}</p>
+              ) : null}
+            </FxCard>
+
+            <FxCard title={t('fx.level.title')} set={marked?.level ?? false}>
+              <div className={styles.fields}>
+                {usesLevel ? (
+                  <>
+                    <RangeNumber
+                      label={t('fx.level.size')}
+                      tip={t('fx.tips.level.size')}
+                      value={Math.round(draft.size * 100)}
+                      min={0}
+                      max={100}
+                      step={1}
+                      unit="%"
+                      disabled={!canEdit}
+                      error={errorOf('size')}
+                      onChange={(v) => patch({ size: Math.max(0, v) / 100 })}
+                    />
+                    <RangeNumber
+                      label={t('fx.level.offset')}
+                      tip={t('fx.tips.level.offset')}
+                      value={Math.round(draft.offset * 100)}
+                      min={-100}
+                      max={100}
+                      step={1}
+                      unit="%"
+                      disabled={!canEdit}
+                      error={errorOf('offset')}
+                      onChange={(v) => patch({ offset: v / 100 })}
+                    />
+                  </>
+                ) : null}
+                {usesDuty ? (
+                  <RangeNumber
+                    label={t(draft.kind === 'color-chase' ? 'fx.level.hold' : 'fx.level.duty')}
+                    tip={t(
+                      draft.kind === 'color-chase' ? 'fx.tips.level.hold' : 'fx.tips.level.duty',
+                    )}
+                    value={Math.round((draft.duty ?? 0.5) * 100)}
+                    min={1}
+                    max={100}
+                    step={1}
+                    unit="%"
+                    disabled={!canEdit}
+                    error={errorOf('duty')}
+                    hint={draft.kind === 'color-chase' ? t('fx.level.holdHint') : undefined}
+                    onChange={(v) => patch({ duty: Math.min(1, Math.max(0.01, v / 100)) })}
+                  />
+                ) : null}
+              </div>
+              {usesLevel ? (
+                <div className={styles.segmented} role="group" aria-label={t('fx.level.mode')}>
+                  {(['relative', 'absolute'] as const).map((mode) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      className={styles.segment}
+                      aria-pressed={draft.mode === mode}
+                      disabled={!canEdit}
+                      title={t(`fx.level.modeHint.${mode}`)}
+                      onClick={() => patch({ mode })}
+                    >
+                      {t(`fx.level.${mode}`)}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </FxCard>
+
+            <FxCard title={t('fx.phase.title')} set={marked?.phase ?? false}>
+              <div className={styles.fields}>
                 <RangeNumber
-                  label={t('fx.phase.spread')}
-                  value={draft.phase.spreadDeg}
+                  label={t('fx.phase.start')}
+                  tip={t('fx.tips.phase.start')}
+                  value={draft.phase.start}
                   min={0}
                   max={360}
                   step={1}
                   unit="°"
                   disabled={!canEdit}
-                  hint={t('fx.phase.spreadHint')}
-                  onChange={(spreadDeg) => patch({ phase: { ...draft.phase, spreadDeg } })}
+                  error={errorOf('phase')}
+                  onChange={(start) => patch({ phase: { ...draft.phase, start } })}
                 />
-              ) : null}
-            </div>
-            {!spatial ? (
-              <div className={styles.fields}>
-                <Field label={t('fx.phase.blocks')} error={errorOf('grouping')}>
-                  <input
-                    className={controls.input}
-                    type="number"
-                    min={1}
+                {!spatial ? (
+                  <RangeNumber
+                    label={t('fx.phase.spread')}
+                    tip={t('fx.tips.phase.spread')}
+                    value={draft.phase.spreadDeg}
+                    min={0}
+                    max={360}
                     step={1}
-                    value={draft.grouping.blocks}
+                    unit="°"
                     disabled={!canEdit}
-                    onChange={(event) =>
-                      patch({
-                        grouping: {
-                          ...draft.grouping,
-                          blocks: Math.max(1, Math.round(Number(event.target.value) || 1)),
-                        },
-                      })
-                    }
+                    hint={t('fx.phase.spreadHint')}
+                    onChange={(spreadDeg) => patch({ phase: { ...draft.phase, spreadDeg } })}
                   />
-                </Field>
-                <Field label={t('fx.phase.wings')}>
-                  <input
-                    className={controls.input}
-                    type="number"
-                    min={1}
-                    step={1}
-                    value={draft.grouping.wings}
-                    disabled={!canEdit}
-                    onChange={(event) =>
-                      patch({
-                        grouping: {
-                          ...draft.grouping,
-                          wings: Math.max(1, Math.round(Number(event.target.value) || 1)),
-                        },
-                      })
-                    }
-                  />
-                </Field>
-                <Field label={t('fx.phase.direction')}>
-                  <select
-                    className={controls.select}
-                    value={draft.grouping.direction}
-                    disabled={!canEdit}
-                    onChange={(event) =>
-                      patch({
-                        grouping: {
-                          ...draft.grouping,
-                          direction: event.target.value as EffectDraft['grouping']['direction'],
-                        },
-                      })
-                    }
-                  >
-                    {GROUPING_DIRECTIONS.map((d) => (
-                      <option key={d} value={d}>
-                        {t(`fx.phase.directions.${d}`)}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
+                ) : null}
               </div>
-            ) : (
+              {!spatial ? (
+                <div className={styles.fields}>
+                  <Field
+                    label={t('fx.phase.blocks')}
+                    tip={t('fx.tips.phase.blocks')}
+                    error={errorOf('grouping')}
+                  >
+                    <input
+                      className={controls.input}
+                      type="number"
+                      min={1}
+                      step={1}
+                      value={draft.grouping.blocks}
+                      disabled={!canEdit}
+                      onChange={(event) =>
+                        patch({
+                          grouping: {
+                            ...draft.grouping,
+                            blocks: Math.max(1, Math.round(Number(event.target.value) || 1)),
+                          },
+                        })
+                      }
+                    />
+                  </Field>
+                  <Field label={t('fx.phase.wings')} tip={t('fx.tips.phase.wings')}>
+                    <input
+                      className={controls.input}
+                      type="number"
+                      min={1}
+                      step={1}
+                      value={draft.grouping.wings}
+                      disabled={!canEdit}
+                      onChange={(event) =>
+                        patch({
+                          grouping: {
+                            ...draft.grouping,
+                            wings: Math.max(1, Math.round(Number(event.target.value) || 1)),
+                          },
+                        })
+                      }
+                    />
+                  </Field>
+                  <Field
+                    label={t('fx.phase.direction')}
+                    tip={t(`fx.tips.phase.${draft.grouping.direction}`)}
+                  >
+                    <select
+                      className={controls.select}
+                      value={draft.grouping.direction}
+                      disabled={!canEdit}
+                      onChange={(event) =>
+                        patch({
+                          grouping: {
+                            ...draft.grouping,
+                            direction: event.target.value as EffectDraft['grouping']['direction'],
+                          },
+                        })
+                      }
+                    >
+                      {GROUPING_DIRECTIONS.map((d) => (
+                        <option key={d} value={d} title={t(`fx.tips.phase.${d}`)}>
+                          {t(`fx.phase.directions.${d}`)}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                </div>
+              ) : (
+                <div className={styles.fields}>
+                  <Field label={t('fx.spatial.axis')} tip={t('fx.tips.spatial.axis')}>
+                    <select
+                      className={controls.select}
+                      value={draft.spatial.axis}
+                      disabled={!canEdit}
+                      onChange={(event) =>
+                        patch({
+                          spatial: {
+                            ...draft.spatial,
+                            axis: event.target.value as EffectDraft['spatial']['axis'],
+                          },
+                        })
+                      }
+                    >
+                      {(['x', 'y', 'radial'] as const).map((axis) => (
+                        <option key={axis} value={axis}>
+                          {t(`fx.spatial.axes.${axis}`)}
+                        </option>
+                      ))}
+                    </select>
+                  </Field>
+                  <RangeNumber
+                    label={t('fx.spatial.width')}
+                    tip={t('fx.tips.spatial.width')}
+                    value={draft.spatial.widthM}
+                    min={0.5}
+                    max={40}
+                    step={0.5}
+                    unit="m"
+                    disabled={!canEdit}
+                    error={errorOf('spatial')}
+                    hint={t('fx.spatial.widthHint')}
+                    onChange={(widthM) => patch({ spatial: { ...draft.spatial, widthM } })}
+                  />
+                  <label className={controls.checkbox} title={t('fx.tips.spatial.reverse')}>
+                    <input
+                      type="checkbox"
+                      checked={draft.grouping.direction === 'reverse'}
+                      disabled={!canEdit}
+                      onChange={(event) =>
+                        patch({
+                          grouping: {
+                            ...draft.grouping,
+                            direction: event.target.checked ? 'reverse' : 'forward',
+                          },
+                        })
+                      }
+                    />
+                    {t('fx.spatial.reverse')}
+                  </label>
+                </div>
+              )}
+            </FxCard>
+
+            <FxCard title={t('fx.fade.title')} set={marked?.fade ?? false}>
               <div className={styles.fields}>
-                <Field label={t('fx.spatial.axis')}>
-                  <select
-                    className={controls.select}
-                    value={draft.spatial.axis}
-                    disabled={!canEdit}
-                    onChange={(event) =>
-                      patch({
-                        spatial: {
-                          ...draft.spatial,
-                          axis: event.target.value as EffectDraft['spatial']['axis'],
-                        },
-                      })
-                    }
-                  >
-                    {(['x', 'y', 'radial'] as const).map((axis) => (
-                      <option key={axis} value={axis}>
-                        {t(`fx.spatial.axes.${axis}`)}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-                <RangeNumber
-                  label={t('fx.spatial.width')}
-                  value={draft.spatial.widthM}
-                  min={0.5}
-                  max={40}
-                  step={0.5}
-                  unit="m"
-                  disabled={!canEdit}
-                  error={errorOf('spatial')}
-                  hint={t('fx.spatial.widthHint')}
-                  onChange={(widthM) => patch({ spatial: { ...draft.spatial, widthM } })}
-                />
-                <label className={controls.checkbox}>
-                  <input
-                    type="checkbox"
-                    checked={draft.grouping.direction === 'reverse'}
-                    disabled={!canEdit}
-                    onChange={(event) =>
-                      patch({
-                        grouping: {
-                          ...draft.grouping,
-                          direction: event.target.checked ? 'reverse' : 'forward',
-                        },
-                      })
-                    }
-                  />
-                  {t('fx.spatial.reverse')}
-                </label>
-              </div>
-            )}
-          </FxCard>
-
-          <FxCard title={t('fx.fade.title')} set={marked?.fade ?? false}>
-            <div className={styles.fields}>
-              <Field label={t('fx.fade.in')} error={errorOf('fadeInSec')}>
-                <input
-                  className={controls.input}
-                  type="number"
-                  min={0}
-                  step={0.5}
-                  value={draft.fadeInSec}
-                  disabled={!canEdit}
-                  onChange={(event) =>
-                    patch({ fadeInSec: Math.max(0, Number(event.target.value) || 0) })
-                  }
-                />
-              </Field>
-              <Field label={t('fx.fade.out')} error={errorOf('fadeOutSec')}>
-                <input
-                  className={controls.input}
-                  type="number"
-                  min={0}
-                  step={0.5}
-                  value={draft.fadeOutSec}
-                  disabled={!canEdit}
-                  onChange={(event) =>
-                    patch({ fadeOutSec: Math.max(0, Number(event.target.value) || 0) })
-                  }
-                />
-              </Field>
-            </div>
-          </FxCard>
-        </div>
-
-        {showErrors && issues.length > 0 ? (
-          <div className={controls.errorBanner} role="alert">
-            {t('fx.errors.summary')}
-          </div>
-        ) : null}
-
-        <div className={styles.actions} role="toolbar" aria-label={t('fx.actions')}>
-          <Button
-            size="touch"
-            variant="primary"
-            disabled={!mayApply || busy || targetIds.length === 0}
-            title={applyTitle}
-            onClick={() => void applyDraft()}
-          >
-            {t(
-              inCue
-                ? edited
-                  ? 'fx.updateInCue'
-                  : 'fx.addToCue'
-                : edited
-                  ? 'fx.update'
-                  : 'fx.apply',
-              { number: editTarget.cueNumber },
-            )}
-          </Button>
-          {someSelected ? (
-            <Button
-              size="touch"
-              disabled={!mayApply || busy}
-              title={t('fx.updateSelectedHint')}
-              onClick={() => void applyDraft(selectedTargets)}
-            >
-              {t('fx.updateSelected', { count: selectedTargets.length })}
-            </Button>
-          ) : null}
-          <Button
-            size="touch"
-            variant="danger"
-            disabled={!mayApply || !edited}
-            title={edited && inCue ? t('fx.removeInCueHint') : undefined}
-            onClick={() => void removeEdited()}
-          >
-            {t('fx.remove')}
-          </Button>
-          {someSelected ? (
-            <Button
-              size="touch"
-              variant="danger"
-              disabled={!mayApply}
-              onClick={() => void removeEdited(selectedTargets)}
-            >
-              {t('fx.removeSelected', { count: selectedTargets.length })}
-            </Button>
-          ) : null}
-          <span className={panel.spacer} />
-          <Button
-            size="touch"
-            disabled={!canEdit || targetIds.length === 0}
-            title={targetIds.length === 0 ? t('fx.saveNeedsSelection') : t('fx.library.saveHint')}
-            onClick={() => setSaving(true)}
-          >
-            {t('fx.library.save')}
-          </Button>
-          <Button
-            size="touch"
-            disabled={!canEdit || selectionEffect === null}
-            title={selectionEffect === null ? t('fx.preset.needsEffect') : t('fx.preset.saveHint')}
-            onClick={() => setRecording(true)}
-          >
-            {t('fx.preset.save')}
-          </Button>
-        </div>
-      </div>
-
-      <section
-        className={styles.section}
-        aria-label={t('fx.running.title')}
-        data-testid="fx-running"
-      >
-        <div className={styles.listHead}>
-          <h3 className={panel.sectionTitle}>{t('fx.running.title')}</h3>
-          <Button
-            disabled={!canEdit || running.length === 0}
-            onClick={() => void programmerFx.clear()}
-          >
-            {t('fx.running.clear')}
-          </Button>
-        </div>
-        {running.length === 0 ? (
-          <p className={panel.muted}>{t('fx.running.empty')}</p>
-        ) : (
-          <ul className={styles.list}>
-            {running.map((effect) => {
-              const Icon = KIND_ICONS[effect.kind];
-              return (
-                <li
-                  key={effect.id}
-                  className={`${styles.row} ${assignments.effectIds.has(effect.id) ? styles.assigned : ''}`}
-                  data-effect-id={effect.id}
-                  data-assigned={assignments.effectIds.has(effect.id) ? 'true' : undefined}
+                <Field
+                  label={t('fx.fade.in')}
+                  tip={t('fx.tips.fade.in')}
+                  error={errorOf('fadeInSec')}
                 >
-                  <Icon size={20} />
-                  <span className={styles.rowName}>{effect.name}</span>
-                  <span className={styles.rowMeta}>{summary(effect)}</span>
-                  <Button
-                    disabled={!canEdit || !preferLive}
-                    title={preferLive ? undefined : t('fx.running.editLiveOnly')}
-                    aria-label={t('fx.running.edit', { name: effect.name })}
-                    onClick={() => editRunning(effect)}
-                  >
-                    {t('fx.running.editShort')}
-                  </Button>
-                  <Button
-                    variant="danger"
+                  <input
+                    className={controls.input}
+                    type="number"
+                    min={0}
+                    step={0.5}
+                    value={draft.fadeInSec}
                     disabled={!canEdit}
-                    aria-label={t('fx.running.stop', { name: effect.name })}
-                    onClick={() => void programmerFx.remove(effect.id)}
-                  >
-                    {t('fx.running.stopShort')}
-                  </Button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
+                    onChange={(event) =>
+                      patch({ fadeInSec: Math.max(0, Number(event.target.value) || 0) })
+                    }
+                  />
+                </Field>
+                <Field
+                  label={t('fx.fade.out')}
+                  tip={t('fx.tips.fade.out')}
+                  error={errorOf('fadeOutSec')}
+                >
+                  <input
+                    className={controls.input}
+                    type="number"
+                    min={0}
+                    step={0.5}
+                    value={draft.fadeOutSec}
+                    disabled={!canEdit}
+                    onChange={(event) =>
+                      patch({ fadeOutSec: Math.max(0, Number(event.target.value) || 0) })
+                    }
+                  />
+                </Field>
+              </div>
+            </FxCard>
+          </div>
 
-      <section
-        className={styles.section}
-        aria-label={t('fx.library.title')}
-        data-testid="fx-library"
-      >
-        <h3 className={panel.sectionTitle}>{t('fx.library.title')}</h3>
-        {library.isError ? (
-          <p className={panel.muted}>{t('fx.library.unavailable')}</p>
-        ) : library.isPending ? (
-          <p className={panel.muted}>{t('common.loading')}</p>
-        ) : library.data.length === 0 ? (
-          <p className={panel.muted}>{t('fx.library.empty')}</p>
-        ) : (
-          <ul className={styles.list}>
-            {library.data.map((entry) => {
-              const Icon = KIND_ICONS[entry.effect.kind];
-              return (
-                <li key={entry.id} className={styles.row} data-library-id={entry.id}>
-                  <Icon size={20} />
-                  <span className={styles.rowName}>{entry.name}</span>
-                  <span className={styles.rowMeta}>{summary(entry.effect)}</span>
-                  <Button
-                    variant="primary"
-                    disabled={!mayApply || selection.length === 0}
-                    title={selection.length === 0 ? t('fx.applyNeedsSelection') : undefined}
-                    aria-label={t('fx.library.apply', { name: entry.name })}
-                    onClick={() => void applyTemplate(entry)}
-                  >
-                    {t('fx.library.applyShort')}
-                  </Button>
-                  <Button
-                    aria-label={t('fx.library.edit', { name: entry.name })}
-                    onClick={() => editTemplate(entry)}
-                  >
-                    {t('fx.library.editShort')}
-                  </Button>
-                  <Button
-                    disabled={!canEdit}
-                    aria-label={t('fx.library.rename', { name: entry.name })}
-                    onClick={() => setRenaming(entry)}
-                  >
-                    {t('fx.library.renameShort')}
-                  </Button>
-                  <Button
-                    variant="danger"
-                    disabled={!canEdit}
-                    aria-label={t('fx.library.delete', { name: entry.name })}
-                    onClick={() => setDeleting(entry)}
-                  >
-                    {t('fx.library.deleteShort')}
-                  </Button>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
+          {showErrors && issues.length > 0 ? (
+            <div className={controls.errorBanner} role="alert">
+              {t('fx.errors.summary')}
+            </div>
+          ) : null}
+
+          <div className={styles.actions} role="toolbar" aria-label={t('fx.actions')}>
+            <Button
+              size="touch"
+              variant="primary"
+              disabled={!mayApply || busy || targetIds.length === 0}
+              title={applyTitle}
+              onClick={() => void applyDraft()}
+            >
+              {t(
+                inCue
+                  ? edited
+                    ? 'fx.updateInCue'
+                    : 'fx.addToCue'
+                  : edited
+                    ? 'fx.update'
+                    : 'fx.apply',
+                { number: editTarget.cueNumber },
+              )}
+            </Button>
+            {someSelected ? (
+              <Button
+                size="touch"
+                disabled={!mayApply || busy}
+                title={t('fx.updateSelectedHint')}
+                onClick={() => void applyDraft(selectedTargets)}
+              >
+                {t('fx.updateSelected', { count: selectedTargets.length })}
+              </Button>
+            ) : null}
+            {someSelected ? (
+              <Button
+                size="touch"
+                variant="danger"
+                disabled={!mayApply}
+                onClick={() => void removeEdited(selectedTargets)}
+              >
+                {t('fx.removeSelected', { count: selectedTargets.length })}
+              </Button>
+            ) : null}
+            <span className={panel.spacer} />
+            <Button
+              size="touch"
+              disabled={!canEdit || targetIds.length === 0}
+              title={targetIds.length === 0 ? t('fx.saveNeedsSelection') : t('fx.library.saveHint')}
+              onClick={() => setSaving(true)}
+            >
+              {t('fx.library.save')}
+            </Button>
+            <Button
+              size="touch"
+              disabled={!canEdit || selectionEffect === null}
+              title={
+                selectionEffect === null ? t('fx.preset.needsEffect') : t('fx.preset.saveHint')
+              }
+              onClick={() => setRecording(true)}
+            >
+              {t('fx.preset.save')}
+            </Button>
+          </div>
+
+          <section
+            className={styles.section}
+            aria-label={t('fx.library.title')}
+            data-testid="fx-library"
+          >
+            <h3 className={panel.sectionTitle}>{t('fx.library.title')}</h3>
+            {library.isError ? (
+              <p className={panel.muted}>{t('fx.library.unavailable')}</p>
+            ) : library.isPending ? (
+              <p className={panel.muted}>{t('common.loading')}</p>
+            ) : library.data.length === 0 ? (
+              <p className={panel.muted}>{t('fx.library.empty')}</p>
+            ) : (
+              <ul className={styles.list}>
+                {library.data.map((entry) => {
+                  const Icon = KIND_ICONS[entry.effect.kind];
+                  return (
+                    <li key={entry.id} className={styles.row} data-library-id={entry.id}>
+                      <Icon size={20} />
+                      <span className={styles.rowName}>{entry.name}</span>
+                      <span className={styles.rowMeta}>{summary(entry.effect)}</span>
+                      <Button
+                        variant="primary"
+                        disabled={!mayApply || selection.length === 0}
+                        title={selection.length === 0 ? t('fx.applyNeedsSelection') : undefined}
+                        aria-label={t('fx.library.apply', { name: entry.name })}
+                        onClick={() => void applyTemplate(entry)}
+                      >
+                        {t('fx.library.applyShort')}
+                      </Button>
+                      <Button
+                        aria-label={t('fx.library.edit', { name: entry.name })}
+                        onClick={() => editTemplate(entry)}
+                      >
+                        {t('fx.library.editShort')}
+                      </Button>
+                      <Button
+                        disabled={!canEdit}
+                        aria-label={t('fx.library.rename', { name: entry.name })}
+                        onClick={() => setRenaming(entry)}
+                      >
+                        {t('fx.library.renameShort')}
+                      </Button>
+                      <Button
+                        variant="danger"
+                        disabled={!canEdit}
+                        aria-label={t('fx.library.delete', { name: entry.name })}
+                        onClick={() => setDeleting(entry)}
+                      >
+                        {t('fx.library.deleteShort')}
+                      </Button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+        </div>
+      ) : null}
 
       <RecordPresetDialog open={recording} category="Effects" onClose={() => setRecording(false)} />
       <PromptDialog

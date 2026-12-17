@@ -17,6 +17,8 @@ export interface ChoiceOption<T extends string> {
   value: T;
   label: string;
   icon?: ReactNode;
+  /** What the choice does, shown on hover (default: the label). */
+  tip?: string;
 }
 
 /** A row of big choice buttons (waveforms, shapes, kinds): one is pressed. */
@@ -42,7 +44,7 @@ export function IconChoices<T extends string>(props: {
           className={styles.choice}
           aria-pressed={props.value === option.value}
           disabled={props.disabled}
-          title={option.label}
+          title={option.tip ?? option.label}
           data-value={option.value}
           onClick={() => props.onChange(option.value)}
         >
@@ -66,10 +68,12 @@ export function RangeNumber(props: {
   disabled?: boolean;
   error?: string | undefined;
   hint?: string | undefined;
+  /** What the setting does, shown on hover. */
+  tip?: string | undefined;
 }) {
   const id = useId();
   return (
-    <div className={styles.range}>
+    <div className={styles.range} title={props.tip}>
       <label className={controls.label} htmlFor={id}>
         {props.label}
       </label>
@@ -126,6 +130,7 @@ export function RateControl(props: {
           type="button"
           className={styles.segment}
           aria-pressed={rate.mode === 'tempo'}
+          title={t('fx.tips.rate.tempo')}
           onClick={() => props.onChange({ mode: 'tempo', multiplier: 1 })}
         >
           {t('fx.rate.tempo')}
@@ -134,6 +139,7 @@ export function RateControl(props: {
           type="button"
           className={styles.segment}
           aria-pressed={rate.mode === 'hz'}
+          title={t('fx.tips.rate.bpm')}
           onClick={() => props.onChange({ mode: 'hz', hz: 2 })}
         >
           {t('fx.rate.bpm')}
@@ -148,6 +154,7 @@ export function RateControl(props: {
                 type="button"
                 className={styles.chip}
                 aria-pressed={rate.multiplier === m}
+                title={t('fx.tips.rate.multiplier')}
                 aria-label={t('fx.rate.multiplierOption', { value: formatMultiplier(m) })}
                 onClick={() => props.onChange({ mode: 'tempo', multiplier: m })}
               >
@@ -155,7 +162,7 @@ export function RateControl(props: {
               </button>
             ))}
           </div>
-          <div className={styles.inline}>
+          <div className={styles.inline} title={t('fx.tips.rate.custom')}>
             <NumberField
               aria-label={t('fx.rate.custom')}
               className={styles.numberInput}
@@ -169,7 +176,7 @@ export function RateControl(props: {
           </div>
         </>
       ) : (
-        <div className={styles.inline}>
+        <div className={styles.inline} title={t('fx.tips.rate.bpmValue')}>
           <NumberField
             aria-label={t('fx.rate.bpmValue')}
             className={styles.numberInput}

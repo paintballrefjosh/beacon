@@ -11,10 +11,12 @@ export interface FieldProps {
   error?: string | undefined;
   hint?: string | undefined;
   className?: string;
+  /** What the setting does, shown on hover over the label or the control. */
+  tip?: string | undefined;
 }
 
 /** A labelled form control with an inline error message. */
-export function Field({ label, children, error, hint, className }: FieldProps) {
+export function Field({ label, children, error, hint, className, tip }: FieldProps) {
   const id = useId();
   const describedBy = [error ? `${id}-error` : '', hint ? `${id}-hint` : '']
     .filter(Boolean)
@@ -27,7 +29,7 @@ export function Field({ label, children, error, hint, className }: FieldProps) {
       })
     : children;
   return (
-    <div className={`${styles.field} ${className ?? ''}`}>
+    <div className={`${styles.field} ${className ?? ''}`} title={tip}>
       <label className={styles.label} htmlFor={id}>
         {label}
       </label>
