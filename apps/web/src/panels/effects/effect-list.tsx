@@ -68,11 +68,7 @@ export function EffectList(props: {
             return (
               <li
                 key={effect.id}
-                className={[
-                  styles.row,
-                  row.assigned ? styles.assigned : '',
-                  row.open ? styles.rowOpen : '',
-                ].join(' ')}
+                className={[styles.row, row.open ? styles.rowOpen : ''].join(' ')}
                 data-effect-id={effect.id}
                 data-assigned={row.assigned ? 'true' : undefined}
                 data-open={row.open ? 'true' : undefined}

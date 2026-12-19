@@ -476,6 +476,13 @@ function editCueEffect(
       current,
     ),
   );
+  if (result && next) {
+    // Settings moved in the editor arrive one after the other: one undo step.
+    ctx.recorder.coalesce = {
+      key: `cue.setEffect:${current.id}:${result.stored?.id ?? effectId}`,
+      windowMs: CUE_EDIT_COALESCE_MS,
+    };
+  }
   return { cue, effect: result ? result.stored : next, ...tally.output(lookup) };
 }
 
