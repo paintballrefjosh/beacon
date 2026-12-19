@@ -17,10 +17,12 @@ Work through these in order. Items that don't touch the same code can run in par
 
 - [ ] **Vista import: more shows** (§4.1): it has read one show, saved by Vista 3.4.1762. Try others,
       and check effect speed and direction and CMY color on the rig.
+- [ ] **Splash screen**: show a startup/loading screen while Beacon is starting and loading.
 
 ## Done, not released yet
 
-Nothing yet.
+- [x] **Effect changes take effect at once** (§10.2): no Update button; a row of the list is
+      highlighted only while it is open.
 
 ## Released in 0.27
 

@@ -28,7 +28,7 @@ export function EffectsSection(props: { effects: readonly EffectInstance[]; canE
     open(EFFECTS_PANEL_ID);
   };
   const edit = (effect: EffectInstance) => {
-    fxEditorRequest.request(effectToDraft(effect), true);
+    fxEditorRequest.request(effectToDraft(effect), true, effect.targets);
     open(EFFECTS_PANEL_ID);
   };
 

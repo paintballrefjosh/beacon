@@ -107,9 +107,10 @@ describe('Effects panel: editor', () => {
       targets: { fixtureIds: fixtures.map((f) => f.id) },
     });
     expect(effect['colors']).toHaveLength(2);
-    // The programmer now lists it as running, and the editor switched to "Update".
+    // The programmer now lists it as running; further changes need no button.
     expect(await within(list()).findByText('Red blue')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Update effect' })).toBeEnabled();
+    expect(await screen.findByTestId('fx-applies')).toHaveTextContent('Changes apply at once');
+    expect(screen.queryByRole('button', { name: 'Apply to selection' })).toBeNull();
   });
 
   it('applies the chosen waveform, rate mode and spread', async () => {
@@ -129,8 +130,8 @@ describe('Effects panel: editor', () => {
       rate: { mode: 'tempo', multiplier: 2 },
     });
     // The effect's own BPM.
+    await screen.findByTestId('fx-applies');
     await user.click(screen.getByRole('button', { name: 'Own BPM' }));
-    await user.click(screen.getByRole('button', { name: 'Update effect' }));
     await waitFor(() => expect(program.callsOf('programmer.setEffect')).toHaveLength(2));
     expect(lastSetEffect(program)).toMatchObject({ rate: { mode: 'hz', hz: 2 } });
   });
@@ -238,7 +239,10 @@ describe('Effects panel: running effects', () => {
     expect(screen.getByDisplayValue('Pulse')).toBeVisible();
     await waitFor(() => expect(card('Rate')).toHaveAttribute('data-set', 'true'));
     expect(card('Level')).not.toHaveAttribute('data-set');
-    await user.click(screen.getByRole('button', { name: 'Update effect' }));
+    // Opening alone changes nothing; a change takes effect without a button.
+    expect(program.callsOf('programmer.setEffect')).toHaveLength(0);
+    expect(screen.queryByRole('button', { name: 'Apply to selection' })).toBeNull();
+    await user.click(within(screen.getByTestId('fx-waveforms')).getByText('Triangle'));
     await waitFor(() => expect(program.callsOf('programmer.setEffect')).toHaveLength(1));
     expect(lastSetEffect(program)).toMatchObject({
       id,
@@ -263,7 +267,7 @@ describe('Effects panel: running effects', () => {
     await screen.findByTestId('fx-list');
     expect(await within(list()).findByText('Preset: Slow wave')).toBeVisible();
     await open(user, 'Wave');
-    await user.click(await screen.findByRole('button', { name: 'Update effect' }));
+    await user.click(within(screen.getByTestId('fx-waveforms')).getByText('Triangle'));
     await waitFor(() => expect(program.callsOf('programmer.setEffect')).toHaveLength(1));
     expect(program.callsOf('programmer.setEffect')[0]?.input['replaces']).toBe(
       `${preset.id}:${preset.effects?.[0]?.id ?? ''}`,
@@ -294,10 +298,11 @@ describe('Effects panel: running effects', () => {
 
     await open(user, 'Back wash');
     expect(fixtureSelection.get()).toEqual(fixtures.map((f) => f.id));
-    await user.click(await screen.findByRole('button', { name: 'Update in cue 2' }));
+    await user.click(within(screen.getByTestId('fx-waveforms')).getByText('Triangle'));
     await waitFor(() => expect(program.callsOf('cue.setEffect')).toHaveLength(1));
     act(() => fixtureSelection.set([fixtures[0]?.id ?? '']));
-    await user.click(await screen.findByRole('button', { name: 'Update the selected light only' }));
+    expect(screen.getByTestId('fx-applies')).toHaveTextContent('to the selected light only');
+    await user.click(within(screen.getByTestId('fx-waveforms')).getByText('Square'));
     await waitFor(() => expect(program.callsOf('cue.setEffect')).toHaveLength(2));
     expect(program.callsOf('cue.setEffect')[1]?.input).toMatchObject({
       replaces: id,

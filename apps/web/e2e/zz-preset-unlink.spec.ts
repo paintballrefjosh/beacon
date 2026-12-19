@@ -223,15 +223,21 @@ test('A changed color leaves its preset, and a cue effect changes while not live
   expect((await cues())[0]?.values[ids[0] ?? '']).toEqual(link);
 
   // ---- effect: tracked from cue 1, changed in cue 2 ------------------------------------------
-  await expect(page.getByRole('button', { name: 'Update in cue 2' })).toBeEnabled();
+  // Opening the row selects both lights; a change takes effect at once, for both.
+  await page
+    .getByTestId('fx-list')
+    .getByRole('button', { name: /^Edit / })
+    .click();
   const size = page.getByRole('spinbutton', { name: /^Size/ });
   await size.fill('90');
   await shots(page, 'effect');
-  await page.getByRole('button', { name: 'Update in cue 2' }).click();
   await expect.poll(async () => (await cues())[1]?.effects.map((fx) => fx.size)).toEqual([0.9]);
   expect((await cues())[0]?.effects.map((fx) => fx.size)).toEqual([0.5]);
+  // For a moment after its own selection change the page ignores one from elsewhere.
+  await page.waitForTimeout(1500);
+  await admin.rawCommand('selection.set', { fixtureIds: [ids[0]] });
+  await expect(page.getByTestId('fx-applies')).toContainText('to the selected light only');
   await size.fill('10');
-  await page.getByRole('button', { name: 'Update the selected light only' }).click();
   await expect
     .poll(async () =>
       (await cues())[1]?.effects.map((fx) => [fx.size, fx.targets.fixtureIds.length]),
