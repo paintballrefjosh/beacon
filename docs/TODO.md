@@ -21,6 +21,10 @@ Work through these in order. Items that don't touch the same code can run in par
 
 ## Done, not released yet
 
+Nothing yet.
+
+## Released in 0.28
+
 - [x] **Effect changes take effect at once** (§10.2): no Update button; a row of the list is
       highlighted only while it is open.
 
