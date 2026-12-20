@@ -11,10 +11,10 @@ import { pickMenuItem } from './menu.js';
 
 /**
  * Art-Net Devices (SPEC 8.1.1): a fake Art-Net network with three nodes behind the server's
- * Art-Net socket, so no real packet leaves the machine. Beacon sends each node port the universe
- * it listens to without any setup; the panel is a tab next to the Library on the Patch page and
- * an item of the Setup menu. An Admin overrides the universe of one port (both values are shown,
- * and the node is not changed) and clears it again. Screenshots (dark and light, 1366x768) when
+ * Art-Net socket, so no real packet leaves the machine. Beacon finds the nodes but sends them
+ * nothing until an Admin maps them; once mapped, each node port gets the universe it listens to.
+ * The window opens from the Setup menu, Output Settings and the status bar. An Admin overrides the
+ * universe of one port (both values are shown, and the node is not changed) and clears it again. Screenshots (dark and light, 1366x768) when
  * E2E_SHOTS is set.
  *
  * Own server (FakeEngine) on E2E_PORT + 14.
@@ -146,7 +146,7 @@ function engineRoutes() {
   };
 }
 
-test('sends to the nodes it finds, and overrides the universe of one port', async ({ page }) => {
+test('sends only to mapped nodes, and overrides the universe of one port', async ({ page }) => {
   test.setTimeout(120_000);
   const admin = new BeaconClient({ baseUrl: BASE });
   await admin.login({ name: 'Admin', pin: '1234' });
@@ -158,7 +158,7 @@ test('sends to the nodes it finds, and overrides the universe of one port', asyn
     venueId: venue.id,
   })) as { id: string };
   await admin.rawCommand('show.open', { showId: show.id });
-  // Universes 1, 2 and 5 are plain Art-Net outputs: Beacon finds the nodes that listen to them.
+  // Universes 1, 2 and 5 are plain Art-Net outputs: Beacon sends them to the mapped nodes.
   // Universe 9 goes to the Balcony node by unicast, as set up by hand.
   const automatic = [{ protocol: 'artnet' as const }];
   await admin.putOutputs({
@@ -176,23 +176,36 @@ test('sends to the nodes it finds, and overrides the universe of one port', asyn
   } as never);
 
   await signIn(page, 'Admin', '1234', '/#/patch');
-  // The panel is an inactive tab next to the Library.
-  await expect(dockTab(page, 'Library')).toBeVisible();
-  await dockTab(page, 'Art-Net Devices').click();
-  await expect(page.getByTestId('artnet-panel')).toBeVisible();
+  await pickMenuItem(page, 'Setup', 'Art-Net Devices');
+  const win = page.getByRole('dialog', { name: 'Art-Net devices' });
+  await expect(win.getByTestId('artnet-panel')).toBeVisible();
 
   // All three nodes answer; then the Balcony node is switched off and goes offline.
-  await expect(page.getByTestId('artnet-device-aa:bb:cc:00:00:05')).toBeVisible({
+  await expect(win.getByTestId('artnet-device-aa:bb:cc:00:00:05')).toBeVisible({
     timeout: 15_000,
   });
-  await expect(page.getByTestId('artnet-device-aa:bb:cc:00:00:06')).toBeVisible();
-  await expect(page.getByTestId('artnet-device-aa:bb:cc:00:00:07')).toBeVisible();
+  await expect(win.getByTestId('artnet-device-aa:bb:cc:00:00:06')).toBeVisible();
+  await expect(win.getByTestId('artnet-device-aa:bb:cc:00:00:07')).toBeVisible();
   nodes.leaving.online = false;
   await expect(
-    page.getByTestId('artnet-device-aa:bb:cc:00:00:07').getByRole('img', { name: 'Offline' }),
+    win.getByTestId('artnet-device-aa:bb:cc:00:00:07').getByRole('img', { name: 'Offline' }),
   ).toBeVisible({ timeout: 15_000 });
 
-  // Without any setup the ports get the universes they listen to.
+  // Found, but not mapped: nothing is sent to them, and nothing is broadcast.
+  await expect(win.getByTestId('artnet-unmapped')).toContainText('Not mapped (3)');
+  await expect(universe(page, 'aa:bb:cc:00:00:05', 1)).toContainText('Beacon sends nothing');
+  expect(engineRoutes().destinations[1]?.addresses).toEqual([]);
+  await shots(page, 'unmapped');
+
+  // An Admin maps the two nodes the show uses.
+  for (const name of ['Stage Box', 'FOH Box']) {
+    await win.getByRole('button', { name: `Map ${name}` }).click();
+    await expect(page.getByText(`Mapped ${name}.`)).toBeVisible();
+  }
+  await expect(win.getByTestId('artnet-mapped')).toContainText('Mapped nodes (2)');
+  await expect(win.getByTestId('artnet-unmapped')).toContainText('Not mapped (1)');
+
+  // Mapped nodes get the universes their ports listen to.
   await expect(universe(page, 'aa:bb:cc:00:00:05', 1)).toContainText(
     'Beacon universe 1 (automatic)',
   );
@@ -208,11 +221,27 @@ test('sends to the nodes it finds, and overrides the universe of one port', asyn
   const attention = page.getByRole('region', { name: /Needs attention/ });
   await expect(attention).toContainText('FOH Box port 2 listens to universe 6');
   await expect(attention).toContainText('Balcony (10.0.0.7) is offline');
+  // The status bar counts the mapped nodes, and flags the one that is not mapped.
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('artnet-nodes-online')).toHaveText('2 of 2 Art-Net nodes online');
+  // Only a node that answers is flagged as not mapped: the Balcony one is switched off.
+  await expect(page.getByTestId('artnet-nodes-unmapped')).toHaveCount(0);
+  nodes.leaving.online = true;
+  await expect(page.getByTestId('artnet-nodes-unmapped')).toHaveText('1 node not mapped', {
+    timeout: 15_000,
+  });
+  await shots(page, 'footer');
+  await page.getByTestId('artnet-nodes-online').click();
+  await expect(win).toBeVisible();
+  nodes.leaving.online = false;
+  await expect(
+    win.getByTestId('artnet-device-aa:bb:cc:00:00:07').getByRole('img', { name: 'Offline' }),
+  ).toBeVisible({ timeout: 15_000 });
 
   // Override the first FOH port: universe 17, which first needs an Art-Net output.
   const first = universe(page, 'aa:bb:cc:00:00:06', 1);
   await first.getByRole('button', { name: 'Override the universe of port 1 of FOH Box' }).click();
-  const dialog = page.getByRole('dialog');
+  const dialog = page.getByRole('dialog').last();
   await dialog.getByLabel('Universe to send').fill('17');
   await expect(
     dialog.getByRole('checkbox', { name: 'Also add an Art-Net output for universe 17' }),
@@ -244,38 +273,52 @@ test('sends to the nodes it finds, and overrides the universe of one port', asyn
   await expect.poll(() => engineRoutes().remaps).toEqual([]);
 
   // Details of one device.
-  await page
+  await win
     .getByTestId('artnet-device-aa:bb:cc:00:00:06')
     .getByRole('button', { name: 'Details of FOH Box' })
     .click();
   await expect(page.getByRole('definition').filter({ hasText: 'ETC' })).toBeVisible();
 
   // A device that is gone for good is forgotten.
-  await page
+  await win
     .getByTestId('artnet-device-aa:bb:cc:00:00:07')
     .getByRole('button', { name: 'Forget' })
     .first()
     .click();
-  await expect(page.getByTestId('artnet-device-aa:bb:cc:00:00:07')).toHaveCount(0);
+  await expect(win.getByTestId('artnet-device-aa:bb:cc:00:00:07')).toHaveCount(0);
+  // It turns up again, not mapped.
+  nodes.leaving.online = true;
+  await expect(win.getByTestId('artnet-unmapped')).toContainText('Balcony', { timeout: 15_000 });
 });
 
-test('Setup > Art-Net Devices opens the panel on the Patch page', async ({ page }) => {
+test('Setup > Art-Net Devices opens a window over the page', async ({ page }) => {
   await signIn(page, 'Admin', '1234', '/#/custom');
   await pickMenuItem(page, 'Setup', 'Art-Net Devices');
-  await expect(page).toHaveURL(/#\/patch/);
-  await expect(page.getByTestId('artnet-panel')).toBeVisible();
-  await expect(page.getByTestId('artnet-device-aa:bb:cc:00:00:05')).toBeVisible({
+  const win = page.getByRole('dialog', { name: 'Art-Net devices' });
+  await expect(win.getByTestId('artnet-panel')).toBeVisible();
+  // The page behind it did not change.
+  await expect(page).toHaveURL(/#\/custom/);
+  await expect(win.getByTestId('artnet-device-aa:bb:cc:00:00:05')).toBeVisible({
     timeout: 15_000,
   });
 });
 
-test('Setup > Outputs links to the panel, and an operator is not offered it', async ({ page }) => {
+test('the status bar flag opens the window at the nodes that are not mapped', async ({ page }) => {
+  await signIn(page, 'Admin', '1234', '/#/custom');
+  await page.getByTestId('artnet-nodes-unmapped').click();
+  const win = page.getByRole('dialog', { name: 'Art-Net devices' });
+  await expect(win.getByTestId('artnet-unmapped')).toBeVisible({ timeout: 15_000 });
+  await expect(win.getByRole('button', { name: 'Map Balcony' })).toBeFocused();
+});
+
+test('Setup > Outputs links to the window, and an operator is not offered it', async ({ page }) => {
   await signIn(page, 'Admin', '1234', '/#/custom');
   await pickMenuItem(page, 'Setup', 'Output Settings');
   await page.getByTestId('open-artnet-devices').click();
   await expect(page.getByRole('dialog', { name: 'Settings', exact: true })).toBeHidden();
-  await expect(page).toHaveURL(/#\/patch/);
-  await expect(page.getByTestId('artnet-panel')).toBeVisible();
+  await expect(
+    page.getByRole('dialog', { name: 'Art-Net devices' }).getByTestId('artnet-panel'),
+  ).toBeVisible();
 
   const operator = await page.context().browser()?.newContext({ baseURL: BASE });
   const sarah = await operator?.newPage();
@@ -286,5 +329,8 @@ test('Setup > Outputs links to the panel, and an operator is not offered it', as
   await expect(
     sarah.getByRole('menubar').getByRole('menuitem', { name: 'Setup', exact: true }),
   ).toHaveCount(0);
+  // She sees the count, as a plain readout.
+  await expect(sarah.getByTestId('artnet-nodes-online')).toBeVisible();
+  await expect(sarah.locator('button[data-testid="artnet-nodes-online"]')).toHaveCount(0);
   await operator?.close();
 });

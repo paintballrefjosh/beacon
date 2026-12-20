@@ -2,6 +2,7 @@ import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { PanelOpenerContext } from '../src/panels/open-panel.js';
+import { artnetRequests } from '../src/workspace/artnet-request.js';
 import { StatusBar } from '../src/workspace/status-bar.js';
 import { FakeProgram, renderProgram } from './program-helpers.js';
 
@@ -116,5 +117,78 @@ describe('Status bar outputs', () => {
     const artnet = await screen.findByTestId('output-artnet');
     expect(artnet.tagName).toBe('SPAN');
     expect(screen.queryByRole('button', { name: /Art-Net/ })).toBeNull();
+  });
+
+  it('shows how many mapped Art-Net nodes answer, red when some do not', async () => {
+    const user = userEvent.setup();
+    const { view } = await renderBar('admin');
+    const requests: unknown[] = [];
+    const stop = artnetRequests.subscribe((request) => requests.push(request));
+    act(() =>
+      view.socket.emit(
+        'engine.stats',
+        stats({ ...BOTH, artnetNodesMapped: 3, artnetNodesOnline: 2, artnetNodesUnmapped: 0 }),
+      ),
+    );
+    const online = await screen.findByTestId('artnet-nodes-online');
+    expect(online).toHaveTextContent('2 of 3 Art-Net nodes online');
+    expect(online).toHaveAttribute('data-state', 'error');
+    expect(screen.queryByTestId('artnet-nodes-unmapped')).toBeNull();
+    await user.click(online);
+    expect(requests).toEqual([{}]);
+
+    act(() =>
+      view.socket.emit(
+        'engine.stats',
+        stats({ ...BOTH, artnetNodesMapped: 3, artnetNodesOnline: 3, artnetNodesUnmapped: 2 }),
+      ),
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId('artnet-nodes-online')).toHaveAttribute('data-state', 'ok'),
+    );
+    // The flag for the nodes found but not mapped opens the window at them.
+    await user.click(await screen.findByTestId('artnet-nodes-unmapped'));
+    expect(screen.getByTestId('artnet-nodes-unmapped')).toHaveTextContent('2 nodes not mapped');
+    expect(requests).toEqual([{}, { focus: 'unmapped' }]);
+    stop();
+  });
+
+  it('says when no Art-Net node is mapped, and shows nothing without Art-Net output', async () => {
+    const { view } = await renderBar('admin');
+    act(() =>
+      view.socket.emit(
+        'engine.stats',
+        stats({ ...BOTH, artnetNodesMapped: 0, artnetNodesOnline: 0, artnetNodesUnmapped: 1 }),
+      ),
+    );
+    expect(await screen.findByTestId('artnet-nodes-online')).toHaveTextContent(
+      'No Art-Net nodes mapped',
+    );
+    expect(screen.getByTestId('artnet-nodes-unmapped')).toHaveTextContent('1 node not mapped');
+    act(() =>
+      view.socket.emit(
+        'engine.stats',
+        stats({
+          outputSacnCount: 1,
+          outputSacnState: 'sending',
+          artnetNodesMapped: 0,
+          artnetNodesOnline: 0,
+          artnetNodesUnmapped: 0,
+        }),
+      ),
+    );
+    await waitFor(() => expect(screen.queryByTestId('artnet-nodes-online')).toBeNull());
+  });
+
+  it('is a plain readout for someone who may not configure outputs', async () => {
+    const { view } = await renderBar('operator');
+    act(() =>
+      view.socket.emit(
+        'engine.stats',
+        stats({ ...BOTH, artnetNodesMapped: 1, artnetNodesOnline: 1, artnetNodesUnmapped: 0 }),
+      ),
+    );
+    const online = await screen.findByTestId('artnet-nodes-online');
+    expect(online.tagName).not.toBe('BUTTON');
   });
 });

@@ -265,6 +265,8 @@ function sacnTransport(plan: SacnPlan): SacnTransport {
 function artnetTransport(plan: ArtNetPlan): ArtNetTransport {
   return new ArtNetTransport({
     mode: plan.mode,
+    // Beacon never broadcasts by itself: only an Admin's explicit choice does.
+    broadcastUnrouted: plan.broadcast,
     ...(plan.port !== undefined ? { port: plan.port } : {}),
     ...(plan.interfaceAddress !== undefined ? { interfaceAddress: plan.interfaceAddress } : {}),
     ...(plan.mode === 'unicast' ? { unicastDestinations: plan.unicastDestinations } : {}),

@@ -81,3 +81,34 @@ export function readOutputStatus(
   }
   return result;
 }
+
+/**
+ * Art-Net nodes as the status bar shows them (SPEC §8.1.1): how many mapped nodes there are, how
+ * many of them answer, and how many discovered nodes are not mapped. In `engine.stats` as
+ * `artnetNodesMapped`, `artnetNodesOnline` and `artnetNodesUnmapped`.
+ */
+export interface ArtnetNodeStatus {
+  mapped: number;
+  online: number;
+  unmapped: number;
+}
+
+export function flattenArtnetNodes(status: ArtnetNodeStatus): Record<string, number> {
+  return {
+    artnetNodesMapped: status.mapped,
+    artnetNodesOnline: status.online,
+    artnetNodesUnmapped: status.unmapped,
+  };
+}
+
+/** The node counts of an `engine.stats` payload (`null` from a server that has none). */
+export function readArtnetNodes(
+  stats: Readonly<Record<string, unknown>> | null | undefined,
+): ArtnetNodeStatus | null {
+  if (!stats) return null;
+  const mapped = finite(stats['artnetNodesMapped']);
+  const online = finite(stats['artnetNodesOnline']);
+  const unmapped = finite(stats['artnetNodesUnmapped']);
+  if (mapped === null || online === null || unmapped === null) return null;
+  return { mapped, online, unmapped };
+}

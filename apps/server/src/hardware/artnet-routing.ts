@@ -17,9 +17,10 @@ import type { ArtnetRouteTable, ArtnetTransportRouting } from '../engine/output-
  * 2. the unicast outputs that list the address, exactly as configured;
  * 3. discovery: one universe whose `broadcast` (automatic) output uses that Port-Address.
  *
- * A `broadcast` output then sends to the nodes discovery gave it; with none, it stays silent when
- * a node it reaches takes its universe another way, or when a broadcast would fight what such a
- * node gets on that Port-Address; and otherwise it broadcasts, as configured.
+ * Only nodes an Admin has mapped take part, online or not (an offline one is sent to at its last
+ * address). A `broadcast` (automatic) output sends to the mapped nodes discovery gave it and
+ * nothing else: it never broadcasts by itself. Only an output whose `broadcast` is on broadcasts,
+ * as configured, and then it needs no discovery.
  */
 
 /** A local network interface, enough to tell whether a node is on its segment. */
@@ -38,6 +39,8 @@ export interface BeaconRoute {
   /** The Art-Net Port-Address it is sent as (default: universe - 1). */
   portAddress: number;
   mode: 'broadcast' | 'unicast';
+  /** An automatic output that also broadcasts (an Admin's choice). */
+  broadcast: boolean;
   /** Unicast destinations. */
   addresses: string[];
   /** The local interface the output is bound to, when it names one. */
@@ -60,6 +63,7 @@ export function beaconRoutes(
       universe: route.universe,
       portAddress: route.wireUniverse - 1,
       mode: plan.mode,
+      broadcast: plan.broadcast,
       addresses:
         plan.mode === 'unicast' ? [...(plan.unicastDestinations[route.wireUniverse] ?? [])] : [],
       interfaceAddress: plan.interfaceAddress,
@@ -145,14 +149,6 @@ export interface Target {
   replaced: number[];
 }
 
-/** A broadcast output that is kept silent because it would fight another universe. */
-export interface HeldUniverse {
-  universe: number;
-  /** A port that listens to the Port-Address but gets something else. */
-  ref: PortRef;
-  instead: number;
-}
-
 export interface Routing {
   /** Discovery routes Art-Net output (`artnetDiscovery`). */
   enabled: boolean;
@@ -163,15 +159,18 @@ export interface Routing {
   feeds: Map<string, ArtnetFeed[]>;
   /** By override id. */
   overrides: Map<string, OverrideStatus>;
-  /** Targets of the online, not excluded nodes. Empty while discovery routing is off. */
+  /** Targets of the mapped, not excluded nodes. Empty while discovery routing is off. */
   targets: Target[];
-  held: HeldUniverse[];
+  /** The ids of the mapped nodes. */
+  mapped: ReadonlySet<string>;
 }
 
 export interface RoutingInput {
   config: OutputConfig;
   interfaces: readonly RouteInterface[];
   devices: readonly ArtNetDevice[];
+  /** The ids of the nodes an Admin has mapped: the only ones Beacon sends to by itself. */
+  mapped: ReadonlySet<string>;
   overrides: readonly ArtnetOverride[];
   /** UDP port of discovered destinations (tests). Default: the transport's (6454). */
   nodePort?: number | undefined;
@@ -191,7 +190,7 @@ export function computeRouting(input: RoutingInput): Routing {
   const targets = new Map<string, Target>();
   if (enabled) {
     for (const device of input.devices) {
-      if (!device.online || isExcluded(device, local)) continue;
+      if (!input.mapped.has(device.id) || isExcluded(device, local)) continue;
       for (const port of device.ports) {
         if (!isDmxOutput(port) || local.has(port.ip)) continue;
         const key = targetKey(port.ip, port.portAddress);
@@ -285,8 +284,10 @@ export function computeRouting(input: RoutingInput): Routing {
     if (kept.length !== route.addresses.length) destinations.set(route, kept);
   }
 
-  // 3. Discovery: the rest gets one of the universes with an automatic output.
-  const automatic = enabled ? routes.filter((r) => r.mode === 'broadcast') : [];
+  // 3. Discovery: the rest gets one of the universes with an automatic output that does not
+  // broadcast (one that does reaches every node anyway).
+  const quiet = routes.filter((r) => r.mode === 'broadcast' && !r.broadcast);
+  const automatic = enabled ? quiet : [];
   const found = new Map<BeaconRoute, string[]>();
   for (const target of targets.values()) {
     if (target.override || target.feeds.length > 0) continue;
@@ -299,33 +300,8 @@ export function computeRouting(input: RoutingInput): Routing {
     list.push(target.ip);
     found.set(route, list);
   }
-
-  // What is left for each automatic output: its nodes, silence, or the configured broadcast.
-  const held: HeldUniverse[] = [];
-  const silenced = new Set<BeaconRoute>();
-  for (const route of automatic) {
-    if (found.has(route)) continue;
-    let delivered = false;
-    let contested: Target | undefined;
-    for (const target of targets.values()) {
-      if (!routeReaches(route, target.ip)) continue;
-      if (target.feeds.some((f) => f.universe === route.universe)) delivered = true;
-      else if (
-        target.portAddress === route.portAddress &&
-        (target.override || target.feeds.length > 0)
-      ) {
-        contested ??= target;
-      }
-    }
-    if (!delivered && !contested) continue; // nobody takes it: broadcast
-    silenced.add(route);
-    if (delivered || !contested) continue;
-    const ref = contested.override?.ref ?? contested.ports[0]!;
-    const instead = contested.override?.override.universe ?? contested.feeds[0]?.universe;
-    if (instead !== undefined && !held.some((h) => h.universe === route.universe)) {
-      held.push({ universe: route.universe, ref, instead });
-    }
-  }
+  // An automatic output sends to its nodes or to nothing: never a broadcast.
+  const silenced = new Set<BeaconRoute>(quiet.filter((r) => !found.has(r)));
 
   const table: ArtnetRouteTable = {};
   const entry = (planId: string): ArtnetTransportRouting =>
@@ -383,7 +359,15 @@ export function computeRouting(input: RoutingInput): Routing {
     }
   }
 
-  return { enabled, routes, table, feeds, overrides, targets: [...targets.values()], held };
+  return {
+    enabled,
+    routes,
+    table,
+    feeds,
+    overrides,
+    targets: [...targets.values()],
+    mapped: input.mapped,
+  };
 }
 
 /** Which output carries an override: an automatic one first, then one without a custom port. */

@@ -123,6 +123,31 @@ describe('migration runner', () => {
     upgraded.db.close();
   });
 
+  it('migration 10 maps the Art-Net nodes that already had a port override, and no other', () => {
+    const dir = makeTempDir();
+    const path = join(dir, 'system.sqlite');
+    const old = openDatabase(path, {
+      kind: 'system',
+      migrations: SYSTEM_MIGRATIONS.slice(0, 9),
+      backupDir: join(dir, 'backups'),
+    });
+    const insert = old.db.prepare('INSERT INTO artnet_overrides (id, data) VALUES (?, ?)');
+    const override = (deviceId: string, port: number) =>
+      JSON.stringify({ id: `${deviceId}/${port}/0`, deviceId, deviceName: 'Box', universe: 17 });
+    insert.run('aa:bb:cc:00:00:05/1/0', override('aa:bb:cc:00:00:05', 1));
+    insert.run('aa:bb:cc:00:00:05/2/0', override('aa:bb:cc:00:00:05', 2));
+    old.db.close();
+
+    const upgraded = openDatabase(path, {
+      kind: 'system',
+      migrations: SYSTEM_MIGRATIONS,
+      backupDir: join(dir, 'backups'),
+    });
+    const rows = upgraded.db.prepare('SELECT id FROM artnet_mapped_nodes').all();
+    expect(rows).toEqual([{ id: 'aa:bb:cc:00:00:05' }]);
+    upgraded.db.close();
+  });
+
   it('migration 7 drops the obsolete clearAfterRecord setting; a stale row never breaks loading', () => {
     const dir = makeTempDir();
     const path = join(dir, 'system.sqlite');

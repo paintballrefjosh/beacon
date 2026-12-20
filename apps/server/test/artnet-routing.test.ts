@@ -25,8 +25,15 @@ function route(
   devices: ArtNetDevice[],
   overrides: ArtnetOverride[] = [],
   interfaces = [LAN],
+  mapped: readonly ArtNetDevice[] = devices,
 ): Routing {
-  return computeRouting({ config: cfg, interfaces, devices, overrides });
+  return computeRouting({
+    config: cfg,
+    interfaces,
+    devices,
+    mapped: new Set(mapped.map((d) => d.id)),
+    overrides,
+  });
 }
 
 /**
@@ -89,19 +96,43 @@ describe('Beacon routes', () => {
 describe('automatic outputs', () => {
   const cfg = config({ 1: [automatic()], 2: [automatic()] });
 
-  it('broadcast, as configured, while no node is known', () => {
-    expect(told(route(cfg, []))).toEqual(NOTHING);
+  const SILENT = { destinations: { 1: [], 2: [] }, remaps: [] };
+
+  it('never broadcast by themselves: with no node mapped they send nothing', () => {
+    expect(told(route(cfg, []))).toEqual(SILENT);
+    const found = [device('10.0.0.5', [0])];
+    const routing = route(cfg, found, [], [LAN], []);
+    expect(told(routing)).toEqual(SILENT);
+    expect(routing.targets).toEqual([]);
+    expect(feeds(routing, '10.0.0.5')).toEqual([]);
   });
 
-  it('unicast to the nodes that listen, and broadcast the universes nobody listens to', () => {
+  it('unicast to the mapped nodes that listen, and send nothing for the rest', () => {
     const routing = route(cfg, [device('10.0.0.6', [0]), device('10.0.0.5', [0, 9])]);
     expect(told(routing)).toEqual({
-      destinations: { 1: ['10.0.0.5', '10.0.0.6'] },
+      destinations: { 1: ['10.0.0.5', '10.0.0.6'], 2: [] },
       remaps: [],
     });
     expect(feeds(routing, '10.0.0.5')).toEqual([{ universe: 1, via: 'auto' }]);
     // Nothing starts being sent because a node asks for it.
     expect(feeds(routing, '10.0.0.5', 2)).toEqual([]);
+  });
+
+  it('send to a node that is not mapped nothing at all', () => {
+    const nodes = [device('10.0.0.5', [0]), device('10.0.0.6', [0])];
+    const routing = route(cfg, nodes, [], [LAN], [nodes[1]!]);
+    expect(told(routing).destinations).toEqual({ 1: ['10.0.0.6'], 2: [] });
+    expect(feeds(routing, '10.0.0.5')).toEqual([]);
+  });
+
+  it('broadcast only when the output says so, to every node, mapped or not', () => {
+    const loud = config({ 1: [automatic({ broadcast: true })], 2: [automatic()] });
+    const nodes = [device('10.0.0.5', [0]), device('10.0.0.6', [1])];
+    const routing = route(loud, nodes, [], [LAN], [nodes[1]!]);
+    // Universe 1 broadcasts as configured (no entry); universe 2 goes to its mapped node.
+    expect(told(routing).destinations).toEqual({ 2: ['10.0.0.6'] });
+    expect(feeds(routing, '10.0.0.5')).toEqual([{ universe: 1, via: 'broadcast' }]);
+    expect(feeds(routing, '10.0.0.6')).toEqual([{ universe: 2, via: 'auto' }]);
   });
 
   it('never extend a unicast output', () => {
@@ -129,22 +160,20 @@ describe('automatic outputs', () => {
     });
     const routing = route(cfg, [device('10.0.0.5', [0])]);
     expect(feeds(routing, '10.0.0.5')).toEqual([{ universe: 7, via: 'unicast' }]);
-    // A broadcast of universe 1 would fight it: held, and said so.
+    // Universe 1 has the node's Port-Address too, but sends it nothing.
     expect(told(routing).destinations).toMatchObject({ 1: [] });
-    expect(routing.held).toMatchObject([{ universe: 1, instead: 7 }]);
   });
 
   it('prefer the output that sets the Port-Address itself', () => {
     const cfg = config({ 1: [automatic()], 5: [automatic({ portAddress: 0 })] });
     const routing = route(cfg, [device('10.0.0.5', [0])]);
     expect(feeds(routing, '10.0.0.5')).toEqual([{ universe: 5, via: 'auto' }]);
-    expect(routing.held).toMatchObject([{ universe: 1, instead: 5 }]);
   });
 
   it('use the output whose interface reaches the node', () => {
     const cfg = config({ 1: [automatic({ interface: 'eth1' })] });
     const routing = route(cfg, [device('10.0.0.5', [0])], [], [LAN, OTHER]);
-    expect(told(routing)).toEqual(NOTHING);
+    expect(told(routing)).toEqual({ destinations: { 1: [] }, remaps: [] });
   });
 
   it('ignore controllers, this computer, inputs and ports that do not output DMX', () => {
@@ -156,25 +185,26 @@ describe('automatic outputs', () => {
       device('10.0.0.8', [], { ports: [{ direction: 'output', portAddress: 0, good: 0x81 }] }),
     ];
     const routing = route(config({ 1: [automatic()] }), devices);
-    expect(told(routing)).toEqual(NOTHING);
+    expect(told(routing)).toEqual({ destinations: { 1: [] }, remaps: [] });
     expect(routing.targets).toEqual([]);
   });
 
-  it('go back to broadcasting when the node goes offline', () => {
-    const routing = route(cfg, [offline(device('10.0.0.5', [0]))]);
-    expect(told(routing)).toEqual(NOTHING);
-    // A node that is still there keeps the universe to itself.
-    const left = route(cfg, [offline(device('10.0.0.5', [0])), device('10.0.0.6', [0])]);
-    expect(told(left).destinations).toEqual({ 1: ['10.0.0.6'] });
+  it('keep sending to a mapped node that is offline, at its last address', () => {
+    const gone = offline(device('10.0.0.5', [0]));
+    expect(told(route(cfg, [gone])).destinations).toEqual({ 1: ['10.0.0.5'], 2: [] });
+    const left = route(cfg, [gone, device('10.0.0.6', [0])]);
+    expect(told(left).destinations).toEqual({ 1: ['10.0.0.5', '10.0.0.6'], 2: [] });
+    // One that was never mapped gets nothing, online or not.
+    expect(told(route(cfg, [gone], [], [LAN], [])).destinations).toEqual({ 1: [], 2: [] });
   });
 
-  it('send exactly as configured when discovery routing is off', () => {
+  it('send only to unicast and broadcast outputs when discovery routing is off', () => {
     const off = config(
       { 1: [automatic(), unicast('10.0.0.5')], 2: [automatic()] },
       { artnetDiscovery: false },
     );
     const routing = route(off, [device('10.0.0.5', [0, 1])], [override('10.0.0.5', 2, 1)]);
-    expect(told(routing)).toEqual(NOTHING);
+    expect(told(routing)).toEqual({ destinations: { 1: [], 2: [] }, remaps: [] });
     expect([...routing.overrides.values()]).toEqual(['off']);
   });
 });
@@ -190,7 +220,6 @@ describe('port overrides', () => {
     expect(feeds(routing, '10.0.0.5', 2)).toEqual([{ universe: 2, via: 'auto' }]);
     // Universe 1 is not broadcast over the override.
     expect(told(routing).destinations).toEqual({ 1: [], 2: ['10.0.0.5'], 17: [] });
-    expect(routing.held).toMatchObject([{ universe: 1, instead: 17 }]);
   });
 
   it('leave the node universe to the other nodes that listen to it', () => {
@@ -199,9 +228,8 @@ describe('port overrides', () => {
       [device('10.0.0.5', [0]), device('10.0.0.6', [0])],
       [override('10.0.0.5', 1, 17)],
     );
-    expect(told(routing).destinations).toEqual({ 1: ['10.0.0.6'], 17: [] });
+    expect(told(routing).destinations).toEqual({ 1: ['10.0.0.6'], 2: [], 17: [] });
     expect(told(routing).remaps).toEqual([[17, 0, ['10.0.0.5']]]);
-    expect(routing.held).toEqual([]);
   });
 
   it('follow the node to a new IP address', () => {
@@ -259,9 +287,13 @@ describe('port overrides', () => {
     expect(feeds(routing, '10.0.0.5', 2)).toEqual([{ universe: 17, via: 'override' }]);
   });
 
-  it('do nothing while the node is away', () => {
-    const routing = route(cfg, [offline(device('10.0.0.5', [0]))], [override('10.0.0.5', 1, 17)]);
-    expect([...routing.overrides.values()]).toEqual(['absent']);
-    expect(told(routing)).toEqual(NOTHING);
+  it('keep applying to a mapped node that is away, and do nothing for one that is not mapped', () => {
+    const gone = offline(device('10.0.0.5', [0]));
+    const kept = route(cfg, [gone], [override('10.0.0.5', 1, 17)]);
+    expect([...kept.overrides.values()]).toEqual(['active']);
+    expect(told(kept).remaps).toEqual([[17, 0, ['10.0.0.5']]]);
+    const unmapped = route(cfg, [gone], [override('10.0.0.5', 1, 17)], [LAN], []);
+    expect([...unmapped.overrides.values()]).toEqual(['absent']);
+    expect(told(unmapped).remaps).toEqual([]);
   });
 });

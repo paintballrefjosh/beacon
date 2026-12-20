@@ -161,6 +161,8 @@ const REGISTERED = [
   'binding.applyTemplate',
   'artnet.setOverride',
   'artnet.clearOverride',
+  'artnet.mapNode',
+  'artnet.unmapNode',
   'programmer.setEffect',
   'programmer.removeEffect',
   'programmer.clearEffects',

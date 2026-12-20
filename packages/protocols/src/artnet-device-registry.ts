@@ -70,6 +70,8 @@ const ZERO_MAC = '00:00:00:00:00:00';
 export class ArtNetDeviceRegistry {
   readonly #offlineAfter: number;
   readonly #devices = new Map<string, DeviceRecord>();
+  /** Devices remembered from an earlier run, until they answer: offline, with their last ports. */
+  readonly #restored = new Map<string, ArtNetDevice>();
   #pollsSent = 0;
 
   constructor(options: ArtNetDeviceRegistryOptions = {}) {
@@ -98,6 +100,7 @@ export class ArtNetDeviceRegistry {
       this.#devices.set(id, device);
     }
     device.binds.set(reply.bindIndex, { reply, ip, lastSeen: now, missed: 0, heard: true });
+    this.#restored.delete(id);
     return id;
   }
 
@@ -117,19 +120,34 @@ export class ArtNetDeviceRegistry {
 
   /** Drop a device (an operator forgets one that is gone for good). */
   forget(id: string): boolean {
-    return this.#devices.delete(id);
+    const restored = this.#restored.delete(id);
+    return this.#devices.delete(id) || restored;
+  }
+
+  /**
+   * Remember a device from an earlier run (a mapped node), so it can be sent to before it answers.
+   * It is shown offline until a reply arrives. Ignored when the device has been heard.
+   */
+  restore(device: ArtNetDevice): void {
+    if (this.#devices.has(device.id)) return;
+    this.#restored.set(device.id, {
+      ...device,
+      online: false,
+      missedPolls: this.#offlineAfter,
+    });
   }
 
   /** The devices, sorted by IP address. */
   devices(): ArtNetDevice[] {
-    return [...this.#devices.values()]
-      .map((device) => this.#view(device))
-      .sort((a, b) => compareIp(a.ip, b.ip) || a.id.localeCompare(b.id));
+    return [
+      ...[...this.#devices.values()].map((device) => this.#view(device)),
+      ...this.#restored.values(),
+    ].sort((a, b) => compareIp(a.ip, b.ip) || a.id.localeCompare(b.id));
   }
 
   device(id: string): ArtNetDevice | undefined {
     const record = this.#devices.get(id);
-    return record ? this.#view(record) : undefined;
+    return record ? this.#view(record) : this.#restored.get(id);
   }
 
   #view(device: DeviceRecord): ArtNetDevice {

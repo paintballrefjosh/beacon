@@ -122,6 +122,18 @@ function told(engine: FakeEngine) {
 const routesAre = (engine: FakeEngine, expected: ReturnType<typeof told>) =>
   eventually(() => JSON.stringify(told(engine)) === JSON.stringify(expected));
 
+const ID_A = 'aa:bb:cc:00:00:05';
+const ID_B = 'aa:bb:cc:00:00:06';
+
+/** Wait until discovery has found `count` nodes. */
+const discovered = (h: Harness, count: number) =>
+  eventually(async () => (await snapshot(h)).devices.length === count);
+
+/** Map nodes, as an Admin does: Beacon sends nothing to a node until then. */
+async function mapNodes(h: Harness, ...ids: string[]) {
+  for (const deviceId of ids) await h.ok('artnet.mapNode', { deviceId });
+}
+
 const polls = (fake: FakeArtnetNetwork) =>
   fake.network.sent.filter((d) => d.from === '10.0.0.2').length;
 
@@ -136,12 +148,22 @@ describe('Art-Net discovery', () => {
       { universe: 1, outputs: [automatic] },
       { universe: 2, outputs: [automatic] },
     ]);
+    // Nodes are found, but nothing is sent to them, and nothing is broadcast, until they are mapped.
+    await routesAre(engine, { destinations: { 1: [], 2: [] }, remaps: [] });
+    await discovered(h, 2);
+    expect(await snapshot(h)).toMatchObject({ unmapped: 2 });
+    await mapNodes(h, ID_A, ID_B);
     await routesAre(engine, {
       destinations: { 1: ['10.0.0.5'], 2: ['10.0.0.6'] },
       remaps: [],
     });
     const snap = await snapshot(h);
-    expect(snap).toMatchObject({ polling: true, targets: ['10.0.0.255'], universes: [1, 2] });
+    expect(snap).toMatchObject({
+      polling: true,
+      targets: ['10.0.0.255'],
+      universes: [1, 2],
+      unmapped: 0,
+    });
     expect(snap.devices[0]).toMatchObject({
       id: 'aa:bb:cc:00:00:05',
       ip: '10.0.0.5',
@@ -150,6 +172,7 @@ describe('Art-Net discovery', () => {
       firmware: '1.2',
       online: true,
       excluded: false,
+      mapped: true,
       receivesUnicast: true,
     });
     expect(snap.devices[0]?.ports[0]?.feeds).toEqual([{ universe: 1, via: 'auto' }]);
@@ -165,10 +188,12 @@ describe('Art-Net discovery', () => {
   it('stops when the last Art-Net output goes, or routing is switched off', async () => {
     const { fake, h, engine } = await setup([BOX_A]);
     await putOutputs(h, [{ universe: 1, outputs: [automatic] }]);
+    await discovered(h, 1);
+    await mapNodes(h, ID_A);
     await routesAre(engine, { destinations: { 1: ['10.0.0.5'] }, remaps: [] });
 
     await putOutputs(h, [{ universe: 1, outputs: [automatic] }], { artnetDiscovery: false });
-    await routesAre(engine, { destinations: {}, remaps: [] });
+    await routesAre(engine, { destinations: { 1: [] }, remaps: [] });
     await sleep(100);
     const count = polls(fake);
     await sleep(200);
@@ -181,7 +206,9 @@ describe('Art-Net discovery', () => {
     const socket = await watch(h);
     const snap = await until(socket, (s) => s.devices.length === 1);
     expect(snap.polling).toBe(true);
-    expect(snap.flags.map((f) => f.kind)).toEqual(['port-unfed', 'port-unfed']);
+    // A node that is not mapped is not sent to on purpose: nothing is missing.
+    expect(snap.flags).toEqual([]);
+    expect(snap.unmapped).toBe(1);
     expect(told(engine)).toEqual({ destinations: {}, remaps: [] });
     socket.ws.close();
     await sleep(150);
@@ -200,6 +227,8 @@ describe('Art-Net discovery', () => {
       ['POST', '/outputs/artnet/assign', { mode: 'add-output', universe: 1 }],
       ['POST', '/commands/artnet.setOverride', { ...key, universe: 3 }],
       ['POST', '/commands/artnet.clearOverride', key],
+      ['POST', '/commands/artnet.mapNode', { deviceId: key.deviceId }],
+      ['POST', '/commands/artnet.unmapNode', { deviceId: key.deviceId }],
     ] as const) {
       for (const cookie of [h.operator.cookie, h.programmer.cookie]) {
         const res = await api(h.server, method, v1(path), {
@@ -233,7 +262,7 @@ describe('Art-Net discovery', () => {
     expect(snap.devices[0]?.bindIndexes).toEqual([1, 2]);
   });
 
-  it('broadcasts again once a node is offline, and forgets it on request', async () => {
+  it('keeps sending to a mapped node that is offline, and forgets it on request', async () => {
     const { nodes, h, engine } = await setup([BOX_A, BOX_B]);
     await putOutputs(h, [
       { universe: 1, outputs: [automatic] },
@@ -241,6 +270,7 @@ describe('Art-Net discovery', () => {
     ]);
     const socket = await watch(h);
     await until(socket, (s) => s.devices.length === 2);
+    await mapNodes(h, ID_A, ID_B);
     await routesAre(engine, { destinations: { 1: ['10.0.0.5'] }, remaps: [] });
 
     nodes[0]!.online = false;
@@ -251,21 +281,21 @@ describe('Art-Net discovery', () => {
     expect(snap.devices[0]?.missedPolls).toBeGreaterThanOrEqual(3);
     expect(snap.flags.find((f) => f.kind === 'node-offline')).toMatchObject({
       variant: 'auto',
-      deviceId: 'aa:bb:cc:00:00:05',
+      deviceId: ID_A,
     });
-    // Nothing replaces the configuration any more: universe 1 is broadcast.
-    await routesAre(engine, { destinations: {}, remaps: [] });
+    // It is still sent to, at its last address: no fallback to broadcast.
+    expect(told(engine)).toEqual({ destinations: { 1: ['10.0.0.5'] }, remaps: [] });
 
-    // It comes back when it answers again.
     nodes[0]!.online = true;
-    await routesAre(engine, { destinations: { 1: ['10.0.0.5'] }, remaps: [] });
+    await until(socket, (s) => s.devices.find((d) => d.ip === '10.0.0.5')?.online === true);
+    expect(told(engine)).toEqual({ destinations: { 1: ['10.0.0.5'] }, remaps: [] });
 
     nodes[1]!.online = false;
     const gone = await until(
       socket,
       (s) => s.devices.find((d) => d.ip === '10.0.0.6')?.online === false,
     );
-    expect(gone.flags.find((f) => f.deviceId === 'aa:bb:cc:00:00:06')).toMatchObject({
+    expect(gone.flags.find((f) => f.deviceId === ID_B)).toMatchObject({
       variant: 'unicast',
       fixes: [{ kind: 'beacon-remove', address: '10.0.0.6' }],
     });
@@ -277,10 +307,82 @@ describe('Art-Net discovery', () => {
     );
     expect(forgotten.status).toBe(200);
     expect(forgotten.body.devices.map((d) => d.ip)).toEqual(['10.0.0.5']);
+    expect(h.server.services.system.artnetMapped.get(ID_B)).toBeUndefined();
     const again = await api(h.server, 'DELETE', v1('/outputs/artnet/devices/nope'), {
       cookie: h.admin.cookie,
     });
     expect(again.status).toBe(404);
+  });
+
+  it('maps and unmaps nodes: undoable, audited, and reported to the status bar', async () => {
+    const { h, engine } = await setup([BOX_A, { ...BOX_B, style: 1 }]);
+    await putOutputs(h, [{ universe: 1, outputs: [automatic] }]);
+    await discovered(h, 2);
+    const stats = async () =>
+      (
+        await api<{ engine: Record<string, number> }>(h.server, 'GET', v1('/status'), {
+          cookie: h.admin.cookie,
+        })
+      ).body.engine;
+    // The controller is not a node to send to, so it is not "unmapped" either.
+    expect(await stats()).toMatchObject({
+      artnetNodesMapped: 0,
+      artnetNodesOnline: 0,
+      artnetNodesUnmapped: 1,
+    });
+    expect((await h.run('artnet.mapNode', { deviceId: ID_B })).status).toBe(409);
+    expect((await h.run('artnet.mapNode', { deviceId: 'aa:bb:cc:00:00:99' })).status).toBe(404);
+    expect((await h.run('artnet.unmapNode', { deviceId: ID_A })).status).toBe(404);
+
+    expect(await h.ok('artnet.mapNode', { deviceId: ID_A })).toMatchObject({
+      id: ID_A,
+      deviceName: 'Stage Box',
+    });
+    await routesAre(engine, { destinations: { 1: ['10.0.0.5'] }, remaps: [] });
+    expect(await stats()).toMatchObject({
+      artnetNodesMapped: 1,
+      artnetNodesOnline: 1,
+      artnetNodesUnmapped: 0,
+    });
+
+    await h.ok('undo', {});
+    await routesAre(engine, { destinations: { 1: [] }, remaps: [] });
+    await h.ok('redo', {});
+    await routesAre(engine, { destinations: { 1: ['10.0.0.5'] }, remaps: [] });
+    await h.ok('artnet.unmapNode', { deviceId: ID_A });
+    await routesAre(engine, { destinations: { 1: [] }, remaps: [] });
+    // The node is still listed, and mapping it again brings the output back.
+    expect((await snapshot(h)).devices.find((d) => d.id === ID_A)).toMatchObject({ mapped: false });
+
+    for (const command of ['artnet.mapNode', 'artnet.unmapNode']) {
+      const audit = await api<{ command: string }[]>(h.server, 'GET', v1('/audit'), {
+        cookie: h.admin.cookie,
+        query: { command },
+      });
+      expect(audit.body.length, command).toBeGreaterThan(0);
+    }
+  });
+
+  it('keeps a mapped node across a restart, and sends to it before it answers', async () => {
+    const fake = new FakeArtnetNetwork('10.0.0.2');
+    onDispose(() => fake.stop());
+    const node = await fake.addNode(BOX_A);
+    const dataDir = makeTempDir();
+    const engine = new FakeEngine();
+    const first = await harness({ server: { ...options(fake, engine), dataDir } });
+    await putOutputs(first, [{ universe: 1, outputs: [automatic] }]);
+    await discovered(first, 1);
+    await mapNodes(first, ID_A);
+    await routesAre(engine, { destinations: { 1: ['10.0.0.5'] }, remaps: [] });
+    // Let the node's last ports reach the store, then stop the server and the node.
+    await eventually(() => first.server.services.system.artnetMapped.get(ID_A)?.snapshot != null);
+    await first.server.close();
+    node.online = false;
+
+    const restarted = new FakeEngine();
+    const second = await makeServer({ ...options(fake, restarted), dataDir });
+    await routesAre(restarted, { destinations: { 1: ['10.0.0.5'] }, remaps: [] });
+    expect(second.services.artnetDevices.nodeStats()).toMatchObject({ mapped: 1, online: 0 });
   });
 });
 
@@ -290,7 +392,7 @@ describe('Art-Net port overrides', () => {
     { universe: 1, outputs: [automatic] },
     { universe: 17, outputs: [automatic] },
   ];
-  const AUTO = { destinations: { 1: ['10.0.0.5'] }, remaps: [] };
+  const AUTO = { destinations: { 1: ['10.0.0.5'], 17: [] }, remaps: [] };
   const OVERRIDDEN = {
     destinations: { 1: [], 17: [] },
     remaps: [[17, 0, ['10.0.0.5']]],
@@ -299,6 +401,8 @@ describe('Art-Net port overrides', () => {
   async function ready(nodes: FakeArtnetNodeSpec[] = [BOX_A]) {
     const s = await setup(nodes);
     await putOutputs(s.h, OUTPUTS);
+    await discovered(s.h, nodes.length);
+    await mapNodes(s.h, ID_A);
     await routesAre(s.engine, AUTO);
     return s;
   }
@@ -367,6 +471,8 @@ describe('Art-Net port overrides', () => {
     const engine = new FakeEngine();
     const first = await harness({ server: { ...options(fake, engine), dataDir } });
     await putOutputs(first, OUTPUTS);
+    await discovered(first, 1);
+    await mapNodes(first, ID_A);
     await routesAre(engine, AUTO);
     await first.ok('artnet.setOverride', { ...KEY, universe: 17 });
     await routesAre(engine, OVERRIDDEN);
@@ -386,7 +492,9 @@ describe('Art-Net port overrides', () => {
     const { nodes, h, engine } = await ready();
     await h.ok('artnet.setOverride', { ...KEY, universe: 17 });
     nodes[0]!.online = false;
-    await routesAre(engine, { destinations: {}, remaps: [] });
+    // A mapped node that is away is still sent to, so its override still applies.
+    await sleep(300);
+    expect(told(engine)).toEqual(OVERRIDDEN);
     // Still editable while the node is away.
     await h.ok('artnet.setOverride', { ...KEY, universe: 1 });
     await api(h.server, 'DELETE', v1(`/outputs/artnet/devices/${KEY.deviceId}`), {
@@ -408,6 +516,8 @@ describe('Art-Net assignments', () => {
   it('adds the Art-Net output a port is waiting for', async () => {
     const { h, engine } = await setup([BOX_A]);
     await putOutputs(h, [{ universe: 1, outputs: [automatic] }]);
+    await discovered(h, 1);
+    await mapNodes(h, ID_A);
     const res = await assign(h, { mode: 'add-output', universe: 5 });
     expect(res.body).toEqual({ mode: 'add-output' });
     await routesAre(engine, {

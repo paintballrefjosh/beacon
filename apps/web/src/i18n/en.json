@@ -675,7 +675,16 @@
     "jitter": "jitter {{ms}} ms",
     "outputCount": "{{count}} outputs",
     "sendErrors": "{{count}} send errors",
-    "startError": "Engine did not start"
+    "startError": "Engine did not start",
+    "artnet": {
+      "nodes": "{{online}} of {{total}} Art-Net nodes online",
+      "none": "No Art-Net nodes mapped",
+      "unmapped_one": "{{count}} node not mapped",
+      "unmapped_other": "{{count}} nodes not mapped",
+      "openDevices": "Click to open the Art-Net devices.",
+      "openUnmapped": "Click to see the nodes that are not mapped.",
+      "detail": "{{online}} of {{total}} mapped Art-Net nodes are answering."
+    }
   },
   "entities": {
     "show": "show",
@@ -700,7 +709,8 @@
     "plan": "2D plan",
     "roomObject": "room object",
     "scene": "3D scene",
-    "artnetOverride": "Art-Net override"
+    "artnetOverride": "Art-Net override",
+    "artnetMapped": "Art-Net node"
   },
   "changes": {
     "verb": {
@@ -1182,10 +1192,12 @@
     "useNode": "Add as unicast output",
     "nodeAdded": "Added {{ip}} to universe {{universe}}. Apply to use it.",
     "artnetDevices": "Art-Net devices…",
-    "automatic": "Automatic (found nodes, else broadcast)",
+    "automatic": "Automatic (mapped nodes)",
     "artnetRouting": "Art-Net routing",
-    "artnetDiscovery": "Send Art-Net to discovered nodes automatically",
-    "artnetDiscoveryHint": "Beacon asks the network which node ports listen to which universe and sends to those nodes directly. A universe no node listens to is broadcast. Unicast outputs are not changed. When off, outputs send exactly as set up and port overrides are not applied."
+    "artnetDiscovery": "Send Art-Net to mapped nodes automatically",
+    "artnetDiscoveryHint": "Beacon asks the network which node ports listen to which universe and sends to the nodes an Admin has mapped in Art-Net devices, nothing else. A node that is not mapped gets nothing, and Beacon never broadcasts by itself. When off, only unicast outputs and outputs set to broadcast send, and port overrides are not applied.",
+    "broadcastAlso": "Also broadcast this universe",
+    "broadcastHint": "Sends this universe to every device on the network, for receivers that cannot be discovered. Off by default: Beacon never broadcasts by itself."
   },
   "channelTest": {
     "universe": "Universe",
@@ -3217,9 +3229,12 @@
       "removed": "Beacon no longer sends to {{ip}}.",
       "outputAdded": "Added an Art-Net output for universe {{universe}}.",
       "overridden": "Port {{port}} of {{name}} now gets universe {{universe}}.",
-      "cleared": "Override cleared on port {{port}}."
+      "cleared": "Override cleared on port {{port}}.",
+      "mapped": "Mapped {{name}}.",
+      "unmapped": "Unmapped {{name}}.",
+      "forgotten": "Forgot {{name}}."
     },
-    "routingOff": "Automatic node routing is off in Output Settings. Beacon sends Art-Net exactly as the outputs are set up, and port overrides are not applied.",
+    "routingOff": "Automatic node routing is off in Output Settings. Beacon sends only unicast outputs and outputs set to broadcast, and port overrides are not applied.",
     "excluded": "Not sent to automatically",
     "receivesUnicast": "Receives unicast",
     "override": {
@@ -3247,15 +3262,31 @@
       "routeUnheard": "Beacon sends universe {{universe}} to {{name}}, but none of its ports listens to it.",
       "duplicateOutput": "Universe {{universe}} is output by more than one port: {{ports}}.",
       "offlineUnicast": "{{name}} ({{ip}}) is offline; Beacon sends universe {{universes}} to it.",
-      "offlineAuto": "{{name}} ({{ip}}) is offline; Beacon no longer unicasts universe {{universes}} to it.",
+      "offlineAuto": "{{name}} ({{ip}}) is offline; Beacon keeps sending universe {{universes}} to it.",
       "offlineMissing": "No Art-Net device answers at {{ip}}; Beacon sends universe {{universes}} to it.",
-      "universeHeld": "Universe {{universe}} is not broadcast: {{name}} port {{port}} listens to its address and gets universe {{other}}.",
       "overrideNoOutput": "{{name}} port {{port}}: Beacon has no Art-Net output for universe {{universe}}, so the port gets nothing.",
       "overrideUnreachable": "{{name}} port {{port}}: the Art-Net outputs of universe {{universe}} use a network interface that does not reach this node.",
       "overrideConflict": "{{name}}: ports {{other}} and {{port}} listen to the same address, so port {{port}} gets universe {{otherUniverse}}, not {{universe}}.",
       "overrideShared": "{{name}}: port {{ports}} listens to the same address as port {{port}}, so the override applies there too.",
-      "overrideReplaces": "{{name}} port {{port}}: the override replaces universe {{replaced}}, which a unicast output sends to this node."
-    }
+      "overrideReplaces": "{{name}} port {{port}}: the override replaces universe {{replaced}}, which a unicast output sends to this node.",
+      "offlineMapped": "{{name}} ({{ip}}) is mapped and offline."
+    },
+    "map": "Map",
+    "unmap": "Unmap",
+    "mapHint": "Beacon sends this node the universes its ports listen to.",
+    "unmapHint": "Beacon stops sending to this node. It stays in the list.",
+    "mapped": "Mapped",
+    "unmappedBadge": "Not mapped",
+    "unmappedTitle": "Not mapped ({{count}})",
+    "unmappedHint": "Beacon found these nodes but sends them nothing until an Admin maps them.",
+    "mappedTitle": "Mapped nodes ({{count}})",
+    "otherTitle": "Other devices",
+    "neverHeard": "not heard since the server started",
+    "mappedSummary": "{{mapped}} mapped",
+    "forgetHint": "Remove it from the list. It will not be mapped if it turns up again.",
+    "modalTitle": "Art-Net devices",
+    "mapOf": "Map {{name}}",
+    "unmapOf": "Unmap {{name}}"
   },
   "pendingConsoles": {
     "alert_one": "{{count}} console waiting to be set up",
@@ -4701,5 +4732,9 @@
     "nothing": "The selected fixtures share nothing that can be fanned. Fan needs two or more fixtures with the same intensity, color or position control.",
     "apply": "Apply",
     "applied": "Fanned {{what}} across {{fixtures}} in {{to}}"
+  },
+  "splash": {
+    "starting": "Starting Beacon…",
+    "waiting": "Waiting for the Beacon server…"
   }
 }

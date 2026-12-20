@@ -39,6 +39,7 @@ import type { FileDialog } from './file-menu.js';
 import { PANEL_GROUPS, groupPanels } from './panel-groups.js';
 import { PendingConsolesButton } from './pending-consoles-button.js';
 import { PhoneRemoteDialog } from './phone-remote-dialog.js';
+import { artnetRequests } from './artnet-request.js';
 import { hashForPage } from './pages.js';
 import type { PageDefinition, PageId } from './pages.js';
 import type { Theme } from './theme.js';
@@ -451,6 +452,7 @@ export function TopBar(props: TopBarProps) {
               setFileDialog(action);
             } else if (action === 'phoneRemote') setRemoteOpen(true);
             else if (action === 'setupGuide') setGuideOpen(true);
+            else if (action === 'artnetDevices') artnetRequests.request();
             else if (action === 'shortcuts') props.onOpenShortcuts();
             else if (action === 'about') setAboutOpen(true);
             else {

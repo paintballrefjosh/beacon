@@ -77,7 +77,6 @@ export const PAGE_LAYOUTS = {
   patch: [
     { panel: 'patch' },
     { panel: 'library', reference: 'patch', direction: 'right', ratio: 0.3 },
-    { panel: 'artnetDevices', reference: 'library', direction: 'within', inactive: true },
     { panel: 'fixtureDetails', reference: 'patch', direction: 'below', ratio: 0.35 },
   ],
   // Vista-style: the opened cuelists as tabs above the 2D plan, the programmer and the masters

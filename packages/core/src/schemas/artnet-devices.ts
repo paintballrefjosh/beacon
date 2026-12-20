@@ -43,6 +43,21 @@ export const artnetOverrideSchema = artnetPortKeySchema.extend({
 });
 export type ArtnetOverride = z.infer<typeof artnetOverrideSchema>;
 
+/**
+ * A node an Admin has mapped: Beacon sends its output ports their universes by unicast, also while
+ * the node is offline (at its last address). Nothing is sent to a node that is not mapped.
+ */
+export const artnetMappedNodeSchema = z.object({
+  /** The node's id: its MAC address (IP address for a node that reports none). */
+  id: deviceIdSchema,
+  /** The node's name when it was mapped, to show while it is away. */
+  deviceName: z.string().max(100),
+  ip: z.string().max(45),
+  /** The node as last heard (ports and names), kept so it can be sent to before it answers. */
+  snapshot: z.record(z.string(), z.unknown()).nullable().default(null),
+});
+export type ArtnetMappedNode = z.infer<typeof artnetMappedNodeSchema>;
+
 export const ARTNET_FEED_KINDS = ['override', 'unicast', 'auto', 'broadcast'] as const;
 
 /** Where Beacon sends a universe that reaches a port. */
@@ -123,6 +138,8 @@ export const artnetDeviceViewSchema = z.object({
   ports: z.array(artnetPortViewSchema),
   /** Beacon never sends to it by itself: a controller, a configuration tool or this computer. */
   excluded: z.boolean(),
+  /** An Admin mapped it: Beacon sends it its universes. A node that is not mapped gets nothing. */
+  mapped: z.boolean(),
   /** Beacon sends at least one universe to this IP address by unicast. */
   receivesUnicast: z.boolean(),
 });
@@ -159,7 +176,6 @@ export const ARTNET_FLAG_KINDS = [
   'route-unheard',
   'duplicate-output',
   'node-offline',
-  'universe-held',
   'override-no-output',
   'override-unreachable',
   'override-conflict',
@@ -213,6 +229,8 @@ export const artnetSnapshotSchema = z.object({
   /** Every stored override, with whether its port is among the devices. */
   overrides: z.array(artnetOverrideSchema.extend({ present: z.boolean() })),
   flags: z.array(artnetFlagSchema),
+  /** Discovered nodes (not controllers or this computer) that are not mapped. */
+  unmapped: z.number().int().min(0),
   /** Unicast destinations of the output configuration with no device behind them. */
   missing: z.array(artnetMissingSchema),
 });

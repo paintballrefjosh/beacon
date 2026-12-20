@@ -12,8 +12,8 @@ import type { BeaconClient } from '@beacon/client';
 import { artnetDevicesPanel } from '../src/panels/artnet-devices.js';
 import { outputSettingsSection } from '../src/panels/output-settings.js';
 import type { PanelProps } from '../src/panels/panel-definition.js';
-import { pageRequests } from '../src/workspace/page-request.js';
-import type { PageRequest } from '../src/workspace/page-request.js';
+import { artnetRequests } from '../src/workspace/artnet-request.js';
+import type { ArtnetRequest } from '../src/workspace/artnet-request.js';
 import { flagsOfPort, ageSeconds } from '../src/lib/artnet.js';
 import { FakeM7, renderM7 } from './m7-helpers.js';
 
@@ -67,6 +67,7 @@ function device(overrides: Partial<ArtnetDeviceView> = {}): ArtnetDeviceView {
     bindIndexes: [1],
     ports: [port()],
     excluded: false,
+    mapped: true,
     receivesUnicast: true,
     ...overrides,
   };
@@ -86,6 +87,7 @@ function snapshot(overrides: Partial<ArtnetSnapshot> = {}): ArtnetSnapshot {
     devices: [device()],
     overrides: [],
     flags: [],
+    unmapped: 0,
     missing: [],
     ...overrides,
   };
@@ -303,6 +305,36 @@ describe('Art-Net Devices panel', () => {
     expect(within(card).queryByTestId('artnet-override-open')).toBeNull();
   });
 
+  it('lists the nodes that are not mapped first, and maps one', async () => {
+    const user = userEvent.setup();
+    const other = 'aa:bb:cc:00:00:02';
+    const { calls } = setup(
+      snapshot({
+        unmapped: 1,
+        devices: [
+          device({ id: other, ip: '10.0.0.6', shortName: 'New box', mapped: false }),
+          device(),
+        ],
+      }),
+    );
+    const unmapped = await screen.findByTestId('artnet-unmapped');
+    expect(unmapped).toHaveTextContent('Not mapped (1)');
+    expect(within(unmapped).getByTestId(`artnet-device-${other}`)).toBeVisible();
+    expect(within(unmapped).queryByTestId(`artnet-device-${ID}`)).toBeNull();
+    expect(
+      within(screen.getByTestId('artnet-mapped')).getByTestId(`artnet-device-${ID}`),
+    ).toBeVisible();
+    await user.click(within(unmapped).getByRole('button', { name: 'Map New box' }));
+    await waitFor(() => expect(calls.commands[0]).toEqual(['artnet.mapNode', { deviceId: other }]));
+  });
+
+  it('unmaps a mapped node', async () => {
+    const user = userEvent.setup();
+    const { calls } = setup(snapshot());
+    await user.click(await screen.findByRole('button', { name: 'Unmap Stage box' }));
+    await waitFor(() => expect(calls.commands[0]).toEqual(['artnet.unmapNode', { deviceId: ID }]));
+  });
+
   it('lists the overrides of ports that are away, and clears them', async () => {
     const user = userEvent.setup();
     const { calls } = setup(
@@ -376,7 +408,7 @@ describe('Art-Net Devices panel', () => {
 });
 
 describe('Setup > Outputs', () => {
-  it('links the Discover section to the Art-Net Devices panel on the Patch page', async () => {
+  it('links the Discover section to the Art-Net devices window', async () => {
     const user = userEvent.setup();
     const fake = new FakeM7();
     const original = fake.client;
@@ -390,11 +422,11 @@ describe('Setup > Outputs', () => {
     });
     const Outputs = outputSettingsSection.component;
     renderM7(<Outputs />, { fake });
-    const requests: PageRequest[] = [];
-    const stop = pageRequests.subscribe((request) => requests.push(request));
+    const requests: ArtnetRequest[] = [];
+    const stop = artnetRequests.subscribe((request) => requests.push(request));
     await user.click(await screen.findByTestId('open-artnet-devices'));
     stop();
-    expect(requests).toEqual([{ page: 'patch', panel: 'artnetDevices' }]);
+    expect(requests).toEqual([{}]);
   });
 });
 

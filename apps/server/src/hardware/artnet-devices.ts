@@ -1,6 +1,8 @@
 import { BeaconError, artnetOverrideId } from '@beacon/core';
 import type {
   ArtnetDeviceView,
+  ArtnetMappedNode,
+  ArtnetNodeStatus,
   ArtnetOverride,
   ArtnetPortKey,
   ArtnetSnapshot,
@@ -24,6 +26,7 @@ import { resolveInterface } from '../engine/output-plan.js';
 import type { ArtnetRouteTable } from '../engine/output-plan.js';
 import type { EventBus } from '../events/bus.js';
 import type { NetworkServices } from '../services.js';
+import type { ArtnetMappedStore } from '../system/artnet-mapped-store.js';
 import type { ArtnetOverrideStore } from '../system/artnet-override-store.js';
 import type { SettingsStore } from '../system/settings-store.js';
 import type { ArtnetHub } from './artnet-hub.js';
@@ -39,6 +42,7 @@ export interface ArtnetDeviceServiceOptions {
   engine: Pick<EngineFacade, 'setArtnetRouter' | 'refreshArtnetRoutes'>;
   settings: SettingsStore;
   overrides: ArtnetOverrideStore;
+  mapped: ArtnetMappedStore;
   network: NetworkServices;
   bus: EventBus;
   logger: FastifyBaseLogger;
@@ -53,7 +57,9 @@ export interface ArtnetDeviceServiceOptions {
 }
 
 /**
- * Art-Net discovery and routing (SPEC §8.1.1). While Art-Net output is in use (discovery routing
+ * Art-Net discovery and routing (SPEC §8.1.1). Beacon sends only to the nodes an Admin has mapped
+ * (they are remembered, with their last ports, so they are sent to again right after a restart
+ * and while they are offline). While Art-Net output is in use (discovery routing
  * on and an enabled Art-Net output), or while anyone watches the `artnet` topic, it sends ArtPoll
  * every few seconds on the output interface(s) and merges the ArtPollReply packets into devices
  * (one device per MAC, one reply per bind index). From the devices, the output configuration and
@@ -90,12 +96,17 @@ export class ArtnetDeviceService {
       offlineAfterMissedPolls: options.offlineAfterMissedPolls ?? ARTNET_OFFLINE_AFTER_MISSED_POLLS,
     });
     this.#offMessages = options.hub.onMessage((data, from) => this.#onMessage(data, from.address));
+    // Mapped nodes are known from the start, before any of them has answered.
+    for (const node of options.mapped.list()) {
+      const device = restorable(node);
+      if (device) this.#registry.restore(device);
+    }
     // A changed output configuration or override changes the routing and every flag.
     this.#offBus = options.bus.subscribe((event) => {
       if (event.topic !== 'show.changes') return;
       const data = event.data as { entity?: string; ids?: string[] } | null;
       const outputs = data?.entity === 'settings' && data.ids?.includes('outputs');
-      if (!outputs && data?.entity !== 'artnetOverride') return;
+      if (!outputs && data?.entity !== 'artnetOverride' && data?.entity !== 'artnetMapped') return;
       this.#update();
       this.#changed();
     });
@@ -253,10 +264,19 @@ export class ArtnetDeviceService {
 
   // ---- routing -----------------------------------------------------------------------------
 
-  /** The devices routing may use: while polling, only those heard since it started. */
+  /**
+   * The devices routing may use: while polling, those heard since it started, and the mapped
+   * ones whether or not they have answered (an offline one is sent to at its last address).
+   */
   #devices(): ArtNetDevice[] {
     const devices = this.#registry.devices();
-    return this.#timer ? devices.filter((d) => d.lastSeen >= this.#since) : devices;
+    if (!this.#timer) return devices;
+    const mapped = this.#mappedIds();
+    return devices.filter((d) => d.lastSeen >= this.#since || mapped.has(d.id));
+  }
+
+  #mappedIds(): Set<string> {
+    return new Set(this.#o.mapped.list().map((node) => node.id));
   }
 
   #routing(config: OutputConfig, devices: readonly ArtNetDevice[]): Routing {
@@ -264,6 +284,7 @@ export class ArtnetDeviceService {
       config,
       interfaces: this.#o.network.listInterfaces(),
       devices,
+      mapped: this.#mappedIds(),
       overrides: this.#o.overrides.list(),
       nodePort: this.#o.nodePort,
     });
@@ -272,10 +293,9 @@ export class ArtnetDeviceService {
   /** Where Art-Net goes for `config` right now (the engine's router). */
   routes(config: OutputConfig): ArtnetRouteTable {
     try {
-      // Without polling nothing is known to be current: send as configured.
-      return this.#routing(config, this.#timer ? this.#devices() : []).table;
+      return this.#routing(config, this.#devices()).table;
     } catch (error) {
-      this.#o.logger.error({ err: error }, 'Art-Net routing failed; sending as configured');
+      this.#o.logger.error({ err: error }, 'Art-Net routing failed');
       return {};
     }
   }
@@ -330,10 +350,65 @@ export class ArtnetDeviceService {
     };
   }
 
+  /** The mapped node `artnet.mapNode` would store. Refuses what cannot work. */
+  planMap(deviceId: string): ArtnetMappedNode {
+    const existing = this.#o.mapped.get(deviceId);
+    const device = this.#registry.device(deviceId);
+    if (!device) {
+      if (existing) return existing;
+      throw BeaconError.notFound(`No Art-Net device ${deviceId}`);
+    }
+    const name = device.shortName || device.longName || device.ip;
+    const local = new Set(this.#o.network.listInterfaces().map((i) => i.address));
+    if (isExcluded(device, local)) {
+      throw BeaconError.conflict(`Beacon does not send to ${name}: it is not a node`);
+    }
+    return {
+      id: device.id,
+      deviceName: name.slice(0, 100),
+      ip: device.ip,
+      snapshot: snapshotOf(device),
+    };
+  }
+
+  /**
+   * Forget a node that is gone. A mapped node is unmapped with it, so it must be mapped again if
+   * it turns up.
+   */
   forget(deviceId: string): boolean {
     const removed = this.#registry.forget(deviceId);
-    if (removed) this.#changed();
-    return removed;
+    const unmapped = this.#o.mapped.delete(deviceId);
+    if (removed || unmapped) this.#changed();
+    return removed || unmapped;
+  }
+
+  /** What the status bar shows (SPEC §8.1.1). */
+  nodeStats(): ArtnetNodeStatus {
+    const mapped = this.#mappedIds();
+    const local = new Set(this.#o.network.listInterfaces().map((i) => i.address));
+    let online = 0;
+    let unmapped = 0;
+    for (const device of this.#devices()) {
+      if (mapped.has(device.id)) {
+        if (device.online) online++;
+      } else if (device.online && !isExcluded(device, local)) {
+        unmapped++;
+      }
+    }
+    return { mapped: mapped.size, online, unmapped };
+  }
+
+  /** Keep what mapped nodes last reported, for the next start. */
+  #refreshMapped(): void {
+    for (const node of this.#o.mapped.list()) {
+      const device = this.#registry.device(node.id);
+      if (!device?.online) continue;
+      const snapshot = snapshotOf(device);
+      if (JSON.stringify(snapshot) === JSON.stringify(node.snapshot) && node.ip === device.ip) {
+        continue;
+      }
+      this.#o.mapped.refresh({ ...node, ip: device.ip, snapshot });
+    }
   }
 
   // ---- views -------------------------------------------------------------------------------
@@ -344,6 +419,7 @@ export class ArtnetDeviceService {
     const devices = this.#devices();
     const stored = this.#o.overrides.list();
     const routing = this.#routing(config, devices);
+    const status = this.nodeStats();
     const localAddresses = new Set(this.#o.network.listInterfaces().map((i) => i.address));
     const { flags, missing } = analyze({
       devices,
@@ -398,6 +474,7 @@ export class ArtnetDeviceService {
           bindIndexes: device.bindIndexes,
           ports,
           excluded: isExcluded(device, localAddresses),
+          mapped: routing.mapped.has(device.id),
           receivesUnicast:
             device.online &&
             (ports.some((p) => p.feeds.some((f) => f.via !== 'broadcast')) ||
@@ -405,6 +482,7 @@ export class ArtnetDeviceService {
         };
       }),
       overrides: stored.map((o) => ({ ...o, present: present.has(o.id) })),
+      unmapped: status.unmapped,
       flags,
       missing,
     };
@@ -417,6 +495,7 @@ export class ArtnetDeviceService {
       clearTimeout(this.#changeTimer);
       this.#changeTimer = null;
     }
+    this.#refreshMapped();
     if (this.#started) this.#o.engine.refreshArtnetRoutes?.();
     this.#push();
   }
@@ -439,4 +518,17 @@ export class ArtnetDeviceService {
     }, 80);
     this.#changeTimer.unref();
   }
+}
+
+/** What of a device is kept for a mapped node: everything but how recently it answered. */
+function snapshotOf(device: ArtNetDevice): Record<string, unknown> {
+  const { online: _online, lastSeen: _lastSeen, missedPolls: _missed, ...rest } = device;
+  return rest;
+}
+
+/** A mapped node's stored snapshot as a device (offline, until it answers), if it is usable. */
+function restorable(node: ArtnetMappedNode): ArtNetDevice | null {
+  const s = node.snapshot;
+  if (!s || typeof s['id'] !== 'string' || !Array.isArray(s['ports'])) return null;
+  return { ...(s as unknown as ArtNetDevice), online: false, lastSeen: 0, missedPolls: 0 };
 }

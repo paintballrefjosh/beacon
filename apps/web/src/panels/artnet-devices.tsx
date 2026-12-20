@@ -8,13 +8,14 @@ import type {
   ArtnetPortView,
   ArtnetSnapshot,
 } from '@beacon/core';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   useArtnetAssign,
   useArtnetDevices,
   useArtnetForget,
+  useArtnetMapping,
   useArtnetOverride,
   useArtnetPoll,
 } from '../api/artnet.js';
@@ -202,7 +203,6 @@ const FLAG_KEYS = {
   'route-unheard': 'artnet.flag.routeUnheard',
   'duplicate-output': 'artnet.flag.duplicateOutput',
   'node-offline': 'artnet.flag.offlineUnicast',
-  'universe-held': 'artnet.flag.universeHeld',
   'override-no-output': 'artnet.flag.overrideNoOutput',
   'override-unreachable': 'artnet.flag.overrideUnreachable',
   'override-conflict': 'artnet.flag.overrideConflict',
@@ -214,6 +214,9 @@ const FLAG_KEYS = {
 function flagMessage(t: T, flag: ArtnetFlag): string {
   if (flag.kind === 'node-offline' && flag.variant === 'auto') {
     return t('artnet.flag.offlineAuto', flag.params);
+  }
+  if (flag.kind === 'node-offline' && flag.variant === 'mapped') {
+    return t('artnet.flag.offlineMapped', flag.params);
   }
   if (flag.kind === 'node-offline' && flag.variant === 'missing') {
     return t('artnet.flag.offlineMissing', flag.params);
@@ -438,9 +441,10 @@ function DeviceCard(props: {
   onOverride: (port: ArtnetPortView) => void;
   onClear: (port: ArtnetPortView) => void;
   onForget: (deviceId: string) => void;
+  onMap: (device: ArtnetDeviceView, mapped: boolean) => void;
 }) {
   const { device, flags, seen, routing, canEdit, busy, open, onToggle } = props;
-  const { onOverride, onClear, onForget } = props;
+  const { onOverride, onClear, onForget, onMap } = props;
   const { t } = useTranslation();
   const mine = flags.filter((flag) => flag.deviceId === device.id);
   return (
@@ -470,12 +474,33 @@ function DeviceCard(props: {
           </span>
         ) : null}
         {device.excluded ? <span className={controls.badge}>{t('artnet.excluded')}</span> : null}
+        {!device.excluded && !device.mapped ? (
+          <span className={controls.badge} data-testid="artnet-unmapped-badge">
+            {t('artnet.unmappedBadge')}
+          </span>
+        ) : null}
         <span className={styles.grow} />
         <span className={styles.seen} data-testid="artnet-seen">
-          {device.online
-            ? t('artnet.lastSeen', { seconds: seen })
-            : t('artnet.offlineSince', { seconds: seen, count: device.missedPolls })}
+          {device.lastSeenAt.startsWith('1970')
+            ? t('artnet.neverHeard')
+            : device.online
+              ? t('artnet.lastSeen', { seconds: seen })
+              : t('artnet.offlineSince', { seconds: seen, count: device.missedPolls })}
         </span>
+        {canEdit && !device.excluded ? (
+          <Button
+            variant={device.mapped ? 'default' : 'primary'}
+            disabled={busy}
+            data-testid={device.mapped ? 'artnet-unmap' : 'artnet-map'}
+            title={device.mapped ? t('artnet.unmapHint') : t('artnet.mapHint')}
+            aria-label={t(device.mapped ? 'artnet.unmapOf' : 'artnet.mapOf', {
+              name: deviceLabel(device),
+            })}
+            onClick={() => onMap(device, !device.mapped)}
+          >
+            {t(device.mapped ? 'artnet.unmap' : 'artnet.map')}
+          </Button>
+        ) : null}
         <Button
           aria-expanded={open}
           aria-label={t('artnet.details', { name: deviceLabel(device) })}
@@ -506,7 +531,11 @@ function DeviceCard(props: {
       {open ? <Facts device={device} /> : null}
       {!device.online ? (
         <div className={styles.fixes}>
-          <Button variant="ghost" onClick={() => onForget(device.id)}>
+          <Button
+            variant="ghost"
+            title={t('artnet.forgetHint')}
+            onClick={() => onForget(device.id)}
+          >
             {t('artnet.forget')}
           </Button>
         </div>
@@ -564,7 +593,11 @@ function AwayOverrides(props: {
 
 // ---- the panel ------------------------------------------------------------------------------
 
-function ArtnetDevicesPanel() {
+/**
+ * The device list. `focusUnmapped` scrolls to the nodes that are not mapped and focuses the
+ * first one (the status bar's "not mapped" flag asks for it).
+ */
+export function ArtnetDevicesView(props: { focusUnmapped?: number }) {
   const { t } = useTranslation();
   const toast = useToast();
   const can = useCan();
@@ -574,13 +607,15 @@ function ArtnetDevicesPanel() {
   const assign = useArtnetAssign();
   const override = useArtnetOverride();
   const forget = useArtnetForget();
+  const mapping = useArtnetMapping();
   const now = useNow();
+  const unmappedRef = useRef<HTMLElement | null>(null);
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const [overrideFor, setOverrideFor] = useState<PortTarget | null>(null);
 
   const snapshot = devices.data;
   const canEdit = can('output.configure');
-  const busy = assign.isPending || override.isPending;
+  const busy = assign.isPending || override.isPending || mapping.isPending;
   const fail = (error: unknown) => toast.push({ kind: 'error', message: errorMessage(t, error) });
   const succeed = (message: string) => toast.push({ kind: 'success', message });
 
@@ -647,6 +682,30 @@ function ArtnetDevicesPanel() {
     }
   };
 
+  const setMapped = (device: ArtnetDeviceView, mapped: boolean) =>
+    mapping.mutate(
+      { deviceId: device.id, mapped },
+      {
+        onSuccess: () =>
+          succeed(
+            t(mapped ? 'artnet.toast.mapped' : 'artnet.toast.unmapped', {
+              name: deviceLabel(device),
+            }),
+          ),
+        onError: fail,
+      },
+    );
+
+  // Scroll to the nodes that are not mapped, and focus the first one's Map button.
+  const hasUnmapped = (snapshot?.devices ?? []).some((d) => !d.mapped && !d.excluded);
+  useEffect(() => {
+    if (props.focusUnmapped === undefined || !hasUnmapped) return;
+    const section = unmappedRef.current;
+    if (!section) return;
+    section.scrollIntoView?.({ block: 'start' });
+    section.querySelector<HTMLElement>('[data-testid="artnet-map"]')?.focus();
+  }, [props.focusUnmapped, hasUnmapped]);
+
   const toggle = (id: string) =>
     setOpen((current) => {
       const next = new Set(current);
@@ -679,6 +738,8 @@ function ArtnetDevicesPanel() {
         {snapshot ? (
           <span className={styles.summary} data-testid="artnet-summary">
             {t('artnet.summary', { online: onlineCount, total: snapshot.devices.length })}
+            {' · '}
+            {t('artnet.mappedSummary', { mapped: snapshot.devices.filter((d) => d.mapped).length })}
             {' · '}
             {snapshot.polling
               ? t('artnet.every', {
@@ -749,26 +810,68 @@ function ArtnetDevicesPanel() {
         </div>
       ) : null}
 
-      {snapshot && snapshot.devices.length > 0 ? (
-        <div className={styles.cards}>
-          {snapshot.devices.map((device) => (
-            <DeviceCard
-              key={device.id}
-              device={device}
-              flags={flags}
-              seen={ageSeconds(device.ageMs, devices.receivedAt, now)}
-              routing={snapshot.routing}
-              canEdit={canEdit}
-              busy={busy}
-              open={open.has(device.id)}
-              onToggle={() => toggle(device.id)}
-              onOverride={(port) => setOverrideFor({ device, port })}
-              onClear={(port) => clear(portKeyOf(device, port), port.number)}
-              onForget={(id) => forget.mutate(id, { onError: fail })}
-            />
-          ))}
-        </div>
-      ) : null}
+      {snapshot && snapshot.devices.length > 0
+        ? (() => {
+            const card = (device: ArtnetDeviceView) => (
+              <DeviceCard
+                key={device.id}
+                device={device}
+                flags={flags}
+                seen={ageSeconds(device.ageMs, devices.receivedAt, now)}
+                routing={snapshot.routing}
+                canEdit={canEdit}
+                busy={busy}
+                open={open.has(device.id)}
+                onToggle={() => toggle(device.id)}
+                onOverride={(port) => setOverrideFor({ device, port })}
+                onClear={(port) => clear(portKeyOf(device, port), port.number)}
+                onForget={(id) => forget.mutate(id, { onError: fail })}
+                onMap={setMapped}
+              />
+            );
+            const unmapped = snapshot.devices.filter((d) => !d.mapped && !d.excluded);
+            const mappedNodes = snapshot.devices.filter((d) => d.mapped && !d.excluded);
+            const others = snapshot.devices.filter((d) => d.excluded);
+            return (
+              <>
+                {unmapped.length > 0 ? (
+                  <section
+                    ref={unmappedRef}
+                    aria-labelledby="artnet-unmapped"
+                    className={panel.section}
+                    data-testid="artnet-unmapped"
+                  >
+                    <h2 id="artnet-unmapped" className={panel.sectionTitle}>
+                      {t('artnet.unmappedTitle', { count: unmapped.length })}
+                    </h2>
+                    <p className={styles.note}>{t('artnet.unmappedHint')}</p>
+                    <div className={styles.cards}>{unmapped.map(card)}</div>
+                  </section>
+                ) : null}
+                {mappedNodes.length > 0 ? (
+                  <section
+                    aria-labelledby="artnet-mapped"
+                    className={panel.section}
+                    data-testid="artnet-mapped"
+                  >
+                    <h2 id="artnet-mapped" className={panel.sectionTitle}>
+                      {t('artnet.mappedTitle', { count: mappedNodes.length })}
+                    </h2>
+                    <div className={styles.cards}>{mappedNodes.map(card)}</div>
+                  </section>
+                ) : null}
+                {others.length > 0 ? (
+                  <section aria-labelledby="artnet-other" className={panel.section}>
+                    <h2 id="artnet-other" className={panel.sectionTitle}>
+                      {t('artnet.otherTitle')}
+                    </h2>
+                    <div className={styles.cards}>{others.map(card)}</div>
+                  </section>
+                ) : null}
+              </>
+            );
+          })()
+        : null}
 
       <AwayOverrides
         overrides={snapshot?.overrides.filter((entry) => !entry.present) ?? []}
@@ -787,6 +890,10 @@ function ArtnetDevicesPanel() {
       />
     </div>
   );
+}
+
+function ArtnetDevicesPanel() {
+  return <ArtnetDevicesView />;
 }
 
 export const artnetDevicesPanel = definePanel({

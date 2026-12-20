@@ -1,6 +1,6 @@
 import type { ConnectionState } from '@beacon/client';
-import { readOutputStatus } from '@beacon/core';
-import type { OutputStatus } from '@beacon/core';
+import { readArtnetNodes, readOutputStatus } from '@beacon/core';
+import type { ArtnetNodeStatus, OutputStatus } from '@beacon/core';
 import { useTranslation } from 'react-i18next';
 import type { LayoutSaveState } from './layout-store.js';
 import { formatFixed } from '../i18n/format.js';
@@ -9,6 +9,7 @@ import { useCan, useConnectionState, useLayoutLocked } from '../api/session.js';
 import { outputHealth, summarizeEngine } from '../lib/engine-stats.js';
 import { useOpenPanel } from '../panels/open-panel.js';
 import { useOpenSettings } from '../settings/settings-host.js';
+import { artnetRequests } from './artnet-request.js';
 import styles from './workspace.module.css';
 
 const CONNECTION_CLASS: Record<ConnectionState, string> = {
@@ -75,6 +76,89 @@ function OutputIndicator({
   );
 }
 
+/**
+ * "x of y Art-Net nodes online" (the mapped ones; red when some do not answer, or none is mapped)
+ * and a flag for the nodes found that are not mapped. Both open the Art-Net devices window, the
+ * flag scrolled to the nodes that are not mapped. A plain readout without `open`.
+ */
+function ArtnetNodes({ nodes, open }: { nodes: ArtnetNodeStatus; open: boolean }) {
+  const { t } = useTranslation();
+  const none = nodes.mapped === 0;
+  const down = nodes.online < nodes.mapped;
+  const label = none
+    ? t('status.artnet.none')
+    : t('status.artnet.nodes', { online: nodes.online, total: nodes.mapped });
+  const detail = none
+    ? label
+    : t('status.artnet.detail', { online: nodes.online, total: nodes.mapped });
+  const state = none || down ? 'error' : 'ok';
+  const flag = t('status.artnet.unmapped', { count: nodes.unmapped });
+  return (
+    <span className={styles.statusItem} data-testid="artnet-nodes">
+      {open ? (
+        <button
+          type="button"
+          className={styles.outputIndicator}
+          data-state={state}
+          data-testid="artnet-nodes-online"
+          title={`${detail} ${t('status.artnet.openDevices')}`}
+          aria-label={detail}
+          onClick={() => artnetRequests.request()}
+        >
+          <span className={styles.outputDot} data-state={state} aria-hidden="true" />
+          <span className={styles.outputState} data-state={state}>
+            {label}
+          </span>
+        </button>
+      ) : (
+        <span
+          role="status"
+          className={styles.outputIndicator}
+          data-state={state}
+          data-testid="artnet-nodes-online"
+          title={detail}
+        >
+          <span className={styles.outputDot} data-state={state} aria-hidden="true" />
+          <span className={styles.outputState} data-state={state}>
+            {label}
+          </span>
+        </span>
+      )}
+      {nodes.unmapped > 0 ? (
+        open ? (
+          <button
+            type="button"
+            className={styles.outputIndicator}
+            data-state="error"
+            data-testid="artnet-nodes-unmapped"
+            title={`${flag} ${t('status.artnet.openUnmapped')}`}
+            aria-label={flag}
+            onClick={() => artnetRequests.request({ focus: 'unmapped' })}
+          >
+            <span className={styles.outputDot} data-state="error" aria-hidden="true" />
+            <span className={styles.outputState} data-state="error">
+              {flag}
+            </span>
+          </button>
+        ) : (
+          <span
+            role="status"
+            className={styles.outputIndicator}
+            data-state="error"
+            data-testid="artnet-nodes-unmapped"
+            title={flag}
+          >
+            <span className={styles.outputDot} data-state="error" aria-hidden="true" />
+            <span className={styles.outputState} data-state="error">
+              {flag}
+            </span>
+          </span>
+        )
+      ) : null}
+    </span>
+  );
+}
+
 /** Connection state, engine frame rate/jitter and the sending state of each output. */
 export function StatusBar({
   layoutSaveState = 'idle',
@@ -93,6 +177,7 @@ export function StatusBar({
   const health = outputHealth(engine);
   const healthClass = { ok: styles.ok, warn: styles.warn, off: styles.bad, unknown: '' }[health];
   const outputs = readOutputStatus(stats);
+  const artnetNodes = outputs.some((o) => o.kind === 'artnet') ? readArtnetNodes(stats) : null;
   const can = useCan();
   const layoutLocked = useLayoutLocked();
   const openSettings = useOpenSettings();
@@ -156,6 +241,9 @@ export function StatusBar({
             : null}
         </span>
       )}
+      {artnetNodes ? (
+        <ArtnetNodes nodes={artnetNodes} open={!layoutLocked && can('output.configure')} />
+      ) : null}
       {layoutName ? (
         <span
           className={`${styles.statusItem} ${layoutModified ? styles.warn : ''}`}

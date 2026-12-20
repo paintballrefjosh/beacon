@@ -189,13 +189,12 @@ function overrideFlags(ref: PortRef, override: ArtnetOverride, routing: Routing)
 
 /**
  * Compare the devices with what Beacon sends. Rules:
- * - an offline node that Beacon sends to (a unicast output, an override or discovery) is
+ * - an offline node that Beacon sends to (a unicast output, or a mapped node) is
  *   `node-offline`, as is a unicast address nothing has ever answered from;
  * - a port override that cannot work as stored is `override-no-output`, `override-unreachable` or
  *   `override-conflict`; `override-shared` and `override-replaces-unicast` are notices;
  * - an output port that gets nothing is `port-unfed`; a unicast output to a node none of whose
  *   ports listens to it is `route-unheard`;
- * - an automatic output kept silent so as not to fight another universe is `universe-held`;
  * - a universe two ports of the network output is a `duplicate-output` notice.
  * Excluded devices, ports that do not output DMX and universes of disabled outputs are left out.
  */
@@ -212,6 +211,7 @@ export function analyze(input: AnalysisInput): Analysis {
     const name = deviceName(device);
     const excluded = isExcluded(device, localAddresses);
     const unicast = routes.filter((r) => r.mode === 'unicast' && r.addresses.includes(device.ip));
+    const mapped = routing.mapped.has(device.id) && !excluded;
     if (!device.online) {
       const manual = sortedUnique(unicast.map((r) => r.universe));
       const mine = input.overrides.filter((o) => o.deviceId === device.id);
@@ -224,17 +224,19 @@ export function analyze(input: AnalysisInput): Analysis {
           .map((r) => r.universe),
         ...mine.map((o) => o.universe),
       ]);
-      const universes = manual.length > 0 ? manual : routing.enabled ? automatic : [];
-      if (universes.length === 0) continue;
+      const universes = manual.length > 0 ? manual : mapped && routing.enabled ? automatic : [];
+      if (universes.length === 0 && !mapped) continue;
       flags.push(
         flag({
           id: `offline:${device.id}`,
           kind: 'node-offline',
-          variant: manual.length > 0 ? 'unicast' : 'auto',
+          variant: manual.length > 0 ? 'unicast' : universes.length > 0 ? 'auto' : 'mapped',
           message:
             manual.length > 0
               ? `${name} (${device.ip}) is offline; Beacon sends universe ${list(manual)} to it`
-              : `${name} (${device.ip}) is offline; Beacon no longer unicasts universe ${list(universes)} to it`,
+              : universes.length > 0
+                ? `${name} (${device.ip}) is offline; Beacon keeps sending universe ${list(universes)} to it`
+                : `${name} (${device.ip}) is mapped and offline`,
           params: { name, ip: device.ip, universes: list(universes) },
           deviceId: device.id,
           address: device.ip,
@@ -255,6 +257,7 @@ export function analyze(input: AnalysisInput): Analysis {
         group.push(ref);
         outputsOf.set(feed.universe, group);
       }
+      if (!mapped) continue; // nothing is sent to it, so nothing is missing
       if (override && routing.enabled) {
         flags.push(...overrideFlags(ref, override, routing));
         continue;
@@ -305,23 +308,6 @@ export function analyze(input: AnalysisInput): Analysis {
         }),
       );
     }
-  }
-
-  for (const held of routing.held) {
-    const { device, port } = held.ref;
-    const name = deviceName(device);
-    flags.push(
-      flag({
-        id: `held:${held.universe}`,
-        kind: 'universe-held',
-        severity: 'notice',
-        message: `Universe ${held.universe} is not broadcast: ${name} port ${port.number} listens to its address and gets universe ${held.instead}`,
-        params: { name, port: port.number, universe: held.universe, other: held.instead },
-        deviceId: device.id,
-        address: port.ip,
-        port: port.number,
-      }),
-    );
   }
 
   for (const [universe, group] of [...outputsOf].sort((a, b) => a[0] - b[0])) {

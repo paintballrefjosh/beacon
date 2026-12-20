@@ -249,15 +249,19 @@ describe('menu bar', () => {
     expect(screen.queryByRole('menu')).toBeNull();
   });
 
-  it('sends Setup > Art-Net Devices to its panel on the Patch page', async () => {
+  it('opens Setup > Art-Net Devices as a window, not on a page', async () => {
     const user = userEvent.setup();
     const onSection = vi.fn();
     const onPage = vi.fn();
-    renderProgram(<Bar onSection={onSection} onPage={onPage} />, { program: new FakeProgram() });
+    const onAction = vi.fn();
+    renderProgram(<Bar onSection={onSection} onPage={onPage} onAction={onAction} />, {
+      program: new FakeProgram(),
+    });
     await screen.findByRole('menubar');
     await user.click(title('Setup'));
     await user.click(await screen.findByRole('menuitem', { name: 'Art-Net Devices' }));
-    expect(onPage).toHaveBeenCalledWith('patch', 'artnetDevices');
+    expect(onAction).toHaveBeenCalledWith('artnetDevices');
+    expect(onPage).not.toHaveBeenCalled();
     expect(onSection).not.toHaveBeenCalled();
   });
 

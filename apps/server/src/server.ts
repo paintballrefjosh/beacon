@@ -383,6 +383,7 @@ export function createServer(options: ServerOptions): BeaconServer {
     engine: engineFacade,
     settings: system.settings,
     overrides: system.artnetOverrides,
+    mapped: system.artnetMapped,
     network,
     bus,
     logger: app.log,

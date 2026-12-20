@@ -35,6 +35,7 @@ export type MenuActionId =
   | 'openCuelist'
   | 'phoneRemote'
   | 'setupGuide'
+  | 'artnetDevices'
   | 'shortcuts'
   | 'apiDocs'
   | 'about';
@@ -120,13 +121,11 @@ export function buildMenus({ can, layoutLocked, showOpen = true }: MenuContext):
   const afterOutput = setupEntries.findIndex(
     (entry) => entry.kind === 'section' && entry.section.id === 'outputSettings',
   );
-  // Art-Net Devices is a panel of the Patch page, next to the Library.
+  // Art-Net Devices opens as a window over the page, with room for the list.
   if (!layoutLocked && can('output.configure')) {
     setupEntries.splice(afterOutput + 1, 0, {
-      kind: 'page',
+      kind: 'action',
       id: 'artnetDevices',
-      page: 'patch',
-      panel: 'artnetDevices',
       labelKey: 'artnet.panelTitle',
       icon: GridIcon,
     });
@@ -134,7 +133,7 @@ export function buildMenus({ can, layoutLocked, showOpen = true }: MenuContext):
   if (!layoutLocked && can('surfaces.configure')) {
     const afterArtnet = Math.max(
       afterOutput,
-      setupEntries.findIndex((entry) => entry.kind === 'page' && entry.id === 'artnetDevices'),
+      setupEntries.findIndex((entry) => entry.kind === 'action' && entry.id === 'artnetDevices'),
     );
     setupEntries.splice(afterArtnet + 1, 0, {
       kind: 'page',

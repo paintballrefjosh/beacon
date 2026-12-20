@@ -66,7 +66,14 @@ export function newOutput(protocol: OutputProtocol, previous?: OutputTarget): Ou
         sourceName: 'Beacon',
         ...base,
       }
-    : { protocol: 'artnet', mode: 'broadcast', unicastAddresses: [], sync: false, ...base };
+    : {
+        protocol: 'artnet',
+        mode: 'broadcast',
+        unicastAddresses: [],
+        broadcast: false,
+        sync: false,
+        ...base,
+      };
 }
 
 export function newUniverse(universe: number, protocol: OutputProtocol = 'sacn'): UniverseOutput {

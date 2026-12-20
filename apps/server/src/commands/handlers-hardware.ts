@@ -1,8 +1,10 @@
 import {
   BeaconError,
   artnetClearOverride,
+  artnetMapNode,
   artnetOverrideId,
   artnetSetOverride,
+  artnetUnmapNode,
   fixtureSchema,
   inputCreate,
   inputDelete,
@@ -101,6 +103,27 @@ export function registerHardwareHandlers(registry: CommandRegistry<ServerContext
     })();
     ctx.recorder.summary = `Clear the override of ${existing.deviceName} port ${existing.port}`;
     return { ...input, cleared: true as const };
+  });
+
+  // ---- Art-Net mapped nodes ----------------------------------------------------------------
+
+  registry.register(artnetMapNode, (input, ctx) => {
+    const node = ctx.services.artnetDevices.planMap(input.deviceId);
+    ctx.services.system.db.transaction(() => {
+      overrideWriter(ctx).put('artnet_mapped_nodes', node);
+    })();
+    ctx.recorder.summary = `Map Art-Net node ${node.deviceName}`;
+    return node;
+  });
+
+  registry.register(artnetUnmapNode, (input, ctx) => {
+    const existing = ctx.services.system.artnetMapped.get(input.deviceId);
+    if (!existing) throw BeaconError.notFound('That Art-Net node is not mapped');
+    ctx.services.system.db.transaction(() => {
+      overrideWriter(ctx).remove('artnet_mapped_nodes', [{ id: input.deviceId }]);
+    })();
+    ctx.recorder.summary = `Unmap Art-Net node ${existing.deviceName}`;
+    return { deviceId: input.deviceId, unmapped: true as const };
   });
 
   // ---- RDM ---------------------------------------------------------------------------------

@@ -15,8 +15,15 @@ function run(
   cfg: OutputConfig,
   overrides: ArtnetOverride[] = [],
   pollsSent = 10,
+  mapped: readonly ArtNetDevice[] = devices,
 ) {
-  const routing = computeRouting({ config: cfg, interfaces: [LAN], devices, overrides });
+  const routing = computeRouting({
+    config: cfg,
+    interfaces: [LAN],
+    devices,
+    mapped: new Set(mapped.map((d) => d.id)),
+    overrides,
+  });
   return analyze({
     devices,
     routing,
@@ -73,16 +80,24 @@ describe('ports and universes', () => {
     ]);
   });
 
-  it('says why an automatic universe is not broadcast', () => {
-    const cfg = config({ 1: [automatic()], 7: [{ ...unicast('10.0.0.5'), portAddress: 0 }] });
-    const { flags } = run([device('10.0.0.5', [0])], cfg);
-    expect(flags).toEqual([
-      expect.objectContaining({
-        kind: 'universe-held',
-        severity: 'notice',
-        params: { name: 'Node 10.0.0.5', port: 1, universe: 1, other: 7 },
-      }),
-    ]);
+  it('does not flag a node that is not mapped: nothing is sent to it on purpose', () => {
+    const found = [device('10.0.0.5', [0, 1])];
+    const routing = computeRouting({
+      config: config({ 1: [automatic()] }),
+      interfaces: [LAN],
+      devices: found,
+      mapped: new Set(),
+      overrides: [],
+    });
+    const { flags } = analyze({
+      devices: found,
+      routing,
+      overrides: [],
+      localAddresses: new Set([LAN.address]),
+      pollsSent: 10,
+      offlineAfterMissedPolls: 4,
+    });
+    expect(flags).toEqual([]);
   });
 
   it('ignores ports switched to sACN, inputs and controllers', () => {
@@ -158,7 +173,8 @@ describe('override flags', () => {
 
   it('are not raised while discovery routing is off', () => {
     const off = config({ 1: [automatic()] }, { artnetDiscovery: false });
-    expect(run([device('10.0.0.5', [0])], off, [override('10.0.0.5', 1, 40)]).flags).toEqual([]);
+    const { flags } = run([device('10.0.0.5', [0])], off, [override('10.0.0.5', 1, 40)]);
+    expect(flags.filter((f) => f.kind.startsWith('override'))).toEqual([]);
   });
 });
 
@@ -186,10 +202,16 @@ describe('offline nodes', () => {
     });
   });
 
-  it('does not flag an offline node Beacon had nothing for', () => {
-    expect(run([offline(device('10.0.0.5', [5]))], config({ 1: [automatic()] })).flags).toEqual([]);
-    const off = config({ 1: [automatic()] }, { artnetDiscovery: false });
-    expect(run([offline(device('10.0.0.5', [0]))], off).flags).toEqual([]);
+  it('does not flag an offline node that is not mapped', () => {
+    const gone = offline(device('10.0.0.5', [0]));
+    expect(run([gone], config({ 1: [automatic()] }), [], 10, []).flags).toEqual([]);
+  });
+
+  it('flags a mapped node that is offline, even when no universe reaches it', () => {
+    const gone = offline(device('10.0.0.5', [5]));
+    expect(run([gone], config({ 1: [automatic()] })).flags).toEqual([
+      expect.objectContaining({ kind: 'node-offline', variant: 'mapped' }),
+    ]);
   });
 
   it('flags a unicast address no device ever answered from, once discovery has had time', () => {

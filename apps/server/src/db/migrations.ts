@@ -251,6 +251,34 @@ export const SYSTEM_MIGRATIONS: readonly Migration[] = [
       `);
     },
   },
+  {
+    version: 10,
+    name: 'Art-Net mapped nodes',
+    up(db) {
+      // Beacon sends Art-Net only to nodes an Admin has mapped (SPEC §8.1.1): `(id, data JSON)`
+      // documents validated with `artnetMappedNodeSchema`. A node that already has a port
+      // override was chosen by an Admin, so it starts out mapped; every other node must be
+      // mapped once.
+      db.exec(`CREATE TABLE artnet_mapped_nodes (id TEXT PRIMARY KEY, data TEXT NOT NULL);`);
+      const rows = db.prepare('SELECT data FROM artnet_overrides ORDER BY id').all() as {
+        data: string;
+      }[];
+      const insert = db.prepare(
+        'INSERT OR IGNORE INTO artnet_mapped_nodes (id, data) VALUES (?, ?)',
+      );
+      for (const row of rows) {
+        const override = JSON.parse(row.data) as { deviceId?: string; deviceName?: string };
+        if (typeof override.deviceId !== 'string') continue;
+        const node = {
+          id: override.deviceId,
+          deviceName: override.deviceName ?? override.deviceId,
+          ip: '',
+          snapshot: null,
+        };
+        insert.run(node.id, JSON.stringify(node));
+      }
+    },
+  },
 ];
 
 /**

@@ -109,6 +109,7 @@ test('the menu bar offers Setup, Admin, View and Help to an Admin', async ({ pag
     'Art-Net Devices',
     'Control surfaces',
     'ProPresenter triggers',
+    'Network MIDI',
     'Integrations',
     'General settings',
   ]);
@@ -123,6 +124,7 @@ test('the menu bar offers Setup, Admin, View and Help to an Admin', async ({ pag
   ]);
   await menuTitle(page, 'Help').hover();
   await expect(page.getByRole('menu').getByRole('menuitem')).toHaveText([
+    'Setup guide…',
     'Keyboard shortcuts…',
     'API documentation',
     'About Beacon',
@@ -273,6 +275,7 @@ test('a Programmer sees only the setup screens their role allows', async ({ page
   await page.setViewportSize(DESKTOP);
   await signIn(page, 'Pat', '1357');
   await expect(page.getByRole('menubar').getByRole('menuitem')).toHaveText([
+    'File',
     'Setup',
     'View',
     'Help',
@@ -312,8 +315,12 @@ test('an Operator has no Setup or Admin menu, and a locked layout never gets the
   const lockedPage = await lockedContext.newPage();
   await lockedPage.setViewportSize(DESKTOP);
   await signIn(lockedPage, 'Locked', '9753');
-  // A Programmer would have Setup; this one's layout is locked, so the menu bar is View and Help.
-  await expect(lockedPage.getByRole('menubar').getByRole('menuitem')).toHaveText(['View', 'Help']);
+  // A Programmer would have Setup; this one's layout is locked, so the menu bar is File, View and Help.
+  await expect(lockedPage.getByRole('menubar').getByRole('menuitem')).toHaveText([
+    'File',
+    'View',
+    'Help',
+  ]);
   await expect(lockedPage.getByRole('button', { name: 'Add panel' })).toHaveCount(0);
   await lockedContext.close();
 });

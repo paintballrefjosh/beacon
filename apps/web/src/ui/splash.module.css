@@ -1,0 +1,70 @@
+/* The start-up screen: the mark, the name, and a bar that moves while Beacon loads. The same look
+   is in index.html (inline, so it shows before any script has loaded); keep the two in step. */
+
+.splash {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  background: radial-gradient(ellipse at top, var(--bg-raised), var(--bg-app) 70%);
+  color: var(--text);
+  text-align: center;
+}
+
+.mark {
+  color: var(--accent);
+}
+
+.name {
+  margin: 0;
+  font-size: var(--text-xl);
+  letter-spacing: 0.04em;
+}
+
+.bar {
+  position: relative;
+  width: min(220px, 60vw);
+  height: 3px;
+  overflow: hidden;
+  background: var(--bg-active);
+  border-radius: 2px;
+}
+
+.bar::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 40%;
+  background: var(--accent);
+  border-radius: 2px;
+  animation: splash-slide 1.3s ease-in-out infinite;
+}
+
+.message {
+  margin: 0;
+  min-height: 1.5em;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+@keyframes splash-slide {
+  from {
+    transform: translateX(-100%);
+  }
+
+  to {
+    transform: translateX(250%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar::after {
+    width: 100%;
+    animation: none;
+    opacity: 0.6;
+  }
+}

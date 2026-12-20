@@ -50,6 +50,8 @@ export interface ArtNetPlan {
   /** Stable for one configuration; keys this transport in an {@link ArtnetRouteTable}. */
   id: string;
   mode: 'broadcast' | 'unicast';
+  /** Automatic mode: also broadcast (an Admin's choice); otherwise only mapped nodes get data. */
+  broadcast: boolean;
   interfaceAddress: string | undefined;
   sync: boolean;
   /** Destination port; undefined = the protocol's standard port. */
@@ -296,7 +298,8 @@ export function planOutputs(
           continue;
         }
         const port = output.mode === 'unicast' ? output.port : undefined;
-        const key = JSON.stringify([output.mode, nic.address, output.sync, port]);
+        const broadcast = output.mode === 'broadcast' && output.broadcast;
+        const key = JSON.stringify([output.mode, nic.address, output.sync, port, broadcast]);
         const groups = artnet.get(key) ?? [];
         artnet.set(key, groups);
         const before = groups.length;
@@ -306,6 +309,7 @@ export function planOutputs(
             protocol: 'artnet',
             id: `${key}#${groups.length}`,
             mode: output.mode,
+            broadcast,
             interfaceAddress: nic.address,
             sync: output.sync,
             port,

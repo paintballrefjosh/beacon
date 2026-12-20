@@ -55,6 +55,7 @@ import { StatusBar } from './status-bar.js';
 import { useTheme } from './theme.js';
 import { unsavedGuards } from '../state/unsaved-guard.js';
 import { AddFixturesHost } from '../panels/add-fixtures-dialog.js';
+import { ArtnetDevicesHost } from '../panels/artnet-devices-modal.js';
 import { TopBar } from './top-bar.js';
 import styles from './workspace.module.css';
 
@@ -736,6 +737,7 @@ function WorkspaceShell({ layoutStore: provided }: WorkspaceProps) {
           layoutModified={sharedModified}
         />
         <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
+        <ArtnetDevicesHost />
         <ConfirmDialog
           open={screenPrompt}
           onOpenChange={setScreenPrompt}

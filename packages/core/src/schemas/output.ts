@@ -39,10 +39,19 @@ export const artnetOutputSchema = z
      * minus one (universe 1 = port-address 0), so outputs that omit it never collide.
      */
     portAddress: z.number().int().min(0).max(32767).optional(),
+    /**
+     * `broadcast` is the automatic mode: the universe goes by unicast to the Art-Net nodes an
+     * Admin has mapped (SPEC §8.1.1). `unicast` sends to the listed addresses only.
+     */
     mode: z.enum(['broadcast', 'unicast']).default('broadcast'),
     unicastAddresses: z.array(ipSchema).default([]),
     /** Destination UDP port for unicast (default 6454). Broadcast always uses 6454. */
     port: portSchema.optional(),
+    /**
+     * Also broadcast the universe on the network (automatic mode only), for receivers that
+     * cannot be discovered. Off by default: Beacon never broadcasts by itself.
+     */
+    broadcast: z.boolean().default(false),
     sync: z.boolean().default(false),
     interface: z.string().optional(),
   })
@@ -105,9 +114,9 @@ export const outputConfigSchema = z
     frameRateHz: z.number().int().min(1).max(44).default(44),
     /**
      * Art-Net discovery routing (SPEC §8.1.1): Beacon finds Art-Net nodes and sends each output
-     * port its universe by unicast; an Art-Net output in `broadcast` mode broadcasts only while
-     * no node takes its universe. Off: outputs send exactly as configured and per-port overrides
-     * are ignored.
+     * port of a node an Admin has mapped its universe by unicast. Nothing goes to a node that is
+     * not mapped, and an automatic output broadcasts only when its `broadcast` is on. Off: only
+     * unicast outputs and broadcasts send, and per-port overrides are ignored.
      */
     artnetDiscovery: z.boolean().default(true),
     universes: z.array(universeOutputSchema).default([]),

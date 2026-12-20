@@ -37,6 +37,7 @@ export const CHANGE_ENTITIES = [
   'effect',
   'output',
   'artnetOverride',
+  'artnetMapped',
   'layout',
   'user',
   'token',

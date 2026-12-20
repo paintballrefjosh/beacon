@@ -4,6 +4,7 @@ import {
   ACTOR_VIA,
   auditEntrySchema,
   auditIdSchema,
+  flattenArtnetNodes,
   isBlockedByShowLock,
   nameSchema,
   settingsPatchSchema,
@@ -118,7 +119,10 @@ export function resourceRoutes(deps: RouteDeps): RouteDef[] {
         showLock: showLockState(deps),
         currentShowId: system.settings.currentShowId,
         serverTime: new Date(services.now()).toISOString(),
-        engine: { ...services.engine.stats() },
+        engine: {
+          ...services.engine.stats(),
+          ...flattenArtnetNodes(services.artnetDevices.nodeStats()),
+        },
       }),
     }),
 

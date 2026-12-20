@@ -1,6 +1,7 @@
 import {
   BeaconError,
   clientMessageSchema,
+  flattenArtnetNodes,
   hasPermission,
   issuesFromZod,
   parseTopic,
@@ -480,7 +481,11 @@ export class WsHub {
     this.#send(session, {
       type: 'event',
       topic: ENGINE_STATS_TOPIC,
-      data: { at: new Date(services.now()).toISOString(), ...services.engine.stats() },
+      data: {
+        at: new Date(services.now()).toISOString(),
+        ...services.engine.stats(),
+        ...flattenArtnetNodes(services.artnetDevices.nodeStats()),
+      },
     });
   }
 

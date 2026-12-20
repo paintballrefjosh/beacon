@@ -20,6 +20,11 @@ export interface ArtNetTransportOptions {
    * 255.255.255.255.
    */
   broadcastAddress?: string;
+  /**
+   * Broadcast mode: broadcast a universe that routing has not given destinations. Default true;
+   * Beacon passes false unless an Admin turned broadcast on, so it never broadcasts by itself.
+   */
+  broadcastUnrouted?: boolean;
   /** Destinations per Beacon universe in unicast mode; universes without an entry are skipped. */
   unicastDestinations?: Record<number, string[]>;
   /** Local IPv4 address of the NIC to send from. */
@@ -232,8 +237,9 @@ export class ArtNetTransport implements OutputTransport {
   private route(universe: number, state: UniverseState): void {
     const routed = this.routed[universe];
     if (routed) state.destinations = [...routed.addresses];
-    else if (this.options.mode === 'broadcast') state.destinations = [this.broadcast];
-    else state.destinations = this.unicast.get(universe) ?? [];
+    else if (this.options.mode === 'broadcast') {
+      state.destinations = this.options.broadcastUnrouted === false ? [] : [this.broadcast];
+    } else state.destinations = this.unicast.get(universe) ?? [];
     state.port = routed?.port ?? this.port;
   }
 

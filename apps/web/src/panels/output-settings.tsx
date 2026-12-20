@@ -29,7 +29,7 @@ import { SlidersIcon } from '../ui/icons.js';
 import panel from '../ui/panel.module.css';
 import { useToast } from '../ui/toast.js';
 import { defineSection } from '../settings/section-definition.js';
-import { pageRequests } from '../workspace/page-request.js';
+import { artnetRequests } from '../workspace/artnet-request.js';
 import { useReportUnsaved } from '../settings/unsaved.js';
 import styles from './output-settings.module.css';
 
@@ -308,6 +308,17 @@ function OutputEditor({
               />
               {t('outputSettings.sync')}
             </label>
+            {output.protocol === 'artnet' && output.mode === 'broadcast' ? (
+              <label className={controls.checkbox} title={t('outputSettings.broadcastHint')}>
+                <input
+                  type="checkbox"
+                  checked={output.broadcast}
+                  data-testid="artnet-broadcast"
+                  onChange={(event) => onChange({ ...output, broadcast: event.target.checked })}
+                />
+                {t('outputSettings.broadcastAlso')}
+              </label>
+            ) : null}
             {output.protocol === 'sacn' ? (
               <label className={controls.checkbox}>
                 <input
@@ -485,7 +496,7 @@ function NodeDiscovery(props: {
         <Button
           variant="ghost"
           data-testid="open-artnet-devices"
-          onClick={() => pageRequests.request({ page: 'patch', panel: 'artnetDevices' })}
+          onClick={() => artnetRequests.request()}
         >
           {t('outputSettings.artnetDevices')}
         </Button>

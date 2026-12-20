@@ -1,4 +1,9 @@
-import { artnetClearOverride, artnetSetOverride } from '@beacon/core';
+import {
+  artnetClearOverride,
+  artnetMapNode,
+  artnetSetOverride,
+  artnetUnmapNode,
+} from '@beacon/core';
 import type { ArtnetAssign, ArtnetPortKey, ArtnetSnapshot } from '@beacon/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef } from 'react';
@@ -88,5 +93,18 @@ export function useArtnetForget() {
   return useMutation({
     mutationFn: (deviceId: string) => client.artnetForget(deviceId),
     onSuccess: (snapshot) => queryClient.setQueryData(artnetKeys.devices, snapshot),
+  });
+}
+
+/** Map a node (Beacon sends it its universes) or unmap it (Beacon sends it nothing). */
+export function useArtnetMapping() {
+  const client = useClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: { deviceId: string; mapped: boolean }) => {
+      if (input.mapped) await client.command(artnetMapNode, { deviceId: input.deviceId });
+      else await client.command(artnetUnmapNode, { deviceId: input.deviceId });
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: artnetKeys.devices }),
   });
 }

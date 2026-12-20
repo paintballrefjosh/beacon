@@ -98,7 +98,14 @@ function artnetConfig(port: number, universe: number): OutputConfig['universes']
     enabled: true,
     keepAlive: true,
     outputs: [
-      { protocol: 'artnet', mode: 'unicast', unicastAddresses: ['127.0.0.1'], port, sync: false },
+      {
+        protocol: 'artnet',
+        mode: 'unicast',
+        unicastAddresses: ['127.0.0.1'],
+        port,
+        broadcast: false,
+        sync: false,
+      },
     ],
   };
 }

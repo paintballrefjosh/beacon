@@ -248,8 +248,8 @@ export function outputRoutes(deps: RouteDeps): RouteDef[] {
       path: '/outputs/artnet/devices/:id',
       summary: 'Forget an Art-Net device',
       description:
-        'Drops a device from the list (one that is gone for good). It reappears if it answers ' +
-        'ArtPoll again.',
+        'Drops a device from the list (one that is gone for good), and unmaps it if it was ' +
+        'mapped. It reappears, not mapped, if it answers ArtPoll again.',
       tags: ['Output'],
       auth: { permission: 'output.configure' },
       params: z.object({ id: z.string().min(1).max(100) }),

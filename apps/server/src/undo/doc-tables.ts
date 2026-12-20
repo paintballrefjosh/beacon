@@ -1,4 +1,5 @@
 import {
+  artnetMappedNodeSchema,
   artnetOverrideSchema,
   bindingSchema,
   surfaceSchema,
@@ -218,6 +219,15 @@ registerDocTable({
   parse: (doc) => toJsonDoc(artnetOverrideSchema.parse(doc)),
   label: (doc) =>
     `Art-Net override of ${str(field(doc, 'deviceName'))} port ${num(field(doc, 'port'))}`,
+});
+
+// Art-Net nodes an Admin has mapped (SPEC §8.1.1), also part of the output configuration.
+registerDocTable({
+  scope: 'system',
+  table: 'artnet_mapped_nodes',
+  entity: 'artnetMapped',
+  parse: (doc) => toJsonDoc(artnetMappedNodeSchema.parse(doc)),
+  label: (doc) => `Art-Net node ${str(field(doc, 'deviceName'))}`,
 });
 
 // ProPresenter integration (SPEC §12.2): connections are machine-level, triggers belong to a show.
