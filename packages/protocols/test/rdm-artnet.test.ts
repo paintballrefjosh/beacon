@@ -290,6 +290,23 @@ describe('ArtnetRdm TOD', () => {
     expect(artnet.tod('10.0.0.5', 1)).toBeUndefined();
   });
 
+  it('merges the TODs of several ports that share a port-address', async () => {
+    // The node's own port 1 answers with an empty table; port 2 (same port-address) has the devices.
+    const { artnet, network } = await rig(devices(0), {}, { todTimeoutMs: 1000 });
+    const injector = network.createSocket('10.0.0.5');
+    await injector.bind(7002);
+    const populated = encodeTodDataBlocks({
+      portAddress: 1,
+      uids: ['7b00:00000001', '7b00:00000002'],
+      port: 2,
+      bindIndex: 2,
+    });
+    const wait = artnet.requestTod('10.0.0.5', 1);
+    for (const p of populated) await injector.send(p, 6454, '10.0.0.2');
+    expect(await wait).toEqual(['7b00:00000001', '7b00:00000002']);
+    expect(artnet.tod('10.0.0.5', 1)).toHaveLength(2);
+  });
+
   it('times out when the node never answers', async () => {
     const { artnet } = await rig(devices(1), {}, { todTimeoutMs: 40 });
     await expect(artnet.requestTod('10.0.0.99', 1)).rejects.toBeInstanceOf(RdmError);
