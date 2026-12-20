@@ -1,6 +1,6 @@
 {
   "name": "@beacon/engine",
-  "version": "0.28.0",
+  "version": "0.29.0",
   "private": true,
   "description": "Beacon engine: worker-thread frame loop, universe buffers, output sinks and watchdog.",
   "license": "GPL-3.0-only",

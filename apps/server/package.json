@@ -1,6 +1,6 @@
 {
   "name": "@beacon/server",
-  "version": "0.28.0",
+  "version": "0.29.0",
   "private": true,
   "description": "Beacon server: REST + WebSocket API, auth, persistence and the command registry host.",
   "license": "GPL-3.0-only",
