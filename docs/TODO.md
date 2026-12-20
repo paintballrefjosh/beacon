@@ -15,6 +15,24 @@ Work through these in order. Items that don't touch the same code can run in par
 
 ## Up next
 
+- [ ] **Art-Net: don't map found nodes automatically** (§8.1.1): Beacon found a node that another
+      controller (the DMX kiosk) was driving and started sending Art-Net to it, so the two fought
+      over the lights. A newly discovered node should get no output until an Admin maps it. That
+      includes output that reaches it by broadcast.
+- [ ] **Art-Net: forget or unmap a node** (§8.1.1): give Admins a way to unmap a node (stop sending
+      to it) and to forget it. A forgotten node that is discovered again stays unmapped.
+- [ ] **Art-Net devices in a modal** (§8.1.1): opening Art-Net devices from the menu shows a modal
+      instead of the panel, so there is more room to view and manage the list.
+- [ ] **Art-Net: never broadcast by itself** (§8.1.1; build together with not mapping nodes
+      automatically): per universe, "mapped nodes only" is the default, and with none mapped nothing
+      is sent. A mapped node that goes offline is still sent to at its last address, with no fallback
+      to broadcast. Broadcast is an explicit choice per universe, off by default, for receivers that
+      cannot be discovered. No broadcast right after the server starts either.
+- [ ] **Art-Net: node status in the footer** (§8.1.1): show "x of y Art-Net nodes online", counting
+      mapped nodes, red when x is not y. Also flag discovered nodes that are not mapped. Clicking it
+      opens the Art-Net devices modal (today it opens Output settings or the Output Monitor).
+      Clicking the unmapped-nodes flag opens the same modal, scrolled to the unmapped nodes with
+      them focused.
 - [ ] **Vista import: more shows** (§4.1): it has read one show, saved by Vista 3.4.1762. Try others,
       and check effect speed and direction and CMY color on the rig.
 - [ ] **Splash screen**: show a startup/loading screen while Beacon is starting and loading.

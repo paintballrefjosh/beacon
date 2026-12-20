@@ -71,14 +71,29 @@ export interface ArtnetRdmOptions {
   todTimeoutMs?: number;
   /** Wait for ArtTodData after a flush: the node is running full discovery (default 30000 ms). */
   discoveryTimeoutMs?: number;
+  /**
+   * After the first complete TOD of a node port-address, keep listening this long for the others
+   * (default 250 ms). A node whose ports share one port-address answers a request once per port,
+   * and the devices may be behind any of them.
+   */
+  todSettleMs?: number;
 }
 
-interface TodState {
+/** The TOD one physical port (bind index + port) of a node is assembling or has published. */
+interface PortTod {
   uids: RdmUid[] | undefined;
   blocks: Map<number, RdmUid[]>;
   total: number;
+}
+
+interface TodState {
+  /** The union of the last complete TOD of every port that answered for this port-address. */
+  uids: RdmUid[] | undefined;
+  ports: Map<string, PortTod>;
   /** The node answered "TOD not available" (discovery in progress). */
   busy: boolean;
+  /** Set while waiting for the other ports' TODs to arrive after the first complete one. */
+  settle: ReturnType<typeof setTimeout> | undefined;
 }
 
 interface TodWaiter {
@@ -115,6 +130,7 @@ export class ArtnetRdm {
   private readonly requestTimeoutMs: number;
   private readonly todTimeoutMs: number;
   private readonly discoveryTimeoutMs: number;
+  private readonly todSettleMs: number;
   private socket: ArtnetRdmSocket | null = null;
   private readonly tods = new Map<string, TodState>();
   private readonly flushed = new Set<string>();
@@ -131,6 +147,7 @@ export class ArtnetRdm {
     this.requestTimeoutMs = options.requestTimeoutMs ?? 1000;
     this.todTimeoutMs = options.todTimeoutMs ?? 3000;
     this.discoveryTimeoutMs = options.discoveryTimeoutMs ?? 30_000;
+    this.todSettleMs = options.todSettleMs ?? 250;
   }
 
   async open(): Promise<void> {
@@ -150,6 +167,7 @@ export class ArtnetRdm {
     const socket = this.socket;
     this.socket = null;
     const error = new RdmError('ArtnetRdm closed');
+    for (const state of this.tods.values()) clearTimeout(state.settle);
     for (const w of [...this.waiters]) w.reject(error);
     for (const p of [...this.pending]) p.resolve(null);
     if (socket) await socket.close();
@@ -187,6 +205,7 @@ export class ArtnetRdm {
    */
   async flushTod(node: string, portAddress: number, signal?: AbortSignal): Promise<RdmUid[]> {
     const key = keyOf(node, portAddress);
+    clearTimeout(this.tods.get(key)?.settle);
     this.tods.delete(key);
     this.flushed.add(key);
     const wait = this.waitForTod(key, this.discoveryTimeoutMs, signal);
@@ -365,7 +384,7 @@ export class ArtnetRdm {
     const key = keyOf(node, packet.portAddress);
     let state = this.tods.get(key);
     if (!state) {
-      state = { uids: undefined, blocks: new Map(), total: 0, busy: false };
+      state = { uids: undefined, ports: new Map(), busy: false, settle: undefined };
       this.tods.set(key, state);
     }
     if (packet.commandResponse === ARTNET_TOD_RESPONSE.todNak) {
@@ -373,21 +392,40 @@ export class ArtnetRdm {
       return;
     }
     state.busy = false;
+    // A node with several ports on one port-address sends a TOD per port: keep them apart while
+    // they assemble, or one port's (possibly empty) table clobbers another's.
+    const portKey = `${packet.bindIndex}:${packet.port}`;
+    let port = state.ports.get(portKey);
+    if (!port) {
+      port = { uids: undefined, blocks: new Map(), total: 0 };
+      state.ports.set(portKey, port);
+    }
     // A repeated block index or a different total means a new transmission started; blocks may
     // otherwise arrive in any order.
-    if (state.blocks.has(packet.blockCount) || state.total !== packet.uidTotal)
-      state.blocks.clear();
-    state.total = packet.uidTotal;
-    state.blocks.set(packet.blockCount, packet.uids);
+    if (port.blocks.has(packet.blockCount) || port.total !== packet.uidTotal) port.blocks.clear();
+    port.total = packet.uidTotal;
+    port.blocks.set(packet.blockCount, packet.uids);
     let received = 0;
-    for (const uids of state.blocks.values()) received += uids.length;
+    for (const uids of port.blocks.values()) received += uids.length;
     // Complete when every announced UID has arrived and the blocks are contiguous from 0.
-    if (received < packet.uidTotal || !state.blocks.has(0)) return;
-    for (let i = 0; i < state.blocks.size; i++) if (!state.blocks.has(i)) return;
-    const uids = [...state.blocks.entries()].sort((a, b) => a[0] - b[0]).flatMap(([, u]) => u);
-    state.uids = uids;
-    state.blocks = new Map();
-    for (const w of [...this.waiters]) if (w.key === key) w.resolve(uids);
-    for (const l of this.todListeners) l({ node, portAddress: packet.portAddress, uids });
+    if (received < packet.uidTotal || !port.blocks.has(0)) return;
+    for (let i = 0; i < port.blocks.size; i++) if (!port.blocks.has(i)) return;
+    port.uids = [...port.blocks.entries()].sort((a, b) => a[0] - b[0]).flatMap(([, u]) => u);
+    port.blocks = new Map();
+    this.publishTod(node, packet.portAddress, key, state);
+  }
+
+  /** Merge the ports' TODs; waiters get the result once the other ports had time to answer. */
+  private publishTod(node: string, portAddress: number, key: string, state: TodState): void {
+    const merged = new Set<RdmUid>();
+    for (const p of state.ports.values()) for (const uid of p.uids ?? []) merged.add(uid);
+    state.uids = [...merged];
+    if (state.settle !== undefined) return; // already waiting; the timer reads the latest merge
+    state.settle = setTimeout(() => {
+      state.settle = undefined;
+      const uids = state.uids ?? [];
+      for (const w of [...this.waiters]) if (w.key === key) w.resolve(uids);
+      for (const l of this.todListeners) l({ node, portAddress, uids });
+    }, this.todSettleMs);
   }
 }
