@@ -342,6 +342,10 @@ button.outputIndicator:focus-visible {
   background: var(--text-faint);
 }
 
+.outputDot[data-state='ok'] {
+  background: var(--ok);
+}
+
 .outputDot[data-state='sending'] {
   background: var(--ok);
   animation: output-blink 1s ease-in-out infinite;

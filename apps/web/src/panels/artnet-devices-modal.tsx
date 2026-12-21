@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useCan } from '../api/session.js';
+import { Button } from '../ui/button.js';
 import { Modal } from '../ui/dialog.js';
 import { artnetRequests } from '../workspace/artnet-request.js';
 import { ArtnetDevicesView } from './artnet-devices.js';
@@ -36,6 +37,11 @@ export function ArtnetDevicesHost() {
       title={t('artnet.modalTitle')}
       description={t('artnet.panelDescription')}
       wide
+      footer={
+        <Button onClick={() => setOpen(false)} data-testid="artnet-close">
+          {t('common.close')}
+        </Button>
+      }
     >
       <ArtnetDevicesView {...(focus !== undefined ? { focusUnmapped: focus } : {})} />
     </Modal>
