@@ -279,6 +279,15 @@ export const SYSTEM_MIGRATIONS: readonly Migration[] = [
       }
     },
   },
+  {
+    version: 11,
+    name: 'Art-Net node names',
+    up(db) {
+      // A name given to a node in Beacon (some nodes cannot be named from their own software):
+      // `(id, data JSON)` documents validated with `artnetAliasSchema`.
+      db.exec(`CREATE TABLE artnet_aliases (id TEXT PRIMARY KEY, data TEXT NOT NULL);`);
+    },
+  },
 ];
 
 /**

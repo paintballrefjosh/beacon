@@ -48,6 +48,7 @@ function device(overrides: Partial<ArtnetDeviceView> = {}): ArtnetDeviceView {
     id: 'aa:bb:cc:00:00:01',
     ip: '10.0.0.5',
     mac: 'aa:bb:cc:00:00:01',
+    alias: null,
     shortName: 'Stage box',
     longName: 'Stage left DMX box',
     nodeReport: '#0001 [0000] ok',
@@ -177,6 +178,11 @@ function setup(initial: ArtnetSnapshot) {
   return { ...view, calls };
 }
 
+/** Every card starts collapsed: open the one of a device to see its ports. */
+async function expand(name = 'Stage box', user = userEvent.setup()) {
+  await user.click(await screen.findByRole('button', { name: `Details of ${name}` }));
+}
+
 describe('Art-Net Devices panel', () => {
   it('is a singleton panel for output configuration', () => {
     expect(artnetDevicesPanel.id).toBe('artnetDevices');
@@ -193,10 +199,12 @@ describe('Art-Net Devices panel', () => {
 
   it('lists a device with its ports and what Beacon sends each', async () => {
     setup(snapshot());
+    expect(screen.queryByTestId('artnet-port-aa:bb:cc:00:00:01-1-output')).toBeNull();
+    await expand();
     const card = await screen.findByTestId('artnet-device-aa:bb:cc:00:00:01');
     expect(within(card).getByText('Stage box')).toBeInTheDocument();
     expect(within(card).getByText('10.0.0.5')).toBeInTheDocument();
-    expect(within(card).getByText('ENTTEC')).toBeInTheDocument();
+    expect(within(card).getAllByText('ENTTEC').length).toBeGreaterThan(0);
     expect(within(card).getByTestId('artnet-port-universe')).toHaveTextContent('Universe 1');
     expect(within(card).getByTestId('artnet-port-beacon')).toHaveTextContent(
       'Beacon universe 1 (unicast)',
@@ -208,6 +216,7 @@ describe('Art-Net Devices panel', () => {
 
   it('says so when Beacon sends a port nothing, and words the flag itself', async () => {
     setup(UNFED_SNAPSHOT);
+    await expand();
     const flag = await screen.findByTestId(`artnet-flag-${UNFED.id}`);
     expect(flag).toHaveTextContent(
       'Stage box port 2 listens to universe 5; Beacon sends it nothing.',
@@ -236,6 +245,7 @@ describe('Art-Net Devices panel', () => {
   it('shows both universes of an overridden port, in words, and clears the override', async () => {
     const user = userEvent.setup();
     const { calls } = setup(OVERRIDDEN);
+    await expand('Stage box', user);
     const row = await screen.findByTestId(`artnet-port-${ID}-1-output`);
     expect(within(row).getByTestId('artnet-port-universe')).toHaveTextContent(
       'Override: universe 17 · Node: universe 1',
@@ -254,6 +264,7 @@ describe('Art-Net Devices panel', () => {
   it('overrides the universe of one port', async () => {
     const user = userEvent.setup();
     const { calls } = setup(snapshot());
+    await expand('Stage box', user);
     await user.click(
       await screen.findByRole('button', { name: /Override the universe of port 1/ }),
     );
@@ -277,6 +288,7 @@ describe('Art-Net Devices panel', () => {
   it('offers to add the missing Art-Net output of an override universe', async () => {
     const user = userEvent.setup();
     const { calls } = setup(snapshot());
+    await expand('Stage box', user);
     await user.click(
       await screen.findByRole('button', { name: /Override the universe of port 1/ }),
     );
@@ -348,6 +360,7 @@ describe('Art-Net Devices panel', () => {
 
   it('says so when automatic routing is off', async () => {
     setup({ ...OVERRIDDEN, routing: false });
+    await expand();
     expect(await screen.findByTestId('artnet-routing-off')).toBeVisible();
     expect(screen.getByTestId(`artnet-port-${ID}-1-output`)).toHaveTextContent(
       'Override not applied',
@@ -380,8 +393,42 @@ describe('Art-Net Devices panel', () => {
     expect(within(card).getByTestId('artnet-seen')).toHaveTextContent(
       'offline: no answer for 5 polls',
     );
+    await expand('Stage box', user);
     await user.click(within(card).getByRole('button', { name: 'Forget' }));
     await waitFor(() => expect(calls.forget).toEqual(['aa:bb:cc:00:00:01']));
+  });
+
+  it('shows a node under the name given in Beacon, and lets an Admin set and remove it', async () => {
+    const user = userEvent.setup();
+    const { calls } = setup(snapshot({ devices: [device({ shortName: 'CR041R' })] }));
+    const card = await screen.findByTestId(`artnet-device-${ID}`);
+    // Nothing but the header until the card is opened.
+    expect(within(card).queryByTestId('artnet-alias-form')).toBeNull();
+    await expand('CR041R', user);
+    const input = within(card).getByTestId('artnet-alias-input');
+    expect(input).toHaveAttribute('placeholder', 'CR041R');
+    expect(within(card).getByTestId('artnet-alias-save')).toBeDisabled();
+    await user.type(input, '  Truss left ');
+    await user.click(within(card).getByTestId('artnet-alias-save'));
+    await waitFor(() =>
+      expect(calls.commands).toEqual([['artnet.setAlias', { deviceId: ID, alias: 'Truss left' }]]),
+    );
+  });
+
+  it('shows the alias in place of the name, with the name on the node in the details', async () => {
+    const user = userEvent.setup();
+    const { calls } = setup(
+      snapshot({ devices: [device({ shortName: 'CR041R', alias: 'Truss left' })] }),
+    );
+    const card = await screen.findByTestId(`artnet-device-${ID}`);
+    expect(within(card).getByRole('heading', { name: 'Truss left' })).toBeVisible();
+    await expand('Truss left', user);
+    expect(within(card).getByText('CR041R')).toBeVisible();
+    expect(within(card).getByTestId('artnet-alias-input')).toHaveValue('Truss left');
+    await user.click(within(card).getByTestId('artnet-alias-clear'));
+    await waitFor(() =>
+      expect(calls.commands).toEqual([['artnet.setAlias', { deviceId: ID, alias: null }]]),
+    );
   });
 
   it('follows the live snapshots of the artnet topic', async () => {

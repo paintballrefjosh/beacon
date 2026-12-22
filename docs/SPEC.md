@@ -992,6 +992,13 @@ ArtPoll, ArtDmx and ArtSync, plus RDM when RDM is used; there is no ArtAddress).
   MAC address like overrides): undoable, audited, `output.configure`, UI-only under Show Lock, not
   offered over MCP. A node that already had a port override when this was added (0.29) starts out
   mapped; every other node must be mapped once.
+- **Names.** Some nodes cannot be named from their own software, so an Admin can give any node a
+  name in Beacon (`artnet.setAlias`, `output.configure`, undoable, audited, UI-only under Show
+  Lock, not offered over MCP; empty removes it). It is shown instead of the node's own name in the
+  Art-Net devices window, the flags and the offline alert; the node's own name stays in its details
+  ("Name on the node"). Stored in the system database (table `artnet_aliases`, keyed by MAC like
+  mapped nodes), so it is kept while the node is away and also for a node that is not mapped. The
+  node itself is never changed.
 
 - **Discovery.** The server sends **ArtPoll** every 3 seconds while Art-Net output is in use
   (automatic node routing on and an enabled universe with an Art-Net output) or a client watches the
@@ -1083,6 +1090,9 @@ ArtPoll, ArtDmx and ArtSync, plus RDM when RDM is used; there is no ArtAddress).
   status bar. It lists the nodes that are **not mapped** first (with a **Map** button each), then
   the **mapped nodes** (**Unmap**), then other devices (controllers, this computer). The panel is
   still registered (a saved layout that has it keeps working) but is no longer on the Patch page.
+  Every node is a **collapsible card**, all collapsed when the window opens: collapsed shows the
+  online light, name, address, badges, last seen and the Map/Unmap button; opened shows the name in
+  Beacon, the ports with what Beacon sends each, the details and Forget.
 - **Status bar.** Next to the output indicators, when Art-Net output is configured: **"x of y
   Art-Net nodes online"**, counting the mapped nodes, red when x is not y (and "No Art-Net nodes
   mapped" in red while none is); and, when nodes were found that are not mapped (controllers and
@@ -1090,6 +1100,14 @@ ArtPoll, ArtDmx and ArtSync, plus RDM when RDM is used; there is no ArtAddress).
   scrolled to the nodes that are not mapped with the first one focused; with `output.configure`
   only, a plain readout otherwise. The counts are `artnetNodesMapped`, `artnetNodesOnline` and
   `artnetNodesUnmapped` in `engine.stats` (and `GET /status`).
+- **Offline alert.** When a **mapped** node that was online drops offline, a red pop-up appears
+  above the Art-Net item in the status bar, reading "<name> went offline" (the name in Beacon,
+  else the node's; several nodes are listed together). A red wave keeps passing across its
+  background (the sweep of the "set" mark on the Effects and Fixture Controls tabs; steady red with
+  reduced motion). It stays until the user clicks it (which also opens the Art-Net devices window,
+  unless the layout is locked) or its X, also if the node answers again meanwhile. A node that has
+  not answered since the server started, or is not mapped, raises nothing. Shown to users with
+  `output.configure` (it follows the `artnet` topic, which needs that permission).
 
 - **sACN/Art-Net input**, mappable to:
   - A merge source (HTP/LTP/priority) so an existing console can feed Beacon.

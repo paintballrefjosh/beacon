@@ -384,6 +384,7 @@ export function createServer(options: ServerOptions): BeaconServer {
     settings: system.settings,
     overrides: system.artnetOverrides,
     mapped: system.artnetMapped,
+    aliases: system.artnetAliases,
     network,
     bus,
     logger: app.log,

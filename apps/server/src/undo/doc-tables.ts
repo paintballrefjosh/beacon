@@ -1,4 +1,5 @@
 import {
+  artnetAliasSchema,
   artnetMappedNodeSchema,
   artnetOverrideSchema,
   bindingSchema,
@@ -228,6 +229,15 @@ registerDocTable({
   entity: 'artnetMapped',
   parse: (doc) => toJsonDoc(artnetMappedNodeSchema.parse(doc)),
   label: (doc) => `Art-Net node ${str(field(doc, 'deviceName'))}`,
+});
+
+// Names given to Art-Net nodes in Beacon (SPEC §8.1.1).
+registerDocTable({
+  scope: 'system',
+  table: 'artnet_aliases',
+  entity: 'artnetAlias',
+  parse: (doc) => toJsonDoc(artnetAliasSchema.parse(doc)),
+  label: (doc) => `Name of Art-Net node ${str(field(doc, 'alias'))}`,
 });
 
 // ProPresenter integration (SPEC §12.2): connections are machine-level, triggers belong to a show.

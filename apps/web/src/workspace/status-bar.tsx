@@ -1,6 +1,7 @@
 import type { ConnectionState } from '@beacon/client';
 import { readArtnetNodes, readOutputStatus } from '@beacon/core';
 import type { ArtnetNodeStatus, OutputStatus } from '@beacon/core';
+import { useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { LayoutSaveState } from './layout-store.js';
 import { formatFixed } from '../i18n/format.js';
@@ -9,6 +10,7 @@ import { useCan, useConnectionState, useLayoutLocked } from '../api/session.js';
 import { outputHealth, summarizeEngine } from '../lib/engine-stats.js';
 import { useOpenPanel } from '../panels/open-panel.js';
 import { useOpenSettings } from '../settings/settings-host.js';
+import { ArtnetOfflineAlert } from './artnet-offline-alert.js';
 import { artnetRequests } from './artnet-request.js';
 import styles from './workspace.module.css';
 
@@ -81,8 +83,18 @@ function OutputIndicator({
  * and a flag for the nodes found that are not mapped. Both open the Art-Net devices window, the
  * flag scrolled to the nodes that are not mapped. A plain readout without `open`.
  */
-function ArtnetNodes({ nodes, open }: { nodes: ArtnetNodeStatus; open: boolean }) {
+function ArtnetNodes({
+  nodes,
+  open,
+  alerts,
+}: {
+  nodes: ArtnetNodeStatus;
+  open: boolean;
+  /** May see the device list, so may be told a mapped node dropped offline. */
+  alerts: boolean;
+}) {
   const { t } = useTranslation();
+  const anchor = useRef<HTMLSpanElement>(null);
   const none = nodes.mapped === 0;
   const down = nodes.online < nodes.mapped;
   const label = none
@@ -94,7 +106,8 @@ function ArtnetNodes({ nodes, open }: { nodes: ArtnetNodeStatus; open: boolean }
   const state = none || down ? 'error' : 'ok';
   const flag = t('status.artnet.unmapped', { count: nodes.unmapped });
   return (
-    <span className={styles.statusItem} data-testid="artnet-nodes">
+    <span className={styles.statusItem} data-testid="artnet-nodes" ref={anchor}>
+      {alerts ? <ArtnetOfflineAlert anchor={anchor} canOpen={open} /> : null}
       {open ? (
         <button
           type="button"
@@ -242,7 +255,11 @@ export function StatusBar({
         </span>
       )}
       {artnetNodes ? (
-        <ArtnetNodes nodes={artnetNodes} open={!layoutLocked && can('output.configure')} />
+        <ArtnetNodes
+          nodes={artnetNodes}
+          open={!layoutLocked && can('output.configure')}
+          alerts={can('output.configure')}
+        />
       ) : null}
       {layoutName ? (
         <span

@@ -73,9 +73,23 @@ export const artnetUnmapNode = defineCommand({
   output: deviceInput.extend({ unmapped: z.literal(true) }),
 });
 
+export const artnetSetAlias = defineCommand({
+  ...artnetCommand,
+  name: 'artnet.setAlias',
+  idempotent: true,
+  title: 'Name an Art-Net node',
+  description:
+    'Give a node (`deviceId`: its MAC address) a name in Beacon, for nodes whose own name cannot ' +
+    "be set. It is shown instead of the node's name. `alias` null (or empty) removes it. The " +
+    'node itself is not changed.',
+  input: deviceInput.extend({ alias: z.string().trim().max(60).nullable() }),
+  output: deviceInput.extend({ alias: z.string().nullable() }),
+});
+
 export const artnetCommands = [
   artnetSetOverride,
   artnetClearOverride,
   artnetMapNode,
   artnetUnmapNode,
+  artnetSetAlias,
 ] as const;

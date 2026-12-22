@@ -191,4 +191,93 @@ describe('Status bar outputs', () => {
     const online = await screen.findByTestId('artnet-nodes-online');
     expect(online.tagName).not.toBe('BUTTON');
   });
+
+  describe('Art-Net node offline alert', () => {
+    const ARTNET = {
+      ...BOTH,
+      artnetNodesMapped: 2,
+      artnetNodesOnline: 2,
+      artnetNodesUnmapped: 0,
+    };
+    const node = (id: string, shortName: string, online: boolean, alias: string | null = null) => ({
+      id,
+      ip: '10.0.0.5',
+      shortName,
+      longName: shortName,
+      alias,
+      online,
+      mapped: true,
+    });
+    const snapshotOf = (...devices: ReturnType<typeof node>[]) => ({ devices }) as never;
+
+    /** The query cache tells its observers a tick later: one snapshot at a time, as they arrive. */
+    async function push(
+      view: { socket: { emit: (topic: string, data: unknown) => void } },
+      data: never,
+    ) {
+      act(() => view.socket.emit('artnet', data));
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+    }
+
+    async function withTopic(role: 'admin' | 'operator' = 'admin') {
+      const { view } = await renderBar(role);
+      act(() => view.socket.emit('engine.stats', stats(ARTNET)));
+      await screen.findByTestId('artnet-nodes-online');
+      await waitFor(() => expect(view.socket.handlers.get('artnet')?.size ?? 0).toBeGreaterThan(0));
+      return view;
+    }
+
+    it('names a mapped node that drops offline, until it is dismissed with the X', async () => {
+      const user = userEvent.setup();
+      const view = await withTopic();
+      await push(view, snapshotOf(node('a', 'CR041R', true, 'Truss left'), node('b', 'FOH', true)));
+      expect(screen.queryByTestId('artnet-offline-alert')).toBeNull();
+      await push(
+        view,
+        snapshotOf(node('a', 'CR041R', false, 'Truss left'), node('b', 'FOH', true)),
+      );
+      const alert = await screen.findByTestId('artnet-offline-alert');
+      expect(alert).toHaveTextContent('Truss left went offline');
+      // It stays, also when the node comes back, until someone dismisses it.
+      await push(view, snapshotOf(node('a', 'CR041R', true, 'Truss left'), node('b', 'FOH', true)));
+      expect(screen.getByTestId('artnet-offline-alert')).toBeVisible();
+      await user.click(screen.getByTestId('artnet-offline-alert-close'));
+      expect(screen.queryByTestId('artnet-offline-alert')).toBeNull();
+    });
+
+    it('opens the Art-Net devices window when it is clicked, and goes away', async () => {
+      const user = userEvent.setup();
+      const view = await withTopic();
+      const requests: unknown[] = [];
+      const stop = artnetRequests.subscribe((request) => requests.push(request));
+      await push(view, snapshotOf(node('a', 'CR041R', true)));
+      await push(view, snapshotOf(node('a', 'CR041R', false)));
+      await user.click(await screen.findByTestId('artnet-offline-alert-open'));
+      stop();
+      expect(requests).toEqual([{}]);
+      expect(screen.queryByTestId('artnet-offline-alert')).toBeNull();
+    });
+
+    it('does not raise it for a node that was never seen online, or one that is not mapped', async () => {
+      const view = await withTopic();
+      await push(view, snapshotOf(node('a', 'CR041R', false)));
+      await push(view, snapshotOf(node('a', 'CR041R', false), node('b', 'FOH', true)));
+      await push(
+        view,
+        snapshotOf(node('a', 'CR041R', false), { ...node('b', 'FOH', false), mapped: false }),
+      );
+      expect(screen.queryByTestId('artnet-offline-alert')).toBeNull();
+    });
+
+    it('lists every node that dropped', async () => {
+      const view = await withTopic();
+      await push(view, snapshotOf(node('a', 'CR041R', true), node('b', 'FOH', true)));
+      await push(view, snapshotOf(node('a', 'CR041R', false), node('b', 'FOH', false)));
+      expect(await screen.findByTestId('artnet-offline-alert')).toHaveTextContent(
+        'CR041R, FOH went offline',
+      );
+    });
+  });
 });

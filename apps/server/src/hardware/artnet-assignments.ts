@@ -54,7 +54,7 @@ export function portView(
 }
 
 function deviceName(device: ArtNetDevice): string {
-  return device.shortName || device.longName || device.ip;
+  return device.alias || device.shortName || device.longName || device.ip;
 }
 
 function list(numbers: readonly (number | string)[]): string {

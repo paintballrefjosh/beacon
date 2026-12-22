@@ -1,0 +1,94 @@
+/*
+ * The pop-up over the status bar when a mapped Art-Net node drops offline: red, with a red wave
+ * that keeps passing across its background (the same sweep as the "set" mark on the Effects and
+ * Fixture Controls tabs, in red) until it is dismissed. With reduced motion it is a steady red.
+ */
+
+.alert {
+  position: fixed;
+  z-index: 60;
+  display: flex;
+  align-items: stretch;
+  max-width: min(420px, calc(100vw - 16px));
+  overflow: hidden;
+  isolation: isolate;
+  background: var(--danger-bg);
+  color: var(--text);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow);
+}
+
+.alert::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image: linear-gradient(
+    100deg,
+    transparent 0%,
+    transparent 36%,
+    color-mix(in srgb, var(--danger) 40%, transparent) 46%,
+    color-mix(in srgb, var(--danger) 85%, transparent) 50%,
+    color-mix(in srgb, var(--danger) 40%, transparent) 54%,
+    transparent 64%,
+    transparent 100%
+  );
+  background-repeat: no-repeat;
+  background-size: 300% 100%;
+  background-position: 100% 0;
+  animation: artnet-alert-wave 2.2s linear infinite;
+}
+
+.body {
+  flex: 1;
+  padding: var(--space-2) var(--space-3);
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.close {
+  flex: none;
+  width: 2rem;
+  background: none;
+  border: 0;
+  border-left: 1px solid color-mix(in srgb, var(--danger) 60%, transparent);
+  color: inherit;
+  font-size: 1.25rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.body:hover,
+.close:hover {
+  background: color-mix(in srgb, var(--danger) 25%, transparent);
+}
+
+.body:focus-visible,
+.close:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+@keyframes artnet-alert-wave {
+  0% {
+    background-position: 100% 0;
+  }
+  60%,
+  100% {
+    background-position: 0 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .alert::before {
+    animation: none;
+    background: color-mix(in srgb, var(--danger) 30%, transparent);
+  }
+}

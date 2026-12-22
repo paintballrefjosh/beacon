@@ -2,6 +2,7 @@ import {
   BeaconError,
   artnetClearOverride,
   artnetMapNode,
+  artnetSetAlias,
   artnetOverrideId,
   artnetSetOverride,
   artnetUnmapNode,
@@ -124,6 +125,27 @@ export function registerHardwareHandlers(registry: CommandRegistry<ServerContext
     })();
     ctx.recorder.summary = `Unmap Art-Net node ${existing.deviceName}`;
     return { deviceId: input.deviceId, unmapped: true as const };
+  });
+
+  registry.register(artnetSetAlias, (input, ctx) => {
+    const alias = input.alias?.trim() || null;
+    const system = ctx.services.system;
+    const existing = system.artnetAliases.get(input.deviceId);
+    const device = ctx.services.artnetDevices
+      .snapshot()
+      .devices.find((d) => d.id === input.deviceId);
+    if (!device && !existing) throw BeaconError.notFound(`No Art-Net device ${input.deviceId}`);
+    const name = device?.shortName || device?.longName || device?.ip || input.deviceId;
+    system.db.transaction(() => {
+      if (alias) {
+        const doc = { id: input.deviceId, alias };
+        overrideWriter(ctx).put('artnet_aliases', doc);
+      } else if (existing) overrideWriter(ctx).remove('artnet_aliases', [{ id: input.deviceId }]);
+    })();
+    ctx.recorder.summary = alias
+      ? `Name Art-Net node ${name} "${alias}"`
+      : `Remove the name of Art-Net node ${name}`;
+    return { deviceId: input.deviceId, alias };
   });
 
   // ---- RDM ---------------------------------------------------------------------------------

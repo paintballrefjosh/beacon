@@ -33,8 +33,10 @@ export function ageSeconds(ageMs: number, receivedAt: number, now: number): numb
 }
 
 /** The name a device is shown under. */
-export function deviceLabel(device: Pick<ArtnetDeviceView, 'shortName' | 'longName' | 'ip'>) {
-  return device.shortName || device.longName || device.ip;
+export function deviceLabel(
+  device: Pick<ArtnetDeviceView, 'shortName' | 'longName' | 'ip'> & { alias?: string | null },
+) {
+  return device.alias || device.shortName || device.longName || device.ip;
 }
 
 const STYLE_KEYS = {

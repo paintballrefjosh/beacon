@@ -1,6 +1,7 @@
 import {
   artnetClearOverride,
   artnetMapNode,
+  artnetSetAlias,
   artnetSetOverride,
   artnetUnmapNode,
 } from '@beacon/core';
@@ -93,6 +94,17 @@ export function useArtnetForget() {
   return useMutation({
     mutationFn: (deviceId: string) => client.artnetForget(deviceId),
     onSuccess: (snapshot) => queryClient.setQueryData(artnetKeys.devices, snapshot),
+  });
+}
+
+/** Give a node a name in Beacon (`null` goes back to the node's own name). */
+export function useArtnetAlias() {
+  const client = useClient();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { deviceId: string; alias: string | null }) =>
+      client.command(artnetSetAlias, input),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: artnetKeys.devices }),
   });
 }
 

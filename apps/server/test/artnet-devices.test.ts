@@ -314,6 +314,34 @@ describe('Art-Net discovery', () => {
     expect(again.status).toBe(404);
   });
 
+  it('names a node in Beacon: shown instead of its own name, undoable, kept, removable', async () => {
+    const { h } = await setup([BOX_A]);
+    await putOutputs(h, [{ universe: 1, outputs: [automatic] }]);
+    await discovered(h, 1);
+    const device = async () => (await snapshot(h)).devices.find((d) => d.id === ID_A);
+    expect(await device()).toMatchObject({ shortName: 'Stage Box', alias: null });
+    expect(
+      (await h.run('artnet.setAlias', { deviceId: 'aa:bb:cc:00:00:99', alias: 'X' })).status,
+    ).toBe(404);
+
+    await h.ok('artnet.setAlias', { deviceId: ID_A, alias: '  Stage left  ' });
+    // The node's own name is still there; the alias is what Beacon calls it by.
+    expect(await device()).toMatchObject({ shortName: 'Stage Box', alias: 'Stage left' });
+    await h.ok('artnet.mapNode', { deviceId: ID_A });
+    expect(h.server.services.system.artnetMapped.get(ID_A)).toMatchObject({
+      deviceName: 'Stage left',
+    });
+
+    await h.ok('undo', {});
+    await h.ok('undo', {});
+    expect(await device()).toMatchObject({ alias: null });
+    await h.ok('redo', {});
+    await h.ok('redo', {});
+    expect(await device()).toMatchObject({ alias: 'Stage left' });
+    await h.ok('artnet.setAlias', { deviceId: ID_A, alias: null });
+    expect(await device()).toMatchObject({ alias: null });
+  });
+
   it('maps and unmaps nodes: undoable, audited, and reported to the status bar', async () => {
     const { h, engine } = await setup([BOX_A, { ...BOX_B, style: 1 }]);
     await putOutputs(h, [{ universe: 1, outputs: [automatic] }]);

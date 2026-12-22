@@ -26,6 +26,7 @@ import { resolveInterface } from '../engine/output-plan.js';
 import type { ArtnetRouteTable } from '../engine/output-plan.js';
 import type { EventBus } from '../events/bus.js';
 import type { NetworkServices } from '../services.js';
+import type { ArtnetAliasStore } from '../system/artnet-alias-store.js';
 import type { ArtnetMappedStore } from '../system/artnet-mapped-store.js';
 import type { ArtnetOverrideStore } from '../system/artnet-override-store.js';
 import type { SettingsStore } from '../system/settings-store.js';
@@ -43,6 +44,7 @@ export interface ArtnetDeviceServiceOptions {
   settings: SettingsStore;
   overrides: ArtnetOverrideStore;
   mapped: ArtnetMappedStore;
+  aliases: ArtnetAliasStore;
   network: NetworkServices;
   bus: EventBus;
   logger: FastifyBaseLogger;
@@ -106,7 +108,13 @@ export class ArtnetDeviceService {
       if (event.topic !== 'show.changes') return;
       const data = event.data as { entity?: string; ids?: string[] } | null;
       const outputs = data?.entity === 'settings' && data.ids?.includes('outputs');
-      if (!outputs && data?.entity !== 'artnetOverride' && data?.entity !== 'artnetMapped') return;
+      if (
+        !outputs &&
+        data?.entity !== 'artnetOverride' &&
+        data?.entity !== 'artnetMapped' &&
+        data?.entity !== 'artnetAlias'
+      )
+        return;
       this.#update();
       this.#changed();
     });
@@ -269,10 +277,17 @@ export class ArtnetDeviceService {
    * ones whether or not they have answered (an offline one is sent to at its last address).
    */
   #devices(): ArtNetDevice[] {
-    const devices = this.#registry.devices();
+    const aliases = this.#o.aliases.map();
+    const devices = this.#registry.devices().map((d) => withAlias(d, aliases));
     if (!this.#timer) return devices;
     const mapped = this.#mappedIds();
     return devices.filter((d) => d.lastSeen >= this.#since || mapped.has(d.id));
+  }
+
+  /** One device, under the name Beacon gives it. */
+  #device(id: string): ArtNetDevice | undefined {
+    const device = this.#registry.device(id);
+    return device ? withAlias(device, this.#o.aliases.map()) : undefined;
   }
 
   #mappedIds(): Set<string> {
@@ -306,7 +321,7 @@ export class ArtnetDeviceService {
   planOverride(input: ArtnetPortKey & { universe: number }): ArtnetOverride {
     const id = artnetOverrideId(input);
     const existing = this.#o.overrides.get(id);
-    const device = this.#registry.device(input.deviceId);
+    const device = this.#device(input.deviceId);
     const port = device?.ports.find(
       (p) => p.direction === 'output' && p.bindIndex === input.bindIndex && p.slot === input.slot,
     );
@@ -319,7 +334,7 @@ export class ArtnetDeviceService {
           : `No Art-Net device ${input.deviceId}`,
       );
     }
-    const name = device.shortName || device.longName || device.ip;
+    const name = device.alias || device.shortName || device.longName || device.ip;
     const local = new Set(this.#o.network.listInterfaces().map((i) => i.address));
     if (isExcluded(device, local)) {
       throw BeaconError.conflict(`Beacon does not send to ${name}: it is not a node`);
@@ -353,12 +368,12 @@ export class ArtnetDeviceService {
   /** The mapped node `artnet.mapNode` would store. Refuses what cannot work. */
   planMap(deviceId: string): ArtnetMappedNode {
     const existing = this.#o.mapped.get(deviceId);
-    const device = this.#registry.device(deviceId);
+    const device = this.#device(deviceId);
     if (!device) {
       if (existing) return existing;
       throw BeaconError.notFound(`No Art-Net device ${deviceId}`);
     }
-    const name = device.shortName || device.longName || device.ip;
+    const name = device.alias || device.shortName || device.longName || device.ip;
     const local = new Set(this.#o.network.listInterfaces().map((i) => i.address));
     if (isExcluded(device, local)) {
       throw BeaconError.conflict(`Beacon does not send to ${name}: it is not a node`);
@@ -401,7 +416,7 @@ export class ArtnetDeviceService {
   /** Keep what mapped nodes last reported, for the next start. */
   #refreshMapped(): void {
     for (const node of this.#o.mapped.list()) {
-      const device = this.#registry.device(node.id);
+      const device = this.#device(node.id);
       if (!device?.online) continue;
       const snapshot = snapshotOf(device);
       if (JSON.stringify(snapshot) === JSON.stringify(node.snapshot) && node.ip === device.ip) {
@@ -457,6 +472,7 @@ export class ArtnetDeviceService {
           mac: device.mac,
           shortName: device.shortName,
           longName: device.longName,
+          alias: device.alias ?? null,
           nodeReport: device.nodeReport,
           firmware: `${device.versionInfo >> 8}.${device.versionInfo & 0xff}`,
           oem: device.oem,
@@ -531,4 +547,10 @@ function restorable(node: ArtnetMappedNode): ArtNetDevice | null {
   const s = node.snapshot;
   if (!s || typeof s['id'] !== 'string' || !Array.isArray(s['ports'])) return null;
   return { ...(s as unknown as ArtNetDevice), online: false, lastSeen: 0, missedPolls: 0 };
+}
+
+/** The device with the name an Admin gave it in Beacon, if any. */
+function withAlias(device: ArtNetDevice, aliases: ReadonlyMap<string, string>): ArtNetDevice {
+  const alias = aliases.get(device.id);
+  return alias ? { ...device, alias } : device;
 }

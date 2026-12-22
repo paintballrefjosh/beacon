@@ -21,6 +21,8 @@ export interface ArtNetDevice {
   mac: string;
   shortName: string;
   longName: string;
+  /** A name given in Beacon (set by the server, not heard from the node). */
+  alias?: string;
   nodeReport: string;
   versionInfo: number;
   oem: number;

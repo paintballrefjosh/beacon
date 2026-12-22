@@ -191,6 +191,12 @@ test('sends only to mapped nodes, and overrides the universe of one port', async
     win.getByTestId('artnet-device-aa:bb:cc:00:00:07').getByRole('img', { name: 'Offline' }),
   ).toBeVisible({ timeout: 15_000 });
 
+  // Every card starts collapsed: just the name, address and state.
+  await expect(win.getByTestId('artnet-port-aa:bb:cc:00:00:05-1-output')).toHaveCount(0);
+  for (const name of ['Stage Box', 'FOH Box', 'Balcony']) {
+    await win.getByRole('button', { name: `Details of ${name}` }).click();
+  }
+
   // Found, but not mapped: nothing is sent to them, and nothing is broadcast.
   await expect(win.getByTestId('artnet-unmapped')).toContainText('Not mapped (3)');
   await expect(universe(page, 'aa:bb:cc:00:00:05', 1)).toContainText('Beacon sends nothing');
@@ -237,6 +243,10 @@ test('sends only to mapped nodes, and overrides the universe of one port', async
   await expect(
     win.getByTestId('artnet-device-aa:bb:cc:00:00:07').getByRole('img', { name: 'Offline' }),
   ).toBeVisible({ timeout: 15_000 });
+  // The window opens collapsed again.
+  for (const name of ['Stage Box', 'FOH Box', 'Balcony']) {
+    await win.getByRole('button', { name: `Details of ${name}` }).click();
+  }
 
   // Override the first FOH port: universe 17, which first needs an Art-Net output.
   const first = universe(page, 'aa:bb:cc:00:00:06', 1);
@@ -273,10 +283,6 @@ test('sends only to mapped nodes, and overrides the universe of one port', async
   await expect.poll(() => engineRoutes().remaps).toEqual([]);
 
   // Details of one device.
-  await win
-    .getByTestId('artnet-device-aa:bb:cc:00:00:06')
-    .getByRole('button', { name: 'Details of FOH Box' })
-    .click();
   await expect(page.getByRole('definition').filter({ hasText: 'ETC' })).toBeVisible();
 
   // A device that is gone for good is forgotten.
@@ -333,4 +339,41 @@ test('Setup > Outputs links to the window, and an operator is not offered it', a
   await expect(sarah.getByTestId('artnet-nodes-online')).toBeVisible();
   await expect(sarah.locator('button[data-testid="artnet-nodes-online"]')).toHaveCount(0);
   await operator?.close();
+});
+
+test('names a node in Beacon, and an alert in the status bar names it when it drops offline', async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await signIn(page, 'Admin', '1234', '/#/custom');
+  await pickMenuItem(page, 'Setup', 'Art-Net Devices');
+  const win = page.getByRole('dialog', { name: 'Art-Net devices' });
+  const card = win.getByTestId('artnet-device-aa:bb:cc:00:00:06');
+  await expect(card).toBeVisible({ timeout: 15_000 });
+  // Collapsed again after a reload: open it and give the node a name (its own cannot be set).
+  await card.getByRole('button', { name: 'Details of FOH Box' }).click();
+  await card.getByTestId('artnet-alias-input').fill('Front house');
+  await card.getByTestId('artnet-alias-save').click();
+  await expect(card.getByRole('heading', { name: 'Front house' })).toBeVisible();
+  await expect(card).toContainText('Name on the node');
+  await win.getByTestId('artnet-close').click();
+
+  nodes.foh.online = false;
+  const alert = page.getByTestId('artnet-offline-alert');
+  await expect(alert).toContainText('Front house went offline', { timeout: 15_000 });
+  await shots(page, 'offline-alert');
+  // It stays, also when the node answers again, until the X is clicked.
+  nodes.foh.online = true;
+  await page.waitForTimeout(1500);
+  await expect(alert).toBeVisible();
+  await page.getByTestId('artnet-offline-alert-close').click();
+  await expect(alert).toHaveCount(0);
+
+  // Clicking the alert opens the devices window.
+  nodes.foh.online = false;
+  await expect(alert).toBeVisible({ timeout: 15_000 });
+  await page.getByTestId('artnet-offline-alert-open').click();
+  await expect(alert).toHaveCount(0);
+  await expect(page.getByRole('dialog', { name: 'Art-Net devices' })).toBeVisible();
+  nodes.foh.online = true;
 });

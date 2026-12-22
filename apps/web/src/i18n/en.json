@@ -683,7 +683,11 @@
       "unmapped_other": "{{count}} nodes not mapped",
       "openDevices": "Click to open the Art-Net devices.",
       "openUnmapped": "Click to see the nodes that are not mapped.",
-      "detail": "{{online}} of {{total}} mapped Art-Net nodes are answering."
+      "detail": "{{online}} of {{total}} mapped Art-Net nodes are answering.",
+      "offlineAlert_one": "{{names}} went offline",
+      "offlineAlert_other": "{{names}} went offline",
+      "offlineAlertOpen": "Open the Art-Net devices window",
+      "offlineAlertDismiss": "Dismiss"
     }
   },
   "entities": {
@@ -710,7 +714,8 @@
     "roomObject": "room object",
     "scene": "3D scene",
     "artnetOverride": "Art-Net override",
-    "artnetMapped": "Art-Net node"
+    "artnetMapped": "Art-Net node",
+    "artnetAlias": "Art-Net node name"
   },
   "changes": {
     "verb": {
@@ -3196,7 +3201,8 @@
       "web": "Web configuration",
       "dhcp": "DHCP",
       "longName": "Long name",
-      "report": "Node report"
+      "report": "Node report",
+      "ownName": "Name on the node"
     },
     "port": {
       "number": "Port {{n}}",
@@ -3232,7 +3238,9 @@
       "cleared": "Override cleared on port {{port}}.",
       "mapped": "Mapped {{name}}.",
       "unmapped": "Unmapped {{name}}.",
-      "forgotten": "Forgot {{name}}."
+      "forgotten": "Forgot {{name}}.",
+      "named": "Named “{{name}}”.",
+      "unnamed": "Back to the node's own name, “{{name}}”."
     },
     "routingOff": "Automatic node routing is off in Output Settings. Beacon sends only unicast outputs and outputs set to broadcast, and port overrides are not applied.",
     "excluded": "Not sent to automatically",
@@ -3286,7 +3294,14 @@
     "forgetHint": "Remove it from the list. It will not be mapped if it turns up again.",
     "modalTitle": "Art-Net devices",
     "mapOf": "Map {{name}}",
-    "unmapOf": "Unmap {{name}}"
+    "unmapOf": "Unmap {{name}}",
+    "alias": {
+      "label": "Name in Beacon",
+      "save": "Save name",
+      "clear": "Use the node's name",
+      "clearHint": "Go back to the name the node reports (\"{{name}}\")",
+      "hint": "For nodes whose name cannot be set from their own software. Shown here, in the status bar alert and in the flags; the node itself is not changed."
+    }
   },
   "pendingConsoles": {
     "alert_one": "{{count}} console waiting to be set up",

@@ -29,6 +29,11 @@ Work through these in order. Items that don't touch the same code can run in par
       online" (red when x is not y) and a flag for nodes that are not mapped. **Upgrade note for the
       release:** no node gets Art-Net until it is mapped (nodes with a port override are mapped by
       the upgrade), and universes that relied on broadcast need "Also broadcast this universe".
+- [x] **Art-Net node names, collapsible cards and an offline alert**: a node whose name cannot
+      be set from its own software (a CR041R, say) can be named in Beacon; the name is shown in
+      the devices window, the flags and the alert. Cards are collapsed by default. A mapped node
+      that drops offline raises a red pop-up over the status bar naming it, until clicked or
+      dismissed.
 - [x] **Splash screen**: a start-up screen (mark, name, moving bar) shows from the first byte of
       the page, while Beacon checks who is signed in, and while the server is not answering yet
       (it keeps asking, and the app comes up by itself).

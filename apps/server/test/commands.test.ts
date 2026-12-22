@@ -163,6 +163,7 @@ const REGISTERED = [
   'artnet.clearOverride',
   'artnet.mapNode',
   'artnet.unmapNode',
+  'artnet.setAlias',
   'programmer.setEffect',
   'programmer.removeEffect',
   'programmer.clearEffects',

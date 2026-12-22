@@ -58,6 +58,18 @@ export const artnetMappedNodeSchema = z.object({
 });
 export type ArtnetMappedNode = z.infer<typeof artnetMappedNodeSchema>;
 
+/**
+ * A name an Admin gave a node in Beacon, for nodes whose own name cannot be set. Shown instead of
+ * the node's name in the Art-Net devices window, the flags and the offline alert. The node itself
+ * is never changed.
+ */
+export const artnetAliasSchema = z.object({
+  /** The node's id: its MAC address (IP address for a node that reports none). */
+  id: deviceIdSchema,
+  alias: z.string().trim().min(1).max(60),
+});
+export type ArtnetAlias = z.infer<typeof artnetAliasSchema>;
+
 export const ARTNET_FEED_KINDS = ['override', 'unicast', 'auto', 'broadcast'] as const;
 
 /** Where Beacon sends a universe that reaches a port. */
@@ -114,6 +126,8 @@ export const artnetDeviceViewSchema = z.object({
   mac: z.string(),
   shortName: z.string(),
   longName: z.string(),
+  /** The name an Admin gave the node in Beacon, if any. */
+  alias: z.string().nullable(),
   nodeReport: z.string(),
   /** Firmware revision as `major.minor`. */
   firmware: z.string(),

@@ -249,6 +249,7 @@ export function staleQueryKeys(event: ShowChangeEvent): (readonly string[])[] {
       return [queryKeys.proPresenterConnections];
     case 'artnetOverride':
     case 'artnetMapped':
+    case 'artnetAlias':
       // The device list itself arrives on the `artnet` topic.
       return [queryKeys.history];
     case 'propresenterTrigger':

@@ -12,6 +12,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  useArtnetAlias,
   useArtnetAssign,
   useArtnetDevices,
   useArtnetForget,
@@ -381,6 +382,12 @@ function Facts({ device }: { device: ArtnetDeviceView }) {
   const { t } = useTranslation();
   const initials = estaInitials(device.estaManufacturer);
   const rows: [string, string][] = [
+    ...(device.alias
+      ? ([[t('artnet.facts.ownName'), device.shortName || device.longName || device.ip]] as [
+          string,
+          string,
+        ][])
+      : []),
     [t('artnet.facts.mac'), device.mac],
     [t('artnet.facts.firmware'), device.firmware],
     [
@@ -429,6 +436,56 @@ function Facts({ device }: { device: ArtnetDeviceView }) {
   );
 }
 
+/** The name Beacon shows a node under: the node's own, or one given here. */
+function AliasForm(props: {
+  device: ArtnetDeviceView;
+  busy: boolean;
+  onSave: (alias: string | null) => void;
+}) {
+  const { device, busy, onSave } = props;
+  const { t } = useTranslation();
+  const [text, setText] = useState(device.alias ?? '');
+  // A name set from another computer (or undone) shows here too.
+  useEffect(() => setText(device.alias ?? ''), [device.alias]);
+  const own = device.shortName || device.longName || device.ip;
+  const trimmed = text.trim();
+  const changed = trimmed !== (device.alias ?? '');
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (changed) onSave(trimmed === '' ? null : trimmed);
+  };
+  return (
+    <form onSubmit={submit} className={styles.aliasForm} data-testid="artnet-alias-form">
+      <label className={styles.aliasLabel}>
+        <span>{t('artnet.alias.label')}</span>
+        <input
+          className={controls.input}
+          value={text}
+          maxLength={60}
+          placeholder={own}
+          data-testid="artnet-alias-input"
+          onChange={(event) => setText(event.target.value)}
+        />
+      </label>
+      <Button type="submit" disabled={busy || !changed} data-testid="artnet-alias-save">
+        {t('artnet.alias.save')}
+      </Button>
+      {device.alias ? (
+        <Button
+          variant="ghost"
+          disabled={busy}
+          title={t('artnet.alias.clearHint', { name: own })}
+          data-testid="artnet-alias-clear"
+          onClick={() => onSave(null)}
+        >
+          {t('artnet.alias.clear')}
+        </Button>
+      ) : null}
+      <p className={styles.note}>{t('artnet.alias.hint')}</p>
+    </form>
+  );
+}
+
 function DeviceCard(props: {
   device: ArtnetDeviceView;
   flags: readonly ArtnetFlag[];
@@ -442,9 +499,10 @@ function DeviceCard(props: {
   onClear: (port: ArtnetPortView) => void;
   onForget: (deviceId: string) => void;
   onMap: (device: ArtnetDeviceView, mapped: boolean) => void;
+  onAlias: (device: ArtnetDeviceView, alias: string | null) => void;
 }) {
   const { device, flags, seen, routing, canEdit, busy, open, onToggle } = props;
-  const { onOverride, onClear, onForget, onMap } = props;
+  const { onOverride, onClear, onForget, onMap, onAlias } = props;
   const { t } = useTranslation();
   const mine = flags.filter((flag) => flag.deviceId === device.id);
   return (
@@ -509,7 +567,10 @@ function DeviceCard(props: {
           {open ? t('artnet.hideDetails') : t('artnet.showDetails')}
         </Button>
       </header>
-      {device.ports.length > 0 ? (
+      {open && canEdit ? (
+        <AliasForm device={device} busy={busy} onSave={(alias) => onAlias(device, alias)} />
+      ) : null}
+      {open && device.ports.length > 0 ? (
         <ul className={styles.ports} aria-label={t('artnet.ports', { name: deviceLabel(device) })}>
           {device.ports.map((port) => (
             <PortRow
@@ -525,11 +586,11 @@ function DeviceCard(props: {
             />
           ))}
         </ul>
-      ) : (
+      ) : open ? (
         <p className={styles.note}>{t('artnet.noPorts')}</p>
-      )}
+      ) : null}
       {open ? <Facts device={device} /> : null}
-      {!device.online ? (
+      {open && !device.online ? (
         <div className={styles.fixes}>
           <Button
             variant="ghost"
@@ -608,6 +669,7 @@ export function ArtnetDevicesView(props: { focusUnmapped?: number }) {
   const override = useArtnetOverride();
   const forget = useArtnetForget();
   const mapping = useArtnetMapping();
+  const aliasing = useArtnetAlias();
   const now = useNow();
   const unmappedRef = useRef<HTMLElement | null>(null);
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
@@ -615,7 +677,7 @@ export function ArtnetDevicesView(props: { focusUnmapped?: number }) {
 
   const snapshot = devices.data;
   const canEdit = can('output.configure');
-  const busy = assign.isPending || override.isPending || mapping.isPending;
+  const busy = assign.isPending || override.isPending || mapping.isPending || aliasing.isPending;
   const fail = (error: unknown) => toast.push({ kind: 'error', message: errorMessage(t, error) });
   const succeed = (message: string) => toast.push({ kind: 'success', message });
 
@@ -691,6 +753,20 @@ export function ArtnetDevicesView(props: { focusUnmapped?: number }) {
             t(mapped ? 'artnet.toast.mapped' : 'artnet.toast.unmapped', {
               name: deviceLabel(device),
             }),
+          ),
+        onError: fail,
+      },
+    );
+
+  const setAlias = (device: ArtnetDeviceView, alias: string | null) =>
+    aliasing.mutate(
+      { deviceId: device.id, alias },
+      {
+        onSuccess: () =>
+          succeed(
+            alias
+              ? t('artnet.toast.named', { name: alias })
+              : t('artnet.toast.unnamed', { name: deviceLabel({ ...device, alias: null }) }),
           ),
         onError: fail,
       },
@@ -827,6 +903,7 @@ export function ArtnetDevicesView(props: { focusUnmapped?: number }) {
                 onClear={(port) => clear(portKeyOf(device, port), port.number)}
                 onForget={(id) => forget.mutate(id, { onError: fail })}
                 onMap={setMapped}
+                onAlias={setAlias}
               />
             );
             const unmapped = snapshot.devices.filter((d) => !d.mapped && !d.excluded);
