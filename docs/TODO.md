@@ -20,6 +20,10 @@ Work through these in order. Items that don't touch the same code can run in par
 
 ## Done, not released yet
 
+Nothing yet.
+
+## Released in 0.31
+
 - [x] **No Blind mode for people, one edit permission** (§2.1, §5.4): a person edits Live or a cue,
       running or not. The BLIND banner and **Go live** button, the phone remote's LIVE / BLIND badge,
       the "Blind edits" plan label and the control surface light are gone, and `programmer.setMode`
