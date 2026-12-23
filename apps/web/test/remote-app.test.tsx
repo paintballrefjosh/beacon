@@ -6,7 +6,14 @@ import { RemoteBoundary } from '../src/remote/remote-boundary.js';
 import { RemoteShell } from '../src/remote/remote-shell.js';
 import { PhoneRemoteDialog } from '../src/workspace/phone-remote-dialog.js';
 import { QrCode } from '../src/ui/qr-code.js';
-import { FakeProgram, makeCue, makeCuelist, makeGroup, renderProgram } from './program-helpers.js';
+import {
+  FakeProgram,
+  makeCue,
+  makeCuelist,
+  makeGroup,
+  makePreset,
+  renderProgram,
+} from './program-helpers.js';
 import { makeFixture, makeProfile } from './rig-fixtures.js';
 
 const par = makeProfile(['Dimmer', 'ColorAdd_R', 'ColorAdd_G', 'ColorAdd_B']);
@@ -314,6 +321,94 @@ describe('Remote: modes, permissions and connection', () => {
     expect(screen.getByRole('button', { name: 'Next fixture' })).toBeDisabled();
     act(() => view.socket.setState('open'));
     await waitFor(() => expect(screen.queryByTestId('remote-offline')).toBeNull());
+  });
+});
+
+describe('Remote: presets tab', () => {
+  const raw = (value: number) => ({ kind: 'raw' as const, value });
+
+  function withPresets() {
+    const rig = setup();
+    const red = makePreset('Color', 1, 'Red', {
+      [rig.f12.id]: { ColorAdd_R: raw(1), ColorAdd_G: raw(0), ColorAdd_B: raw(0) },
+    });
+    const drums = makePreset('Position', 1, 'Drums', {
+      [rig.f20.id]: { Pan: raw(0.5), Tilt: raw(0.2) },
+    });
+    rig.program.presets = [red, drums];
+    return { ...rig, red, drums };
+  }
+
+  it('picks a group, then a tap applies the preset to it', async () => {
+    const user = userEvent.setup();
+    const rig = withPresets();
+    renderProgram(<RemoteShell />, { program: rig.program });
+    await user.click(await screen.findByRole('tab', { name: 'Presets' }));
+    await user.click(await screen.findByRole('button', { name: 'Color' }));
+    // Nothing selected: nothing to apply to.
+    expect(await screen.findByRole('button', { name: 'Red' })).toBeDisabled();
+    expect(screen.getByText(/Pick a group above/)).toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: 'Front' }));
+    expect(screen.getByTestId('remote-preset-target')).toHaveTextContent('Front');
+    await user.click(screen.getByRole('button', { name: 'Red' }));
+    await waitFor(() => expect(rig.program.callsOf('programmer.applyPreset')).toHaveLength(1));
+    expect(rig.program.callsOf('selection.set')[0]?.input).toEqual({
+      groupIds: [rig.program.groups[0]?.id],
+    });
+    expect(rig.program.callsOf('programmer.applyPreset')[0]?.input).toEqual({
+      presetId: rig.red.id,
+      fixtureIds: [rig.f12.id, rig.f13.id],
+    });
+  });
+
+  it('shows only categories with presets, and dims one with nothing for the lights', async () => {
+    const user = userEvent.setup();
+    const rig = withPresets();
+    rig.program.programmer = { ...rig.program.programmer, selection: [rig.f12.id] };
+    renderProgram(<RemoteShell />, { program: rig.program });
+    await user.click(await screen.findByRole('tab', { name: 'Presets' }));
+    const categories = await screen.findByRole('group', { name: 'Preset categories' });
+    expect(within(categories).getAllByRole('button')).toHaveLength(2);
+    await user.click(within(categories).getByRole('button', { name: 'Position' }));
+    expect(screen.getByRole('button', { name: 'Drums' })).toBeDisabled();
+    await user.click(screen.getByRole('button', { name: 'All' }));
+    expect(screen.getByRole('button', { name: 'Drums' })).toBeEnabled();
+    // The category stays chosen while another tab is open.
+    await user.click(screen.getByRole('tab', { name: 'Focus' }));
+    await user.click(screen.getByRole('tab', { name: 'Presets' }));
+    expect(await screen.findByRole('button', { name: 'Drums' })).toBeInTheDocument();
+  });
+
+  it('marks the preset in use, and Clear empties Live', async () => {
+    const user = userEvent.setup();
+    const rig = withPresets();
+    rig.program.programmer = {
+      ...rig.program.programmer,
+      selection: [rig.f12.id],
+      values: { [rig.f12.id]: { Preset_Color: { kind: 'preset', presetId: rig.red.id } } },
+    };
+    renderProgram(<RemoteShell />, { program: rig.program });
+    await user.click(await screen.findByRole('tab', { name: 'Presets' }));
+    await user.click(await screen.findByRole('button', { name: 'Color' }));
+    expect(await screen.findByRole('button', { name: 'Red (in use)' })).toBeEnabled();
+    await user.click(screen.getByRole('button', { name: 'Clear' }));
+    await waitFor(() => expect(rig.program.callsOf('programmer.clear')).toHaveLength(1));
+  });
+
+  it('is off without edit access and while disconnected', async () => {
+    const user = userEvent.setup();
+    const rig = withPresets();
+    rig.program.programmer = { ...rig.program.programmer, selection: [rig.f12.id] };
+    const view = renderProgram(<RemoteShell />, { program: rig.program });
+    await user.click(await screen.findByRole('tab', { name: 'Presets' }));
+    await user.click(await screen.findByRole('button', { name: 'Color' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Red' })).toBeEnabled());
+    act(() => view.socket.setState('reconnecting'));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Red' })).toBeDisabled());
+    view.unmount();
+    renderProgram(<RemoteShell />, { program: rig.program, role: 'operator' });
+    await user.click(await screen.findByRole('tab', { name: 'Presets' }));
+    expect(await screen.findByTestId('remote-no-access')).toBeInTheDocument();
   });
 });
 

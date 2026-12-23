@@ -3685,7 +3685,16 @@
     "needsSetup": "Beacon has not been set up yet. Finish the setup on the main computer, then reload this page.",
     "tab": {
       "focus": "Focus",
+      "presets": "Presets",
       "playback": "Playback"
+    },
+    "presets": {
+      "lights": "Lights",
+      "applyTo": "Apply to",
+      "allLights": "All fixtures",
+      "pickFirst": "Pick a group above, or a fixture on the Focus tab, then tap a preset.",
+      "empty": "This show has no presets yet. Record them in the full app.",
+      "inUse": "{{name}} (in use)"
     },
     "offline": {
       "title": "Connection lost",
@@ -3698,7 +3707,7 @@
     },
     "noAccess": {
       "title": "Ask an admin for edit access",
-      "body": "Your account cannot edit fixture values, so the focus remote is off. An administrator can give you the Editor role. You can still use the Playback tab."
+      "body": "Your account cannot edit fixture values, so the Focus and Presets tabs are off. An administrator can give you the Editor role. You can still use the Playback tab."
     },
     "picker": {
       "title": "Fixture",

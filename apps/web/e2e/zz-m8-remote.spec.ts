@@ -172,6 +172,52 @@ test('the remote in landscape, a tablet and the light theme', async ({ page }) =
   await page.getByRole('button', { name: 'Release', exact: true }).click();
 });
 
+test('presets from a phone: pick lights, tap a preset, clear', async ({ page }) => {
+  test.setTimeout(120_000);
+  const { client } = await seedService();
+  await client.rawCommand('programmer.clear', {});
+  await client.rawCommand('selection.clear', {});
+  const fixtures = await client.request('GET', '/fixtures', {
+    schema: z.array(z.object({ id: z.string(), number: z.number() })),
+  });
+  for (const [name, level] of [
+    ['Full', 1],
+    ['House half', 0.5],
+    ['A long preset name for the walk-in look', 0.2],
+  ] as const) {
+    await client.rawCommand('preset.record', {
+      name,
+      category: 'Intensity',
+      scope: 'show',
+      values: {
+        byFixture: Object.fromEntries(
+          fixtures.map((f) => [f.id, { Dimmer: { kind: 'raw', value: level } }]),
+        ),
+      },
+    });
+  }
+  await client.rawCommand('programmer.clear', {});
+  await client.rawCommand('selection.clear', {});
+
+  await signInRemote(page);
+  await page.getByRole('tab', { name: 'Presets' }).click();
+  const full = page.getByRole('button', { name: 'Full', exact: true });
+  await expect(full).toBeDisabled();
+  await shot(page, 'phone-presets-none');
+  await page.getByRole('button', { name: 'All', exact: true }).click();
+  await full.click();
+  await expect.poll(async () => (await dmx(client)).slice(0, 4)).toEqual([255, 255, 255, 255]);
+  await expect(page.getByRole('button', { name: 'Full (in use)' })).toBeVisible();
+  const overflow = await page.evaluate(
+    () => document.documentElement.scrollWidth - window.innerWidth,
+  );
+  expect(overflow).toBeLessThanOrEqual(0);
+  await shot(page, 'phone-presets-dark');
+  await page.getByRole('button', { name: 'Clear', exact: true }).click();
+  await expect.poll(async () => (await dmx(client))[0]).toBe(0);
+  await expect(full).toBeVisible();
+});
+
 test('an Operator on the remote gets the "ask an admin" message on Focus', async ({ page }) => {
   await seedService();
   await page.goto('/remote');

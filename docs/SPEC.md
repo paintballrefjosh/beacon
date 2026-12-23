@@ -1611,7 +1611,12 @@ Binding {
 - Planning Center Services (import an order of service → cuelist scaffold with cue names/notes).
 - ProPresenter (network API triggers on slide/presentation changes).
 - MTC timecode cues; Ableton Link tempo.
-- Phone/tablet remote (focus remote: select fixture, identify/highlight, simple attribute control).
+- Phone/tablet remote (`/remote`), three tabs: **Focus** (select a fixture, identify/highlight, simple
+  attribute control), **Presets** and **Playback** (GO, Back, Pause, release).
+  - **Presets**: a big button per preset, by category. Pick the lights (a group, **All**, or what is
+    selected on the Focus tab), then tap: the preset is applied to them in the user's Live, by
+    reference, as in the Presets panel. A preset with nothing for those lights is dimmed, one they use
+    is marked, **Clear** empties Live. Needs `program.edit`; recording is only in the full app.
 
 ---
 

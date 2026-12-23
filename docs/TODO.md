@@ -20,7 +20,9 @@ Work through these in order. Items that don't touch the same code can run in par
 
 ## Done, not released yet
 
-Nothing yet.
+- [x] **Presets on the phone remote** (§12.2): a **Presets** tab with a big button per preset. Pick a
+      group, **All** or a fixture, then tap a preset to put it on those lights in Live. **Clear**
+      takes it off again.
 
 ## Released in 0.31
 
@@ -472,11 +474,6 @@ Small fixes:
       do not scale recorded values; right-click Update, Delete, Duplicate, Rename; admin-defined
       categories
 - [x] Cues: right-click "Edit…" opens every property of the cue
-
-## Setup and confidence
-
-- [ ] **Presets on the phone remote**: a few big preset buttons. The remote (`/remote`) already has
-      GO, Back and Pause, and a Focus tab for fixtures.
 
 ## Guardrails and compliance (design approved: docs/design/limits.md)
 

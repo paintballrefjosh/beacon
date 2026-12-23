@@ -10,6 +10,7 @@ import { PaletteIcon, UserIcon } from '../ui/icons.js';
 import menu from '../workspace/menu.module.css';
 import { FocusTab } from './focus-tab.js';
 import { PlaybackTab } from './playback-tab.js';
+import { PresetsTab } from './presets-tab.js';
 import { RemoteBoundary } from './remote-boundary.js';
 import { syncThemeColor } from './remote-meta.js';
 import { remoteAccess } from './remote-model.js';
@@ -18,7 +19,8 @@ import styles from './remote.module.css';
 
 const NO_DOCUMENTS = (): Document[] => [];
 
-type Tab = 'focus' | 'playback';
+const TABS = ['focus', 'presets', 'playback'] as const;
+type Tab = (typeof TABS)[number];
 
 /** The "ask an admin" screen for someone without programmer permissions. */
 export function NoProgrammerAccess() {
@@ -100,6 +102,7 @@ export function RemoteShell() {
   const access = remoteAccess(can);
   const canPlay = can('playback.run');
   const [tab, setTab] = useState<Tab>(access === 'none' && canPlay ? 'playback' : 'focus');
+  const [presetCategory, setPresetCategory] = useState<string | null>(null);
   const wakeLock = useWakeLock(true);
   const connected = connection === 'open';
 
@@ -114,36 +117,34 @@ export function RemoteShell() {
       <ConnectionBanner />
       <main className={styles.main}>
         <RemoteBoundary key={tab} message={t('remote.crashed')} retry={t('common.retry')}>
-          {tab === 'focus' ? (
-            access === 'none' ? (
-              <NoProgrammerAccess />
-            ) : (
-              <FocusTab connected={connected} />
-            )
-          ) : (
+          {tab === 'playback' ? (
             <PlaybackTab connected={connected} />
+          ) : access === 'none' ? (
+            <NoProgrammerAccess />
+          ) : tab === 'presets' ? (
+            <PresetsTab
+              connected={connected}
+              category={presetCategory}
+              onCategory={setPresetCategory}
+            />
+          ) : (
+            <FocusTab connected={connected} />
           )}
         </RemoteBoundary>
       </main>
       <nav className={styles.tabs} role="tablist" aria-label={t('remote.tabs')}>
-        <button
-          type="button"
-          role="tab"
-          className={styles.tab}
-          aria-selected={tab === 'focus'}
-          onClick={() => setTab('focus')}
-        >
-          {t('remote.tab.focus')}
-        </button>
-        <button
-          type="button"
-          role="tab"
-          className={styles.tab}
-          aria-selected={tab === 'playback'}
-          onClick={() => setTab('playback')}
-        >
-          {t('remote.tab.playback')}
-        </button>
+        {TABS.map((name) => (
+          <button
+            key={name}
+            type="button"
+            role="tab"
+            className={styles.tab}
+            aria-selected={tab === name}
+            onClick={() => setTab(name)}
+          >
+            {t(`remote.tab.${name}`)}
+          </button>
+        ))}
       </nav>
     </div>
   );

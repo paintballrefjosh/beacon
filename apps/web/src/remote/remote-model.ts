@@ -1,5 +1,6 @@
 import { resolveGroupFixtures } from '@beacon/core';
-import type { Fixture, Group, Permission } from '@beacon/core';
+import type { Fixture, Group, Permission, Preset, PresetCategory } from '@beacon/core';
+import { UNCATEGORIZED, groupPresets } from '../lib/preset-categories.js';
 import type { ProgrammerLayout, WheelControl } from '../lib/programmer-model.js';
 
 // Pure logic of the phone/tablet remote (SPEC §12.2, M8): what a user may do, how the fixture
@@ -93,6 +94,37 @@ export function selectionLabel(
       return members.length === known.length && members.every((id) => known.includes(id));
     }) ?? null;
   return { kind: 'many', count: known.length, group };
+}
+
+/** Whether two lists hold the same fixtures, in any order (two empty lists do not count). */
+export function sameFixtures(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length === 0 || a.length !== b.length) return false;
+  const set = new Set(a);
+  return b.every((id) => set.has(id));
+}
+
+export interface PresetTab {
+  id: string;
+  name: string;
+  presets: Preset[];
+}
+
+/**
+ * The preset categories the remote offers: the ones with presets, in the show's order, then one for
+ * presets whose category is gone.
+ */
+export function presetTabs(
+  presets: readonly Preset[],
+  categories: readonly PresetCategory[],
+  uncategorized: string,
+): PresetTab[] {
+  const byCategory = groupPresets(presets);
+  const known = new Set<string>(categories.map((c) => c.id));
+  const orphans = presets.filter((p) => !known.has(p.category)).sort((a, b) => a.number - b.number);
+  return [
+    ...categories.map((c) => ({ id: c.id, name: c.name, presets: byCategory.get(c.id) ?? [] })),
+    { id: UNCATEGORIZED, name: uncategorized, presets: orphans },
+  ].filter((tab) => tab.presets.length > 0);
 }
 
 /** The controls a selection offers on the remote. */
