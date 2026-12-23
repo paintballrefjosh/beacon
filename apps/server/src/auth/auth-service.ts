@@ -1,4 +1,9 @@
-import { BeaconError, effectivePermissions, hasPermission } from '@beacon/core';
+import {
+  BeaconError,
+  effectivePermissions,
+  hasPermission,
+  tokenRolePermissions,
+} from '@beacon/core';
 import type {
   Actor,
   ApiToken,
@@ -101,6 +106,11 @@ export class AuthService {
   /** A role's effective permissions: defaults plus the admin's overrides. */
   permissionsForRole(role: Role): Permission[] {
     return effectivePermissions(role, this.roleOverrides());
+  }
+
+  /** What an API token with this role may do (`programmer.live` is its own switch there). */
+  #tokenRolePermissions(role: Role): Permission[] {
+    return tokenRolePermissions(role, this.roleOverrides());
   }
 
   // ---- accounts ----------------------------------------------------------------------------
@@ -332,7 +342,7 @@ export class AuthService {
     if (input.permissions?.length === 0) {
       throw BeaconError.validation('A custom permissions list must not be empty');
     }
-    const granted = input.permissions ?? this.permissionsForRole(input.role as Role);
+    const granted = input.permissions ?? this.#tokenRolePermissions(input.role as Role);
     const missing = granted.filter((p) => !hasPermission(creator, p));
     if (missing.length > 0) {
       throw BeaconError.forbidden(
@@ -402,7 +412,8 @@ export class AuthService {
       id: record.id,
       displayName: record.name,
       role: record.role,
-      permissions: record.permissions ?? (record.role ? this.permissionsForRole(record.role) : []),
+      permissions:
+        record.permissions ?? (record.role ? this.#tokenRolePermissions(record.role) : []),
       via: 'api',
     };
   }

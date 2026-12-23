@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import { browserFrameClock } from '../lib/frame-clock.js';
 import { animatedEffects, FxPreviewAnimator } from '../lib/plan/fx-preview.js';
 import { FixtureLookStore } from '../lib/plan/look-store.js';
-import { isBlind } from '../lib/programmer-model.js';
 import { useCueFocus } from '../state/cue-focus.js';
 import { planPreviewRequest, usePlanPreviewOverride } from '../state/plan-preview-request.js';
 import { useEditTarget } from './edit-target.js';
@@ -12,7 +11,6 @@ import { usePlaybackLive } from './playback.js';
 import { usePlanPreview } from './plan-preview.js';
 import type { PreviewSource } from './plan-preview.js';
 import { useCuelist } from './program.js';
-import { useProgrammer } from './programmer.js';
 import { useTempoClock } from './tempo.js';
 
 /**
@@ -22,8 +20,6 @@ import { useTempoClock } from './tempo.js';
  * - `stage`: the Live tab is the edit target: the real output (`state:fixtures`).
  * - `cue`: a cue is the edit target: that cue's look as it would play, tracking included,
  *   not merged with what is live.
- * - `blind`: Live is the edit target and the programmer is blind: the output with the blind
- *   staged values on top.
  * - `requested`: "Preview this change" (AI Review, Cue Editor) shows a cue until the edit
  *   target changes or the user asks for the stage.
  *
@@ -31,13 +27,13 @@ import { useTempoClock } from './tempo.js';
  * output instead of the cue's finished look, so the fade is seen as it happens; at the end of the
  * fade it goes back to the cue's own look.
  */
-export type PlanViewKind = 'stage' | 'cue' | 'blind' | 'requested';
+export type PlanViewKind = 'stage' | 'cue' | 'requested';
 
 export interface PlanView {
   kind: PlanViewKind;
-  /** The tone of the label pill: green for the output, blue for a cue, amber for blind edits. */
+  /** The tone of the label pill: green for the output, blue for a cue, amber for an error. */
   tone: 'ok' | 'info' | 'warn';
-  /** "On stage", "Cue 3 · Worship Set — not on stage", "Blind edits — not on stage". */
+  /** "On stage", "Cue 3 · Worship Set — not on stage". */
   label: string;
   /** What is drawn is not (only) the output. */
   previewing: boolean;
@@ -57,7 +53,6 @@ export interface PlanView {
 export function usePlanLooks() {
   const { t } = useTranslation();
   const target = useEditTarget();
-  const programmer = useProgrammer();
   const focus = useCueFocus();
   const override = usePlanPreviewOverride();
   const playback = usePlaybackLive();
@@ -77,8 +72,6 @@ export function usePlanLooks() {
       kind = 'cue';
       cue = { cuelistId: focus.cuelistId, cueId: focus.cueId };
     }
-  } else if (isBlind(programmer?.mode)) {
-    kind = 'blind';
   }
   const previewing = kind !== 'stage';
   const cuelistId = cue?.cuelistId ?? null;
@@ -88,14 +81,13 @@ export function usePlanLooks() {
   /** The cue shown is fading in on stage: draw the output so the fade is seen. */
   const fadingOnStage = kind === 'cue' && onStage && (live?.progress ?? 1) < 1;
   const showPreview = previewing && !fadingOnStage;
-  const source = useMemo<PreviewSource | null>(() => {
-    if (kind === 'blind') return { kind: 'programmer' };
-    return cuelistId && cueId ? { kind: 'cue', cuelistId, cueId } : null;
-  }, [kind, cuelistId, cueId]);
-  const mergeLive = kind === 'blind';
+  const source = useMemo<PreviewSource | null>(
+    () => (cuelistId && cueId ? { cuelistId, cueId } : null),
+    [cuelistId, cueId],
+  );
 
   const looks = useMemo(() => new FixtureLookStore(), []);
-  const preview = usePlanPreview({ enabled: previewing, source, mergeLive });
+  const preview = usePlanPreview({ enabled: previewing, source });
   const previewData = preview.data;
   // At the end of a fade the cue's look replaces every look at once: no need to clear first.
   useFixtureStateStream(looks, !showPreview, { clearOnStop: !previewData });
@@ -141,9 +133,6 @@ export function usePlanLooks() {
     tone = 'ok';
   } else if (error) {
     label = t('plan.view.error');
-    tone = 'warn';
-  } else if (kind === 'blind') {
-    label = t('plan.view.blind');
     tone = 'warn';
   } else if (!cue || !shownCue) {
     label = t('plan.view.loading');

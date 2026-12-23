@@ -159,7 +159,6 @@ const cuelistNumberSchema = z.number().int().min(1).max(999_999);
  * - `master.grand`: the Grand Master level (0..1).
  * - `master.blackout`: blackout is on (on/off).
  * - `tempo.beat`: pulses on the beat (on during the first quarter of each beat).
- * - `programmer.blind`: the programmer is in blind mode (on/off).
  */
 export const feedbackSourceSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('cuelist.active'), cuelistNumber: cuelistNumberSchema }),
@@ -168,7 +167,6 @@ export const feedbackSourceSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('master.grand') }),
   z.object({ kind: z.literal('master.blackout') }),
   z.object({ kind: z.literal('tempo.beat') }),
-  z.object({ kind: z.literal('programmer.blind') }),
 ]);
 export type FeedbackSource = z.infer<typeof feedbackSourceSchema>;
 export type FeedbackSourceKind = FeedbackSource['kind'];

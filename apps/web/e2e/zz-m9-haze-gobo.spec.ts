@@ -328,7 +328,6 @@ test('M9-B1: live zoom, gobo and prism, haze from the venue and the viewer toggl
   const [withGobo, plain] = spots as [string, string];
 
   const list = (await client.rawCommand('cuelist.create', { name: 'Looks' })) as { id: string };
-  await client.rawCommand('programmer.setMode', { mode: 'blind' });
   const record = async (
     number: string,
     steps: [string[], string, number][],

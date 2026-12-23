@@ -7,7 +7,6 @@ import type {
   Fixture,
   FixtureProfile,
   FixtureValues,
-  ProgrammerMode,
 } from '@beacon/core';
 
 // What the programmer panel can offer for a selection, worked out from the profiles of the
@@ -275,9 +274,6 @@ export function remainingProgrammerCalls(
   }
   return [...groups.values()];
 }
-
-/** Do the two programmer modes allow editing live? (Highlight only has an effect live.) */
-export const isBlind = (mode: ProgrammerMode | undefined): boolean => mode === 'blind';
 
 /**
  * The color attributes (cells folded) held for the fixtures: every channel of the Color

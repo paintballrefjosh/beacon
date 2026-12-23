@@ -7,6 +7,17 @@ interface DocRow {
 }
 
 /**
+ * Bindings stored before 0.31 may light an LED from `programmer.blind`, which no longer exists.
+ * Drop only the light, so the button keeps working.
+ */
+function withoutRetiredFeedback(data: unknown): unknown {
+  const binding = data as { feedback?: { source?: { kind?: unknown } } } | null;
+  if (binding?.feedback?.source?.kind !== 'programmer.blind') return data;
+  const { feedback: _retired, ...rest } = binding;
+  return rest;
+}
+
+/**
  * Read side of the control surface tables (`surfaces`, `bindings`; SPEC §12.1). Writes go
  * through an `EntityWriter` (scope `system`) so they are undoable and produce change events.
  * Rows that no longer parse (a schema change, a hand-edited file) are skipped, not fatal:
@@ -24,7 +35,7 @@ export class SurfaceStore {
 
   #parse<T>(table: string, schema: { parse(data: unknown): T }, row: DocRow): T | undefined {
     try {
-      return schema.parse(JSON.parse(row.data));
+      return schema.parse(withoutRetiredFeedback(JSON.parse(row.data)));
     } catch (error) {
       this.#onInvalid(table, error);
       return undefined;

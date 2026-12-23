@@ -77,7 +77,7 @@ function previewOf(cueId: string, number: string, a: number, b: number, merged =
 
 type Call = { method: string; path: string; query?: Record<string, unknown> };
 
-function setup(setupOptions: { blind?: boolean; activeCueId?: string | null } = {}) {
+function setup(setupOptions: { activeCueId?: string | null } = {}) {
   const calls: Call[] = [];
   const command = vi.fn(() => Promise.resolve({}));
   const socket = new FakeSocket();
@@ -99,16 +99,13 @@ function setup(setupOptions: { blind?: boolean; activeCueId?: string | null } = 
             : previewOf(cueId, '6', 0, 0.5, merged),
         );
       }
-      if (path === '/preview/programmer') {
-        return Promise.resolve({ ...previewOf('', '', 0.75, 0), cuelistId: null, cueId: null });
-      }
       if (path === '/programmer') {
         return Promise.resolve({
           selection: [],
           stepping: null,
           values: {},
           effects: [],
-          mode: setupOptions.blind ? 'blind' : 'live',
+          mode: 'live',
           target: null,
           highlight: false,
           programEffects: [],
@@ -378,35 +375,6 @@ describe('Plan2d follows the edit target', () => {
     await waitFor(() => expect(stateCalls()).toHaveLength(2));
   });
 
-  it('shows blind edits over the output and refreshes when the programmer changes', async () => {
-    const { stateCalls, socket, command } = setup({ blind: true });
-    await screen.findByLabelText('2D plan of the stage');
-    await waitFor(() =>
-      expect(screen.getByTestId('plan-view-label')).toHaveAttribute('data-state', 'blind'),
-    );
-    expect(screen.getByTestId('plan-view-label')).toHaveTextContent('Blind edits — not on stage');
-    await waitFor(() => expect(stateCalls()).toHaveLength(1));
-    expect(stateCalls()[0]?.path).toBe('/preview/programmer');
-    // Blind edits lie on top of what is live.
-    expect(stateCalls()[0]?.query).toEqual({ merged: 'live' });
-    await waitFor(() => expect(row(front.id)).toHaveAttribute('data-intensity', '0.75'));
-
-    act(() =>
-      socket.emit('programmer', {
-        selection: [],
-        stepping: null,
-        values: {},
-        effects: [],
-        mode: 'blind',
-        target: null,
-        highlight: false,
-        programEffects: [],
-      }),
-    );
-    await waitFor(() => expect(stateCalls().length).toBeGreaterThan(1));
-    expect(command).not.toHaveBeenCalled();
-  });
-
   it('keeps selection working while a cue is shown and returns to the live stream', async () => {
     const { socket } = setup();
     const canvas = await screen.findByLabelText('2D plan of the stage');
@@ -434,7 +402,7 @@ describe('changeAffectsPreview', () => {
       actor: { kind: 'user', id: 'u', displayName: 'U' },
       ...extra,
     }) as never;
-  const cue = { kind: 'cue', cuelistId: 'L', cueId: 'C' } as const;
+  const cue = { cuelistId: 'L', cueId: 'C' } as const;
 
   it('follows the cuelist of the previewed cue', () => {
     expect(changeAffectsPreview(event('cue', { parentId: 'L' }), cue)).toBe(true);
@@ -451,13 +419,9 @@ describe('changeAffectsPreview', () => {
     for (const entity of ['plan', 'user', 'layout', 'token']) {
       expect(changeAffectsPreview(event(entity), cue)).toBe(false);
     }
-    expect(changeAffectsPreview(event('cue', { parentId: 'M' }), { kind: 'programmer' })).toBe(
-      true,
-    );
   });
 
-  it('keys previews by source and merge mode', () => {
-    expect(previewKey(cue, false)).not.toEqual(previewKey(cue, true));
-    expect(previewKey({ kind: 'programmer' }, false)).not.toEqual(previewKey(cue, false));
+  it('keys previews by cue', () => {
+    expect(previewKey(cue)).not.toEqual(previewKey({ ...cue, cueId: 'D' }));
   });
 });

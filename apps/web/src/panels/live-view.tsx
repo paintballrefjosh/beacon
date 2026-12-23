@@ -68,7 +68,6 @@ export function LiveView() {
     () => new Map((presets.data ?? []).map((preset) => [preset.id as string, preset])),
     [presets.data],
   );
-  const blind = buffer?.mode === 'blind';
 
   const clear = () => {
     void live(programmerClear, fade > 0 ? { fadeSec: fade } : {});
@@ -136,11 +135,6 @@ export function LiveView() {
           {t('live.copy')}
         </Button>
       </div>
-      {blind ? (
-        <div className={styles.blind} role="status">
-          {t('live.blind')}
-        </div>
-      ) : null}
       <CueContents
         look={look}
         effects={buffer?.effects ?? []}

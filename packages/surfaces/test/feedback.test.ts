@@ -77,7 +77,6 @@ describe('feedbackSourceValue', () => {
       cuelists: [{ number: 3, active: true, running: false, master: 0.25 }],
       grandMaster: 0.75,
       blackout: true,
-      blind: true,
       beatPhase: 0.1,
     });
     expect(feedbackSourceValue({ kind: 'cuelist.active', cuelistNumber: 3 }, s)).toEqual({
@@ -97,10 +96,6 @@ describe('feedbackSourceValue', () => {
       level: 0.75,
     });
     expect(feedbackSourceValue({ kind: 'master.blackout' }, s)).toEqual({ kind: 'bool', on: true });
-    expect(feedbackSourceValue({ kind: 'programmer.blind' }, s)).toEqual({
-      kind: 'bool',
-      on: true,
-    });
     expect(feedbackSourceValue({ kind: 'tempo.beat' }, s)).toEqual({ kind: 'bool', on: true });
     expect(feedbackSourceValue({ kind: 'tempo.beat' }, { ...s, beatPhase: 0.5 })).toEqual({
       kind: 'bool',
@@ -321,10 +316,12 @@ describe('diffing', () => {
 
   it('later bindings win a shared LED', () => {
     const a = binding({ feedback: { kind: 'midi-note', source: { kind: 'master.blackout' } } });
-    const b = binding({ feedback: { kind: 'midi-note', source: { kind: 'programmer.blind' } } });
+    const b = binding({
+      feedback: { kind: 'midi-note', source: { kind: 'cuelist.active', cuelistNumber: 9 } },
+    });
     const engine = new FeedbackEngine();
     engine.setBindings([a, b]);
-    const out = engine.update(state({ blackout: true, blind: false }));
+    const out = engine.update(state({ blackout: true }));
     expect(out).toHaveLength(1);
     expect(hex(out)).toEqual(['90 0a 00']);
   });

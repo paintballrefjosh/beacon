@@ -2,7 +2,6 @@ import * as Menu from '@radix-ui/react-dropdown-menu';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { LiveSync } from '../api/live-sync.js';
-import { useProgrammer } from '../api/programmer.js';
 import { useAuth, useCan, useConnectionState, useMe } from '../api/session.js';
 import { THEMES } from '../workspace/theme.js';
 import { useTheme } from '../workspace/theme.js';
@@ -29,24 +28,6 @@ export function NoProgrammerAccess() {
       <h2>{t('remote.noAccess.title')}</h2>
       <p>{t('remote.noAccess.body')}</p>
     </div>
-  );
-}
-
-function ModeBadge() {
-  const { t } = useTranslation();
-  const buffer = useProgrammer();
-  const blind = buffer?.mode === 'blind';
-  return (
-    <span
-      className={styles.badge}
-      data-tone={blind ? 'warn' : 'live'}
-      role="status"
-      data-testid="remote-mode"
-      title={blind ? t('remote.badge.blindHint') : t('remote.badge.liveHint')}
-    >
-      <span className={styles.badgeDot} aria-hidden="true" />
-      {blind ? t('remote.badge.blind') : t('remote.badge.live')}
-    </span>
   );
 }
 
@@ -127,7 +108,6 @@ export function RemoteShell() {
       <LiveSync />
       <header className={styles.header}>
         <span className={styles.brand}>{t('remote.title')}</span>
-        {access !== 'none' ? <ModeBadge /> : null}
         <span className={styles.spacer} />
         <UserMenu wakeLock={wakeLock} />
       </header>

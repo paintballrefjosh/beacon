@@ -6,12 +6,14 @@ import { z } from 'zod';
  * `show.open` is the one addition to the spec table: the table gives the Editor role (`programmer`)
  * "show.manage (open only)", which we model as a separate key. `show.manage` implies
  * `show.open` (see {@link hasPermission}).
+ *
+ * `programmer.live` is a switch for API tokens only. A person who may edit (`program.edit`) may
+ * edit Live and every cue; one who may not, may edit neither (see {@link effectivePermissions}).
  */
 export const PERMISSIONS = [
   'show.view',
   'playback.run',
   'programmer.live',
-  'programmer.blind',
   'program.edit',
   'layout.edit',
   'layout.publish',
@@ -34,9 +36,8 @@ export const permissionSchema = z.enum(PERMISSIONS);
 export const PERMISSION_DESCRIPTIONS: Readonly<Record<Permission, string>> = {
   'show.view': 'View show data, cues and preview',
   'playback.run': 'GO/Back/Jump, release, masters, blackout, tempo tap',
-  'programmer.live': 'Use the programmer on live output',
-  'programmer.blind': 'Use the programmer in blind',
-  'program.edit': 'Record/edit cues, cuelists, presets, groups, effects',
+  'programmer.live': 'Edit values on the live output (API tokens; people get it with program.edit)',
+  'program.edit': 'Edit Live and record/edit cues, cuelists, presets, groups, effects',
   'layout.edit': 'Edit their own UI layouts',
   'layout.publish': 'Publish default layouts for a role',
   'patch.edit': 'Patch, fixture positions, venue edits',
@@ -68,7 +69,6 @@ const OPERATOR: readonly Permission[] = [
 const PROGRAMMER: readonly Permission[] = [
   ...OPERATOR,
   'programmer.live',
-  'programmer.blind',
   'program.edit',
   'library.edit',
   'surfaces.configure',
@@ -95,8 +95,31 @@ export type RolePermissionOverrides = z.infer<typeof rolePermissionOverridesSche
 /** Permissions that the admin role can never lose, to prevent locking everyone out. */
 export const ADMIN_LOCKOUT_PROTECTED: readonly Permission[] = ['users.manage', 'system.settings'];
 
-/** The effective permissions of a role after applying admin overrides. */
+/** The permissions an admin switches per role: all but the ones that only tokens have. */
+export type RolePermission = Exclude<Permission, 'programmer.live'>;
+export const ROLE_PERMISSIONS: readonly RolePermission[] = PERMISSIONS.filter(
+  (p): p is RolePermission => p !== 'programmer.live',
+);
+
+/**
+ * The effective permissions of a person with this role after applying admin overrides. Editing
+ * is one permission for people: `programmer.live` always goes with `program.edit`.
+ */
 export function effectivePermissions(
+  role: Role,
+  overrides?: RolePermissionOverrides,
+): Permission[] {
+  const granted = new Set(tokenRolePermissions(role, overrides));
+  if (granted.has('program.edit')) granted.add('programmer.live');
+  else granted.delete('programmer.live');
+  return PERMISSIONS.filter((p) => granted.has(p));
+}
+
+/**
+ * The effective permissions of an API token with this role. Unlike for a person,
+ * `programmer.live` is its own switch: a token that may edit cues does not get the lights with it.
+ */
+export function tokenRolePermissions(
   role: Role,
   overrides?: RolePermissionOverrides,
 ): Permission[] {

@@ -8,11 +8,11 @@ import { useProgrammer } from './programmer.js';
 
 /**
  * The fixtures Live is holding values on, from the programmer buffer the client already has
- * (nothing is polled). A blind buffer is staged, not on the output, so it holds nothing.
+ * (nothing is polled).
  */
 export function useLiveHeldIds(): ReadonlySet<string> {
   const buffer = useProgrammer();
-  const values = buffer?.mode === 'blind' ? undefined : buffer?.values;
+  const values = buffer?.values;
   return useMemo(() => liveHeldIds(values), [values]);
 }
 

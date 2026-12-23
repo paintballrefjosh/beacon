@@ -29,8 +29,7 @@ export function LiveHoldsCard({ selection, cueNumber, canEdit }: LiveHoldsCardPr
   const buffer = useProgrammer();
   const release = useLiveRelease();
   const [busy, setBusy] = useState(false);
-  // A blind buffer is staged, not on the output: it overrides nothing.
-  const holds = liveHolds(buffer?.mode === 'blind' ? undefined : buffer?.values, selection);
+  const holds = liveHolds(buffer?.values, selection);
   if (holds.fixtureIds.length === 0) return null;
 
   const held = holds.fixtureIds.length;

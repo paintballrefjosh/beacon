@@ -6,18 +6,14 @@ import type { ProgrammerLayout, WheelControl } from '../lib/programmer-model.js'
 // picker finds and steps through fixtures, and which controls a selection offers.
 
 export type RemoteAccess =
-  /** No programmer permissions: the remote shows "ask an admin". */
+  /** No `program.edit`: the remote shows "ask an admin". */
   | 'none'
-  /** `program.edit` and `programmer.blind` only: edits are staged, never on the output. */
-  | 'blind-only'
-  /** `program.edit` and `programmer.live`: the remote focuses lights on the output. */
+  /** `program.edit`: the remote focuses lights on the output. */
   | 'live';
 
 /** What the focus remote may do for someone holding these permissions. */
 export function remoteAccess(can: (permission: Permission) => boolean): RemoteAccess {
-  if (!can('program.edit')) return 'none';
-  if (can('programmer.live')) return 'live';
-  return can('programmer.blind') ? 'blind-only' : 'none';
+  return can('program.edit') ? 'live' : 'none';
 }
 
 /** Longest fixture number the keypad accepts. */

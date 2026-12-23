@@ -257,7 +257,7 @@ test('programs two cues from the programmer, plays them back on the faders and c
   // The paste selected the new cue; back on the Live tab the edits go to Live again.
   await cuelistTab(page, 'Live').click();
 
-  // ---- movers: position pad, capability buttons, blind mode ---------------------------------
+  // ---- movers: position pad, capability buttons ---------------------------------
   await page.getByRole('tab', { name: 'Groups' }).click();
   await page.getByRole('button', { name: /Movers/ }).click();
   await dockTab(page, 'Fixture Controls').click();
@@ -273,14 +273,6 @@ test('programs two cues from the programmer, plays them back on the faders and c
     'true',
   );
   await shot(page, 'programmer-movers');
-  // The panel has no Blind button: a buffer is made blind from elsewhere (an AI assistant, the
-  // API), and the BLIND banner then has the way back.
-  await client.rawCommand('programmer.setMode', { mode: 'blind' });
-  await expect(page.getByText('BLIND', { exact: true })).toBeVisible();
-  await expect.poll(async () => (await programmerOf()).mode).toBe('blind');
-  await shot(page, 'programmer-blind');
-  await page.getByRole('button', { name: 'Go live', exact: true }).click();
-  await expect.poll(async () => (await programmerOf()).mode).toBe('live');
   // Clear is on the Live tab.
   await dockTab(page, 'Live').click();
   await page.getByRole('button', { name: 'Clear', exact: true }).click();

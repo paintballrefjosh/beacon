@@ -65,7 +65,7 @@ const createLook = defineTool({
   title: 'Build a look in the blind workspace',
   description:
     'Build a lighting look from intent in YOUR BLIND WORKSPACE: nothing you do here changes what the audience sees. Choose "targets" (fixture numbers, ranges, group names or "all"), then optionally an "intensity" in percent, a "color" (name like "warm white", "congo blue", "amber"; hex; or RGB), "presets" (preset names to apply, e.g. a color preset) and a "position" preset (e.g. "Pulpit Focus"). The call replaces what was in your workspace ("clearFirst": true, the default) and returns a preview summary such as "Front wash (101-108): 70%, blue". Adjust with set_attribute / apply_preset / another create_look (set "clearFirst": false to add to the current look), then store it with record_cue.',
-  requires: ['program.edit', 'programmer.blind'],
+  requires: ['program.edit'],
   hints: { idempotent: true },
   input: z
     .object({
@@ -188,7 +188,7 @@ const createEffect = defineTool({
   title: 'Add an effect to the blind workspace',
   description:
     'Add a moving effect to YOUR BLIND WORKSPACE (nothing changes on stage). "kind": "chase" steps a list of "colors" across the targets (color names such as "red", "blue", "warm white"); "waveform" modulates one attribute (default intensity) with a wave ("sine", "triangle", "square", "sawUp", "sawDown", "ramp", "random", "step") for pulses and fades; "shape" moves pan/tilt in a "circle", "figure8", "panWave", "tiltWave" or "square". Speed: "rateMultiplier" locks it to the global tempo (1 = one cycle per beat, 2 = twice as fast, 0.5 = half; the tempo is set by tempo.set / tap, default 120 BPM), or "rateHz" gives a fixed speed in cycles per second. "spreadDegrees" (0-360) offsets the targets in order so the effect travels along them: 360 spreads one full cycle over the targets (a chase across a row of lights), 0 moves them all together; "direction" is forward, reverse, bounce or center-out. "sizePercent" is the amplitude for waves and shapes (default 100). Optionally also set "intensity" (percent) on the targets so the effect is visible. The effect is stored with the workspace: record_cue records it in the cue (a cue can hold several effects; call create_effect again for more). Use clearFirst to drop earlier programmer values and effects.',
-  requires: ['program.edit', 'programmer.blind'],
+  requires: ['program.edit'],
   input: z
     .object({
       targets: targetsInput,

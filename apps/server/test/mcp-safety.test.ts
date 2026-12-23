@@ -46,26 +46,20 @@ describe('MCP blind-first safety', () => {
     expect(after.data.onStage).toEqual([]);
   });
 
-  it('cannot go live without programmer.live, and create_look needs programmer.blind', async () => {
+  it('cannot go live without programmer.live, but still builds looks in blind', async () => {
     const rig = await mcpRig();
-    // program.edit + blind only: no live permission.
+    // program.edit only: no live permission.
     const blindOnly = await mcpClient(
       rig,
-      { permissions: ['show.view', 'program.edit', 'programmer.blind'] },
+      { permissions: ['show.view', 'program.edit'] },
       'blind only',
     );
     const refused = await callTool(blindOnly, 'beacon_programmer_setMode', { mode: 'live' });
     expect(refused.isError).toBe(true);
     expect(textOf(refused)).toMatch(/FORBIDDEN/);
 
-    // Without programmer.blind the high-level look builder is not even offered.
-    const noBlind = await mcpClient(
-      rig,
-      { permissions: ['show.view', 'program.edit'] },
-      'no blind',
-    );
-    const names = (await noBlind.client.listTools()).tools.map((t) => t.name);
-    expect(names).not.toContain('create_look');
+    const names = (await blindOnly.client.listTools()).tools.map((t) => t.name);
+    expect(names).toContain('create_look');
     expect(names).toContain('record_cue');
   });
 

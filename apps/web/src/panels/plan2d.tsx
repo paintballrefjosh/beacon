@@ -145,7 +145,7 @@ function Plan2dPanel() {
   }, [hasEdit, t, toast]);
 
   // What the plan shows follows what you are editing (SPEC §5.4): the output for the Live tab,
-  // a cue's look for a selected cue, the blind values on top of the output when blind.
+  // a cue's look for a selected cue.
   const lookState = usePlanLooks();
   const { view: planView } = lookState;
   const previewing = planView.previewing;

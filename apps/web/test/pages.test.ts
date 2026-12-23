@@ -208,7 +208,7 @@ describe('the default page layouts', () => {
 
   it('leave a user without a right of use with only what they may see', () => {
     const operator = resolveLayoutSpec(PAGE_LAYOUTS['2d'], getPanel, canFor('operator'));
-    // An Operator may not use the programmer (needs programmer.live), so the column falls back.
+    // An Operator may not use the programmer (needs program.edit), so the column falls back.
     expect(operator.map((entry) => entry.panel)).toContain('plan2d');
     for (const entry of operator) {
       if (entry.reference) {

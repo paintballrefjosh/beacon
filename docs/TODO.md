@@ -27,23 +27,18 @@ Work through these in order. Items that don't touch the same code can run in par
     longer). At 100% overlap the two are the same.
   - **Spread:** Overlap replaces it while it is on. Blocks and wings still decide which fixtures run
     together. Spatial effects stay as they are at first.
-- [ ] **Remove Blind mode for people** (§5.4): decided 2026-12-22. A person edits either what is on
-      stage (the Live tab or the active cue) or a cue that is not active; there is no third mode.
-      Take out the BLIND banner and **Go live** button, the phone remote's badge and banner, the
-      "Blind edits" plan label, the control surface light and the `programmer.blind` permission, and
-      refuse `programmer.setMode` blind for a signed-in person. The AI assistant keeps its own private
-      workspace, which never reaches the lights (its tools check `programmer.blind` today, so they
-      need `program.edit` alone instead).
-  - **One edit permission for people:** with it a person can edit Live and every cue, active or not;
-    without it, none of them. `programmer.live` stops being a separate switch for a role.
-  - **Tokens stay separate:** an AI or API token that can edit cues must not gain the lights through
-    this change, so live access stays its own switch for tokens.
 - [x] **Vista import: more shows** (§4.1): closed 2026-12-22 without trying more shows or checking
       effect speed and direction and CMY color on the rig; problems are handled as they come up.
 
 ## Done, not released yet
 
-_Nothing yet._
+- [x] **No Blind mode for people, one edit permission** (§2.1, §5.4): a person edits Live or a cue,
+      running or not. The BLIND banner and **Go live** button, the phone remote's LIVE / BLIND badge,
+      the "Blind edits" plan label and the control surface light are gone, and `programmer.setMode`
+      refuses `blind` for a signed-in person. **Record and edit** now covers Live too, so the two
+      Live / Blind rows are gone from the Roles page. AI assistants keep their own private workspace.
+      `programmer.live` stays a separate switch for API tokens. **Upgrade note for the release:** a
+      role that could edit cues but not Live can now edit Live.
 
 ## Released in 0.30
 

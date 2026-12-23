@@ -46,8 +46,8 @@ const CLICK_MAX_MS = 600;
 
 /**
  * The 3D Visualizer panel (SPEC §10.2): the rig in a three.js scene, fed by the same data path
- * as the 2D plan (Live from `state:fixtures`; Preview of the focused cue or the blind
- * programmer, with effects animated). This module is loaded lazily, so three.js stays out of
+ * as the 2D plan (Live from `state:fixtures`; Preview of the focused cue, with
+ * effects animated). This module is loaded lazily, so three.js stays out of
  * the main chunk.
  */
 export function VisualizerView({ panelId = 'default', rendererFactory }: VisualizerViewProps) {

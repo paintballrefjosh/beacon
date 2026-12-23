@@ -761,3 +761,20 @@ describe('fake MIDI dev routes', () => {
     expect(h.server.services.surfaces.status(surface.id).connected).toBe(false);
   });
 });
+
+describe('bindings stored before Blind mode was removed', () => {
+  it('keep working: only the light that showed Blind is dropped', async () => {
+    const h = await surfaceHarness();
+    await makeCuelists(h, 2);
+    const surface = await addApc(h, { templateId: 'akai-apc-mini-mk2' });
+    const bindings = await applyCuelistPlayback(h, surface.id);
+    const { db, surfaces } = h.server.services.system;
+    const lit = bindings.find((b) => b.feedback) as Binding;
+    const old = { ...lit, feedback: { ...lit.feedback, source: { kind: 'programmer.blind' } } };
+    db.prepare('UPDATE bindings SET data = ? WHERE id = ?').run(JSON.stringify(old), lit.id);
+
+    const { feedback: _light, ...rest } = lit;
+    expect(surfaces.getBinding(lit.id)).toEqual(rest);
+    expect(surfaces.listBindings()).toHaveLength(bindings.length);
+  });
+});

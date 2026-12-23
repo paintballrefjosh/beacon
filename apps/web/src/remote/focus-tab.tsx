@@ -2,7 +2,6 @@ import {
   resolveGroupFixtures,
   programmerClear,
   programmerHighlight,
-  programmerSetMode,
   selectionClear,
   selectionSet,
 } from '@beacon/core';
@@ -12,7 +11,6 @@ import { useLiveCommand } from '../api/live-command.js';
 import { useProgrammer } from '../api/programmer.js';
 import { useGroups } from '../api/program.js';
 import { profileMap, useFixtures, useProfiles } from '../api/rig-queries.js';
-import { useCan } from '../api/session.js';
 import { deriveLayout } from '../lib/programmer-model.js';
 import { useOptimisticValue } from '../lib/use-live-value.js';
 import { Button } from '../ui/button.js';
@@ -42,7 +40,6 @@ export interface FocusTabProps {
  */
 export function FocusTab({ connected }: FocusTabProps) {
   const { t } = useTranslation();
-  const can = useCan();
   const run = useLiveCommand();
   const buffer = useProgrammer();
   const fixtures = useFixtures().data;
@@ -56,7 +53,6 @@ export function FocusTab({ connected }: FocusTabProps) {
     buffer?.selection ?? NO_SELECTION,
   );
   const [highlight, setHighlight] = useOptimisticValue<boolean>(buffer?.highlight ?? false);
-  const blind = buffer?.mode === 'blind';
 
   const pool = useMemo(
     () => fixturePool(allFixtures, allGroups, poolGroup),
@@ -160,28 +156,10 @@ export function FocusTab({ connected }: FocusTabProps) {
     await run(selectionClear, {});
   };
 
-  const goLive = () => void run(programmerSetMode, { mode: 'live' });
-
   const shared = { values: buffer?.values, ids: selection, run, disabled: idle };
 
   return (
     <div className={styles.focus}>
-      {blind ? (
-        <div className={styles.banner} data-tone="warn" role="status" data-testid="remote-blind">
-          <div>
-            <strong>{t('remote.blind.title')}</strong>
-            <span>{t('remote.blind.body')}</span>
-          </div>
-          {can('programmer.live') ? (
-            <Button variant="primary" className={styles.big} onClick={goLive}>
-              {t('remote.blind.goLive')}
-            </Button>
-          ) : (
-            <span>{t('remote.blind.noLive')}</span>
-          )}
-        </div>
-      ) : null}
-
       <div className={styles.column}>
         <FixturePicker
           fixtures={allFixtures}

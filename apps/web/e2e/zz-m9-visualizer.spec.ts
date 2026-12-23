@@ -207,7 +207,6 @@ test('M9 exit: the 3D room render matches a programmed cue in Live and Preview',
   expect(fixtures.map((f) => f.number).sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
 
   const list = (await client.rawCommand('cuelist.create', { name: 'Looks' })) as { id: string };
-  await client.rawCommand('programmer.setMode', { mode: 'blind' });
   const record = async (number: string, name: string, steps: [string[], string, number][]) => {
     for (const [fixtureIds, attribute, value] of steps) {
       await client.rawCommand('programmer.setAttribute', {

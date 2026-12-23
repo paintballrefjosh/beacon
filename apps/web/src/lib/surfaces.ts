@@ -150,8 +150,6 @@ function describeSource(t: T, source: FeedbackSource): string {
       return t('surfaces.feedback.blackout');
     case 'tempo.beat':
       return t('surfaces.feedback.beat');
-    case 'programmer.blind':
-      return t('surfaces.feedback.blind');
   }
 }
 

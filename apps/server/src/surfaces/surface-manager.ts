@@ -865,13 +865,7 @@ export class SurfaceManager {
     const base = this.#feedbackState();
     for (const rt of this.#runtimes.values()) {
       if (rt.closed || !rt.connected || !rt.bindings.some((b) => b.feedback)) continue;
-      const state: FeedbackState = {
-        ...base,
-        blind: rt.bindings.some((b) => b.feedback?.source.kind === 'programmer.blind')
-          ? this.#o.programmer.mode(rt.actor) === 'blind'
-          : false,
-      };
-      this.#send(rt, rt.feedback.update(state, Date.now()));
+      this.#send(rt, rt.feedback.update(base, Date.now()));
     }
   }
 
@@ -894,7 +888,6 @@ export class SurfaceManager {
       grandMaster: live.grandMaster,
       blackout: live.blackout,
       beatPhase: playback.tempo().beatPhase,
-      blind: false,
     };
   }
 

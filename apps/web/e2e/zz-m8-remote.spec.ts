@@ -32,7 +32,7 @@ async function signInRemote(page: Page): Promise<void> {
   await page.getByLabel('Name').fill('Admin');
   for (const digit of '1234') await page.getByRole('button', { name: digit, exact: true }).click();
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page.getByTestId('remote-mode')).toHaveText('LIVE');
+  await expect(page.getByRole('tab', { name: 'Focus' })).toBeVisible();
 }
 
 test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });

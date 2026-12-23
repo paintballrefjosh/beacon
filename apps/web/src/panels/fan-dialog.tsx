@@ -6,7 +6,6 @@ import { useEditTarget } from '../api/edit-target.js';
 import { useLiveCommand } from '../api/live-command.js';
 import { useProgramAction } from '../api/program.js';
 import { profileMap, useFixtures, useProfiles } from '../api/rig-queries.js';
-import { useCan } from '../api/session.js';
 import { intentFromSrgb, parseHex, rgbToHex, srgbOfIntent } from '../lib/color-math.js';
 import { writeReason } from '../lib/fixture-menu.js';
 import { fanAttributes, fanDefaults, fanFixtureValues, fanLimits, fanRows } from '../lib/fan.js';
@@ -97,7 +96,6 @@ export function FanDialog(props: FanDialogProps) {
   const { open, onOpenChange, fixtureIds } = props;
   const { t } = useTranslation();
   const toast = useToast();
-  const can = useCan();
   const fixtures = useFixtures();
   const profiles = useProfiles();
   const target = useEditTarget();
@@ -156,14 +154,7 @@ export function FanDialog(props: FanDialogProps) {
       : undefined;
 
   // Same rule as the Home item of the fixture menu: the edit target must take a change.
-  const blocked = writeReason({
-    target,
-    can: {
-      programEdit: can('program.edit'),
-      programLive: can('programmer.live'),
-      patchEdit: false,
-    },
-  });
+  const blocked = writeReason({ target });
   const blockedText = blocked ? t(`fixtureMenu.reason.${blocked}`) : undefined;
   const where =
     target.kind === 'cue'

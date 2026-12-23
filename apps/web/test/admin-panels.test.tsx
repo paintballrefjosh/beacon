@@ -1,4 +1,4 @@
-import { DEFAULT_ROLE_PERMISSIONS, PERMISSIONS, ROLES } from '@beacon/core';
+import { DEFAULT_ROLE_PERMISSIONS, ROLES, ROLE_PERMISSIONS } from '@beacon/core';
 import type { Permission, Role } from '@beacon/core';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -324,10 +324,12 @@ describe('Role permissions panel', () => {
     await waitFor(() => expect(p.callsOf('role.setPermissions')).toHaveLength(1));
   });
 
-  it('covers every permission', async () => {
+  it('covers every permission a role can have', async () => {
     renderProgram(<Roles />, { program: program() });
     await screen.findByRole('table', { name: 'Role permissions' });
-    expect(screen.getAllByRole('row')).toHaveLength(PERMISSIONS.length + 1);
+    expect(screen.getAllByRole('row')).toHaveLength(ROLE_PERMISSIONS.length + 1);
+    // Editing is one permission: Live has no switch of its own.
+    expect(screen.queryByText('programmer.live')).toBeNull();
   });
 });
 

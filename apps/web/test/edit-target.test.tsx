@@ -643,15 +643,4 @@ describe('the Live-is-holding warning in Fixture Controls', () => {
     act(() => editTarget.backToLive());
     await waitFor(() => expect(screen.queryByTestId('live-holds-card')).not.toBeInTheDocument());
   });
-
-  it('is not shown while the buffer is blind: staged values are not on the output', async () => {
-    const { program, f1, ui } = withLive();
-    program.programmer.mode = 'blind';
-    renderProgram(ui, { program });
-    await screen.findByRole('grid', { name: 'Cues' });
-    act(() => fixtureSelection.set([f1.id]));
-    fireEvent.click(row('5'));
-    await screen.findAllByText('Editing Cue 5 · Worship Set (not live)');
-    expect(screen.queryByTestId('live-holds-card')).not.toBeInTheDocument();
-  });
 });

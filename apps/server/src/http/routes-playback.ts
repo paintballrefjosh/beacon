@@ -42,7 +42,7 @@ export function playbackRoutes(deps: RouteDeps): RouteDef[] {
       summary: "The caller's programmer",
       description:
         "The calling actor's own programmer: selection, programmed values (preset references " +
-        'included), effects, mode (`live` or `blind`), blind target and highlight. ' +
+        'included), effects, mode (`live`, or `blind` for API tokens) and highlight. ' +
         '`programEffects` are the effects the programmer layer is running on the output right now ' +
         '(all live programmers merged, compiled for the running program; see ' +
         '`SerializedProgramEffect`). The buffer part is also pushed on the `programmer` ' +

@@ -287,35 +287,6 @@ describe('Remote: controls', () => {
 });
 
 describe('Remote: modes, permissions and connection', () => {
-  it('shows LIVE, and a blind programmer with a way to go live', async () => {
-    const user = userEvent.setup();
-    const rig = setup();
-    const view = renderProgram(<RemoteShell />, { program: rig.program });
-    expect(await screen.findByTestId('remote-mode')).toHaveTextContent('LIVE');
-    act(() => {
-      view.socket.emit('programmer', { ...rig.program.programmer, mode: 'blind' });
-    });
-    expect(await screen.findByTestId('remote-blind')).toHaveTextContent('blind mode');
-    expect(screen.getByTestId('remote-mode')).toHaveTextContent('BLIND');
-    await user.click(screen.getByRole('button', { name: 'Go live' }));
-    await waitFor(() => expect(rig.program.callsOf('programmer.setMode')).toHaveLength(1));
-    expect(rig.program.callsOf('programmer.setMode')[0]?.input).toEqual({ mode: 'live' });
-  });
-
-  it('without programmer.live the blind notice has no Go live button', async () => {
-    const rig = setup();
-    rig.program.programmer = { ...rig.program.programmer, mode: 'blind' };
-    renderProgram(<RemoteShell />, {
-      program: rig.program,
-      role: 'programmer',
-      without: ['programmer.live'],
-    });
-    expect(await screen.findByTestId('remote-blind')).toHaveTextContent(
-      'You do not have permission to go live.',
-    );
-    expect(screen.queryByRole('button', { name: 'Go live' })).toBeNull();
-  });
-
   it('an Operator sees "ask an admin" on Focus and gets the Playback tab', async () => {
     const user = userEvent.setup();
     const rig = setup();

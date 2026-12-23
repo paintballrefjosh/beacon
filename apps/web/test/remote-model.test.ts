@@ -28,11 +28,9 @@ describe('remote access', () => {
     (...permissions: string[]) =>
     (p: string) =>
       permissions.includes(p);
-  it('needs program.edit plus a programmer mode', () => {
+  it('needs program.edit', () => {
     expect(remoteAccess(has('playback.run'))).toBe('none');
-    expect(remoteAccess(has('program.edit'))).toBe('none');
-    expect(remoteAccess(has('program.edit', 'programmer.blind'))).toBe('blind-only');
-    expect(remoteAccess(has('program.edit', 'programmer.live', 'programmer.blind'))).toBe('live');
+    expect(remoteAccess(has('program.edit'))).toBe('live');
   });
 });
 

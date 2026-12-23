@@ -191,7 +191,6 @@ function FixtureMenuBody(
     count,
     can: {
       programEdit: can('program.edit'),
-      programLive: can('programmer.live'),
       patchEdit: can('patch.edit'),
     },
     target: { kind: target.kind, blocked: target.blocked },

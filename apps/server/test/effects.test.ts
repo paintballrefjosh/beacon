@@ -17,7 +17,7 @@ import type {
 } from '@beacon/core';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { FakeEngine } from '../src/engine/fake-engine.js';
-import { createShow, disposeAll } from './helpers.js';
+import { api, createShow, createToken, disposeAll, v1 } from './helpers.js';
 import { addFixtures, harness, rgbwPar } from './rig-helpers.js';
 import type { Harness } from './rig-helpers.js';
 import { TestSocket } from './ws-helpers.js';
@@ -121,19 +121,27 @@ describe('programmer effects', () => {
     expect(await h.ok('programmer.clearEffects')).toEqual({ cleared: 1 });
     expect(engine.programmerEffects).toHaveLength(0);
 
-    // Blind: staged and previewed only.
-    await h.ok('programmer.setMode', { mode: 'blind' });
+    // Blind (a token without programmer.live): staged and previewed only.
+    const { secret: token } = await createToken(h.server, h.admin.cookie, {
+      permissions: ['show.view', 'program.edit'],
+    });
     const calls = engine.programmerEffectCalls.length;
-    const blind = await h.ok<SetEffectOut>('programmer.setEffect', { effect: chase() });
-    expect(blind.mode).toBe('blind');
+    const blind = await h.run<SetEffectOut>(
+      'programmer.setEffect',
+      { effect: chase({ targets: { fixtureIds: [ids[0], ids[1]] } }) },
+      { token },
+    );
+    expect(blind.status).toBe(200);
+    expect(blind.body.mode).toBe('blind');
+    const effectId = blind.body.effect.id;
     expect(engine.programmerEffectCalls.length).toBe(calls);
     expect(engine.programmerEffects).toHaveLength(0);
-    expect((await programmerOf(h)).effects.map((e) => e.id)).toEqual([blind.effect.id]);
-    const preview = (await h.get<StatePreview>('/preview/programmer')).body;
+    const preview = (await api<StatePreview>(h.server, 'GET', v1('/preview/programmer'), { token }))
+      .body;
     expect(preview.effects.map((e) => [e.effect.id, e.source])).toEqual([
-      [blind.effect.id, { kind: 'programmer' }],
+      [effectId, { kind: 'programmer' }],
     ]);
-    expect(preview.programEffects.map((e) => e.id)).toEqual([blind.effect.id]);
+    expect(preview.programEffects.map((e) => e.id)).toEqual([effectId]);
     // The live output (programmer layer) shows none of it.
     expect((await programmerOf(h)).programEffects).toEqual([]);
   });
@@ -511,7 +519,6 @@ describe('effect library', () => {
 
   it('uses the REST routes for CRUD', async () => {
     const { h } = await rig();
-    const { api, v1 } = await import('./helpers.js');
     const cookie = h.admin.cookie;
     const made = await api<EffectTemplate>(h.server, 'POST', v1('/effects'), {
       cookie,

@@ -20,11 +20,11 @@ import { programmerModeSchema, relativeValueSchema } from '../../protocol/state.
 // The programmer (SPEC §5.1, §9.3). Every actor (user, token, surface) has their own buffer:
 // a fixture selection, the programmed values and a mode (`live` or `blind`). The engine's live
 // programmer layer is the merge of all buffers in `live` mode (last write wins per fixture and
-// attribute); `blind` buffers never touch the output. MCP actors start in blind mode.
+// attribute); `blind` buffers never touch the output. Only API tokens can be blind (MCP ones start
+// so); a person always edits Live.
 //
 // All of these need `program.edit`; editing a live buffer additionally needs
-// `programmer.live` and a blind one `programmer.blind` (checked when the command runs, so a
-// token with only one of them works in that mode). Selection commands only move the actor's
+// `programmer.live` (checked when the command runs, so a token without it works in blind). Selection commands only move the actor's
 // own selection, but highlight follows it, so like the others they are `liveOutput` and are
 // blocked for API/MCP actors while Show Lock is on.
 
@@ -320,9 +320,10 @@ export const programmerSetMode = defineCommand({
   title: 'Set blind or live mode',
   description:
     "Switch the caller's programmer between `live` (values go to the output, needs " +
-    '`programmer.live`) and `blind` (values are staged and previewed, never output; needs ' +
-    '`programmer.blind`). Switching to live publishes the staged values to the output at once; ' +
-    'switching to blind takes them off the output.',
+    '`programmer.live`) and `blind` (values are staged and previewed, never output). Switching to ' +
+    'live publishes the staged values to the output at once; switching to blind takes them off ' +
+    'the output. Only API tokens (AI assistants, scripts) can be blind: a signed-in person ' +
+    'always edits live, or a cue.',
   input: z.object({ mode: programmerModeSchema }),
   output: z.object({ mode: programmerModeSchema }),
 });

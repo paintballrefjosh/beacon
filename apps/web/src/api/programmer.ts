@@ -6,7 +6,7 @@ import { retry } from './rig-queries.js';
 import { useClient } from './session.js';
 
 /**
- * The caller's own programmer buffer (selection, programmed values, mode, blind target,
+ * The caller's own programmer buffer (selection, programmed values, mode,
  * highlight, effects): `GET /programmer` first, then every change pushed on the `programmer` topic.
  * `undefined` until the first answer.
  */

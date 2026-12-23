@@ -189,9 +189,7 @@ async function seedService(): Promise<Seed> {
 
   const list = (await client.rawCommand('cuelist.create', { name: 'Service' })) as { id: string };
 
-  // Program in the blind programmer (nothing reaches the output while programming), then
-  // record each look as a cue, like an operator would.
-  await client.rawCommand('programmer.setMode', { mode: 'blind' });
+  // Program on Live, then record each look as a cue (recording clears Live).
   type Step = [fixtureIds: string[], attribute: string, value: number];
   const cueIds: Record<string, string> = {};
   const record = async (

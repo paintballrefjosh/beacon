@@ -96,7 +96,8 @@ const DEFER_MAX_MS = 2000;
  * their values are only staged (previewed with `GET /preview/programmer`, recorded with
  * `cue.record`). Switching a
  * buffer to `live` publishes its staged values; switching to `blind` takes them off the output.
- * MCP actors and actors without the `programmer.live` permission start in blind mode.
+ * Only API tokens can be blind: MCP ones, and ones without `programmer.live`, start that way. A
+ * person always edits Live.
  *
  * **Output.** After each change the merged live values are compiled against the current
  * program (`compileSlotValues`, so presets, color intents and capabilities resolve like cue
@@ -166,7 +167,11 @@ export class ProgrammerService {
         effects: new Map(),
         effectStamps: new Map(),
         // SPEC §11.4: MCP edits are blind by default.
-        mode: actor.via === 'mcp' || !hasPermission(actor, 'programmer.live') ? 'blind' : 'live',
+        mode:
+          actor.kind === 'token' &&
+          (actor.via === 'mcp' || !hasPermission(actor, 'programmer.live'))
+            ? 'blind'
+            : 'live',
         highlight: false,
       };
       this.#buffers.set(key, buffer);
@@ -199,9 +204,12 @@ export class ProgrammerService {
 
   /** Throw FORBIDDEN unless the actor may use the programmer in `mode`. */
   assertMayUse(actor: Actor, mode: ProgrammerMode): void {
-    const permission = mode === 'live' ? 'programmer.live' : 'programmer.blind';
-    if (!hasPermission(actor, permission)) {
-      throw BeaconError.forbidden(`Missing permission "${permission}" for ${mode} editing`);
+    if (mode === 'blind') {
+      if (actor.kind === 'token') return;
+      throw BeaconError.forbidden('Only API tokens can edit in blind; edit Live or a cue instead');
+    }
+    if (!hasPermission(actor, 'programmer.live')) {
+      throw BeaconError.forbidden('Missing permission "programmer.live" for live editing');
     }
   }
 

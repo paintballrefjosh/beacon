@@ -305,7 +305,11 @@ function toToken(row: TokenRow): TokenRecord {
     createdAt: row.created_at,
     secretHash: row.secret_hash,
   };
-  if (row.permissions) token.permissions = JSON.parse(row.permissions) as Permission[];
+  if (row.permissions) {
+    // A token may hold a key that no longer exists (`programmer.blind`, until 0.30).
+    const stored = JSON.parse(row.permissions) as Permission[];
+    token.permissions = stored.filter((p) => PERMISSIONS.includes(p));
+  }
   if (row.expires_at) token.expiresAt = row.expires_at;
   if (row.last_used_at) token.lastUsedAt = row.last_used_at;
   if (row.revoked_at) token.revokedAt = row.revoked_at;

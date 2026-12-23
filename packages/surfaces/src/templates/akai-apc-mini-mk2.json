@@ -74,16 +74,6 @@
           "value": 0,
           "channel": 1
         }
-      },
-      "programmer.blind": {
-        "on": {
-          "value": 45,
-          "channel": 7
-        },
-        "off": {
-          "value": 0,
-          "channel": 1
-        }
       }
     }
   },

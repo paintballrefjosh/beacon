@@ -256,7 +256,6 @@ function CuelistTabsPanel(props: PanelProps) {
   const { t } = useTranslation();
   const can = useCan();
   const canEdit = can('program.edit');
-  const canLive = canEdit && can('programmer.live');
   const canRun = can('playback.run');
   const canSurfaces = can('surfaces.configure');
   const { closed, close } = useClosedCuelists();
@@ -302,11 +301,11 @@ function CuelistTabsPanel(props: PanelProps) {
   // first cuelist, or Live.
   const selected = useMemo<string | null>(() => {
     if (!lists) return null;
-    if (tab === LIVE_TAB && canLive) return LIVE_TAB;
+    if (tab === LIVE_TAB && canEdit) return LIVE_TAB;
     if (tab !== null && ids.includes(tab)) return tab;
     if (focus.cuelistId !== null && ids.includes(focus.cuelistId)) return focus.cuelistId;
     return ids[0] ?? null;
-  }, [lists, tab, canLive, ids, focus.cuelistId]);
+  }, [lists, tab, canEdit, ids, focus.cuelistId]);
   const selectedList = lists?.find((l) => l.id === selected) ?? null;
 
   // The dockview tab shows the selected cuelist's name, or "Live".
@@ -362,7 +361,7 @@ function CuelistTabsPanel(props: PanelProps) {
   useEffect(() => {
     if (liveRequests === seenLiveRequests.current) return;
     seenLiveRequests.current = liveRequests;
-    if (canLive && selected !== LIVE_TAB) chooseTab(LIVE_TAB);
+    if (canEdit && selected !== LIVE_TAB) chooseTab(LIVE_TAB);
     // chooseTab only writes state and the panel parameters.
   }, [liveRequests]);
 
@@ -371,7 +370,7 @@ function CuelistTabsPanel(props: PanelProps) {
     if (id !== LIVE_TAB) cueFocus.focusCuelist(id);
   };
 
-  const order = useMemo(() => [...(canLive ? [LIVE_TAB] : []), ...ids], [canLive, ids]);
+  const order = useMemo(() => [...(canEdit ? [LIVE_TAB] : []), ...ids], [canEdit, ids]);
   const onTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
     event.preventDefault();
@@ -524,7 +523,7 @@ function CuelistTabsPanel(props: PanelProps) {
   return (
     <div className={`${panel.root} ${styles.root}`}>
       <div className={styles.strip} role="tablist" aria-label={t('cuelistTabs.tabs')} ref={strip}>
-        {canLive ? (
+        {canEdit ? (
           <LiveTab
             selected={selected === LIVE_TAB}
             onSelect={() => select(LIVE_TAB)}

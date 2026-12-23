@@ -824,7 +824,6 @@
       "cueNamed": "Cue {{number}} {{name}} · {{cuelist}} — not on stage",
       "cueOn": "Cue {{number}} · {{cuelist}} — on stage",
       "cueNamedOn": "Cue {{number}} {{name}} · {{cuelist}} — on stage",
-      "blind": "Blind edits — not on stage",
       "loading": "Loading the look…",
       "error": "Preview unavailable",
       "showStage": "Show stage"
@@ -1579,7 +1578,6 @@
     "valueCount_other": "{{count}} values",
     "effectCount_one": "{{count}} effect",
     "effectCount_other": "{{count}} effects",
-    "blind": "Blind: staged, not on the lights",
     "copy": "Copy",
     "copyHint": "Copy what is set by hand (values and effects), then paste it into a cue (Ctrl+V in the Cuelists panel). Live keeps its values."
   },
@@ -1916,10 +1914,6 @@
     },
     "nothingToControl": "The selected fixtures have no controls this panel knows about.",
     "stepping": "Fixture {{index}} of {{total}}",
-    "blindBanner": "BLIND",
-    "blindBannerText": "Edits are staged and previewed. Nothing reaches the output until you go live.",
-    "goLive": "Go live",
-    "goLiveHint": "Leave blind: the staged values go to the output now",
     "fade": "Fade",
     "clearFade": "Fade time for Clear",
     "fadeNone": "Instant",
@@ -2484,9 +2478,7 @@
       "perm": {
         "show.view": "View show data, cues and preview",
         "playback.run": "GO, Back, release, masters, blackout",
-        "programmer.live": "Edit values on the live output",
-        "programmer.blind": "Edit values in blind",
-        "program.edit": "Record and edit cues, cuelists, presets, groups",
+        "program.edit": "Edit Live, cues, cuelists, presets, groups",
         "layout.edit": "Edit their own layouts",
         "layout.publish": "Publish default layouts for a role",
         "patch.edit": "Patch fixtures and edit the venue",
@@ -3382,8 +3374,7 @@
       "master": "Shows the master level of cuelist {{cuelist}}",
       "grand": "Shows the Grand Master level",
       "blackout": "Lit while blackout is on",
-      "beat": "Blinks on the beat",
-      "blind": "Lit while blind editing is on"
+      "beat": "Blinks on the beat"
     },
     "behavior": {
       "trigger": "Button",
@@ -3680,12 +3671,6 @@
       "focus": "Focus",
       "playback": "Playback"
     },
-    "badge": {
-      "live": "LIVE",
-      "blind": "BLIND",
-      "liveHint": "Your changes go straight to the lights",
-      "blindHint": "Your changes are staged and do not reach the lights"
-    },
     "offline": {
       "title": "Connection lost",
       "closed": "The remote cannot reach Beacon. Check the Wi-Fi.",
@@ -3721,12 +3706,6 @@
     "pickFirst": "Pick a fixture to start.",
     "zoom": "Zoom",
     "focus": "Focus",
-    "blind": {
-      "title": "Your edits are in blind mode",
-      "body": "Changes are staged and do not reach the lights.",
-      "goLive": "Go live",
-      "noLive": "You do not have permission to go live."
-    },
     "intensity": {
       "title": "Intensity",
       "fader": "Intensity",
@@ -4403,7 +4382,6 @@
       "title": "Check that every light works",
       "intro": "Beacon flashes one light at a time, at full brightness. Moving lights stay where they are.",
       "none": "There are no lights with a DMX address to test. Go back to add them, or go on.",
-      "blind": "Live is set to Blind, so a flash would not reach the lights. Switch it to Live first.",
       "start": "Start flashing",
       "stop": "Stop",
       "now": "Flashing now: {{number}} {{name}}",
@@ -4694,7 +4672,6 @@
       "locked": "Show Lock is on: cues cannot be changed.",
       "selectOne": "Select one cue (or open the Live tab) first.",
       "loading": "The cue is still loading.",
-      "noLive": "You are not allowed to change Live.",
       "needTwo": "Select at least two fixtures first.",
       "noGroups": "There are no groups yet.",
       "inEveryGroup": "The selected fixtures are already in every group.",

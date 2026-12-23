@@ -7,7 +7,7 @@ import { PlanViewLabel } from '../plan/plan-view-label.js';
 import styles from '../visualizer3d.module.css';
 
 export interface VizToolbarProps {
-  /** What the view shows (the stage, a cue, blind edits) and its label. */
+  /** What the view shows (the stage or a cue) and its label. */
   view: PlanView;
   labels: boolean;
   onLabels: (on: boolean) => void;

@@ -226,27 +226,20 @@ describe('programmer (live)', () => {
   });
 });
 
-describe('programmer (blind)', () => {
-  it('stages values without touching the output and previews them', async () => {
+describe('programmer (no blind mode for people)', () => {
+  it('refuses to make a person blind, so their edits always reach the output', async () => {
     const { h, ids, dmx } = await rig();
-    await h.ok('programmer.setMode', { mode: 'blind' });
+    const res = await h.run('programmer.setMode', { mode: 'blind' });
+    expect(res.status).toBe(403);
     await select(h, [ids[0] as string]);
-    const res = await h.ok<{ mode: string }>('programmer.setIntensity', { level: 1 });
-    expect(res.mode).toBe('blind');
-    expect(dmx(0)).toBe(0);
-    const preview = (await h.get<StatePreview>('/preview/programmer')).body;
-    expect(preview.fixtures.find((f) => f.fixtureId === ids[0])?.intensity).toBe(1);
-    expect(dmx(0)).toBe(0);
-
-    await h.ok('programmer.setMode', { mode: 'live' });
+    const set = await h.ok<{ mode: string }>('programmer.setIntensity', { level: 1 });
+    expect(set.mode).toBe('live');
     expect(dmx(0)).toBe(255);
-    await h.ok('programmer.setMode', { mode: 'blind' });
-    expect(dmx(0)).toBe(0);
   });
 
   it('requires program.edit', async () => {
     const { h } = await rig();
-    const res = await h.run('programmer.setMode', { mode: 'blind' }, { cookie: h.operator.cookie });
+    const res = await h.run('programmer.setMode', { mode: 'live' }, { cookie: h.operator.cookie });
     expect(res.status).toBe(403);
   });
 });

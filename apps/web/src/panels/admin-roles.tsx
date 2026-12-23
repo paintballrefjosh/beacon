@@ -1,8 +1,8 @@
 import {
   ADMIN_LOCKOUT_PROTECTED,
   DEFAULT_ROLE_PERMISSIONS,
-  PERMISSIONS,
   ROLES,
+  ROLE_PERMISSIONS,
   effectivePermissions,
   roleSetPermissions,
 } from '@beacon/core';
@@ -94,7 +94,9 @@ function RolesPanel() {
     () =>
       myRole && saved
         ? me.actor.permissions.filter(
-            (permission) => !effectivePermissions(myRole, current).includes(permission),
+            (permission) =>
+              permission !== 'programmer.live' &&
+              !effectivePermissions(myRole, current).includes(permission),
           )
         : [],
     [myRole, saved, me.actor.permissions, current],
@@ -158,7 +160,7 @@ function RolesPanel() {
           </tr>
         </thead>
         <tbody>
-          {PERMISSIONS.map((permission) => (
+          {ROLE_PERMISSIONS.map((permission) => (
             <tr key={permission}>
               <th scope="row">
                 <span className={admin.permName}>

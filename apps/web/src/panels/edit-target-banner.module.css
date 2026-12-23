@@ -46,7 +46,7 @@
   background: var(--accent-soft);
 }
 
-/* A cue that is not live is edited blind: the blue of Preview, so it is never mistaken for Live. */
+/* A cue that is not live has the blue of Preview, so it is never mistaken for Live. */
 .banner[data-tone='cue'] {
   border-color: var(--info);
   background: color-mix(in srgb, var(--info) 16%, var(--bg-surface));

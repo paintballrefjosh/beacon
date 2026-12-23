@@ -97,7 +97,6 @@ describe('surface schemas', () => {
       { kind: 'master.grand' },
       { kind: 'master.blackout' },
       { kind: 'tempo.beat' },
-      { kind: 'programmer.blind' },
     ]) {
       expect(feedbackSourceSchema.safeParse(source).success, source.kind).toBe(true);
     }
@@ -106,6 +105,7 @@ describe('surface schemas', () => {
       feedbackSourceSchema.safeParse({ kind: 'cuelist.active', cuelistNumber: 0 }).success,
     ).toBe(false);
     expect(feedbackSourceSchema.safeParse({ kind: 'nope' }).success).toBe(false);
+    expect(feedbackSourceSchema.safeParse({ kind: 'programmer.blind' }).success).toBe(false);
     const feedback = (f: object) =>
       bindingDraftSchema.safeParse({ ...goBinding, feedback: f }).success;
     expect(feedback({ kind: 'midi-note', source: { kind: 'master.grand' } })).toBe(true);

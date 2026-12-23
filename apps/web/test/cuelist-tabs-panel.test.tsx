@@ -319,21 +319,12 @@ describe('Cuelists panel: the Live tab', () => {
     }
   });
 
-  it('is hidden from a role without the programmer, and Clear from one that cannot edit', async () => {
+  it('is hidden from a role that cannot edit', async () => {
     const rig = setup();
     holding(rig);
-    const { unmount } = renderProgram(<Panel {...props().props} />, {
-      program: rig.program,
-      role: 'operator',
-    });
-    await screen.findByRole('tab', { name: 'Worship Set' });
-    expect(screen.queryByRole('tab', { name: /Live/ })).toBeNull();
-    unmount();
-
     renderProgram(<Panel {...props().props} />, {
       program: rig.program,
-      role: 'programmer',
-      without: ['programmer.live'],
+      role: 'operator',
     });
     await screen.findByRole('tab', { name: 'Worship Set' });
     expect(screen.queryByRole('tab', { name: /Live/ })).toBeNull();

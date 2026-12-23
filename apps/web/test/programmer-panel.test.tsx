@@ -601,7 +601,7 @@ describe('Programmer panel: position and beam', () => {
   });
 });
 
-describe('Programmer panel: no console buttons, blind exit', () => {
+describe('Programmer panel: no console buttons', () => {
   it('has no step, highlight, deselect, mode, fade or clear buttons and no edit-target banner', async () => {
     const rig = setup();
     rig.program.programmer = {
@@ -616,7 +616,6 @@ describe('Programmer panel: no console buttons, blind exit', () => {
     }
     expect(screen.queryByLabelText('Fade time for Clear')).toBeNull();
     expect(screen.queryByTestId('edit-target-banner')).toBeNull();
-    expect(screen.queryByText('BLIND')).toBeNull();
     for (const name of [/^Record/, /^Update cue/]) {
       expect(screen.queryByRole('button', { name })).toBeNull();
     }
@@ -636,36 +635,6 @@ describe('Programmer panel: no console buttons, blind exit', () => {
       }),
     );
     expect((await screen.findAllByText('Fixture 2 of 2')).length).toBeGreaterThan(0);
-  });
-
-  it('shows a blind banner with a way out and Clear, and nothing that records into a cue or preset', async () => {
-    const user = userEvent.setup();
-    const rig = setup();
-    rig.program.programmer = {
-      ...rig.program.programmer,
-      mode: 'blind',
-      values: { [rig.par1.id]: { Dimmer: { kind: 'raw', value: 1 } } },
-    };
-    fixtureSelection.set([rig.par1.id]);
-    renderProgram(<ProgrammerPanel {...panelProps} />, { program: rig.program });
-    await screen.findByRole('region', { name: 'Intensity' });
-    expect(await screen.findByText('BLIND')).toBeInTheDocument();
-    expect(screen.queryByRole('group', { name: 'Blind target' })).toBeNull();
-    expect(screen.queryByRole('button', { name: /^Commit/ })).toBeNull();
-    await user.click(screen.getByRole('button', { name: 'Clear' }));
-    await waitFor(() => expect(rig.program.callsOf('programmer.clear')).toHaveLength(1));
-  });
-
-  it('leaves blind only when the banner button is pressed', async () => {
-    const user = userEvent.setup();
-    const rig = setup();
-    rig.program.programmer = { ...rig.program.programmer, mode: 'blind' };
-    renderProgram(<ProgrammerPanel {...panelProps} />, { program: rig.program });
-    await screen.findByText('BLIND');
-    // Nothing switches the mode behind the user's back.
-    expect(rig.program.callsOf('programmer.setMode')).toHaveLength(0);
-    await user.click(screen.getByRole('button', { name: 'Go live' }));
-    expect(rig.program.callsOf('programmer.setMode').at(-1)?.input).toEqual({ mode: 'live' });
   });
 });
 

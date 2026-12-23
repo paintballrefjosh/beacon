@@ -307,6 +307,31 @@ describe('login lockout', () => {
 });
 
 describe('API tokens', () => {
+  it('keeps programmer.live apart from program.edit, and ignores retired permission keys', async () => {
+    const server = await makeServer();
+    const admin = await createUserAndLogin(server, 'admin');
+    const permissionsOf = async (token: string) =>
+      (await api<{ actor: { permissions: string[] } }>(server, 'GET', v1('/auth/me'), { token }))
+        .body.actor.permissions;
+
+    // Operators may edit now: people get Live with it, an Operator token does not.
+    const set = await api(server, 'PUT', v1('/roles/permissions'), {
+      cookie: admin.cookie,
+      body: { operator: { 'program.edit': true } },
+    });
+    expect(set.status).toBe(200);
+    const byRole = await createToken(server, admin.cookie, { role: 'operator' });
+    expect(await permissionsOf(byRole.secret)).toContain('program.edit');
+    expect(await permissionsOf(byRole.secret)).not.toContain('programmer.live');
+
+    // A token made before Blind was removed still works, without the old key.
+    const old = await createToken(server, admin.cookie, { permissions: ['program.edit'] });
+    server.services.system.db
+      .prepare('UPDATE api_tokens SET permissions = ? WHERE id = ?')
+      .run(JSON.stringify(['program.edit', 'programmer.blind']), old.id);
+    expect(await permissionsOf(old.secret)).toEqual(['program.edit']);
+  });
+
   it('creates a token whose secret is shown once and works as a bearer credential', async () => {
     const server = await makeServer();
     const admin = await createUserAndLogin(server, 'admin');

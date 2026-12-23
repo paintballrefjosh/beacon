@@ -3,8 +3,8 @@ import type { PlanView } from '../../api/plan-looks.js';
 import styles from './plan-view-label.module.css';
 
 /**
- * Says what the plan or the 3D view is showing (SPEC §5.4): the stage, a cue that is not on
- * stage, or blind edits. A cue asked for with "Preview this change" has a Show stage button.
+ * Says what the plan or the 3D view is showing (SPEC §5.4): the stage, or a cue that is not
+ * on stage. A cue asked for with "Preview this change" has a Show stage button.
  */
 export function PlanViewLabel({ view, testId }: { view: PlanView; testId: string }) {
   const { t } = useTranslation();

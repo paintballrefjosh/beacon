@@ -2,7 +2,6 @@ import { programmerHighlight, selectionSet } from '@beacon/core';
 import type { Fixture } from '@beacon/core';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useProgrammer } from '../api/programmer.js';
 import { useFixtures } from '../api/rig.js';
 import { useClient } from '../api/session.js';
 import { errorMessage } from '../lib/errors.js';
@@ -43,7 +42,6 @@ export function GuideFlashTest({ hasShow }: { hasShow: boolean }) {
   const { t } = useTranslation();
   const client = useClient();
   const query = useFixtures();
-  const blind = useProgrammer()?.mode === 'blind';
   const [index, setIndex] = useState<number | null>(null);
   const [finished, setFinished] = useState(false);
   const [dark, setDark] = useState<Fixture[]>([]);
@@ -109,7 +107,6 @@ export function GuideFlashTest({ hasShow }: { hasShow: boolean }) {
   };
 
   if (fixtures.length === 0) return <p>{t('setupGuide.test.none')}</p>;
-  if (blind) return <p>{t('setupGuide.test.blind')}</p>;
   return (
     <div className={styles.test}>
       {current?.patch && index !== null ? (

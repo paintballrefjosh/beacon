@@ -188,16 +188,16 @@ describe('administration commands in the registry', () => {
   it('role.setPermissions and settings.update work through the registry', async () => {
     const { server, admin, run, events } = await setup();
     const roles = await run<RolePermissions>('role.setPermissions', {
-      overrides: { operator: { 'programmer.blind': true } },
+      overrides: { operator: { 'library.edit': true } },
     });
     expect(roles.status).toBe(200);
-    expect(roles.body.effective.operator).toContain('programmer.blind');
+    expect(roles.body.effective.operator).toContain('library.edit');
     // REST keeps its shape: the body is the overrides themselves.
     const rest = await api<RolePermissions>(server, 'PUT', v1('/roles/permissions'), {
       cookie: admin.cookie,
-      body: { operator: { 'programmer.blind': false } },
+      body: { operator: { 'library.edit': false } },
     });
-    expect(rest.body.effective.operator).not.toContain('programmer.blind');
+    expect(rest.body.effective.operator).not.toContain('library.edit');
 
     const settings = await run<Record<string, unknown>>('settings.update', {
       'playback.confirmReleaseAll': false,

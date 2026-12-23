@@ -109,7 +109,6 @@ export function GlobalShortcuts() {
   bindingsRef.current = bindings;
   const can = useCan();
   const canRun = can('playback.run');
-  const canProgram = can('programmer.live');
   const run = useLiveCommand();
   const runRef = useRef(run);
   runRef.current = run;
@@ -142,7 +141,7 @@ export function GlobalShortcuts() {
         return;
       }
       if (action === 'highlight') {
-        if (!canProgram) return;
+        if (!canEditProgram) return;
         event.preventDefault();
         const buffer = queryClient.getQueryData<{ highlight?: boolean }>(liveKeys.programmer);
         void runRef.current(programmerHighlight, { on: !(buffer?.highlight ?? false) });
@@ -175,7 +174,7 @@ export function GlobalShortcuts() {
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [canRun, canProgram, canEditProgram, queryClient]);
+  }, [canRun, canEditProgram, queryClient]);
 
   return null;
 }

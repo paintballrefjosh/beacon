@@ -5,6 +5,7 @@ import {
   PERMISSIONS,
   effectivePermissions,
   hasPermission,
+  tokenRolePermissions,
 } from '../src/index.js';
 import type { Permission } from '../src/index.js';
 
@@ -15,7 +16,6 @@ const SPEC_TABLE: Record<string, [Cell, Cell, Cell]> = {
   'show.view': [true, true, true],
   'playback.run': [true, true, true],
   'programmer.live': [false, true, true],
-  'programmer.blind': [false, true, true],
   'program.edit': [false, true, true],
   'layout.edit': [true, true, true],
   'layout.publish': [false, false, true],
@@ -48,6 +48,26 @@ describe('default role permissions match SPEC §2.1', () => {
       });
     });
   }
+
+  it('a person edits Live exactly when they may edit cues; a token has its own switch', () => {
+    const has = (list: readonly Permission[]) => [
+      list.includes('program.edit'),
+      list.includes('programmer.live'),
+    ];
+    // An old "no live" override of a role no longer splits editing for people.
+    const noLive = { programmer: { 'programmer.live': false } } as const;
+    expect(has(effectivePermissions('programmer', noLive))).toEqual([true, true]);
+    expect(has(tokenRolePermissions('programmer', noLive))).toEqual([true, false]);
+    // Giving Operators edit rights gives them Live too, but not to Operator tokens.
+    const edit = { operator: { 'program.edit': true } } as const;
+    expect(has(effectivePermissions('operator', edit))).toEqual([true, true]);
+    expect(has(tokenRolePermissions('operator', edit))).toEqual([true, false]);
+    // No edit rights: neither.
+    const noEdit = { programmer: { 'program.edit': false } } as const;
+    expect(has(effectivePermissions('programmer', noEdit))).toEqual([false, false]);
+    const onlyLive = { operator: { 'programmer.live': true } } as const;
+    expect(has(effectivePermissions('operator', onlyLive))).toEqual([false, false]);
+  });
 
   it('programmer can open shows but not manage them', () => {
     expect(hasPermission({ role: 'programmer' }, 'show.open')).toBe(true);

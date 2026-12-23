@@ -683,12 +683,12 @@ export class BeaconClient implements RawCommandRunner {
 
   // ---- programmer, playback and previews ------------------------------------------------------
 
-  /** The caller's own programmer: selection, values, mode, blind target, highlight. */
+  /** The caller's own programmer: selection, values, mode, highlight. */
   getProgrammer() {
     return this.request('GET', '/programmer', { schema: programmerBufferSchema });
   }
 
-  /** The caller's programmer applied over its blind target cue, without touching the output. */
+  /** The caller's programmer, without touching the output. */
   previewProgrammer(merged: 'none' | 'live' = 'none') {
     return this.request('GET', '/preview/programmer', {
       query: { merged },

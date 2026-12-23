@@ -660,12 +660,4 @@ test('the view label follows what is being edited', async ({ page }) => {
   await cuelistTab(page, 'Live').click();
   await expect(label).toHaveText('On stage');
   await expect(look(fixtures[0]!.id)).toHaveAttribute('data-lit', 'false');
-
-  // Blind: the output with the blind values on top, labelled in the warning color.
-  await admin.rawCommand('programmer.setMode', { mode: 'blind' });
-  await expect(label).toHaveAttribute('data-state', 'blind');
-  await expect(label).toHaveText('Blind edits — not on stage');
-  await shots(page, 'view-blind');
-  await admin.rawCommand('programmer.setMode', { mode: 'live' });
-  await expect(label).toHaveAttribute('data-state', 'stage');
 });

@@ -63,14 +63,6 @@
         "off": {
           "value": 0
         }
-      },
-      "programmer.blind": {
-        "on": {
-          "value": 45
-        },
-        "off": {
-          "value": 0
-        }
       }
     }
   },

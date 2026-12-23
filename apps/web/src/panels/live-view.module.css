@@ -21,11 +21,3 @@
   min-width: 88px;
   font-weight: 800;
 }
-
-.blind {
-  padding: var(--space-2) var(--space-3);
-  background: var(--warn-bg);
-  border: 1px solid var(--warn);
-  border-radius: var(--radius-md);
-  font-size: var(--text-sm);
-}

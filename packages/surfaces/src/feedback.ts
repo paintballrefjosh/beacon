@@ -32,7 +32,6 @@ export interface FeedbackState {
   blackout: boolean;
   /** Position inside the beat, 0..1 (0 on the beat). */
   beatPhase: number;
-  blind: boolean;
 }
 
 /** Everything off: use with {@link FeedbackEngine.refresh} to blank a surface. */
@@ -41,7 +40,6 @@ export const EMPTY_FEEDBACK_STATE: FeedbackState = {
   grandMaster: 0,
   blackout: false,
   beatPhase: 1,
-  blind: false,
 };
 
 /** The beat flashes for this fraction of each beat. */
@@ -86,8 +84,6 @@ export function feedbackSourceValue(source: FeedbackSource, state: FeedbackState
       return { kind: 'bool', on: state.blackout };
     case 'tempo.beat':
       return { kind: 'bool', on: state.beatPhase < BEAT_FLASH_FRACTION };
-    case 'programmer.blind':
-      return { kind: 'bool', on: state.blind };
   }
 }
 

@@ -14,7 +14,6 @@ export type DisabledReason =
   | 'locked'
   | 'selectOne'
   | 'loading'
-  | 'noLive'
   | 'needTwo'
   | 'noGroups'
   | 'inEveryGroup'
@@ -31,7 +30,7 @@ export interface Rule {
 export interface MenuInput {
   /** How many fixtures the menu acts on. */
   count: number;
-  can: { programEdit: boolean; programLive: boolean; patchEdit: boolean };
+  can: { programEdit: boolean; patchEdit: boolean };
   /** The edit target (SPEC §5.4): where a change lands, and why it may not. */
   target: {
     kind: 'live' | 'cue' | 'many';
@@ -72,12 +71,11 @@ const SHOWN: Rule = { visible: true, reason: null };
 const HIDDEN: Rule = { visible: false, reason: null };
 
 /** Why the edit target cannot take a change right now, if it cannot. */
-export function writeReason(input: Pick<MenuInput, 'target' | 'can'>): DisabledReason | null {
-  const { target, can } = input;
+export function writeReason(input: Pick<MenuInput, 'target'>): DisabledReason | null {
+  const { target } = input;
   if (target.blocked === 'selectOne' || target.kind === 'many') return 'selectOne';
   if (target.blocked === 'locked') return 'locked';
   if (target.blocked === 'loading') return 'loading';
-  if (target.kind === 'live' && !can.programLive) return 'noLive';
   return null;
 }
 
@@ -88,7 +86,7 @@ export function menuRules(input: MenuInput): MenuRules {
   const show = (visible: boolean, reason: DisabledReason | null = null): Rule =>
     visible ? { visible, reason } : HIDDEN;
   return {
-    // Copy only reads the target, so Show Lock and Live permission do not matter.
+    // Copy only reads the target, so Show Lock does not matter.
     copy: show(edit, input.target.kind === 'many' ? 'selectOne' : null),
     paste: show(edit, !input.hasClip ? 'noClip' : write),
     pasteSpecial: show(edit, !input.hasClip ? 'noClip' : write),
@@ -96,7 +94,7 @@ export function menuRules(input: MenuInput): MenuRules {
     home: show(edit, write),
     // A fan spreads values over the selection, so it needs at least two fixtures.
     fan: show(edit, input.count < 2 ? 'needTwo' : write),
-    highlight: show(edit && can.programLive),
+    highlight: show(edit),
     createGroup: show(edit),
     addToGroup: show(
       edit,

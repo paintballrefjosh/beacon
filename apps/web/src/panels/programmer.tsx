@@ -1,17 +1,13 @@
-import { programmerClear, programmerSetMode } from '@beacon/core';
-import type { ProgrammerMode } from '@beacon/core';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useEditTarget } from '../api/edit-target.js';
 import { useProgramHistory } from '../api/history.js';
-import { useLiveCommand } from '../api/live-command.js';
 import { useLiveRelease } from '../api/live-holds.js';
 import { PresetLinksContext, presetLinksOf, usePresetSource } from '../api/preset-links.js';
 import { useProgrammer } from '../api/programmer.js';
 import { profileMap, useFixtures, useProfiles } from '../api/rig-queries.js';
 import { useCan } from '../api/session.js';
 import { deriveLayout, placeholderLayout, programmedAttributes } from '../lib/programmer-model.js';
-import { useOptimisticValue } from '../lib/use-live-value.js';
 import { useFixtureSelection } from '../state/selection.js';
 import { useSelectionAssignments } from '../api/selection-assignments.js';
 import { Button } from '../ui/button.js';
@@ -37,16 +33,14 @@ const NAMES_SHOWN = 4;
  * Fixture Controls (SPEC §10.2): attribute controls for the selected fixtures, shaped by what
  * their profiles actually have. Edits go to the edit target: Live (the caller's server-side
  * programmer buffer, shown in the Cuelists panel's Live tab) or the one selected cue. Values the
- * target holds are marked. Clearing happens in the Cuelists panel (Live tab). A buffer that is
- * blind (an AI assistant or the API made it so) is staged and previewed, never output; the
- * banner has the way back to live and a Clear. Live never writes into a cue: copy its values
+ * target holds are marked. Clearing happens in the Cuelists panel (Live tab).
+ * Live never writes into a cue: copy its values
  * (Ctrl+C) and paste them into a cue instead.
  */
 function ProgrammerPanel() {
   const { t } = useTranslation();
   const can = useCan();
   const canEdit = can('program.edit');
-  const run = useLiveCommand();
   const selection = useFixtureSelection();
   const buffer = useProgrammer();
   const fixtures = useFixtures();
@@ -59,7 +53,6 @@ function ProgrammerPanel() {
   const editingCue = target.kind !== 'live';
 
   const [fanOpen, setFanOpen] = useState(false);
-  const [mode, setModeShown] = useOptimisticValue<ProgrammerMode>(buffer?.mode ?? 'live');
 
   const fixtureById = useMemo(
     () => new Map((fixtures.data ?? []).map((fixture) => [fixture.id as string, fixture])),
@@ -80,35 +73,19 @@ function ProgrammerPanel() {
     [idle, selection, fixtureById, profileById, t],
   );
 
-  // Live's own values, and what the controls show: those, or what the target cue holds.
-  const programmerValues = buffer?.values;
+  // What the controls show: Live's own values, or what the target cue holds.
   const values = target.values;
-  const valueCount = useMemo(
-    () => Object.values(programmerValues ?? {}).reduce((n, own) => n + Object.keys(own).length, 0),
-    [programmerValues],
-  );
   const presetSource = usePresetSource();
   const links = useMemo(
     () => presetLinksOf(selection, values, presetSource),
     [selection, values, presetSource],
   );
   const effects = useMemo(() => buffer?.effects ?? [], [buffer?.effects]);
-  /** Anything the programmer holds that a clear would act on. */
-  const hasProgrammed = valueCount > 0 || effects.length > 0;
-  const blind = mode === 'blind';
   const stepping = buffer?.stepping ?? null;
 
   // ---- actions -----------------------------------------------------------------------------
 
   const releaseLive = useLiveRelease();
-
-  /** Blind is only entered from elsewhere (the AI, a remote, the API): this is the way out. */
-  const goLive = () => {
-    setModeShown('live');
-    void run(programmerSetMode, { mode: 'live' });
-  };
-
-  const clearAll = () => void run(programmerClear, {});
 
   // ---- view --------------------------------------------------------------------------------
 
@@ -143,33 +120,6 @@ function ProgrammerPanel() {
     <div className={panel.root} onKeyDown={target.kind === 'cue' ? history.onKeyDown : undefined}>
       {target.kind === 'cue' ? (
         <LiveHoldsCard selection={selection} cueNumber={target.cueNumber} canEdit={canEdit} />
-      ) : null}
-      {blind && !editingCue ? (
-        <div className={styles.blindBanner} role="status" data-blind="true">
-          <strong>{t('programmer.blindBanner')}</strong>
-          <span>{t('programmer.blindBannerText')}</span>
-          <span className={styles.spacer} />
-          <Button
-            size="touch"
-            variant="danger"
-            disabled={!canEdit || !hasProgrammed}
-            title={t('live.clearHint')}
-            onClick={clearAll}
-          >
-            {t('live.clear')}
-          </Button>
-          {can('programmer.live') ? (
-            <Button
-              size="touch"
-              variant="primary"
-              disabled={!canEdit}
-              title={t('programmer.goLiveHint')}
-              onClick={goLive}
-            >
-              {t('programmer.goLive')}
-            </Button>
-          ) : null}
-        </div>
       ) : null}
 
       <div className={styles.header}>

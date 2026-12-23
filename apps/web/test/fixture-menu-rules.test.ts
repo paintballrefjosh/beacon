@@ -6,7 +6,7 @@ import type { MenuInput } from '../src/lib/fixture-menu.js';
 
 const base: MenuInput = {
   count: 3,
-  can: { programEdit: true, programLive: true, patchEdit: false },
+  can: { programEdit: true, patchEdit: false },
   target: { kind: 'live', blocked: null },
   hasClip: true,
   layoutActive: false,
@@ -35,7 +35,7 @@ describe('permissions', () => {
   });
 
   it('an operator sees only Select and Fixture details', () => {
-    const operator = rules({ can: { programEdit: false, programLive: false, patchEdit: false } });
+    const operator = rules({ can: { programEdit: false, patchEdit: false } });
     for (const key of [
       'copy',
       'paste',
@@ -56,8 +56,7 @@ describe('permissions', () => {
     expect(operator.select('invert')).toEqual({ visible: true, reason: null });
   });
 
-  it('Highlight needs both program.edit and programmer.live', () => {
-    expect(rules({ can: { ...base.can, programLive: false } }).highlight.visible).toBe(false);
+  it('Highlight needs program.edit', () => {
     expect(rules({ can: { ...base.can, programEdit: false } }).highlight.visible).toBe(false);
   });
 
@@ -71,15 +70,6 @@ describe('permissions', () => {
 });
 
 describe('the edit target', () => {
-  it('Live without programmer.live disables every change but still allows Copy', () => {
-    const r = rules({ can: { ...base.can, programLive: false } });
-    expect(r.paste.reason).toBe('noLive');
-    expect(r.release.reason).toBe('noLive');
-    expect(r.home.reason).toBe('noLive');
-    expect(r.copy.reason).toBeNull();
-    expect(r.createGroup.reason).toBeNull();
-  });
-
   it('a cue with Show Lock on disables changes with that reason', () => {
     const r = rules({ target: { kind: 'cue', blocked: 'locked' } });
     expect(r.paste.reason).toBe('locked');
@@ -87,15 +77,6 @@ describe('the edit target', () => {
     expect(r.release.reason).toBe('locked');
     expect(r.home.reason).toBe('locked');
     expect(r.copy.reason).toBeNull();
-  });
-
-  it('a cue target is written even without programmer.live', () => {
-    const r = rules({
-      target: { kind: 'cue', blocked: null },
-      can: { ...base.can, programLive: false },
-    });
-    expect(r.paste.reason).toBeNull();
-    expect(r.home.reason).toBeNull();
   });
 
   it('several cues selected: nothing can be copied or changed', () => {
@@ -128,7 +109,6 @@ describe('fan', () => {
     expect(rules({ count: 1 }).fan.reason).toBe('needTwo');
     expect(rules({ can: { ...base.can, programEdit: false } }).fan.visible).toBe(false);
     expect(rules({ target: { kind: 'cue', blocked: 'locked' } }).fan.reason).toBe('locked');
-    expect(rules({ can: { ...base.can, programLive: false } }).fan.reason).toBe('noLive');
     expect(rules({ target: { kind: 'many', blocked: 'selectOne' } }).fan.reason).toBe('selectOne');
   });
 });
