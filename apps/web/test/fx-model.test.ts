@@ -41,6 +41,28 @@ describe('effect draft <-> EffectInstance', () => {
     }
   });
 
+  it('keeps Overlap, except in a spatial effect', () => {
+    const overlap = { amount: 0.25, per: 'fixture' as const };
+    const draft = named({ ...newDraft('waveform'), overlap });
+    const effect = draftToEffect(draft, targets);
+    expect(effect.overlap).toEqual(overlap);
+    expect(effectToDraft(effect).overlap).toEqual(overlap);
+    expect(draftToEffect({ ...draft, overlap: undefined }, targets).overlap).toBeUndefined();
+    const spatial = draftToEffect(named({ ...newDraft('spatial'), overlap }), targets);
+    expect(spatial.overlap).toBeUndefined();
+  });
+
+  it('previews turns: one fixture runs, the others wait at the low end', () => {
+    const draft = named({
+      ...newDraft('waveform'),
+      overlap: { amount: 0, per: 'cycle' as const },
+    });
+    const dots = evaluatePreview(buildPreviewModel(draft, fixtures(4)), 1.5 / 4);
+    expect(dots.map((d) => d.waiting ?? false)).toEqual([true, false, true, true]);
+    expect(dots[1]?.x).toBeCloseTo(0.5, 5);
+    expect(dots.map((d) => Math.round(d.value * 1000) / 1000)).toEqual([0, 1, 0, 0]);
+  });
+
   it('writes only the fields of the kind', () => {
     const shape = draftToEffect(named(newDraft('position-shape')), targets);
     expect(shape.attributes).toBe('Position');

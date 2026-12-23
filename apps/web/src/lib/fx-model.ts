@@ -1,20 +1,25 @@
 import {
   EFFECT_KINDS,
+  EFFECT_OVERLAP_RATES,
   GROUPING_DIRECTIONS,
   POSITION_SHAPES,
   WAVEFORMS,
   attributeCategory,
   bakePhases,
+  bakeTurns,
   effectEntryValue,
   effectInstanceSchema,
   newId,
   parseAttributeKey,
+  passRate,
+  turnPosition,
 } from '@beacon/core';
 import type {
   AttributeCategory,
   ColorIntent,
   EffectId,
   EffectInstance,
+  EffectOverlapSetting,
   EffectRate,
   Fixture,
   FixtureId,
@@ -34,7 +39,7 @@ export type Waveform = (typeof WAVEFORMS)[number];
 export type PositionShape = (typeof POSITION_SHAPES)[number];
 export type GroupingDirection = (typeof GROUPING_DIRECTIONS)[number];
 
-export { EFFECT_KINDS, GROUPING_DIRECTIONS, POSITION_SHAPES, WAVEFORMS };
+export { EFFECT_KINDS, EFFECT_OVERLAP_RATES, GROUPING_DIRECTIONS, POSITION_SHAPES, WAVEFORMS };
 
 /** Waveforms that use the duty setting. */
 export const DUTY_WAVEFORMS: readonly Waveform[] = ['square', 'step'];
@@ -64,6 +69,8 @@ export interface EffectDraft {
   mode: 'relative' | 'absolute';
   phase: { start: number; spreadDeg: number };
   grouping: { blocks: number; wings: number; direction: GroupingDirection };
+  /** The fixtures take turns (instead of the spread); not for spatial effects. */
+  overlap: EffectOverlapSetting | undefined;
   /** Square/step duty, or a chase's hold (1 = solid steps). `undefined` = the server default. */
   duty: number | undefined;
   fadeInSec: number;
@@ -90,6 +97,7 @@ export function newDraft(kind: EffectKind = 'waveform'): EffectDraft {
     mode: kind === 'waveform' || kind === 'spatial' ? 'absolute' : 'relative',
     phase: { start: 0, spreadDeg: kind === 'waveform' ? 0 : 360 },
     grouping: { blocks: 1, wings: 1, direction: 'forward' },
+    overlap: undefined,
     duty: kind === 'color-chase' ? 1 : undefined,
     fadeInSec: 0,
     fadeOutSec: 0,
@@ -170,6 +178,7 @@ export function effectToDraft(
     mode: effect.mode,
     phase: { ...effect.phase },
     grouping: { ...effect.grouping },
+    overlap: effect.overlap ? { ...effect.overlap } : undefined,
     duty: effect.duty,
     fadeInSec: effect.fadeInSec ?? 0,
     fadeOutSec: effect.fadeOutSec ?? 0,
@@ -212,6 +221,7 @@ function draftToRaw(draft: EffectDraft, targets: EffectTargets): Record<string, 
   if (draft.kind === 'position-shape') effect['shape'] = draft.shape;
   if (draft.kind === 'color-chase') effect['colors'] = draft.colors.map((c) => ({ ...c }));
   if (draft.kind === 'spatial') effect['spatial'] = { ...draft.spatial };
+  if (draft.overlap && draft.kind !== 'spatial') effect['overlap'] = { ...draft.overlap };
   const usesDuty =
     draft.kind === 'color-chase' ||
     ((draft.kind === 'waveform' || draft.kind === 'spatial') &&
@@ -236,6 +246,7 @@ export const DRAFT_FIELDS = [
   'offset',
   'phase',
   'grouping',
+  'overlap',
   'duty',
   'fadeInSec',
   'fadeOutSec',
@@ -363,11 +374,28 @@ export function spatialPhases(
   });
 }
 
+/** The turns of a draft with Overlap, as the compiler bakes them; else `null`. */
+function draftTurns(draft: EffectDraft, count: number) {
+  if (!draft.overlap || draft.kind === 'spatial') return null;
+  return bakeTurns(count, draft.phase.start, draft.grouping, draft.overlap.amount);
+}
+
+/** Does the draft swing the intensity only? Those fixtures wait at the low end. */
+function drivesIntensity(draft: EffectDraft): boolean {
+  if (draft.kind !== 'waveform') return false;
+  return Array.isArray(draft.attributes)
+    ? draft.attributes.length > 0 &&
+        draft.attributes.every((a) => attributeCategory(a) === 'Intensity')
+    : draft.attributes === 'Intensity';
+}
+
 /** Phases of the draft's fixtures (the same numbers the compiler bakes). */
 export function draftPhases(
   draft: EffectDraft,
   fixtures: readonly Pick<PreviewFixture, 'position'>[],
 ): number[] {
+  const turns = draftTurns(draft, fixtures.length);
+  if (turns) return turns.phases;
   return draft.kind === 'spatial'
     ? spatialPhases(fixtures, draft)
     : bakePhases(fixtures.length, draft.phase, draft.grouping);
@@ -403,6 +431,7 @@ export function buildPreviewModel(
   const dots = fixtures.length;
   const perDot = ENTRIES[draft.kind];
   const phases = draftPhases(draft, fixtures);
+  const turns = draftTurns(draft, dots);
   const entries = dots * perDot;
   const chase = draft.kind === 'color-chase';
   const steps = chase ? draft.colors.length : 0;
@@ -428,7 +457,7 @@ export function buildPreviewModel(
     kind: draft.kind === 'position-shape' ? 'shape' : chase ? 'chase' : 'waveform',
     waveform: Math.max(0, WAVEFORMS.indexOf(draft.waveform)) as ProgramEffect['waveform'],
     shape: Math.max(0, POSITION_SHAPES.indexOf(draft.shape)) as ProgramEffect['shape'],
-    rate: { ...draft.rate },
+    rate: passRate(draft.rate, draft.overlap?.per ?? 'cycle', turns?.turns ?? 1),
     size: draft.size,
     offset: draft.offset,
     mode: chase ? 'absolute' : draft.mode,
@@ -437,6 +466,12 @@ export function buildPreviewModel(
     fadeOutSec: draft.fadeOutSec,
     slots: new Int32Array(entries),
     phases: entryPhases,
+    ...(turns && turns.window < 1
+      ? {
+          window: turns.window,
+          waitLow: new Uint8Array(entries).fill(drivesIntensity(draft) ? 1 : 0),
+        }
+      : {}),
     roles,
     steps,
     stepValues,
@@ -452,6 +487,8 @@ export interface PreviewDot {
   index: number;
   /** The baked phase of the fixture. */
   phase: number;
+  /** Overlap: the fixture waits for its turn. */
+  waiting?: boolean;
   /** Position along the curve (0..1 of the curve's span). */
   x: number;
   /** Waveform level, or the pan of a position shape. 0..1. */
@@ -471,23 +508,41 @@ export function evaluatePreview(model: PreviewModel, cycles: number): PreviewDot
   for (let i = 0; i < model.dots; i++) {
     const phase = model.phases[i] as number;
     const raw = cycles + phase;
-    const position = (((raw % span) + span) % span) / span;
+    // With Overlap the curve is one turn, and a fixture that waits stands at its start.
+    const turn = fx.window !== undefined ? turnPosition(raw, fx.window) : null;
+    const position =
+      turn !== null ? Math.max(0, turn) / span : (((raw % span) + span) % span) / span;
+    const waiting = turn !== null && turn < 0 ? { waiting: true } : {};
     const e = i * perDot;
     if (model.kind === 'color-chase') {
       const r = effectEntryValue(fx, e, cycles, 0);
       const g = effectEntryValue(fx, e + 1, cycles, 0);
       const b = effectEntryValue(fx, e + 2, cycles, 0);
-      out.push({ index: i, phase, x: position, value: Math.max(r, g, b), rgb: [r, g, b] });
+      out.push({
+        index: i,
+        phase,
+        ...waiting,
+        x: position,
+        value: Math.max(r, g, b),
+        rgb: [r, g, b],
+      });
     } else if (model.kind === 'position-shape') {
       out.push({
         index: i,
         phase,
+        ...waiting,
         x: position,
         value: effectEntryValue(fx, e, cycles, BASE),
         tilt: effectEntryValue(fx, e + 1, cycles, BASE),
       });
     } else {
-      out.push({ index: i, phase, x: position, value: effectEntryValue(fx, e, cycles, BASE) });
+      out.push({
+        index: i,
+        phase,
+        ...waiting,
+        x: position,
+        value: effectEntryValue(fx, e, cycles, BASE),
+      });
     }
   }
   return out;
@@ -495,7 +550,8 @@ export function evaluatePreview(model: PreviewModel, cycles: number): PreviewDot
 
 /** A one-entry copy of the effect with no phase: the curve the fixtures are walking along. */
 function curveEffect(model: PreviewModel, perDot: number): ProgramEffect {
-  const { fx } = model;
+  // The curve is one turn: no waiting.
+  const { window: _window, waitLow: _waitLow, ...fx } = model.fx;
   const steps = fx.steps;
   return {
     ...fx,

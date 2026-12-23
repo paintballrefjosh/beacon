@@ -223,8 +223,12 @@ export function describeEffect(rig: RigModel, effect: EffectInstance, bpm: numbe
     effect.rate.mode === 'tempo'
       ? `locked to the tempo x${effect.rate.multiplier} (${Math.round(bpm * effect.rate.multiplier * 100) / 100} cycles a minute at ${bpm} BPM)`
       : `${effect.rate.hz} Hz`;
-  const spread =
-    effect.phase.spreadDeg > 0 ? `, phase spread ${effect.phase.spreadDeg} degrees` : '';
+  const overlap = effect.kind === 'spatial' ? undefined : effect.overlap;
+  const spread = overlap
+    ? `, fixtures take turns with ${Math.round(overlap.amount * 100)}% overlap (one cycle is ${overlap.per === 'fixture' ? "one fixture's turn" : 'a pass over all fixtures'})`
+    : effect.phase.spreadDeg > 0
+      ? `, phase spread ${effect.phase.spreadDeg} degrees`
+      : '';
   return `"${effect.name}"${where ? ` (${where})` : ''}: ${what}, ${rate}${spread}`;
 }
 

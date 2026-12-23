@@ -1,6 +1,7 @@
 import {
   BeaconError,
   COLOR_ATTRIBUTE,
+  EFFECT_OVERLAP_RATES,
   GROUPING_DIRECTIONS,
   KNOWN_ATTRIBUTES,
   POSITION_SHAPES,
@@ -187,7 +188,7 @@ const createEffect = defineTool({
   name: 'create_effect',
   title: 'Add an effect to the blind workspace',
   description:
-    'Add a moving effect to YOUR BLIND WORKSPACE (nothing changes on stage). "kind": "chase" steps a list of "colors" across the targets (color names such as "red", "blue", "warm white"); "waveform" modulates one attribute (default intensity) with a wave ("sine", "triangle", "square", "sawUp", "sawDown", "ramp", "random", "step") for pulses and fades; "shape" moves pan/tilt in a "circle", "figure8", "panWave", "tiltWave" or "square". Speed: "rateMultiplier" locks it to the global tempo (1 = one cycle per beat, 2 = twice as fast, 0.5 = half; the tempo is set by tempo.set / tap, default 120 BPM), or "rateHz" gives a fixed speed in cycles per second. "spreadDegrees" (0-360) offsets the targets in order so the effect travels along them: 360 spreads one full cycle over the targets (a chase across a row of lights), 0 moves them all together; "direction" is forward, reverse, bounce or center-out. "sizePercent" is the amplitude for waves and shapes (default 100). Optionally also set "intensity" (percent) on the targets so the effect is visible. The effect is stored with the workspace: record_cue records it in the cue (a cue can hold several effects; call create_effect again for more). Use clearFirst to drop earlier programmer values and effects.',
+    'Add a moving effect to YOUR BLIND WORKSPACE (nothing changes on stage). "kind": "chase" steps a list of "colors" across the targets (color names such as "red", "blue", "warm white"); "waveform" modulates one attribute (default intensity) with a wave ("sine", "triangle", "square", "sawUp", "sawDown", "ramp", "random", "step") for pulses and fades; "shape" moves pan/tilt in a "circle", "figure8", "panWave", "tiltWave" or "square". Speed: "rateMultiplier" locks it to the global tempo (1 = one cycle per beat, 2 = twice as fast, 0.5 = half; the tempo is set by tempo.set / tap, default 120 BPM), or "rateHz" gives a fixed speed in cycles per second. "spreadDegrees" (0-360) offsets the targets in order so the effect travels along them: 360 spreads one full cycle over the targets (a chase across a row of lights), 0 moves them all together. "overlapPercent" (0-100) makes the targets take turns instead: 0 runs the effect on one light at a time, 100 on all at once; lights that wait stay at their normal value (an intensity wave waits at its low end), and "overlapRate" says whether one cycle of the speed is a pass over all lights ("cycle", default) or the turn of one light ("fixture"). "direction" is forward, reverse, bounce or center-out. "sizePercent" is the amplitude for waves and shapes (default 100). Optionally also set "intensity" (percent) on the targets so the effect is visible. The effect is stored with the workspace: record_cue records it in the cue (a cue can hold several effects; call create_effect again for more). Use clearFirst to drop earlier programmer values and effects.',
   requires: ['program.edit'],
   input: z
     .object({
@@ -226,6 +227,16 @@ const createEffect = defineTool({
         .max(360)
         .default(0)
         .describe('0-360: how far apart in the cycle the first and last target are.'),
+      overlapPercent: z
+        .number()
+        .min(0)
+        .max(100)
+        .optional()
+        .describe('The targets take turns, overlapping this much. Replaces spreadDegrees.'),
+      overlapRate: z
+        .enum(EFFECT_OVERLAP_RATES)
+        .default('cycle')
+        .describe('With overlapPercent: what one cycle of the speed is.'),
       direction: z.enum(GROUPING_DIRECTIONS).default('forward'),
       sizePercent: z.number().min(0).max(100).default(100),
       intensity: z
@@ -315,6 +326,9 @@ const createEffect = defineTool({
       // A wave is an absolute pulse (0..size); a shape moves around the current pan/tilt.
       mode: input.kind === 'waveform' ? 'absolute' : 'relative',
       phase: { start: 0, spreadDeg: input.spreadDegrees },
+      ...(input.overlapPercent !== undefined
+        ? { overlap: { amount: input.overlapPercent / 100, per: input.overlapRate } }
+        : {}),
       grouping: { blocks: 1, wings: 1, direction: input.direction },
     };
     const stored = await env.run<{ effect: EffectInstance; mode: 'live' | 'blind' }>(

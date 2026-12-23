@@ -658,6 +658,12 @@ describe('effect helpers', () => {
       validateEffect(effect('b', [2]), 2, 'x');
     }).toThrow(/slot index 2/);
     expect(() => {
+      validateEffect(effect('b', [0], { window: 0, waitLow: new Uint8Array(1) }), 2, 'x');
+    }).toThrow(/window must be in/);
+    expect(() => {
+      validateEffect(effect('b', [0], { window: 0.5 }), 2, 'x');
+    }).toThrow(/window needs waitLow/);
+    expect(() => {
       validateEffect(effect('b', [0], { rate: { mode: 'hz', hz: 0 } }), 2, 'x');
     }).toThrow(/hz must be positive/);
     expect(() => {
@@ -678,6 +684,10 @@ describe('effect helpers', () => {
       roles: Uint8Array.of(0, 1, 2),
     });
     expect(remapEffect(fx, (s) => s)).toBe(fx);
+    const turns = effect('turns', [0, 1, 2], { window: 0.5, waitLow: Uint8Array.of(1, 0, 1) });
+    const kept = remapEffect(turns, (s) => (s === 1 ? -1 : s));
+    expect(kept.window).toBe(0.5);
+    expect([...kept.waitLow!]).toEqual([1, 1]);
     const out = remapEffect(fx, (s) => (s === 1 ? -1 : s + 10));
     expect(Array.from(out.slots)).toEqual([10, 12]);
     expect(Array.from(out.stepValues)).toEqual([1, 2, 5, 6]);

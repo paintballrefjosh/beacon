@@ -32,6 +32,9 @@ export const serializedProgramEffectSchema = z.object({
   /** The slot key of every entry in `slots`. */
   slotKeys: z.array(z.string()),
   phases: z.array(z.number()),
+  /** Overlap: the part of the cycle one turn lasts, and who waits at the low end (see `ProgramEffect`). */
+  window: z.number().optional(),
+  waitLow: z.array(z.number().int()).optional(),
   roles: z.array(z.number().int()),
   steps: z.number().int().min(0),
   /** Row-major `stepValues[entry * steps + step]` (empty unless `kind` is `chase`). */
@@ -60,6 +63,8 @@ export function serializeProgramEffect(
     slots: Array.from(effect.slots),
     slotKeys: Array.from(effect.slots, (slot) => slots[slot]?.key ?? ''),
     phases: Array.from(effect.phases),
+    ...(effect.window !== undefined ? { window: effect.window } : {}),
+    ...(effect.waitLow ? { waitLow: Array.from(effect.waitLow) } : {}),
     roles: Array.from(effect.roles),
     steps: effect.steps,
     stepValues: Array.from(effect.stepValues),
@@ -106,6 +111,10 @@ export function deserializeProgramEffect(
     fadeOutSec: data.fadeOutSec,
     slots: Int32Array.from(slots),
     phases: Float32Array.from(keep, (entry) => data.phases[entry] ?? 0),
+    ...(data.window !== undefined ? { window: data.window } : {}),
+    ...(data.waitLow
+      ? { waitLow: Uint8Array.from(keep, (entry) => data.waitLow?.[entry] ?? 0) }
+      : {}),
     roles: Uint8Array.from(keep, (entry) => data.roles[entry] ?? 0),
     steps,
     stepValues: steps > 0 ? stepValues : new Float32Array(0),

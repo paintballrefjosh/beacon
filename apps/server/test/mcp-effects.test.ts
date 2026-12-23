@@ -83,6 +83,13 @@ describe('MCP create_effect', () => {
       sizePercent: 30,
     });
     expect(shape.data.description).toMatch(/circle movement/);
+    const turns = await okTool<EffectResult>(c, 'create_effect', {
+      targets: ['Front wash'],
+      kind: 'waveform',
+      overlapPercent: 25,
+      overlapRate: 'fixture',
+    });
+    expect(turns.data.description).toMatch(/take turns with 25% overlap .*one fixture's turn/);
     // The token's programmer is separate from the admin's.
     const buffer = (await rig.h.get<{ effects: EffectInstance[] }>('/programmer')).body;
     expect(buffer.effects).toEqual([]);

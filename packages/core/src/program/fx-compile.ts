@@ -4,6 +4,7 @@ import type { FixtureId } from '../ids.js';
 import type {
   AttributeValues,
   EffectInstance,
+  EffectOverlapSetting,
   FixtureValues,
   GROUPING_DIRECTIONS,
   Preset,
@@ -56,6 +57,9 @@ import type { ProgramContext, Reporter } from './values.js';
  *
  * So `spreadDeg = 360` with the defaults spreads `n` fixtures evenly over exactly one cycle
  * (`i / n`).
+ *
+ * With **overlap** set (and not spatial) `spreadDeg` is not used: the fixtures take turns, see
+ * {@link bakeTurns}.
  *
  * **Spatial** effects ignore `spreadDeg`/`blocks`/`wings`: `phase = frac(start / 360 + d / widthM)`
  * where `d` is the fixture position along `spatial.axis` in metres (`x`, `y`, or `radial` =
@@ -124,6 +128,81 @@ export function bakePhases(
     out.push(wrap01(start + spread * direct(grouping.direction, k, nb)));
   }
   return out;
+}
+
+/** When every fixture has its turn (see {@link bakeTurns}). */
+export interface EffectTurns {
+  /** Phase per fixture (cycles, 0..1): its own cycle starts with its turn. */
+  phases: number[];
+  /** The part of the cycle one turn lasts (1 = the whole cycle, all together). */
+  window: number;
+  /** How many turns long the cycle is: `1 / window`. */
+  turns: number;
+}
+
+/**
+ * The turns of `count` fixtures with Overlap (SPEC §6). Wings, blocks and direction put the
+ * fixtures in `m` places as in {@link bakePhases} (fixtures in the same place run together).
+ * With a turn as the unit, a place starts `d = 1 - amount` after the one before it, so a whole
+ * pass takes `P = 1 + (m - 1) d` and place `r` runs from `r d` to `r d + 1`. The next pass starts
+ * when the last turn has finished. In cycles (one pass): `window = 1 / P`,
+ * `phase = frac(start / 360 - r d / P)`.
+ */
+export function bakeTurns(
+  count: number,
+  start: number,
+  grouping: Grouping,
+  amount: number,
+): EffectTurns {
+  if (count <= 0) return { phases: [], window: 1, turns: 1 };
+  const wings = Math.max(1, Math.min(grouping.wings, count));
+  const blocks = Math.max(1, grouping.blocks);
+  const L = Math.ceil(count / wings);
+  const nb = Math.ceil(L / blocks);
+  const places: number[] = [];
+  for (let i = 0; i < count; i++) {
+    const wing = Math.floor(i / L);
+    let j = i - wing * L;
+    if (wing % 2 === 1) j = L - 1 - j;
+    const k = Math.floor(j / blocks);
+    switch (grouping.direction) {
+      case 'forward':
+        places.push(k);
+        break;
+      case 'reverse':
+        places.push(nb - 1 - k);
+        break;
+      case 'bounce':
+        places.push(Math.min(k, nb - 1 - k));
+        break;
+      case 'center-out':
+        places.push(Math.floor(Math.abs(k - (nb - 1) / 2)));
+        break;
+    }
+  }
+  const m = Math.max(...places) + 1;
+  const d = 1 - Math.min(1, Math.max(0, amount));
+  const turns = 1 + (m - 1) * d;
+  return {
+    phases: places.map((r) => wrap01(start / 360 - (r * d) / turns)),
+    window: 1 / turns,
+    turns,
+  };
+}
+
+/**
+ * The rate of an effect whose cycle is a pass of `turns` turns: as given when it counts passes,
+ * slowed down when it counts turns (`per: 'fixture'`).
+ */
+export function passRate(
+  rate: EffectInstance['rate'],
+  per: EffectOverlapSetting['per'],
+  turns: number,
+): ProgramEffect['rate'] {
+  const by = per === 'fixture' ? turns : 1;
+  return rate.mode === 'hz'
+    ? { mode: 'hz', hz: rate.hz / by }
+    : { mode: 'tempo', multiplier: rate.multiplier / by };
 }
 
 interface Driven {
@@ -307,7 +386,12 @@ export function compileEffectWith(
   }
 
   let fixturePhases: number[];
-  if (fx.kind === 'spatial') {
+  const overlap = fx.kind === 'spatial' ? undefined : fx.overlap;
+  let turns: EffectTurns | null = null;
+  if (overlap) {
+    turns = bakeTurns(driven.length, fx.phase.start, fx.grouping, overlap.amount);
+    fixturePhases = turns.phases;
+  } else if (fx.kind === 'spatial') {
     const width = fx.spatial?.widthM ?? 1;
     const start = fx.phase.start / 360;
     fixturePhases = driven.map((d) =>
@@ -321,6 +405,7 @@ export function compileEffectWith(
   const slots = new Int32Array(total);
   const phases = new Float32Array(total);
   const roles = new Uint8Array(total);
+  const waitLow = new Uint8Array(total);
   const chase = fx.kind === 'color-chase';
   const steps = chase ? (fx.colors?.length ?? 0) : 0;
   const stepValues = new Float32Array(chase ? total * steps : 0);
@@ -330,6 +415,8 @@ export function compileEffectWith(
       slots[e] = slot;
       phases[e] = fixturePhases[fi] as number;
       roles[e] = d.roles[si] as number;
+      // Waiting for its turn, an intensity swing stays at its low end (SPEC §6).
+      if (fx.kind === 'waveform' && ctx.slots[slot]?.category === 'Intensity') waitLow[e] = 1;
       const row = d.rows?.[si];
       if (row) for (let s = 0; s < steps; s++) stepValues[e * steps + s] = row[s] as number;
       e++;
@@ -342,10 +429,7 @@ export function compileEffectWith(
     kind: fx.kind === 'position-shape' ? 'shape' : chase ? 'chase' : 'waveform',
     waveform: Math.max(0, WAVEFORMS.indexOf(fx.waveform ?? 'sine')) as ProgramWaveformId,
     shape: Math.max(0, POSITION_SHAPES.indexOf(fx.shape ?? 'circle')) as ProgramEffect['shape'],
-    rate:
-      fx.rate.mode === 'hz'
-        ? { mode: 'hz', hz: fx.rate.hz }
-        : { mode: 'tempo', multiplier: fx.rate.multiplier },
+    rate: passRate(fx.rate, overlap?.per ?? 'cycle', turns?.turns ?? 1),
     size: fx.size,
     offset: fx.offset,
     mode: chase ? 'absolute' : fx.mode,
@@ -354,6 +438,7 @@ export function compileEffectWith(
     fadeOutSec: fx.fadeOutSec ?? 0,
     slots,
     phases,
+    ...(turns && turns.window < 1 ? { window: turns.window, waitLow } : {}),
     roles,
     steps,
     stepValues,

@@ -319,3 +319,108 @@ test('M6 exit: tempo-locked color chase across a group, recorded in a cue', asyn
   await page.getByRole('tab', { name: 'Playback' }).click();
   await shot(page, 'playback-tempo');
 });
+
+/** The dimmers of the 8 pars (0..255) in every output frame for `ms`. */
+async function dimmerFrames(page: Page, ms: number): Promise<number[][]> {
+  return page.evaluate(
+    ({ base, ms }) =>
+      new Promise<number[][]>((resolve, reject) => {
+        const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
+        const ws = new WebSocket(`${scheme}://${location.host}/api/v1/ws`);
+        const frames: number[][] = [];
+        let start = -1;
+        const fail = setTimeout(() => {
+          ws.close();
+          reject(new Error('no output frames'));
+        }, ms + 5000);
+        ws.onopen = () => ws.send(JSON.stringify({ type: 'subscribe', topics: ['output:1'] }));
+        ws.onmessage = (message: MessageEvent<string>) => {
+          const msg = JSON.parse(message.data) as { topic?: string; data?: { data: string } };
+          if (msg.topic !== 'output:1' || !msg.data) return;
+          const now = performance.now();
+          if (start < 0) start = now;
+          const bytes = atob(msg.data.data);
+          frames.push(Array.from({ length: 8 }, (_, i) => bytes.charCodeAt(base - 1 + i * 4)));
+          if (now - start >= ms) {
+            clearTimeout(fail);
+            ws.close();
+            resolve(frames);
+          }
+        };
+      }),
+    { base: PAR_BASE, ms },
+  );
+}
+
+test('Overlap: the pars take turns, one at a time at 0% and all together at 100%', async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const client = new BeaconClient({ baseUrl: BASE });
+  await client.login({ name: 'Admin', pin: '1234' });
+  const lists = await client.request('GET', '/cuelists', { schema: idList });
+  for (const { id } of lists) {
+    await client.rawCommand('cuelist.release', { cuelistId: id, timeSec: 0 });
+  }
+  await client.rawCommand('programmer.clear', {});
+  await client.rawCommand('tempo.set', { bpm: 60 });
+  const pars = (await client.request('GET', '/fixtures', { schema: idList })).map((f) => f.id);
+
+  await page.goto('/#/custom');
+  await page.getByLabel('Name').fill('Admin');
+  for (const digit of '1234') await page.getByRole('button', { name: digit, exact: true }).click();
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Add panel' })).toBeVisible();
+  await closeAllPanels(page);
+  await addPanel(page, /^Effects/);
+  await client.rawCommand('selection.set', { fixtureIds: pars });
+  await page.getByRole('button', { name: 'Add effect' }).click();
+  await expect(page.getByTestId('fx-target')).toHaveText('Applies to the 8 selected fixtures');
+  // An intensity sine from 0% to 100%, half a cycle per beat: a pass over the pars in 2 s.
+  await page.getByRole('button', { name: 'Rate ½× of the beat' }).click();
+  await page.getByRole('button', { name: 'Overlap', exact: true }).click();
+  await expect(page.getByRole('spinbutton', { name: 'Overlap' })).toHaveValue('0');
+  await expect(page.getByRole('button', { name: 'Per cycle' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await page.getByRole('button', { name: 'Apply to selection' }).click();
+  await expect(page.getByTestId('fx-list')).toContainText('Sine');
+  await page.waitForTimeout(500);
+  await shot(page, 'editor-overlap');
+
+  const lit = (frame: number[]) => frame.filter((v) => v > 0).length;
+  const order = (frames: number[][]) => {
+    const seen: number[] = [];
+    for (const frame of frames) {
+      const at = frame.findIndex((v) => v > 127);
+      if (at >= 0 && seen.at(-1) !== at) seen.push(at);
+    }
+    return seen;
+  };
+  // 0%: never two at once; every par has its turn, in order.
+  const single = await dimmerFrames(page, 4500);
+  expect(Math.max(...single.map(lit))).toBe(1);
+  const turns = order(single);
+  expect(new Set(turns).size).toBe(8);
+  for (let i = 1; i < turns.length; i++) expect(turns[i]).toBe((turns[i - 1]! + 1) % 8);
+  // Two passes and a bit in 4.5 s.
+  expect(turns.length).toBeGreaterThanOrEqual(16);
+  expect(turns.length).toBeLessThanOrEqual(20);
+
+  // Per fixture: a turn takes the whole 2 s, so 4.5 s sees only two or three pars.
+  await page.getByRole('button', { name: 'Per fixture' }).click();
+  await page.waitForTimeout(500);
+  const slow = await dimmerFrames(page, 4500);
+  expect(Math.max(...slow.map(lit))).toBe(1);
+  expect(order(slow).length).toBeGreaterThanOrEqual(2);
+  expect(order(slow).length).toBeLessThanOrEqual(4);
+
+  // 100%: all together.
+  await page.getByRole('slider', { name: 'Overlap' }).fill('100');
+  await page.waitForTimeout(700);
+  const together = await dimmerFrames(page, 2500);
+  expect(together.every((frame) => new Set(frame).size === 1)).toBe(true);
+  expect(Math.max(...together.map((frame) => frame[0]!))).toBeGreaterThan(250);
+  await client.rawCommand('programmer.clear', {});
+});

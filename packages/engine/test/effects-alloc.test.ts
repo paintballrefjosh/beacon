@@ -39,10 +39,20 @@ describe('effect allocation', () => {
       stepFade: 0.5,
       phases,
     });
+    // The same with Overlap (the entries take turns).
+    const turns = { window: 0.4, waitLow: new Uint8Array(N).fill(1) };
+    const turnWave = effect('turnWave', many, { waveform: 1, phases, ...turns });
+    const turnSine = effect('turnSine', many, { phases, ...turns });
+    const turnRandom = effect('turnRandom', many, { waveform: 6, phases, ...turns });
+    const turnShape = { ...shape, id: 'turnShape', ...turns };
+    const turnChase = { ...chase, id: 'turnChase', ...turns };
+    const taking = [turnWave, turnSine, turnRandom, turnShape, turnChase];
     const tempo = effect('tempo', many, { rate: { mode: 'tempo', multiplier: 1 }, phases });
     pb.loadProgram(
       program(bigSlots, [
-        cuelist('A', [cue('a1', { 0: 0.5 }, { effects: [...waves, shape, chase, tempo] })]),
+        cuelist('A', [
+          cue('a1', { 0: 0.5 }, { effects: [...waves, shape, chase, ...taking, tempo] }),
+        ]),
       ]),
     );
     pb.go('A');
@@ -54,7 +64,7 @@ describe('effect allocation', () => {
     const grown = heapGrowth(() => {
       for (let i = 0; i < frames; i++) p.run((t += 23));
     });
-    // 12 effects evaluated through the typed-array argument block (`applyEffectArgs`): nothing
+    // 17 effects evaluated through the typed-array argument block (`applyEffectArgs`): nothing
     // per effect. About 23 B a frame remain, a fixed cost of the frame loop that does not grow
     // with the effect count (a per-effect boxed argument would add 16+ B each, 200+ in total).
     expect(grown / frames).toBeLessThan(64);

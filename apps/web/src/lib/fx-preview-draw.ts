@@ -27,7 +27,8 @@ const LABEL_LIMIT = 12;
  * Draw one frame of the effect preview. `cycles` is the effect's elapsed cycles (the same
  * number `effectCycles` gives the evaluator); one dot per fixture sits on the curve at its baked
  * phase and moves with it. A waveform shows its curve, a position shape the pan/tilt path, a
- * chase its color strip with the fixtures' current colors. Pure drawing: no state, no DOM.
+ * chase its color strip with the fixtures' current colors. Fixtures that wait for their turn
+ * (Overlap) are dimmed. Pure drawing: no state, no DOM.
  */
 export function drawPreview(
   ctx: CanvasRenderingContext2D,
@@ -106,9 +107,9 @@ function drawWave(
       px(d.x),
       py(d.value),
       6,
-      palette.dot,
+      d.waiting ? palette.grid : palette.dot,
       palette,
-      dots.length <= LABEL_LIMIT ? String(d.index + 1) : null,
+      dots.length <= LABEL_LIMIT && !d.waiting ? String(d.index + 1) : null,
     );
   }
 }
@@ -150,9 +151,9 @@ function drawShape(
       px(d.value),
       py(d.tilt ?? 0.5),
       6,
-      palette.dot,
+      d.waiting ? palette.grid : palette.dot,
       palette,
-      dots.length <= LABEL_LIMIT ? String(d.index + 1) : null,
+      dots.length <= LABEL_LIMIT && !d.waiting ? String(d.index + 1) : null,
     );
   }
 }
@@ -179,6 +180,7 @@ function drawChase(
   ctx.strokeRect(pad, pad, w, stripH);
   // Each fixture's marker on the strip at its phase.
   for (const d of dots) {
+    if (d.waiting) continue;
     const x = pad + d.x * w;
     ctx.beginPath();
     ctx.moveTo(x, pad + stripH + 2);

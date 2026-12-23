@@ -42,6 +42,8 @@ export function toProgramEffect(wire: SerializedProgramEffect): ProgramEffect {
     fadeOutSec: wire.fadeOutSec,
     slots: Int32Array.from(wire.slots),
     phases: Float32Array.from(wire.phases),
+    ...(wire.window !== undefined ? { window: wire.window } : {}),
+    ...(wire.waitLow ? { waitLow: Uint8Array.from(wire.waitLow) } : {}),
     roles: Uint8Array.from(wire.roles),
     steps: wire.steps,
     stepValues: Float32Array.from(wire.stepValues),

@@ -318,7 +318,12 @@ describe('effectEntryValue / applyEffect', () => {
     });
     const base = Float32Array.from({ length: n }, (_, i) => (i % 11) / 10);
     for (const variant of variants) {
-      for (const mode of ['relative', 'absolute'] as const) {
+      for (const [mode, turns] of [
+        ['relative', {}],
+        ['absolute', {}],
+        ['relative', { window: 0.31, waitLow: roles.map((x) => (x === 1 ? 1 : 0)) }],
+        ['absolute', { window: 0.77, waitLow: roles.map((x) => (x === 1 ? 1 : 0)) }],
+      ] as const) {
         const e = fx({
           slots: slotIdx,
           phases,
@@ -327,6 +332,7 @@ describe('effectEntryValue / applyEffect', () => {
           size: 0.7,
           offset: 0.1,
           ...variant,
+          ...turns,
         });
         for (const cycles of [0, 0.37, 2.9, 51.25]) {
           for (const level of [1, 0.4, 0]) {

@@ -2877,7 +2877,10 @@
         "forward": "Runs from the first fixture to the last",
         "reverse": "Runs from the last fixture to the first",
         "bounce": "Fixtures mirrored from both ends share timing; the ends and the middle are furthest apart",
-        "center-out": "Fixtures the same distance from the middle share timing"
+        "center-out": "Fixtures the same distance from the middle share timing",
+        "overlap": "How much of its turn a fixture shares with the next one. Fixtures that wait stay at their normal value; an intensity swing waits at its low end",
+        "useSpread": "Every fixture runs all the time, each at its own point in the cycle",
+        "useOverlap": "The fixtures take turns: each runs the effect once, then waits"
       },
       "spatial": {
         "axis": "The direction the wave travels across the plan",
@@ -2986,7 +2989,16 @@
       "cyclesPerBeat": "cycles per beat",
       "bpmValue": "Beats per minute (one cycle per beat)",
       "bpmUnit": "BPM",
-      "tempoHint": "Runs at the speed of the global tempo, set with TAP or the BPM field in Playback. Where it starts is set by the cuelist (Effects count from)."
+      "tempoHint": "Runs at the speed of the global tempo, set with TAP or the BPM field in Playback. Where it starts is set by the cuelist (Effects count from).",
+      "per": "What the speed counts",
+      "perOption": {
+        "cycle": "Per cycle",
+        "fixture": "Per fixture"
+      },
+      "perHint": {
+        "cycle": "One cycle is a whole pass over all the fixtures.",
+        "fixture": "One cycle is one fixture's turn, so less overlap makes the whole pass longer."
+      }
     },
     "level": {
       "title": "Level",
@@ -3016,7 +3028,10 @@
         "reverse": "Reverse",
         "bounce": "Bounce",
         "center-out": "Centre out"
-      }
+      },
+      "timing": "How the fixtures follow each other",
+      "overlap": "Overlap",
+      "overlapHint": "How much the fixtures run at the same time. 0% runs one fixture at a time; 100% runs all together."
     },
     "spatial": {
       "axis": "Axis",
@@ -3050,7 +3065,8 @@
       "fadeOutSec": "Fade out cannot be negative.",
       "spatial": "The width must be greater than zero.",
       "waveform": "Pick a waveform.",
-      "shape": "Pick a shape."
+      "shape": "Pick a shape.",
+      "overlap": "Overlap must be between 0 and 100%."
     },
     "actions": "Effect actions",
     "apply": "Apply to selection",

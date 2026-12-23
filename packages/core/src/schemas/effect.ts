@@ -25,6 +25,19 @@ export const effectRateSchema = z.discriminatedUnion('mode', [
 ]);
 export type EffectRate = z.infer<typeof effectRateSchema>;
 
+/** What one cycle of the rate is while Overlap is on: a pass over all fixtures, or one turn. */
+export const EFFECT_OVERLAP_RATES = ['cycle', 'fixture'] as const;
+
+/**
+ * Overlap (SPEC §6): the fixtures take turns. `amount` 0 = one at a time, the next starts when the
+ * one before it has finished; 1 = all start and run together.
+ */
+export const effectOverlapSchema = z.object({
+  amount: z.number().min(0).max(1),
+  per: z.enum(EFFECT_OVERLAP_RATES).default('cycle'),
+});
+export type EffectOverlapSetting = z.infer<typeof effectOverlapSchema>;
+
 /** The fields of an effect (SPEC §6), before the cross-field checks. */
 const effectShape = {
   id: effectIdSchema,
@@ -58,6 +71,8 @@ const effectShape = {
       direction: z.enum(GROUPING_DIRECTIONS).default('forward'),
     })
     .default({ blocks: 1, wings: 1, direction: 'forward' }),
+  /** The fixtures take turns; replaces `phase.spreadDeg` while set. Ignored by spatial effects. */
+  overlap: effectOverlapSchema.optional(),
   duty: z.number().min(0).max(1).optional(),
   fadeInSec: z.number().min(0).optional(),
   fadeOutSec: z.number().min(0).optional(),

@@ -706,6 +706,131 @@ describe('cue.stopEffects', () => {
   });
 });
 
+describe('Overlap: the fixtures take turns', () => {
+  /** The dimmers of `n` fixtures with an effect at `cycles` of its rate, over the value `base`. */
+  function levels(effect: EffectInstance, n: number, at: number, base = 0.8): number[] {
+    const ctx = ctxFor(dimmers(n), [dimmer]);
+    const out = compileEffect({ ...effect, targets: { fixtureIds: ids(n) } }, ctx)!;
+    // `at` counts cycles as the user set them; the compiled rate counts passes.
+    const rate = out.rate.mode === 'hz' ? out.rate.hz : out.rate.multiplier;
+    const under = new Float32Array(ctx.slots.length).fill(base);
+    const values = new Float32Array(under);
+    applyEffect(out, at * rate, 1, under, values);
+    return [...out.slots].map((s) => Math.round(values[s]! * 1000) / 1000);
+  }
+  const wave = (amount: number, per: 'cycle' | 'fixture' = 'cycle', extra = {}) =>
+    fx(1, { mode: 'absolute', overlap: { amount, per }, ...extra });
+
+  it('0%: one fixture at a time, each a whole wave; the others wait at the low end', () => {
+    // Four turns in a cycle: in the middle of turn k fixture k is at its peak, the others at 0.
+    for (let k = 0; k < 4; k++) {
+      const want = [0, 0, 0, 0];
+      want[k] = 1;
+      expect(levels(wave(0), 4, (k + 0.5) / 4)).toEqual(want);
+    }
+    // Never two at once.
+    for (let i = 0; i < 200; i++) {
+      expect(levels(wave(0), 4, i / 200).filter((v) => v > 0.001).length).toBeLessThan(2);
+    }
+  });
+
+  it('100%: all together, the same at both speeds', () => {
+    for (const at of [0, 0.25, 0.5, 0.8]) {
+      const plain = levels(fx(1, { mode: 'absolute' }), 4, at);
+      expect(levels(wave(1), 4, at)).toEqual(plain);
+      expect(levels(wave(1, 'fixture'), 4, at)).toEqual(plain);
+    }
+  });
+
+  it('50%: the next fixture starts halfway through the one before', () => {
+    // 3 fixtures: a pass is 1 + 2 x 0.5 = 2 turns. At 0.75 turns the first is at 3/4, the second at 1/4.
+    expect(levels(wave(0.5, 'cycle', { waveform: 'sawUp' }), 3, 0.75 / 2)).toEqual([0.75, 0.25, 0]);
+  });
+
+  it('per fixture: one cycle of the rate is one turn, so the pass gets longer', () => {
+    expect(levels(wave(0, 'fixture'), 4, 0.5)).toEqual([1, 0, 0, 0]);
+    expect(levels(wave(0, 'fixture'), 4, 2.5)).toEqual([0, 0, 1, 0]);
+    const ctx = ctxFor(dimmers(4), [dimmer]);
+    const rateOf = (effect: EffectInstance) =>
+      compileEffect({ ...effect, targets: { fixtureIds: ids(4) } }, ctx)!.rate;
+    expect(rateOf(wave(0, 'cycle'))).toEqual({ mode: 'hz', hz: 1 });
+    expect(rateOf(wave(0, 'fixture'))).toEqual({ mode: 'hz', hz: 0.25 });
+    expect(rateOf(wave(0, 'fixture', { rate: { mode: 'tempo', multiplier: 2 } }))).toEqual({
+      mode: 'tempo',
+      multiplier: 0.5,
+    });
+  });
+
+  it('the low end of a swing follows size, offset and mode', () => {
+    // Absolute 20% to 70%: waits at 20%.
+    expect(levels(wave(0, 'cycle', { size: 0.5, offset: 0.2 }), 2, 0.25)).toEqual([0.7, 0.2]);
+    // Relative, 80% +- 20%: waits at 60%.
+    expect(levels(wave(0, 'cycle', { size: 0.4, mode: 'relative' }), 2, 0.25)).toEqual([1, 0.6]);
+  });
+
+  it('everything but intensity waits at its normal value', () => {
+    const ctx = ctxFor(
+      [fixture(1, mover), fixture(2, mover, { patch: { universe: 1, address: 20 } })],
+      [mover],
+    );
+    const under = new Float32Array(ctx.slots.length).fill(0.3);
+    const at = (effect: EffectInstance) => {
+      const out = compileEffect({ ...effect, targets: { fixtureIds: ids(2) } }, ctx)!;
+      const values = new Float32Array(under);
+      applyEffect(out, 0.25, 1, under, values);
+      return [...out.slots].map((s) => values[s]!);
+    };
+    const pan = at(wave(0, 'cycle', { attributes: ['Pan'] }));
+    expect(pan[0]).toBeCloseTo(1, 5);
+    expect(pan[1]).toBeCloseTo(0.3, 6);
+    const circle = at(
+      wave(0, 'cycle', { kind: 'position-shape', shape: 'circle', attributes: 'Position' }),
+    );
+    // Fixture 1 is halfway round (pan at its other end); fixture 2 holds still.
+    expect(circle[0]).toBeCloseTo(0, 5);
+    expect(circle[2]).toBeCloseTo(0.3, 6);
+    expect(circle[3]).toBeCloseTo(0.3, 6);
+  });
+
+  it('blocks, wings and direction decide who runs together; the spread is not used', () => {
+    const lit = (extra: Partial<EffectInstance['grouping']>, at: number, n = 4) =>
+      levels(
+        wave(0, 'cycle', { grouping: grouping(extra), phase: { start: 0, spreadDeg: 200 } }),
+        n,
+        at,
+      ).map((v) => (v > 0.5 ? 1 : 0));
+    expect(lit({ blocks: 2 }, 0.25)).toEqual([1, 1, 0, 0]);
+    expect(lit({ blocks: 2 }, 0.75)).toEqual([0, 0, 1, 1]);
+    expect(lit({ wings: 2 }, 0.25)).toEqual([1, 0, 0, 1]);
+    expect(lit({ direction: 'reverse' }, 1 / 8)).toEqual([0, 0, 0, 1]);
+    expect(lit({ direction: 'center-out' }, 0.25)).toEqual([0, 1, 1, 0]);
+    expect(lit({ direction: 'bounce' }, 0.25)).toEqual([1, 0, 0, 1]);
+    // Five: the middle one alone, then pairs outwards.
+    expect(lit({ direction: 'center-out' }, 1 / 6, 5)).toEqual([0, 0, 1, 0, 0]);
+    expect(lit({ direction: 'center-out' }, 5 / 6, 5)).toEqual([1, 0, 0, 0, 1]);
+  });
+
+  it('spatial effects ignore it', () => {
+    const out = compileEffect(
+      wave(0, 'fixture', { kind: 'spatial', spatial: { axis: 'x', widthM: 4 } }),
+      ctxFor(dimmers(1), [dimmer]),
+    )!;
+    expect(out.window).toBeUndefined();
+    expect(out.rate).toEqual({ mode: 'hz', hz: 1 });
+  });
+
+  it('survives serialization, also into another slot layout', () => {
+    const ctx = ctxFor(dimmers(3), [dimmer]);
+    const out = compileEffect({ ...wave(0.3), targets: { fixtureIds: ids(3) } }, ctx)!;
+    const wire = JSON.parse(
+      JSON.stringify(serializeProgramEffect(out, ctx.slots)),
+    ) as SerializedProgramEffect;
+    const back = deserializeProgramEffect(wire, (key) => ctx.index.indexOfKey(key));
+    expect(back.window).toBe(out.window);
+    expect([...back.waitLow!]).toEqual([1, 1, 1]);
+  });
+});
+
 describe('serializeProgramEffect / deserializeProgramEffect', () => {
   const colors = [
     { r: 1, g: 0, b: 0, whiteBoost: false },

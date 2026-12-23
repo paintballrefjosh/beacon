@@ -269,6 +269,10 @@ export function validateEffect(fx: ProgramEffect, slotCount: number, where: stri
   const n = fx.slots.length;
   if (fx.phases.length < n) bad('phases is shorter than slots');
   if (fx.roles.length < n) bad('roles is shorter than slots');
+  if (fx.window !== undefined && !(fx.window > 0 && fx.window <= 1))
+    bad('window must be in (0, 1]');
+  if ((fx.window === undefined) !== (fx.waitLow === undefined)) bad('window needs waitLow');
+  if (fx.waitLow !== undefined && fx.waitLow.length < n) bad('waitLow is shorter than slots');
   if (fx.kind === 'chase') {
     if (!Number.isInteger(fx.steps) || fx.steps < 1) bad('chase needs steps >= 1');
     if (fx.stepValues.length < n * fx.steps) bad('stepValues is shorter than slots * steps');
@@ -299,6 +303,7 @@ export function remapEffect(fx: ProgramEffect, mapSlot: (slot: number) => number
   const slots = new Int32Array(kept);
   const phases = new Float32Array(kept);
   const roles = new Uint8Array(kept);
+  const waitLow = fx.waitLow ? new Uint8Array(kept) : undefined;
   const steps = fx.steps;
   const stepValues = new Float32Array(fx.kind === 'chase' ? kept * steps : 0);
   let w = 0;
@@ -308,11 +313,12 @@ export function remapEffect(fx: ProgramEffect, mapSlot: (slot: number) => number
     slots[w] = s;
     phases[w] = fx.phases[k] as number;
     roles[w] = fx.roles[k] as number;
+    if (waitLow) waitLow[w] = fx.waitLow?.[k] as number;
     if (fx.kind === 'chase') {
       for (let j = 0; j < steps; j++)
         stepValues[w * steps + j] = fx.stepValues[k * steps + j] as number;
     }
     w++;
   }
-  return { ...fx, slots, phases, roles, stepValues };
+  return { ...fx, slots, phases, roles, stepValues, ...(waitLow ? { waitLow } : {}) };
 }

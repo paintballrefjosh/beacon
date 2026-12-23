@@ -136,6 +136,36 @@ describe('Effects panel: editor', () => {
     expect(lastSetEffect(program)).toMatchObject({ rate: { mode: 'hz', hz: 2 } });
   });
 
+  it('switches from Spread to Overlap, and sets what the speed counts', async () => {
+    const user = userEvent.setup();
+    const { program, fixtures } = setup(2);
+    fixtureSelection.set(fixtures.map((f) => f.id));
+    renderProgram(<EffectsPanel {...panelProps} />, { program });
+    await addEffect();
+    expect(screen.queryByRole('button', { name: 'Per cycle' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Overlap' }));
+    // Overlap takes the place of Spread; one at a time and per cycle to begin with.
+    expect(screen.queryByRole('spinbutton', { name: 'Spread' })).toBeNull();
+    expect(screen.getByRole('spinbutton', { name: 'Overlap' })).toHaveValue(0);
+    expect(screen.getByRole('button', { name: 'Per cycle' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    fireEvent.change(screen.getByRole('slider', { name: 'Overlap' }), { target: { value: '40' } });
+    await user.click(screen.getByRole('button', { name: 'Per fixture' }));
+    await user.click(screen.getByRole('button', { name: 'Apply to selection' }));
+    await waitFor(() => expect(program.callsOf('programmer.setEffect')).toHaveLength(1));
+    expect(lastSetEffect(program)).toMatchObject({ overlap: { amount: 0.4, per: 'fixture' } });
+    // Back to Spread on the running effect.
+    await screen.findByTestId('fx-applies');
+    await user.click(screen.getByRole('button', { name: 'Spread' }));
+    await waitFor(() => expect(program.callsOf('programmer.setEffect')).toHaveLength(2));
+    expect(lastSetEffect(program)).not.toHaveProperty('overlap');
+    // A spatial effect has neither.
+    await user.click(within(screen.getByTestId('fx-kinds')).getByText('Spatial'));
+    expect(screen.queryByRole('button', { name: 'Overlap' })).toBeNull();
+  });
+
   it('shows only the list and a disabled Add effect with nothing selected', async () => {
     const { program } = setup();
     renderProgram(<EffectsPanel {...panelProps} />, { program });

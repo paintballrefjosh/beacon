@@ -40,6 +40,7 @@ export const effectPatchSchema = z
     mode: fields.mode.unwrap(),
     phase: fields.phase.unwrap(),
     grouping: fields.grouping.unwrap(),
+    overlap: fields.overlap.unwrap().nullable(),
     duty: fields.duty.unwrap().nullable(),
     fadeInSec: fields.fadeInSec.unwrap().nullable(),
     fadeOutSec: fields.fadeOutSec.unwrap().nullable(),

@@ -179,6 +179,17 @@ export interface ProgramEffect {
   /** Phase offset per entry in `slots`, in cycles (0..1). */
   phases: Float32Array;
   /**
+   * Overlap (the fixtures take turns): the part of the cycle (0..1) an entry's turn lasts, from
+   * the start of its own cycle. The entry goes through the whole wave in its turn and waits for
+   * the rest. Given together with `waitLow`, or neither: then every entry always runs.
+   */
+  window?: number;
+  /**
+   * With `window`, per entry: 1 = waits at the low end of its swing (intensity), 0 = waits at the
+   * underlying value.
+   */
+  waitLow?: Uint8Array;
+  /**
    * Per-entry role for `shape` effects: 1 = pan, 2 = tilt (shapes drive pan/tilt pairs with
    * cos/sin); 0 for everything else.
    */

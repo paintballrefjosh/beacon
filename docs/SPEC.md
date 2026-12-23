@@ -894,6 +894,7 @@ EffectInstance {
   mode: 'relative'|'absolute',
   phase: { start: number, spreadDeg: number },        // 0–360 across target order
   grouping: { blocks: number, wings: number, direction: 'forward'|'reverse'|'bounce'|'center-out' },
+  overlap?: { amount: number, per: 'cycle'|'fixture' }, // 0..1: the fixtures take turns (below)
   duty?: number, fadeInSec?, fadeOutSec?,
   spatial?: { axis: 'x'|'y'|'radial', widthM: number }, // phase derived from fixture position
 }
@@ -902,6 +903,16 @@ EffectInstance {
 - **Tempo:** a global tempo master with tap tempo, a BPM entry field, and MIDI clock input. Ableton Link comes in
   a later milestone. Effects in `tempo` mode run at its speed. The app calls the two rate modes
   **Follow tempo** and **Own BPM** (`hz` = BPM / 60).
+- **Overlap** (`overlap`, replaces the spread while it is set; spatial effects ignore it): the
+  fixtures take turns, and each runs the effect once per pass. 0 %: one at a time, the next starts
+  when the one before it has finished. 100 %: all start and run together. In between, each starts
+  before the one before it has finished (50 %: halfway through it). The next pass starts when the
+  last fixture has finished. Blocks, wings and direction decide who runs together and in what order.
+  - **Waiting** fixtures sit at the underlying value, except in an intensity waveform, where they sit
+    at the low end of the swing (0 % for a swing from 0 % to 100 %).
+  - **Speed** (`per`): **Per cycle** (default), one cycle of the rate is a whole pass over the
+    fixtures; **Per fixture**, one cycle is one fixture's turn, so less overlap makes the pass longer.
+    At 100 % the two are the same.
 - **Where effects count from** (cuelist setting `effectSync`, **Effects count from**):
   - `cuelist` (default): the GO that starts the cuelist. Every effect of the cuelist, also one that
     a later cue adds, is on the same count. An effect whose speed changes is counted from the same

@@ -57,6 +57,13 @@ import type { ProgramEffect, ProgramWaveformId } from './types.js';
  * already absolute, resolved per fixture). The **fade level** `L` (0..1) blends from the
  * underlying value toward the result: `out = base + (result - base) L`, so `L = 0` is exactly the
  * underlying value and `L = 1` the full effect.
+ *
+ * ## Turns (Overlap)
+ *
+ * With `fx.window` and `fx.waitLow` an entry runs only while `p < window`, and goes through the whole wave
+ * in that time (the generator gets `p / window` as its `p`). For the rest of the cycle it waits:
+ * at the underlying value, or, for an entry flagged in `fx.waitLow`, at the low end of its swing
+ * (`g = 0`). The `random` waveform draws one value per turn.
  */
 
 const TAU = Math.PI * 2;
@@ -242,6 +249,20 @@ export function chaseValue(
   return here;
 }
 
+/** The largest float32 below 1: a turn never reaches the start of the next one. */
+const BELOW_ONE = 1 - 2 ** -24;
+
+/**
+ * Where in its turn an entry is (0..1, float32) at `x` cycles when a turn lasts `window` of the
+ * cycle, or -1 while it waits.
+ */
+export function turnPosition(x: number, window: number): number {
+  const p = x - Math.floor(x);
+  if (p >= window) return -1;
+  const q = Math.fround(p / window);
+  return q >= 1 ? BELOW_ONE : q;
+}
+
 /**
  * The full (fade level 1) effect result for one entry at `cycles` elapsed cycles (without the
  * entry's phase, which this adds), given the underlying value `base` of the entry's slot.
@@ -254,8 +275,17 @@ export function effectEntryValue(
   cycles: number,
   base: number,
 ): number {
-  const x = cycles + (fx.phases[entry] as number);
+  let x = cycles + (fx.phases[entry] as number);
   let v: number;
+  if (fx.waitLow !== undefined) {
+    const turn = turnPosition(x, fx.window as number);
+    if (turn < 0) {
+      if (fx.waitLow[entry] !== 1) return base < 0 ? 0 : base > 1 ? 1 : base;
+      v = fx.mode === 'relative' ? base + fx.offset - fx.size * 0.5 : fx.offset;
+      return v < 0 ? 0 : v > 1 ? 1 : v;
+    }
+    if (fx.kind !== 'waveform' || fx.waveform !== WAVEFORM_RANDOM) x = turn;
+  }
   if (fx.kind === 'chase') {
     v = chaseValue(fx, entry, x);
   } else {
@@ -278,9 +308,14 @@ let gen = new Float64Array(0);
  * (a heap object per entry per frame) whenever it does not inline the call. The formulas are
  * exactly those of `waveformValue` / `shapeValue`; the tests compare them bit for bit.
  */
-function generate(fx: ProgramEffect, args: Float64Array, n: number, out: Float64Array): void {
+function generate(
+  fx: ProgramEffect,
+  args: Float64Array,
+  phases: Float32Array,
+  n: number,
+  out: Float64Array,
+): void {
   const cycles = args[0] as number;
-  const phases = fx.phases;
   if (fx.kind === 'shape') {
     const roles = fx.roles;
     switch (fx.shape) {
@@ -543,6 +578,85 @@ function applyTrig(
   }
 }
 
+/** Where in its turn every entry is, -1 while it waits (scratch of {@link applyTurns}). */
+let turnAt = new Float32Array(0);
+/** Zero elapsed cycles: the turn positions already hold the time. */
+const NO_CYCLES = new Float64Array(2);
+
+/**
+ * `applyEffect` for effects whose fixtures take turns (`window` < 1): works out where in its turn
+ * each entry is, runs the normal generator on that, and leaves waiting entries at the underlying
+ * value (or the low end of their swing). Bit-identical to {@link effectEntryValue}.
+ */
+function applyTurns(
+  fx: ProgramEffect,
+  args: Float64Array,
+  level: number,
+  base: Float32Array,
+  out: Float32Array,
+): void {
+  const cycles = args[0] as number;
+  // Read here, not passed in: a fractional argument would be boxed on every call.
+  const window = fx.window as number;
+  const { slots, phases, size, offset, waitLow } = fx;
+  const n = slots.length;
+  if (turnAt.length < n) turnAt = new Float32Array(n);
+  const at = turnAt;
+  for (let k = 0; k < n; k++) {
+    // `turnPosition`, written out so that no fractional number is boxed.
+    const x = cycles + (phases[k] as number);
+    const p = x - Math.floor(x);
+    if (p >= window) at[k] = -1;
+    else {
+      const q = Math.fround(p / window);
+      at[k] = q >= 1 ? BELOW_ONE : q;
+    }
+  }
+  const chase = fx.kind === 'chase';
+  if (gen.length < n) gen = new Float64Array(n);
+  const g = gen;
+  if (!chase) {
+    if (fx.kind === 'waveform' && fx.waveform === WAVEFORM_RANDOM) generate(fx, args, phases, n, g);
+    else generate(fx, NO_CYCLES, at, n, g);
+  }
+  const relative = fx.mode === 'relative';
+  const { steps, stepValues, duty, stepFade } = fx;
+  const edge = 1 - stepFade;
+  for (let k = 0; k < n; k++) {
+    const s = slots[k] as number;
+    const b = base[s] as number;
+    const turn = at[k] as number;
+    let r: number;
+    if (turn < 0) {
+      if (waitLow === undefined || waitLow[k] !== 1) r = b;
+      else r = relative ? b + offset - size * 0.5 : offset;
+    } else if (chase) {
+      // `chaseValue`, written out for the same reason.
+      r = 0;
+      if (steps > 0) {
+        const q = turn * steps;
+        let step = Math.floor(q);
+        if (step >= steps) step = steps - 1;
+        const f = q - step;
+        if (duty >= 1 || f < duty) {
+          const row = k * steps;
+          r = stepValues[row + step] as number;
+          if (stepFade > 0 && f > edge) {
+            const next = stepValues[row + (step + 1 === steps ? 0 : step + 1)] as number;
+            r = r + (next - r) * ((f - edge) / stepFade);
+          }
+        }
+      }
+    } else {
+      r = relative
+        ? b + offset + size * ((g[k] as number) - 0.5)
+        : offset + size * (g[k] as number);
+    }
+    r = r < 0 ? 0 : r > 1 ? 1 : r;
+    out[s] = level >= 1 ? r : b + (r - b) * level;
+  }
+}
+
 /**
  * Apply an effect to slot values. For every entry `k` (slot `s = fx.slots[k]`):
  * `out[s] = base[s] + (effectEntryValue(fx, k, cycles, base[s]) - base[s]) * fadeLevel`.
@@ -588,6 +702,11 @@ export function applyEffectArgs(
   const level = fadeLevel < 0 ? 0 : fadeLevel > 1 ? 1 : fadeLevel;
   const slots = fx.slots;
   const n = slots.length;
+  // Not a test of `fx.window`: reading a number that may be missing boxes it on every call.
+  if (fx.waitLow !== undefined) {
+    applyTurns(fx, args, level, base, out);
+    return;
+  }
   if (fx.kind === 'chase') {
     applyChase(fx, args, level, base, out);
     return;
@@ -601,7 +720,7 @@ export function applyEffectArgs(
   }
   if (gen.length < n) gen = new Float64Array(n);
   const g = gen;
-  generate(fx, args, n, g);
+  generate(fx, args, fx.phases, n, g);
   const size = fx.size;
   const offset = fx.offset;
   if (fx.mode === 'relative') {

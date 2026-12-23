@@ -15,18 +15,6 @@ Work through these in order. Items that don't touch the same code can run in par
 
 ## Up next
 
-- [ ] **Effect overlap** (§6): an **Overlap** setting (0–100%) for how much the fixtures of an effect
-      run at the same time. 0%: one fixture at a time, the next starts when the one before it has
-      finished. 100%: all fixtures start and run together. In between, each fixture starts before the
-      one before it has finished. Today **Spread** only shifts where each fixture is in the cycle;
-      every fixture keeps running all the time. Decided (2026-12-22):
-  - **Waiting for its turn:** a fixture sits at its normal cue value, except in an intensity swing,
-    where it sits at the low end of the swing (0% for a swing from 0% to 100%).
-  - **Speed:** the BPM gets a choice of **Per cycle** (default: one beat is a whole pass over all the
-    fixtures) or **Per fixture** (one beat is one fixture's run, so less overlap makes the pass
-    longer). At 100% overlap the two are the same.
-  - **Spread:** Overlap replaces it while it is on. Blocks and wings still decide which fixtures run
-    together. Spatial effects stay as they are at first.
 - [x] **Vista import: more shows** (§4.1): closed 2026-12-22 without trying more shows or checking
       effect speed and direction and CMY color on the rig; problems are handled as they come up.
 
@@ -46,6 +34,10 @@ Work through these in order. Items that don't touch the same code can run in par
       were cut off. It now gives way in steps and fits from 1024 px.
 - [x] **Patch grid does not jump while dragging**: in a narrow panel the grid moved up as a drag came
       over it, so the pointer was one row lower than aimed.
+- [x] **Effect overlap** (§6): under Phase and grouping, choose **Overlap** instead of **Spread** and
+      the fixtures take turns: 0% runs one at a time, 100% all together. Fixtures that wait stay at
+      their normal cue value; an intensity swing waits at its low end. The rate gets **Per cycle**
+      (default) or **Per fixture**. Not for spatial effects yet. AI assistants can set it too.
 
 ## Released in 0.30
 
