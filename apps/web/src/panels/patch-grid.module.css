@@ -178,6 +178,7 @@
 /* ---- status ------------------------------------------------------------ */
 
 .statusRow {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -398,9 +399,16 @@
   );
 }
 
-/* The status line while dragging: it takes the place of the summary, so nothing moves. */
+/* The status line while dragging: it lies over the summary, which keeps its space. */
+.covered {
+  visibility: hidden;
+}
+
 .dropStatus {
-  display: inline-flex;
+  position: absolute;
+  inset: 0;
+  padding: inherit;
+  display: flex;
   align-items: center;
   gap: var(--space-2);
   min-width: 0;

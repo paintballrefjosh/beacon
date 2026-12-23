@@ -29,13 +29,6 @@ Work through these in order. Items that don't touch the same code can run in par
     together. Spatial effects stay as they are at first.
 - [x] **Vista import: more shows** (§4.1): closed 2026-12-22 without trying more shows or checking
       effect speed and direction and CMY color on the rig; problems are handled as they come up.
-- [ ] **Four browser tests that fail on master** (found 2026-12-22, already failing before the Blind
-      mode change): find out for each if the app or the test is wrong.
-  - `zz-ux3-consoles.spec.ts:200`: the top bar is wider than a 1024 px window when the bell shows.
-  - `zz-cue-sheet-ux.spec.ts:397`: in a very short cuelist area the cards are cut off at the bottom.
-  - `zz-ux3.spec.ts:249`: dragging a fixture type over the Patch grid does not outline address 5.
-    The nine tests after it in the file are skipped when it fails.
-  - `zz-m8-pco.spec.ts:163`: the Planning Center label is 30 px high, the test wants at least 32.
 
 ## Done, not released yet
 
@@ -48,6 +41,11 @@ Work through these in order. Items that don't touch the same code can run in par
       role that could edit cues but not Live can now edit Live.
 - [x] **Pan/tilt pad size**: in a wide Fixture Controls panel the pad filled the whole width and ran
       off the bottom. It stays at 280 px or smaller again.
+- [x] **Top bar fits again** (§10.1): since the zoom control was added it was too wide with the console
+      bell showing, up to 1920 px, and in small windows without it, so the buttons at the right end
+      were cut off. It now gives way in steps and fits from 1024 px.
+- [x] **Patch grid does not jump while dragging**: in a narrow panel the grid moved up as a drag came
+      over it, so the pointer was one row lower than aimed.
 
 ## Released in 0.30
 

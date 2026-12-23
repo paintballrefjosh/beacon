@@ -1324,12 +1324,14 @@ when; the change is pushed as `settings` events (`showLock`, `showLockedBy`).
   **console alert** (below), the layout undo/redo, Add panel, Layout and the user menu. The page
   switcher is **centered between the end of the Help menu and the start of Show Lock** (a three-part
   grid: the middle column takes the space between the two ends and centers the pages in it) and nothing
-  overlaps at 1024, 1366 or 1920 px wide. When the window gets narrower things give way in this order:
-  the show name (the Shows panel has it too, below 1500 px), then the labels of Add panel, Layout and
-  the user button and the icons of pages other than the one shown (below 1500 px), then the labels of the
-  other pages (below 1180 px), then the name beside the logo and all page labels (below 1100 px, pages
-  are icons with the name as tooltip and for screen readers; the page shown keeps its underline), and
-  only below that the bar scrolls sideways.
+  overlaps at 1024, 1366 or 1920 px wide, also with the console alert showing. When the window gets
+  narrower things give way in this order: below 2100 px the icons of pages other than the one shown and
+  some space between the menus; below 1900 px the show name (the Shows panel has it too); below 1680 px
+  the labels of Add panel, Layout and the user button; below 1500 px the zoom percentage (− and + stay)
+  and some space inside the buttons (they stay 44 px); below
+  1340 px the labels of the other pages; below 1240 px the name beside the logo and all page labels
+  (pages are icons with the name as tooltip and for screen readers; the page shown keeps its
+  underline); and only below 1024 px the bar scrolls sideways.
 - **Console alert.** A person with `surfaces.configure` sees a **bell with a count** to the right of
   Show Lock when a MIDI controller is plugged in that is not set up. The server keeps the list
   (`GET /surfaces/pending`, pushed as `{ type: 'pending' }` events on the surfaces topic, so there is no
@@ -1394,8 +1396,8 @@ when; the change is pushed as `settings` events (`showLock`, `showLockedBy`).
   single-line buttons don't waste space. On a touch screen (coarse pointer) both are 44 px. The top
   bar, Playback and Service keep 44 px everywhere because they are operated live.
 - **Interface zoom:** a − 100 % + control in the top bar scales the whole interface of the main window
-  (panels, dialogs and menus), from 50 % to 200 % in browser-like steps. Clicking the percentage goes
-  back to 100 %. The zoom is remembered in this browser. Pop-out windows use the browser's own zoom.
+  (panels, dialogs and menus), from 50 % to 200 % in browser-like steps. Clicking the percentage
+  (shown from 1500 px wide) goes back to 100 %. The zoom is remembered in this browser. Pop-out windows use the browser's own zoom.
 - **Keyboard:** configurable shortcuts (GO = Space by default in Operator mode, Pause / resume = P).
 - **Setup guide:** opens once after the first Admin is created, and from Help for anyone who manages
   shows, outputs, settings and users. Its steps are a venue and show (or a show file to import), how

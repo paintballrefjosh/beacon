@@ -198,6 +198,24 @@ for (const width of [1024, 1366]) {
       .getByTestId('top-bar')
       .evaluate((el) => el.scrollWidth <= el.clientWidth);
     expect(fits).toBe(true);
+    // Nor at the widths in between, on the page with the longest name and with
+    // a long show name.
+    if (width === 1366) {
+      await page.getByTestId('page-tab-consoles').click();
+      await page
+        .getByTestId('top-bar-end')
+        .getByText('No show open')
+        .evaluate((el) => (el.textContent = 'Sunday Morning Worship Service'));
+      const tooWide: number[] = [];
+      for (let w = 1024; w <= 2200; w += 28) {
+        await page.setViewportSize({ width: w, height: 768 });
+        const over = await page
+          .getByTestId('top-bar')
+          .evaluate((el) => el.scrollWidth > el.clientWidth);
+        if (over) tooWide.push(w);
+      }
+      expect(tooWide).toEqual([]);
+    }
     driver.unplug(device);
   });
 }

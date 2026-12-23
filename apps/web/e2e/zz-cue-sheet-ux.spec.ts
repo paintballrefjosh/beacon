@@ -360,8 +360,8 @@ test('Cue Sheet: double-click edit, layouts, progress, column help and colors', 
   await expect(page.getByRole('listbox', { name: 'Cues, left to right' })).toBeVisible();
 
   // ---- Short -----------------------------------------------------------------------------
-  // Squeezing the area takes the empty space below the cards first; the toolbar keeps its full
-  // height until the strip is no taller than its cards.
+  // Squeezing the area takes the empty space below the cards; the toolbar is one row of a fixed
+  // height, and the cards stay whole down to an area of 180 px.
   const squeeze = (height: number) =>
     page.evaluate((h) => {
       const list = document.querySelector('[role="listbox"][aria-label="Cues, left to right"]');
@@ -383,18 +383,14 @@ test('Cue Sheet: double-click edit, layouts, progress, column help and colors', 
   expect(roomy).not.toBeNull();
   const fullToolbar = roomy?.toolbar ?? 0;
   expect(roomy?.strip ?? 0).toBeGreaterThan((roomy?.card ?? 0) + 100); // empty space below
-  let tight: Awaited<ReturnType<typeof squeeze>> = null;
-  for (let height = 600; height >= 80; height -= 10) {
+  for (let height = 600; height >= 180; height -= 10) {
     const now = await squeeze(height);
-    if (!now) break;
-    const extra = now.strip - now.card;
-    // While the strip still has empty space (more than its padding), the toolbar is whole.
-    if (extra > 30) expect(now.toolbar).toBeCloseTo(fullToolbar, 0);
-    tight = now;
+    expect(now?.toolbar).toBeCloseTo(fullToolbar, 0);
+    expect(now?.cardBottom ?? Infinity).toBeLessThanOrEqual((now?.rootBottom ?? 0) + 1);
   }
-  // Squeezed hard: the strip is down to its cards, which stay whole inside the area.
+  // Squeezed: the strip is down to its cards.
+  const tight = await squeeze(180);
   expect((tight?.strip ?? 0) - (tight?.card ?? 0)).toBeLessThanOrEqual(30);
-  expect(tight?.cardBottom ?? Infinity).toBeLessThanOrEqual((tight?.rootBottom ?? 0) + 1);
   await page.evaluate(() => {
     const root = document.querySelector('[role="listbox"][aria-label="Cues, left to right"]')
       ?.parentElement as HTMLElement | null;

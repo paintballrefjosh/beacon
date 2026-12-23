@@ -160,7 +160,8 @@ test('M8 exit: connect Planning Center, import a plan, change it, sync', async (
   const pillBox = (await pill.boundingBox())!;
   const syncBox = (await sync.boundingBox())!;
   expect(Math.abs(pillBox.height - syncBox.height)).toBeLessThanOrEqual(1);
-  expect(pillBox.height).toBeGreaterThanOrEqual(32);
+  // The dense control height with a mouse (--control-h).
+  expect(pillBox.height).toBeGreaterThanOrEqual(30);
   const look = (node: typeof pill) =>
     node.evaluate((el) => {
       const style = getComputedStyle(el);

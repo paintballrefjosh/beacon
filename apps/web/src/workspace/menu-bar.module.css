@@ -20,6 +20,18 @@
   cursor: default;
 }
 
+/* A narrow top bar (see workspace.module.css): the titles move closer together. */
+@media (max-width: 2099px) {
+  .bar {
+    gap: 0;
+    margin-left: 0;
+  }
+
+  .title {
+    padding: 0 6px;
+  }
+}
+
 .title:hover,
 .title[data-state='open'] {
   background: var(--bg-active);

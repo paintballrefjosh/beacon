@@ -109,27 +109,49 @@
   text-overflow: ellipsis;
 }
 
-/* Below 1500px the Add panel, Layout and user buttons are icons (they keep their accessible name
-   and get a tooltip) and the pages other than the one shown drop their icon. */
-@media (max-width: 1499px) {
-  .menuLabel {
-    display: none;
-  }
-
-  /* Only the page being shown keeps its icon. */
+/* The bar gives way in steps, so that it fits at every width from 1024px with the console bell and
+   a long show name (SPEC §10.1). First the pages other than the one shown drop their icon (and the
+   menu titles move closer together, menu-bar.module.css). */
+@media (max-width: 2099px) {
   .pageTab:not([aria-current='page']) > svg {
     display: none;
   }
+}
 
-  /* The show name (also in the Shows panel) is the first thing to give way: Show Lock, the
-     console alert and the history buttons next to it matter more in a narrow window. */
+/* Then the show name goes (it is also in the Shows panel): Show Lock, the console alert and the
+   history buttons next to it matter more. */
+@media (max-width: 1899px) {
   .barEnd > .showName {
     display: none;
   }
 }
 
-/* Below 1180px the pages other than the one shown are icons too. */
-@media (max-width: 1179px) {
+/* Then Add panel, Layout and the user button are icons (they keep their accessible name and get a
+   tooltip). */
+@media (max-width: 1679px) {
+  .menuLabel {
+    display: none;
+  }
+}
+
+@media (max-width: 1499px) {
+  /* Everything stays in reach with the console bell showing: the buttons lose side padding (not
+     their 44px touch size), and the zoom control its percentage (- and + stay). */
+  .barEnd button {
+    padding-inline: var(--space-2);
+  }
+
+  .barEnd .zoomButtons {
+    gap: 0;
+  }
+
+  .barEnd .zoomButtons > .zoomLevel {
+    display: none;
+  }
+}
+
+/* Below 1340px the pages other than the one shown are icons too. */
+@media (max-width: 1339px) {
   .pageTab:not([aria-current='page']) > svg {
     display: block;
   }
@@ -139,9 +161,9 @@
   }
 }
 
-/* Below 1100px the name beside the lighthouse goes too (the logo stays), so the page buttons keep
+/* Below 1240px the name beside the lighthouse goes too (the logo stays), so the page buttons keep
    their room between the menus and Show Lock. */
-@media (max-width: 1099px) {
+@media (max-width: 1239px) {
   .brandName {
     display: none;
   }

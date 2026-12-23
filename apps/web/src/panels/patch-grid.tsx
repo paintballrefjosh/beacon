@@ -896,6 +896,43 @@ export function PatchGrid(props: PatchGridProps) {
       ) : null}
 
       <div className={styles.statusRow} data-testid="patch-status-row" data-blank="">
+        {/* The summary keeps its place while dragging: were it removed, a legend on two lines would
+            become one line, and the grid would move under the pointer. */}
+        <span
+          className={`${styles.summary} ${dropStatus ? styles.covered : ''}`}
+          aria-live="polite"
+          data-testid="patch-universe-summary"
+        >
+          {t('patchView.summary', { universe, used: UNIVERSE_SIZE - free, free })}
+          {runs.length > 0 ? (
+            <strong className={styles.summaryWarn}>
+              {' · '}
+              {t('patchView.overlaps', { count: runs.length })}
+            </strong>
+          ) : null}
+        </span>
+        <span className={styles.spacer} />
+        <ul
+          className={`${styles.legend} ${dropStatus ? styles.covered : ''}`}
+          aria-label={t('patchView.legend')}
+        >
+          <li>
+            <span className={`${styles.swatch} ${styles.swatchFree}`} aria-hidden="true" />
+            {t('patchView.legendFree')}
+          </li>
+          <li>
+            <span className={`${styles.swatch} ${styles.swatchFixture}`} aria-hidden="true" />
+            {t('patchView.legendFixture')}
+          </li>
+          <li>
+            <span className={`${styles.swatch} ${styles.swatchSelected}`} aria-hidden="true" />
+            {t('patchGrid.legendSelected')}
+          </li>
+          <li>
+            <span className={`${styles.swatch} ${styles.swatchOverlap}`} aria-hidden="true" />
+            {t('patchView.legendOverlap')}
+          </li>
+        </ul>
         {dropStatus ? (
           <span
             className={`${styles.dropStatus} ${dropStatus.ok ? styles.dropFits : styles.dropNoFit}`}
@@ -906,42 +943,7 @@ export function PatchGrid(props: PatchGridProps) {
             {dropStatus.ok ? null : <WarningIcon size={14} />}
             {dropStatus.text}
           </span>
-        ) : (
-          <>
-            <span
-              className={styles.summary}
-              aria-live="polite"
-              data-testid="patch-universe-summary"
-            >
-              {t('patchView.summary', { universe, used: UNIVERSE_SIZE - free, free })}
-              {runs.length > 0 ? (
-                <strong className={styles.summaryWarn}>
-                  {' · '}
-                  {t('patchView.overlaps', { count: runs.length })}
-                </strong>
-              ) : null}
-            </span>
-            <span className={styles.spacer} />
-            <ul className={styles.legend} aria-label={t('patchView.legend')}>
-              <li>
-                <span className={`${styles.swatch} ${styles.swatchFree}`} aria-hidden="true" />
-                {t('patchView.legendFree')}
-              </li>
-              <li>
-                <span className={`${styles.swatch} ${styles.swatchFixture}`} aria-hidden="true" />
-                {t('patchView.legendFixture')}
-              </li>
-              <li>
-                <span className={`${styles.swatch} ${styles.swatchSelected}`} aria-hidden="true" />
-                {t('patchGrid.legendSelected')}
-              </li>
-              <li>
-                <span className={`${styles.swatch} ${styles.swatchOverlap}`} aria-hidden="true" />
-                {t('patchView.legendOverlap')}
-              </li>
-            </ul>
-          </>
-        )}
+        ) : null}
       </div>
 
       <div className={styles.scroll} data-blank="">
