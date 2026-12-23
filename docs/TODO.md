@@ -20,6 +20,10 @@ Work through these in order. Items that don't touch the same code can run in par
 
 ## Done, not released yet
 
+Nothing yet.
+
+## Released in 0.32
+
 - [x] **Presets on the phone remote** (§12.2): a **Presets** tab with a big button per preset. Pick a
       group, **All** or a fixture, then tap a preset to put it on those lights in Live. **Clear**
       takes it off again.
