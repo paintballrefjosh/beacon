@@ -1,12 +1,13 @@
 import { programmerSetAttribute, programmerSetIntensity } from '@beacon/core';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useAllowedBand } from '../../api/limits.js';
+import { useAllowedBand, usePresetsOnly } from '../../api/limits.js';
 import { clamp01, percent, programmedValues, summarizeRaw } from '../../lib/programmer-model.js';
 import { useOptimisticValue, useThrottledSender } from '../../lib/use-live-value.js';
 import { Button } from '../../ui/button.js';
 import controls from '../../ui/controls.module.css';
 import { Fader } from '../../ui/fader.js';
+import { LimitText } from '../../ui/limit-mark.js';
 import styles from '../programmer.module.css';
 import { SectionFrame } from './section.js';
 import type { SectionProps } from './section.js';
@@ -108,7 +109,8 @@ export function IntensitySection({ layout, values, canEdit, run, release }: Sect
   const active = programmedValues(values, ids, ['Dimmer']).length > 0;
   const serverLevel = summary.kind === 'value' ? summary.value : 0;
   const [level, setLevel, optimistic] = useOptimisticValue(serverLevel);
-  const disabled = !canEdit || ids.length === 0;
+  const presetsOnly = usePresetsOnly(ids, 'Dimmer');
+  const disabled = !canEdit || ids.length === 0 || presetsOnly?.holds === true;
   const allowed = useAllowedBand(ids, 'Dimmer');
 
   const send = useThrottledSender((value: number) => {
@@ -141,6 +143,9 @@ export function IntensitySection({ layout, values, canEdit, run, release }: Sect
       testId="intensity"
       onRelease={() => release(['Dimmer'], ids)}
     >
+      {presetsOnly ? (
+        <LimitText>{t('limits.mark.presetsOnly', { rules: presetsOnly.names })}</LimitText>
+      ) : null}
       <div className={styles.intensityRow}>
         <div className={styles.intensityFader}>
           <Fader

@@ -1,10 +1,12 @@
 import {
   BeaconError,
+  attributeFamily,
   checkEffect,
   enforceEffectLimits,
   enforceLimits,
   enforceMasterLimit,
   expandPresetEffects,
+  keepValues,
   presetRefFixtures,
   presetRefsOf,
   resolveGroupFixtures,
@@ -13,11 +15,10 @@ import type {
   AttributeValues,
   CueRecord,
   EffectInstance,
-  FixtureColorModel,
   FixtureValues,
   Group,
-  LevelOf,
   LimitHit,
+  LimitRig,
   LimitSet,
   Preset,
   PresetSource,
@@ -36,19 +37,19 @@ export interface LimitCheck {
   set: LimitSet;
   exempt: boolean;
   source: PresetSource;
-  levelOf: LevelOf;
+  rig: LimitRig;
   groups: readonly Group[];
   presets: () => ReadonlyMap<string, Preset>;
-  /** An effect no size of which fits stays as it is instead of being refused (Fix). */
-  keepUnfit?: boolean;
+  /**
+   * Set right what can be (the Fix button): a color becomes the nearest allowed one, and what has
+   * nothing to become stays as it is.
+   */
+  fix?: boolean;
+  /** What a fixture shows where a cue or Live says nothing (one color channel of several). */
+  under?: (fixtureId: string) => AttributeValues | undefined;
 }
 
 type Values = Readonly<Record<string, AttributeValues | undefined>>;
-
-/** Levels are never colors, so unlinking for a limit needs no color model. */
-const NO_COLORS = (): FixtureColorModel => {
-  throw new Error('a limit does not change colors');
-};
 
 /** Note what a limit did, for the person, the audit log and an AI client. */
 export function noteHits(ctx: ServerContext, hits: readonly LimitHit[]): void {
@@ -73,30 +74,57 @@ const targetsOf = (fx: Pick<EffectInstance, 'targets'>, groups: readonly Group[]
   ]),
 ];
 
-/** Values held inside the limits; a fixture that a preset took past one is unlinked from it. */
+/**
+ * Values held inside the limits. A fixture that a preset took past a range is unlinked from it, and
+ * one that got a color, a function or a typed value that is not allowed keeps what it had.
+ * `preset`: these are the values of a preset.
+ */
 export function holdValues(
   check: LimitCheck,
   next: Values,
   before: Values,
+  preset?: { approved: boolean },
 ): { values: Record<string, AttributeValues>; hits: LimitHit[]; changed: boolean } {
   const hits: LimitHit[] = [];
   const set: Record<string, AttributeValues> = {};
+  let values: Record<string, AttributeValues> = {};
+  let changed = false;
   for (const [fixtureId, own] of Object.entries(next)) {
-    if (!own || !check.set.covers(fixtureId)) continue;
+    if (!own) continue;
+    values[fixtureId] = own;
+    if (!check.set.covers(fixtureId)) continue;
+    const was = before[fixtureId] ?? {};
+    const { source, rig, under } = check;
     const result = enforceLimits(check.set, {
       fixtureId,
       next: own,
-      before: before[fixtureId] ?? {},
-      source: check.source,
-      levelOf: check.levelOf,
+      before: was,
+      source,
+      rig,
       exempt: check.exempt,
+      ...(check.fix ? { fix: true } : {}),
+      ...(preset ? { preset } : {}),
+      ...(under ? { under: () => under(fixtureId) } : {}),
     });
     hits.push(...result.hits);
+    if (result.keep.length > 0) {
+      const colorModel = rig.colorModel(fixtureId);
+      const kept = keepValues({
+        fixtureId,
+        next: own,
+        before: was,
+        keys: result.keep,
+        source,
+        colorModel,
+      });
+      values[fixtureId] = kept;
+      changed = true;
+      if (Object.keys(kept).length === 0) delete values[fixtureId];
+      if (kept === was) continue;
+    }
     if (Object.keys(result.set).length > 0) set[fixtureId] = result.set;
   }
-  let values: Record<string, AttributeValues> = {};
-  for (const [id, own] of Object.entries(next)) if (own) values[id] = own;
-  if (Object.keys(set).length === 0) return { values, hits, changed: false };
+  if (Object.keys(set).length === 0) return { values, hits, changed };
   values = unlinkForEdit({
     values,
     effects: [],
@@ -104,10 +132,17 @@ export function holdValues(
     // Only the kind of value the limit is about, whatever the show's setting.
     mode: 'type',
     source: check.source,
-    colorModel: NO_COLORS,
+    colorModel: (id) => check.rig.colorModel(id),
     tally: new UnlinkTally(),
   }).values;
-  for (const [id, own] of Object.entries(set)) values[id] = { ...values[id], ...own };
+  for (const [id, own] of Object.entries(set)) {
+    const rest = { ...values[id] };
+    // Channels take the place of a color stored as a request.
+    if (Object.keys(own).some((key) => attributeFamily(key) === 'Color')) {
+      for (const [key, value] of Object.entries(rest)) if (value.kind === 'color') delete rest[key];
+    }
+    values[id] = { ...rest, ...own };
+  }
   return { values, hits, changed: true };
 }
 
@@ -120,7 +155,7 @@ export function holdEffect<T extends EffectInstance>(
   if (check.set.isEmpty) return fx;
   const fixtures = targetsOf(fx, check.groups);
   const { effect, hits } = enforceEffectLimits(check.set, fx, fixtures, check.exempt);
-  if (!effect && check.keepUnfit) return fx;
+  if (!effect && check.fix) return fx;
   if (!effect) refuse(ctx, hits, `No level of "${fx.name}" fits every fixture it runs on`);
   noteHits(ctx, hits);
   return effect;
@@ -149,7 +184,7 @@ export function checkPresetEffects(
       was.has(effect.id) ? targetsOf(was.get(effect.id) as EffectInstance, check.groups) : [],
     );
     const fresh = targetsOf(effect, check.groups).filter((id) => !old.has(id));
-    const { breaches } = checkEffect(check.set, effect, fresh);
+    const { breaches } = checkEffect(check.set, effect, fresh, true);
     if (breaches.length === 0) continue;
     const { hits } = enforceEffectLimits(check.set, effect, fresh, check.exempt);
     if (hits.some((hit) => hit.outcome === 'clamped' || hit.outcome === 'refused')) {
@@ -182,6 +217,27 @@ export function holdCue(
 }
 
 /**
+ * The approval of a preset about to be stored: a new one has none, and one that somebody the
+ * limits hold changes loses it (docs/design/limits.md §5).
+ */
+export function withApproval(ctx: ServerContext, preset: Preset, before: Preset | null): Preset {
+  if (!before) {
+    if (!preset.approved && !preset.approvalLost) return preset;
+    const { approved: _approved, approvalLost: _lost, ...rest } = preset;
+    return rest;
+  }
+  if (!before.approved || ctx.services.limits.exempt(ctx.actor)) return preset;
+  if (
+    deepEqual(preset.values, before.values) &&
+    deepEqual(preset.effects ?? [], before.effects ?? [])
+  ) {
+    return preset;
+  }
+  const { approved: _approved, ...rest } = preset;
+  return { ...rest, approvalLost: { by: ctx.actor.displayName, at: new Date().toISOString() } };
+}
+
+/**
  * A preset about to be stored. What it gives a whole fixture type is held for the limited
  * fixtures of that type by giving them values of their own.
  */
@@ -204,7 +260,8 @@ export function holdPreset(
     return out;
   };
   const next = given(preset);
-  const { values, hits, changed } = holdValues(check, next, given(before));
+  const approved = { approved: preset.approved !== undefined };
+  const { values, hits, changed } = holdValues(check, next, given(before), approved);
   noteHits(ctx, hits);
   let effectsChanged = false;
   const effects = preset.effects?.map((fx) => {
@@ -217,7 +274,15 @@ export function holdPreset(
   });
   if (!changed && !effectsChanged) return preset;
   const byFixture: Record<string, AttributeValues> = { ...preset.values.byFixture };
-  for (const [id, own] of Object.entries(values)) if (own !== next[id]) byFixture[id] = own;
+  const profileOf = new Map(fixtures.map((f) => [f.id, f.profileId]));
+  const byProfile = preset.values.byProfile as Record<string, AttributeValues | undefined>;
+  for (const id of Object.keys(next)) {
+    const own = values[id];
+    if (own === next[id]) continue;
+    // Nothing left: an empty entry keeps what the preset gives its fixture type away from it.
+    if (own || byProfile[profileOf.get(id) ?? '']) byFixture[id] = own ?? {};
+    else delete byFixture[id];
+  }
   return {
     ...preset,
     values: { ...preset.values, byFixture },

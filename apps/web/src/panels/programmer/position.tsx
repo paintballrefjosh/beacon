@@ -1,11 +1,13 @@
 import { programmerSetAttribute } from '@beacon/core';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { usePresetsOnly } from '../../api/limits.js';
 import { useProfiles } from '../../api/rig-queries.js';
 import { percent, programmedValues, summarizeRaw } from '../../lib/programmer-model.js';
 import { useOptimisticValue, useThrottledSender } from '../../lib/use-live-value.js';
 import { Button } from '../../ui/button.js';
 import controls from '../../ui/controls.module.css';
+import { LimitText } from '../../ui/limit-mark.js';
 import { XyPad } from '../../ui/pad.js';
 import styles from '../programmer.module.css';
 import { AttributeRows } from './attributes.js';
@@ -47,7 +49,10 @@ export function PositionSection(props: SectionProps) {
   const [fine, setFine] = useState(false);
   const latest = useRef(current);
   latest.current = current;
-  const disabled = !canEdit || (pan.length === 0 && tilt.length === 0);
+  const panOnly = usePresetsOnly(pan, 'Pan');
+  const presetsOnly = usePresetsOnly(tilt, 'Tilt') ?? panOnly;
+  const disabled =
+    !canEdit || (pan.length === 0 && tilt.length === 0) || presetsOnly?.holds === true;
   const profiles = useProfiles();
   const rangeOf = (id: string, axis: 'panRangeDeg' | 'tiltRangeDeg') => {
     const fixture = layout.fixtures.find((f) => f.id === id);
@@ -99,6 +104,9 @@ export function PositionSection(props: SectionProps) {
       testId="position"
       onRelease={() => release(['Pan', 'Tilt'], [...pan, ...tilt])}
     >
+      {presetsOnly ? (
+        <LimitText>{t('limits.mark.presetsOnly', { rules: presetsOnly.names })}</LimitText>
+      ) : null}
       {pan.length > 0 || tilt.length > 0 ? (
         <div className={styles.positionLayout}>
           <XyPad

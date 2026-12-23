@@ -390,6 +390,7 @@ test.describe('tile menus', () => {
       'Edit…F2',
       'Update from current values…',
       'Duplicate',
+      'Approve',
       'Delete…',
     ]);
     // No fixtures are selected: Apply says why.

@@ -7,6 +7,7 @@ import { CueFill } from './cue-fill.js';
 import { interactionProps } from './cue-dnd.js';
 import type { CueInteraction } from './cue-dnd.js';
 import type { CueFillState } from './cue-fill.js';
+import { LimitMark } from '../ui/limit-mark.js';
 import styles from './cue-strip.module.css';
 
 /** The values a card edits in place. */
@@ -27,6 +28,8 @@ export interface CueStripProps {
   isLive: (cue: CueRecord) => boolean;
   isNext: (cue: CueRecord) => boolean;
   isRemoved: (cue: CueRecord) => boolean;
+  /** The limits a cue has values past. */
+  markOf: (cue: CueRecord) => string | undefined;
   /** The transition to draw as the card's background, or `null`. */
   fillOf: (cue: CueRecord) => CueFillState | null;
   onCardClick: (event: MouseEvent, id: string) => void;
@@ -107,6 +110,7 @@ export function CueStrip(props: CueStripProps) {
         const live = props.isLive(cue);
         const next = props.isNext(cue);
         const removed = props.isRemoved(cue);
+        const mark = props.markOf(cue);
         const fill = props.fillOf(cue);
         const fading = fill !== null && fill.progress < 1;
         const done = fill?.kind === 'done' && !live;
@@ -175,6 +179,7 @@ export function CueStrip(props: CueStripProps) {
             <div className={styles.head}>
               {number}
               <span className={styles.tags}>
+                {mark ? <LimitMark label={t('limits.mark.cue', { rules: mark })} /> : null}
                 {cue.mode === 'blocked' ? (
                   <span className={styles.pill} title={t('cueSheet.modeTitle')}>
                     {t('cueSheet.strip.block')}

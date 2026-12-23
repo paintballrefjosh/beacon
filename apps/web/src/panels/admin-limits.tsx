@@ -1,4 +1,5 @@
 import {
+  COLOR_TOLERANCES,
   attributeFamily,
   complianceFix,
   limitCreate,
@@ -6,19 +7,31 @@ import {
   limitUpdate,
   masterLimitSet,
 } from '@beacon/core';
-import type { LimitFamily, LimitMode, LimitRule, LimitRuleDraft, MasterLimit } from '@beacon/core';
+import type {
+  CapabilityKind,
+  ColorTolerance,
+  LimitColor,
+  LimitFamily,
+  LimitFunction,
+  LimitKind,
+  LimitMode,
+  LimitRule,
+  LimitRuleDraft,
+  MasterLimit,
+} from '@beacon/core';
 import { useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
 import { z } from 'zod';
 import { useLimits } from '../api/limits.js';
-import { useCuelists, useGroups } from '../api/program.js';
+import { useCuelists, useGroups, usePresetCategories } from '../api/program.js';
 import { useFixtures, useProfiles } from '../api/rig-queries.js';
 import { useClient } from '../api/session.js';
 import { useCommand } from '../api/use-command.js';
 import type { T } from '../i18n/index.js';
 import { queryKeys } from '../lib/changes.js';
+import { COLOR_SWATCHES } from '../lib/color-math.js';
 import { formatPercent, parsePercent } from '../lib/cue-format.js';
 import { levelText } from '../lib/limit-note.js';
 import { defineSection } from '../settings/section-definition.js';
@@ -33,7 +46,52 @@ import admin from './admin.module.css';
 import styles from './limits.module.css';
 
 const REFRESH = [queryKeys.limits, queryKeys.compliance, queryKeys.history];
-const FAMILIES: readonly LimitFamily[] = ['Intensity', 'Position', 'Beam'];
+const KINDS: readonly LimitKind[] = ['range', 'colors', 'capabilities', 'presetsOnly'];
+/** What a rule of a kind can cover as a whole; a single one is not asked for. */
+const FAMILIES: Readonly<Record<LimitKind, readonly LimitFamily[]>> = {
+  range: ['Intensity', 'Position', 'Beam'],
+  colors: ['Color'],
+  capabilities: ['All'],
+  presetsOnly: ['Intensity', 'Color', 'Position', 'Beam', 'All'],
+};
+/** Kinds of function to forbid as a whole. */
+const FUNCTION_KINDS = ['strobe', 'effect', 'macro', 'rotation', 'reset'] as const;
+type FunctionKind = (typeof FUNCTION_KINDS)[number];
+const isFunctionKind = (kind: CapabilityKind): kind is FunctionKind =>
+  (FUNCTION_KINDS as readonly string[]).includes(kind);
+
+/** A function as an id for a checkbox, and back. */
+const functionId = (f: LimitFunction): string =>
+  JSON.stringify('kind' in f ? [f.kind] : [f.attribute, f.name]);
+const functionOf = (id: string): LimitFunction => {
+  const [first = '', name] = JSON.parse(id) as string[];
+  return name === undefined ? { kind: first as CapabilityKind } : { attribute: first, name };
+};
+const functionName = (t: T, f: LimitFunction): string =>
+  'kind' in f
+    ? isFunctionKind(f.kind)
+      ? t(`limits.functions.kind.${f.kind}`)
+      : f.kind
+    : `${f.name} (${f.attribute})`;
+
+/** What a rule allows, in words. */
+function ruleText(t: T, rule: LimitRule): string {
+  const { constraint } = rule;
+  switch (constraint.kind) {
+    case 'range':
+      return rangeText(t, constraint.min, constraint.max);
+    case 'colors':
+      return t('limits.summary.colors', {
+        colors: constraint.allowed.map((c) => c.name).join(', '),
+      });
+    case 'capabilities':
+      return t('limits.summary.capabilities', {
+        functions: constraint.forbidden.map((f) => functionName(t, f)).join(', '),
+      });
+    case 'presetsOnly':
+      return t('limits.summary.presetsOnly');
+  }
+}
 
 /** A range in words: "20% to 80%", "at most 80%". */
 export function rangeText(t: T, min: number | undefined, max: number | undefined): string {
@@ -59,10 +117,19 @@ interface Form {
   max: string;
   highlightObeys: boolean;
   enabled: boolean;
+  kind: LimitKind;
+  colors: readonly LimitColor[];
+  tolerance: ColorTolerance;
+  /** Ids of {@link functionId}. */
+  functions: ReadonlySet<string>;
+  categories: ReadonlySet<string>;
+  approved: boolean;
 }
 
 function formOf(rule: LimitRule | null): Form {
-  const range = rule?.constraint;
+  const constraint = rule?.constraint;
+  const range = constraint?.kind === 'range' ? constraint : undefined;
+  const colors = constraint?.kind === 'colors' ? constraint : undefined;
   return {
     name: rule?.name ?? '',
     notes: rule?.notes ?? '',
@@ -76,10 +143,54 @@ function formOf(rule: LimitRule | null): Form {
     max: range?.max === undefined ? '' : formatPercent(range.max),
     highlightObeys: rule?.highlightObeys ?? true,
     enabled: rule?.enabled ?? true,
+    kind: constraint?.kind ?? 'range',
+    colors: colors?.allowed ?? [],
+    tolerance: colors?.tolerance ?? 'close',
+    functions: new Set(
+      constraint?.kind === 'capabilities' ? constraint.forbidden.map(functionId) : [],
+    ),
+    categories: new Set(constraint?.kind === 'presetsOnly' ? constraint.categories : []),
+    approved: rule?.approvedPresetsMayExceed ?? false,
   };
 }
 
-type Problem = 'name' | 'covers' | 'names' | 'range' | 'order';
+type Problem = 'name' | 'covers' | 'names' | 'range' | 'order' | 'colors' | 'functions';
+
+/** What the rule says, or what is still missing. */
+function constraintOf(form: Form): LimitRuleDraft['constraint'] | Problem {
+  switch (form.kind) {
+    case 'colors':
+      return form.colors.length === 0 || form.colors.some((c) => c.name.trim() === '')
+        ? 'colors'
+        : {
+            kind: 'colors',
+            allowed: form.colors.map((c) => ({ ...c, name: c.name.trim() })),
+            tolerance: form.tolerance,
+          };
+    case 'capabilities':
+      return form.functions.size === 0
+        ? 'functions'
+        : { kind: 'capabilities', forbidden: [...form.functions].map(functionOf) };
+    case 'presetsOnly':
+      return {
+        kind: 'presetsOnly',
+        ...(form.categories.size > 0 ? { categories: [...form.categories] } : {}),
+      };
+    case 'range': {
+      const read = (text: string): number | null | undefined =>
+        text.trim() === '' ? undefined : parsePercent(text);
+      const min = read(form.min);
+      const max = read(form.max);
+      if (min === null || max === null || (min === undefined && max === undefined)) return 'range';
+      if ((min ?? 0) > (max ?? 1)) return 'order';
+      return {
+        kind: 'range',
+        ...(min === undefined ? {} : { min }),
+        ...(max === undefined ? {} : { max }),
+      };
+    }
+  }
+}
 
 /** The rule a form describes, or what is still wrong with it. Exported for tests. */
 export function draftOf(form: Form): { draft: LimitRuleDraft } | { problem: Problem } {
@@ -87,17 +198,11 @@ export function draftOf(form: Form): { draft: LimitRuleDraft } | { problem: Prob
     .split(',')
     .map((tag) => tag.trim())
     .filter(Boolean);
-  const read = (text: string): number | null | undefined =>
-    text.trim() === '' ? undefined : parsePercent(text);
-  const min = read(form.min);
-  const max = read(form.max);
   if (form.name.trim() === '') return { problem: 'name' };
   if (form.fixtureIds.size + form.groupIds.size + tags.length === 0) return { problem: 'covers' };
   if (form.attributes === 'named' && form.names.size === 0) return { problem: 'names' };
-  if (min === null || max === null || (min === undefined && max === undefined)) {
-    return { problem: 'range' };
-  }
-  if ((min ?? 0) > (max ?? 1)) return { problem: 'order' };
+  const constraint = constraintOf(form);
+  if (typeof constraint === 'string') return { problem: constraint };
   return {
     draft: {
       name: form.name.trim(),
@@ -109,18 +214,20 @@ export function draftOf(form: Form): { draft: LimitRuleDraft } | { problem: Prob
         tags,
       } as LimitRuleDraft['applyTo'],
       attributes: form.attributes === 'named' ? [...form.names] : form.attributes,
-      constraint: {
-        kind: 'range',
-        ...(min === undefined ? {} : { min }),
-        ...(max === undefined ? {} : { max }),
-      },
+      constraint,
+      approvedPresetsMayExceed: form.approved && form.kind !== 'presetsOnly',
       highlightObeys: form.highlightObeys,
       ...(form.notes.trim() ? { notes: form.notes.trim() } : {}),
     },
   };
 }
 
-const previewSchema = z.object({ stored: z.number(), live: z.number(), unchecked: z.number() });
+const previewSchema = z.object({
+  stored: z.number(),
+  live: z.number(),
+  unchecked: z.number(),
+  fixable: z.number(),
+});
 
 /** How many values a rule would find now, asked while it is being written. */
 function usePreview(draft: LimitRuleDraft | null, ruleId: string | undefined) {
@@ -166,19 +273,93 @@ function Picks(props: {
   );
 }
 
+/** The colors a rule allows: a color and a name each. */
+function ColorList(props: {
+  colors: readonly LimitColor[];
+  error: string | undefined;
+  onChange: (next: readonly LimitColor[]) => void;
+}) {
+  const { colors, error, onChange } = props;
+  const { t } = useTranslation();
+  const change = (index: number, patch: Partial<LimitColor>) =>
+    onChange(colors.map((c, i) => (i === index ? { ...c, ...patch } : c)));
+  return (
+    <fieldset className={styles.covers}>
+      <legend className={controls.label}>{t('limits.colors.title')}</legend>
+      {colors.map((color, index) => (
+        <div key={index} className={styles.colorRow}>
+          <input
+            type="color"
+            className={styles.colorPick}
+            aria-label={`${t('limits.colors.pick')} ${index + 1}`}
+            value={color.hex}
+            onChange={(event) => change(index, { hex: event.target.value })}
+          />
+          <input
+            className={controls.input}
+            aria-label={`${t('limits.colors.name')} ${index + 1}`}
+            value={color.name}
+            maxLength={200}
+            onChange={(event) => change(index, { name: event.target.value })}
+          />
+          <Button
+            aria-label={t('limits.colors.remove', { name: color.name })}
+            onClick={() => onChange(colors.filter((_, i) => i !== index))}
+          >
+            {t('limits.colors.removeShort')}
+          </Button>
+        </div>
+      ))}
+      <div className={styles.quickColors}>
+        {COLOR_SWATCHES.filter((s) => !colors.some((c) => c.hex === s.hex)).map((swatch) => {
+          const name = t(`programmer.swatch.${swatch.key}`);
+          return (
+            <button
+              key={swatch.key}
+              type="button"
+              className={styles.quickColor}
+              style={{ background: swatch.hex }}
+              aria-label={t('limits.colors.quick', { name })}
+              title={t('limits.colors.quick', { name })}
+              onClick={() => onChange([...colors, { name, hex: swatch.hex }])}
+            />
+          );
+        })}
+        <Button
+          onClick={() =>
+            onChange([
+              ...colors,
+              { name: t('limits.colors.new', { n: colors.length + 1 }), hex: '#ffd9a0' },
+            ])
+          }
+        >
+          {t('limits.colors.add')}
+        </Button>
+      </div>
+      {error ? (
+        <p className={controls.error} role="alert">
+          {error}
+        </p>
+      ) : null}
+    </fieldset>
+  );
+}
+
 function RuleDialog(props: {
   rule: LimitRule | null;
   onClose: () => void;
-  onSaved: (rule: LimitRule, stored: number) => void;
+  onSaved: (rule: LimitRule, past: { stored: number; fixable: number }) => void;
 }) {
   const { rule, onClose, onSaved } = props;
   const { t } = useTranslation();
   const [form, setForm] = useState<Form>(() => formOf(rule));
   const [search, setSearch] = useState('');
+  const [findFunction, setFindFunction] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const fixtures = useFixtures().data;
   const groups = useGroups().data;
   const profiles = useProfiles().data;
+  const categories = usePresetCategories().data;
   const set = (patch: Partial<Form>) => setForm((current) => ({ ...current, ...patch }));
 
   const result = draftOf(form);
@@ -206,8 +387,38 @@ function RuleDialog(props: {
     // The chosen names only matter when the dialog opens.
   }, [profiles]);
 
+  const functionItems = useMemo(() => {
+    const found = new Map<string, string>();
+    const add = (f: LimitFunction) => found.set(functionId(f), functionName(t, f));
+    for (const kind of FUNCTION_KINDS) add({ kind });
+    for (const id of form.functions) add(functionOf(id));
+    const named = new Map<string, LimitFunction>();
+    for (const profile of profiles ?? []) {
+      for (const mode of profile.modes) {
+        for (const { attribute, capabilities } of mode.channels) {
+          for (const { name, kind } of capabilities ?? []) {
+            if (kind === 'open' || kind === 'closed') continue;
+            const f = { attribute: attribute.split('.')[0] ?? attribute, name };
+            named.set(functionId(f), f);
+          }
+        }
+      }
+    }
+    for (const f of [...named.values()].sort((a, b) =>
+      functionName(t, a).localeCompare(functionName(t, b)),
+    )) {
+      add(f);
+    }
+    return [...found].map(([id, name]) => ({ id, name }));
+    // The chosen ones only matter when the dialog opens.
+  }, [profiles, t]);
+  const shownFunctions = functionItems.filter(({ name }) =>
+    name.toLowerCase().includes(findFunction.trim().toLowerCase()),
+  );
+
   const done = (saved: LimitRule) => {
-    onSaved(saved, saved.enabled ? (preview.data?.stored ?? 0) : 0);
+    const { stored = 0, fixable = 0 } = (saved.enabled && preview.data) || {};
+    onSaved(saved, { stored, fixable });
   };
   const create = useCommand(limitCreate, { invalidate: REFRESH, onSuccess: done });
   const update = useCommand(limitUpdate, { invalidate: REFRESH, onSuccess: done });
@@ -280,38 +491,118 @@ function RuleDialog(props: {
           </Field>
         </fieldset>
 
+        <Field label={t('limits.kind.label')} hint={t(`limits.kindHint.${form.kind}`)}>
+          <select
+            className={controls.select}
+            value={form.kind}
+            onChange={(event) => {
+              const kind = event.target.value as LimitKind;
+              const fits =
+                form.attributes === 'named'
+                  ? kind === 'range' || kind === 'presetsOnly'
+                  : FAMILIES[kind].includes(form.attributes);
+              const [first = 'Intensity'] = FAMILIES[kind];
+              set({ kind, ...(fits ? {} : { attributes: first }) });
+            }}
+          >
+            {KINDS.map((kind) => (
+              <option key={kind} value={kind}>
+                {t(`limits.kind.${kind}`)}
+              </option>
+            ))}
+          </select>
+        </Field>
+        {form.kind === 'colors' ? (
+          <ColorList
+            colors={form.colors}
+            error={errorFor('colors')}
+            onChange={(colors) => set({ colors })}
+          />
+        ) : null}
+        {form.kind === 'capabilities' ? (
+          <fieldset className={styles.covers}>
+            <legend className={controls.label}>{t('limits.functions.title')}</legend>
+            <input
+              className={controls.input}
+              type="search"
+              aria-label={t('limits.functions.find')}
+              placeholder={t('limits.functions.find')}
+              value={findFunction}
+              onChange={(event) => setFindFunction(event.target.value)}
+            />
+            <Picks
+              label={t('limits.functions.title')}
+              items={shownFunctions}
+              chosen={form.functions}
+              onChange={(functions) => set({ functions })}
+            />
+            {errorFor('functions') ? (
+              <p className={controls.error} role="alert">
+                {errorFor('functions')}
+              </p>
+            ) : null}
+          </fieldset>
+        ) : null}
         <div className={styles.two}>
-          <Field label={t('limits.what')} error={errorFor('names')}>
-            <select
-              className={controls.select}
-              value={form.attributes}
-              onChange={(event) => set({ attributes: event.target.value as Form['attributes'] })}
-            >
-              {FAMILIES.map((family) => (
-                <option key={family} value={family}>
-                  {t(`limits.family.${family}`)}
-                </option>
-              ))}
-              <option value="named">{t('limits.family.named')}</option>
-            </select>
-          </Field>
-          <Field label={t('limits.min')}>
-            <input
-              className={controls.input}
-              inputMode="decimal"
-              value={form.min}
-              onChange={(event) => set({ min: event.target.value })}
-            />
-          </Field>
-          <Field label={t('limits.max')} error={errorFor('range', 'order')}>
-            <input
-              className={controls.input}
-              inputMode="decimal"
-              value={form.max}
-              onChange={(event) => set({ max: event.target.value })}
-            />
-          </Field>
-          <Field label={t('limits.mode')} hint={t(`limits.modeHint.${form.mode}`)}>
+          {FAMILIES[form.kind].length > 1 ? (
+            <Field label={t('limits.what')} error={errorFor('names')}>
+              <select
+                className={controls.select}
+                value={form.attributes}
+                onChange={(event) => set({ attributes: event.target.value as Form['attributes'] })}
+              >
+                {FAMILIES[form.kind].map((family) => (
+                  <option key={family} value={family}>
+                    {t(`limits.family.${family}`)}
+                  </option>
+                ))}
+                <option value="named">{t('limits.family.named')}</option>
+              </select>
+            </Field>
+          ) : null}
+          {form.kind === 'colors' ? (
+            <Field label={t('limits.tolerance.label')}>
+              <select
+                className={controls.select}
+                value={form.tolerance}
+                onChange={(event) => set({ tolerance: event.target.value as ColorTolerance })}
+              >
+                {COLOR_TOLERANCES.map((tolerance) => (
+                  <option key={tolerance} value={tolerance}>
+                    {t(`limits.tolerance.${tolerance}`)}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          ) : null}
+          {form.kind === 'range' ? (
+            <>
+              <Field label={t('limits.min')}>
+                <input
+                  className={controls.input}
+                  inputMode="decimal"
+                  value={form.min}
+                  onChange={(event) => set({ min: event.target.value })}
+                />
+              </Field>
+              <Field label={t('limits.max')} error={errorFor('range', 'order')}>
+                <input
+                  className={controls.input}
+                  inputMode="decimal"
+                  value={form.max}
+                  onChange={(event) => set({ max: event.target.value })}
+                />
+              </Field>
+            </>
+          ) : null}
+          <Field
+            label={t('limits.mode')}
+            hint={
+              form.mode === 'restrict' && form.kind !== 'range'
+                ? t('limits.modeHintKeep')
+                : t(`limits.modeHint.${form.mode}`)
+            }
+          >
             <select
               className={controls.select}
               value={form.mode}
@@ -330,14 +621,36 @@ function RuleDialog(props: {
             onChange={(names) => set({ names })}
           />
         ) : null}
-        <label className={controls.checkbox}>
-          <input
-            type="checkbox"
-            checked={form.highlightObeys}
-            onChange={(event) => set({ highlightObeys: event.target.checked })}
-          />
-          {t('limits.highlight')}
-        </label>
+        {form.kind === 'presetsOnly' ? (
+          <fieldset className={styles.covers}>
+            <legend className={controls.label}>{t('limits.categories')}</legend>
+            <Picks
+              label={t('limits.categories')}
+              items={categories ?? []}
+              chosen={form.categories}
+              onChange={(next) => set({ categories: next })}
+            />
+          </fieldset>
+        ) : (
+          <label className={controls.checkbox}>
+            <input
+              type="checkbox"
+              checked={form.approved}
+              onChange={(event) => set({ approved: event.target.checked })}
+            />
+            {t('limits.approved')}
+          </label>
+        )}
+        {form.kind === 'range' || form.kind === 'colors' ? (
+          <label className={controls.checkbox}>
+            <input
+              type="checkbox"
+              checked={form.highlightObeys}
+              onChange={(event) => set({ highlightObeys: event.target.checked })}
+            />
+            {t('limits.highlight')}
+          </label>
+        ) : null}
 
         <p className={admin.note} role="status" data-testid="limit-preview">
           {draft && preview.data
@@ -448,7 +761,9 @@ function LimitsScreen() {
   const cuelists = useCuelists().data;
   const [editing, setEditing] = useState<LimitRule | 'new' | null>(null);
   const [deleting, setDeleting] = useState<LimitRule | null>(null);
-  const [past, setPast] = useState<{ rule: LimitRule; count: number } | null>(null);
+  const [past, setPast] = useState<{ rule: LimitRule; count: number; fixable: number } | null>(
+    null,
+  );
 
   const update = useCommand(limitUpdate, { invalidate: REFRESH });
   const remove = useCommand(limitDelete, {
@@ -520,8 +835,8 @@ function LimitsScreen() {
             <div className={styles.ruleText}>
               <span className={styles.ruleName}>{rule.name}</span>
               <span className={styles.muted}>
-                {what(rule)}: {rangeText(t, rule.constraint.min, rule.constraint.max)} ·{' '}
-                {covers(rule)} · {t(`limits.modes.${rule.mode}`)}
+                {what(rule)}: {ruleText(t, rule)} · {covers(rule)} ·{' '}
+                {t(`limits.modes.${rule.mode}`)}
               </span>
               {rule.notes ? <span className={styles.muted}>{rule.notes}</span> : null}
             </div>
@@ -568,9 +883,9 @@ function LimitsScreen() {
         <RuleDialog
           rule={editing === 'new' ? null : editing}
           onClose={() => setEditing(null)}
-          onSaved={(rule, stored) => {
+          onSaved={(rule, { stored, fixable }) => {
             setEditing(null);
-            if (rule.mode === 'restrict' && stored > 0) setPast({ rule, count: stored });
+            if (rule.mode === 'restrict' && stored > 0) setPast({ rule, count: stored, fixable });
           }}
         />
       ) : null}
@@ -587,7 +902,8 @@ function LimitsScreen() {
             <Button
               size="touch"
               variant="primary"
-              disabled={fix.isPending}
+              disabled={fix.isPending || past?.fixable === 0}
+              title={past?.fixable === 0 ? t('limits.past.cannotFix') : undefined}
               onClick={() => past && fix.mutate({ ruleId: past.rule.id })}
             >
               {t('limits.past.fix')}

@@ -3,6 +3,7 @@ import type { OutputConfig, TlsStatus } from '@beacon/core';
 import type { BeaconClient } from '@beacon/client';
 import { DEFAULT_PRESET_CATEGORIES, newId } from '@beacon/core';
 import type {
+  Compliance,
   ComplianceItem,
   CueId,
   CueRecord,
@@ -126,7 +127,8 @@ export class FakeProgram {
   /** `GET /limits`, `GET /compliance` and `POST /limits/preview`. */
   limits: Limits = { rules: [], masters: [] };
   compliance: ComplianceItem[] = [];
-  limitPreview = { stored: 0, live: 0, unchecked: 0 };
+  approvalsLost: Compliance['approvalsLost'] = [];
+  limitPreview = { stored: 0, live: 0, unchecked: 0, fixable: 0 };
   readonly calls: RecordedCall[] = [];
   /** How many times `GET /playback` was fetched (the polling fallback). */
   playbackPolls = 0;
@@ -372,7 +374,10 @@ export class FakeProgram {
           }
           if (path === '/limits') return Promise.resolve(structuredClone(this.limits));
           if (path === '/compliance') {
-            return Promise.resolve({ items: structuredClone(this.compliance) });
+            return Promise.resolve({
+              items: structuredClone(this.compliance),
+              approvalsLost: structuredClone(this.approvalsLost),
+            });
           }
           if (path === '/effects') return Promise.resolve(structuredClone(this.library));
           if (path === '/reviews') return Promise.resolve({ items: this.reviewItems() });

@@ -11,12 +11,14 @@ import {
   rgbToHsv,
 } from '../../lib/color-math.js';
 import type { Hsv, Rgb } from '../../lib/color-math.js';
+import { useColorLimit, usePresetsOnly } from '../../api/limits.js';
 import { useHeldColor } from '../../api/held-color.js';
 import { heldColorAttributes, programmedValues } from '../../lib/programmer-model.js';
 import { useThrottledSender } from '../../lib/use-live-value.js';
 import { Button } from '../../ui/button.js';
 import controls from '../../ui/controls.module.css';
 import { Fader } from '../../ui/fader.js';
+import { LimitText } from '../../ui/limit-mark.js';
 import { ColorWheel } from '../../ui/pad.js';
 import styles from '../programmer.module.css';
 import { AttributeRows } from './attributes.js';
@@ -73,7 +75,9 @@ export function ColorSection(props: SectionProps) {
 
   const rgb = hsvToRgb(hsv);
   const hexText = hex !== '' ? hex : rgbToHex(rgb);
-  const disabled = !canEdit || ids.length === 0;
+  const limit = useColorLimit(ids);
+  const presetsOnly = usePresetsOnly(ids, 'ColorAdd_R');
+  const disabled = !canEdit || ids.length === 0 || presetsOnly?.holds === true;
 
   const send = useThrottledSender((value: { hsv: Hsv; boost: boolean }) => {
     void run(programmerSetColor, {
@@ -125,6 +129,9 @@ export function ColorSection(props: SectionProps) {
       testId="color"
       onRelease={() => release(heldAttributes.length > 0 ? heldAttributes : COLOR_ATTRIBUTES, ids)}
     >
+      {presetsOnly ? (
+        <LimitText>{t('limits.mark.presetsOnly', { rules: presetsOnly.names })}</LimitText>
+      ) : null}
       {showPicker ? (
         <div className={styles.colorLayout}>
           <div className={styles.colorWheelCol}>
@@ -188,16 +195,43 @@ export function ColorSection(props: SectionProps) {
                 />
               </label>
             </div>
+            {limit && limit.offered.length > 0 ? (
+              <div
+                className={styles.swatches}
+                role="group"
+                aria-label={t('limits.mark.allowedColors')}
+              >
+                {limit.offered.map((swatch) => (
+                  <button
+                    key={swatch.hex}
+                    type="button"
+                    className={styles.swatch}
+                    style={{ background: swatch.hex }}
+                    disabled={disabled}
+                    aria-label={swatch.name}
+                    title={swatch.name}
+                    onClick={() => pickSwatch(swatch.hex)}
+                  />
+                ))}
+              </div>
+            ) : null}
             <div className={styles.swatches} role="group" aria-label={t('programmer.swatches')}>
               {COLOR_SWATCHES.map((swatch) => (
                 <button
                   key={swatch.key}
                   type="button"
-                  className={styles.swatch}
+                  className={`${styles.swatch} ${limit?.allows(swatch.hex) === false ? styles.notAllowed : ''}`}
                   style={{ background: swatch.hex }}
                   disabled={disabled}
                   aria-label={t(`programmer.swatch.${swatch.key}`)}
-                  title={t(`programmer.swatch.${swatch.key}`)}
+                  title={
+                    limit?.allows(swatch.hex) === false
+                      ? t('limits.mark.swatch', {
+                          color: t(`programmer.swatch.${swatch.key}`),
+                          rules: limit.names,
+                        })
+                      : t(`programmer.swatch.${swatch.key}`)
+                  }
                   onClick={() => pickSwatch(swatch.hex)}
                 />
               ))}

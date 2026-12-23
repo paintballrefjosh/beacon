@@ -27,6 +27,7 @@ const rule = (fields: Partial<LimitRule> = {}): LimitRule => ({
   attributes: 'Intensity',
   constraint: { kind: 'range', max: 0.8 },
   highlightObeys: true,
+  approvedPresetsMayExceed: false,
   order: 0,
   ...fields,
 });
@@ -98,6 +99,27 @@ describe('messages about limits', () => {
     expect(text([hit({ outcome: 'reported' }), hit({ outcome: 'refused' })])).toEqual([]);
   });
 
+  it('say what was left as it was, and why', () => {
+    const kept = (fields: Partial<LimitHit>) =>
+      limitNotes(
+        t,
+        {
+          command: 'x',
+          hits: [hit({ outcome: 'kept', notes: undefined, asked: undefined, ...fields })],
+        },
+        () => null,
+      )[0]?.message;
+    expect(kept({ constraint: 'colors', found: '#0000ff', only: ['Warm', 'Red'] })).toBe(
+      'The color of 1 light was not changed: the limit "House lights" allows only Warm, Red.',
+    );
+    expect(kept({ constraint: 'capabilities', found: 'Strobe' })).toBe(
+      'Strobe was not set on 1 light: the limit "House lights" does not allow it.',
+    );
+    expect(kept({ constraint: 'presetsOnly' })).toBe(
+      '1 light was not changed: the limit "House lights" lets only presets set this.',
+    );
+  });
+
   it('show once during a drag, but every time a preset is unlinked', async () => {
     const program = new FakeProgram();
     program.presets = [makePreset('Intensity', 1, 'Full')];
@@ -148,7 +170,7 @@ describe('Settings > Limits', () => {
     const user = userEvent.setup();
     const program = new FakeProgram();
     program.groups = [makeGroup(1, 'House', [])];
-    program.limitPreview = { stored: 12, live: 1, unchecked: 0 };
+    program.limitPreview = { stored: 12, live: 1, unchecked: 0, fixable: 12 };
     program.handlers.set('limit.create', (input) => rule(input['rule'] as Partial<LimitRule>));
     program.handlers.set('compliance.fix', () => ({ cues: 3, presets: 0, values: 12 }));
     renderProgram(<Limits />, { program });
@@ -174,7 +196,99 @@ describe('Settings > Limits', () => {
   });
 });
 
+describe('other kinds of limit', () => {
+  const open = async (program: FakeProgram) => {
+    const user = userEvent.setup();
+    program.groups = [makeGroup(1, 'Cross', [])];
+    program.handlers.set('limit.create', (input) => rule(input['rule'] as Partial<LimitRule>));
+    renderProgram(<Limits />, { program });
+    await user.click(await screen.findByRole('button', { name: 'Add a limit' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    await user.type(dialog.getByLabelText('Name'), 'Cross');
+    await user.click(await dialog.findByRole('checkbox', { name: 'Cross' }));
+    const save = async () => {
+      await user.click(dialog.getByRole('button', { name: 'Save' }));
+      await waitFor(() => expect(program.callsOf('limit.create')).toHaveLength(1));
+      return program.callsOf('limit.create')[0]?.input['rule'];
+    };
+    return { user, dialog, save };
+  };
+
+  it('only these colors', async () => {
+    const { user, dialog, save } = await open(new FakeProgram());
+    await user.selectOptions(dialog.getByLabelText('Kind of limit'), 'colors');
+    await user.click(dialog.getByRole('button', { name: 'Save' }));
+    expect(dialog.getByRole('alert')).toHaveTextContent('Add at least one color');
+    await user.click(dialog.getByRole('button', { name: 'Add Warm white' }));
+    await user.selectOptions(dialog.getByLabelText('How close'), 'exact');
+    await user.click(dialog.getByLabelText('Approved presets may go past this limit'));
+    expect(await save()).toMatchObject({
+      attributes: 'Color',
+      approvedPresetsMayExceed: true,
+      constraint: {
+        kind: 'colors',
+        tolerance: 'exact',
+        allowed: [{ name: 'Warm white', hex: '#ffd9a0' }],
+      },
+    });
+  });
+
+  it('functions that are not allowed', async () => {
+    const { user, dialog, save } = await open(new FakeProgram());
+    await user.selectOptions(dialog.getByLabelText('Kind of limit'), 'capabilities');
+    await user.type(dialog.getByLabelText('Find a function'), 'strobe');
+    await user.click(dialog.getByRole('checkbox', { name: 'Any strobe' }));
+    expect(await save()).toMatchObject({
+      attributes: 'All',
+      constraint: { kind: 'capabilities', forbidden: [{ kind: 'strobe' }] },
+    });
+  });
+
+  it('presets only, and a control that says so', async () => {
+    const { user, dialog, save } = await open(new FakeProgram());
+    await user.selectOptions(dialog.getByLabelText('Kind of limit'), 'presetsOnly');
+    await user.selectOptions(dialog.getByLabelText('What is limited'), 'Color');
+    expect(await save()).toMatchObject({
+      attributes: 'Color',
+      constraint: { kind: 'presetsOnly' },
+    });
+  });
+});
+
 describe('the Compliance page', () => {
+  it('accepts an entry with a note, lists it apart, and approves a preset', async () => {
+    const user = userEvent.setup();
+    const program = new FakeProgram();
+    const presetId = crypto.randomUUID();
+    program.compliance = [
+      cueItem({ approvable: presetId }),
+      cueItem({ id: 'i2', accepted: { note: 'Christmas', by: 'Sam', at: '2026-12-24T00:00:00Z' } }),
+    ];
+    program.approvalsLost = [{ presetId, name: 'Full', by: 'Kim', at: '2026-12-24T00:00:00Z' }];
+    program.handlers.set('compliance.accept', () => ({}));
+    program.handlers.set('preset.approve', () => ({}));
+    renderProgram(<Compliance />, { program });
+    const accepted = await screen.findByRole('region', { name: 'Accepted' });
+    expect(within(accepted).getByText('Accepted by Sam: Christmas')).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Approval ended by a change' })).toHaveTextContent(
+      'Changed by Kim',
+    );
+    const listed = within(screen.getByRole('region', { name: 'House lights' }));
+    expect(listed.getAllByRole('listitem')).toHaveLength(1);
+    await user.click(listed.getByRole('button', { name: /^Approve the preset of/ }));
+    await waitFor(() => expect(program.callsOf('preset.approve')[0]?.input).toEqual({ presetId }));
+    await user.click(listed.getByRole('button', { name: /^Accept Cue 3/ }));
+    const dialog = within(await screen.findByRole('dialog'));
+    await user.type(dialog.getByLabelText('Note (optional)'), 'Fine');
+    await user.click(dialog.getByRole('button', { name: 'Accept' }));
+    await waitFor(() =>
+      expect(program.callsOf('compliance.accept')[0]?.input).toEqual({
+        itemId: 'i1',
+        note: 'Fine',
+      }),
+    );
+  });
+
   it('lists entries by limit and fixes one', async () => {
     const user = userEvent.setup();
     const program = new FakeProgram();

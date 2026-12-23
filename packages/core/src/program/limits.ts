@@ -7,11 +7,24 @@ import type {
   Fixture,
   Group,
   LimitHit,
+  LimitKind,
   LimitRule,
   MasterLimit,
 } from '../schemas/index.js';
-import { isEndedRef, presetRefValues } from './preset-link.js';
+import {
+  channelsForColor,
+  colorsMeet,
+  colorsOfValues,
+  hexOf,
+  isAllowedColor,
+  isForbidden,
+  nearestAllowed,
+} from './limit-rig.js';
+import type { CellColor, LimitRig } from './limit-rig.js';
+import { isEndedRef, presetRefValues, valueFamily } from './preset-link.js';
 import type { PresetSource } from './preset-link.js';
+import { lookToValues, resolveCuelist } from './resolve.js';
+import type { ResolvableCuelist, ResolvedCuelist } from './resolve.js';
 import { resolveGroupFixtures } from './selection.js';
 
 /**
@@ -27,12 +40,11 @@ export interface AllowedRange {
   max: number;
 }
 
-/** A capability's level on an attribute of a fixture, 0..1 (`undefined`: not known). */
-export type LevelOf = (
-  fixtureId: string,
-  key: string,
-  value: Extract<AttributeValue, { kind: 'capability' }>,
-) => number | undefined;
+type RangeRule = LimitRule & { constraint: { kind: 'range' } };
+type ColorsRule = LimitRule & { constraint: { kind: 'colors' } };
+
+const isRange = (rule: LimitRule): rule is RangeRule => rule.constraint.kind === 'range';
+const isColors = (rule: LimitRule): rule is ColorsRule => rule.constraint.kind === 'colors';
 
 export interface LimitSetInput {
   rules: readonly LimitRule[];
@@ -40,7 +52,7 @@ export interface LimitSetInput {
   groups: readonly Group[];
 }
 
-const rangeOf = (rule: LimitRule): AllowedRange => ({
+const rangeOf = (rule: RangeRule): AllowedRange => ({
   min: rule.constraint.min ?? 0,
   max: rule.constraint.max ?? 1,
 });
@@ -61,6 +73,7 @@ export const intoRange = (range: AllowedRange, level: number): number =>
 
 /** Does the rule cover an attribute (a name or a key with a cell)? */
 export function coversAttribute(rule: Pick<LimitRule, 'attributes'>, key: string): boolean {
+  if (rule.attributes === 'All') return true;
   const { attribute } = parseAttributeKey(key);
   return typeof rule.attributes === 'string'
     ? attributeFamily(attribute) === rule.attributes
@@ -99,16 +112,29 @@ export class LimitSet {
   }
 
   /**
-   * What the `restrict` rules allow on an attribute together, or `null` when none covers it.
+   * The range the `restrict` rules allow on an attribute together, or `null` when none does.
    * `highlight` leaves out the rules highlight need not obey.
    */
   allowed(fixtureId: string, key: string, highlight = false): AllowedRange | null {
     let range: AllowedRange | null = null;
     for (const rule of this.rulesFor(fixtureId, key)) {
-      if (rule.mode !== 'restrict' || (highlight && !rule.highlightObeys)) continue;
+      if (!isRange(rule) || rule.mode !== 'restrict') continue;
+      if (highlight && !rule.highlightObeys) continue;
       range = range ? overlap(range, rangeOf(rule)) : rangeOf(rule);
     }
     return range;
+  }
+
+  /** The `restrict` rules of one kind that hold an attribute. */
+  holding<K extends LimitKind>(
+    fixtureId: string,
+    key: string,
+    kind: K,
+  ): (LimitRule & { constraint: { kind: K } })[] {
+    return this.rulesFor(fixtureId, key).filter(
+      (rule): rule is LimitRule & { constraint: { kind: K } } =>
+        rule.mode === 'restrict' && rule.constraint.kind === kind,
+    );
   }
 }
 
@@ -133,7 +159,7 @@ export function limitFixtures(
 
 /**
  * The rule that cannot be met together with `rule` on some fixture they share, if any (0–30% and
- * 50–100% on the same dimmer). Only `restrict` rules can clash.
+ * 50–100% on the same dimmer, or two lists of colors with none in common). Only `restrict` rules can clash.
  */
 export function clashingRule(
   rule: LimitRule,
@@ -144,12 +170,17 @@ export function clashingRule(
   const mine = limitFixtures(rule, rig);
   for (const other of others) {
     if (other.id === rule.id || !other.enabled || other.mode !== 'restrict') continue;
-    if (!isEmpty(overlap(rangeOf(rule), rangeOf(other)))) continue;
+    if (!exclude(rule, other)) continue;
     if (!sharesAttribute(rule, other)) continue;
     if ([...limitFixtures(other, rig)].some((id) => mine.has(id))) return other;
   }
   return null;
 }
+
+const exclude = (a: LimitRule, b: LimitRule): boolean =>
+  isRange(a) && isRange(b)
+    ? isEmpty(overlap(rangeOf(a), rangeOf(b)))
+    : isColors(a) && isColors(b) && !colorsMeet(a.constraint, b.constraint);
 
 function sharesAttribute(a: LimitRule, b: LimitRule): boolean {
   if (typeof a.attributes === 'string') {
@@ -161,13 +192,13 @@ function sharesAttribute(a: LimitRule, b: LimitRule): boolean {
 }
 
 /** A value on a fixture and, when a preset gives it, which one. */
-interface ShownValue {
+export interface ShownValue {
   value: AttributeValue;
   presetId?: string;
 }
 
 /** What a fixture's values come to: preset references resolved, its own values on top. */
-function shownValues(
+export function shownValues(
   fixtureId: string,
   values: AttributeValues,
   source: PresetSource,
@@ -185,51 +216,129 @@ function shownValues(
   return out;
 }
 
+/** A fixture's values with those its presets give written out. */
+export const plainValues = (
+  values: AttributeValues,
+  fixtureId: string,
+  source: PresetSource,
+): AttributeValues =>
+  Object.fromEntries(
+    [...shownValues(fixtureId, values, source)].map(([key, { value }]) => [key, value]),
+  );
+
 function levelOfValue(
   fixtureId: string,
   key: string,
   value: AttributeValue,
-  levelOf: LevelOf,
+  rig: LimitRig,
 ): number | undefined {
   if (value.kind === 'raw') return value.value;
-  return value.kind === 'capability' ? levelOf(fixtureId, key, value) : undefined;
+  return value.kind === 'capability' ? rig.levelOf(fixtureId, key, value) : undefined;
 }
 
 export interface LimitBreach {
   rule: LimitRule;
   fixtureId: string;
-  /** The attribute key, with its cell. */
+  /** The attribute key, with its cell (`Color` or `Color.2` for a color). */
   key: string;
-  level: number;
-  /** The nearest level every `restrict` rule and this one allow. */
-  allowed: number;
+  /** Ranges: the level, and the nearest one every `restrict` range and this one allow. */
+  level?: number;
+  allowed?: number;
+  /** Otherwise the color (`#rrggbb`), the function or the attribute that is not allowed. */
+  found?: string;
   presetId?: string;
 }
 
-/** Every value of a fixture that breaks a rule (the Compliance page), one entry per rule. */
-export function findBreaches(
-  limits: LimitSet,
-  fixtureId: string,
-  values: AttributeValues,
-  source: PresetSource,
-  levelOf: LevelOf,
-): LimitBreach[] {
+/** The values to check, and what is needed to read them. */
+export interface LimitSubject {
+  fixtureId: string;
+  values: AttributeValues;
+  source: PresetSource;
+  rig: LimitRig;
+  /** Set when these are the values a preset holds. */
+  preset?: { approved: boolean };
+  /**
+   * What the fixture shows where `values` say nothing. One color channel alone does not say what
+   * color it makes; the others come from here.
+   */
+  under?: () => AttributeValues | undefined;
+}
+
+/** Every value of a fixture that breaks a rule, one entry per rule and attribute. */
+export function findBreaches(limits: LimitSet, subject: LimitSubject): LimitBreach[] {
+  const { fixtureId, source, rig, preset } = subject;
   if (!limits.covers(fixtureId)) return [];
   const out: LimitBreach[] = [];
-  for (const [key, { value, presetId }] of shownValues(fixtureId, values, source)) {
-    const level = levelOfValue(fixtureId, key, value, levelOf);
-    if (level === undefined) continue;
-    const together = limits.allowed(fixtureId, key);
-    for (const rule of limits.rulesFor(fixtureId, key)) {
-      const range = rangeOf(rule);
-      if (!breaks(range, level)) continue;
-      const joint = together ? overlap(range, together) : range;
+  const shown = shownValues(fixtureId, subject.values, source);
+  const passes = (rule: LimitRule, presetId: string | undefined): boolean =>
+    rule.approvedPresetsMayExceed &&
+    (preset
+      ? preset.approved
+      : presetId !== undefined && source.preset(presetId)?.approved !== undefined);
+  for (const [key, { value, presetId }] of shown) {
+    const add = (rule: LimitRule, found: Pick<LimitBreach, 'level' | 'allowed' | 'found'>) =>
       out.push({
         rule,
         fixtureId,
         key,
-        level,
-        allowed: intoRange(isEmpty(joint) ? range : joint, level),
+        ...found,
+        ...(presetId !== undefined ? { presetId } : {}),
+      });
+    const together = limits.allowed(fixtureId, key);
+    for (const rule of limits.rulesFor(fixtureId, key)) {
+      if (passes(rule, presetId)) continue;
+      const { constraint } = rule;
+      if (isRange(rule)) {
+        const level = levelOfValue(fixtureId, key, value, rig);
+        const range = rangeOf(rule);
+        if (level === undefined || !breaks(range, level)) continue;
+        const joint = together ? overlap(range, together) : range;
+        add(rule, { level, allowed: intoRange(isEmpty(joint) ? range : joint, level) });
+      } else if (constraint.kind === 'capabilities') {
+        const found = rig.functionOf(fixtureId, key, value);
+        if (found && isForbidden(found, constraint.forbidden)) add(rule, { found: found.name });
+      } else if (constraint.kind === 'presetsOnly' && !preset) {
+        const category = presetId === undefined ? undefined : source.preset(presetId)?.category;
+        if (
+          category === undefined ||
+          (constraint.categories && !constraint.categories.includes(category))
+        ) {
+          add(rule, { found: parseAttributeKey(key).attribute });
+        }
+      }
+    }
+  }
+  const colorRules = limits.allRulesFor(fixtureId).filter(isColors);
+  if (colorRules.length > 0) out.push(...colorBreaches(colorRules, subject, shown, passes));
+  return out;
+}
+
+function colorBreaches(
+  rules: readonly ColorsRule[],
+  subject: LimitSubject,
+  shown: ReadonlyMap<string, ShownValue>,
+  passes: (rule: LimitRule, presetId: string | undefined) => boolean,
+): LimitBreach[] {
+  const { fixtureId, rig } = subject;
+  const own = [...shown].filter(([key, { value }]) => valueFamily(key, value) === 'Color');
+  if (own.length === 0) return [];
+  const values = Object.fromEntries(own.map(([key, { value }]) => [key, value]));
+  const full = isPartialColor(fixtureId, values, rig)
+    ? { ...subject.under?.(), ...values }
+    : values;
+  const givers = new Set(own.map(([, { presetId }]) => presetId));
+  const presetId = givers.size === 1 ? own[0]?.[1].presetId : undefined;
+  const out: LimitBreach[] = [];
+  for (const color of colorsOfValues(fixtureId, full, rig)) {
+    for (const rule of rules) {
+      if (passes(rule, presetId) || isAllowedColor(rule.constraint, color, fixtureId, rig)) {
+        continue;
+      }
+      out.push({
+        rule,
+        fixtureId,
+        key: color.cell === undefined ? 'Color' : `Color.${color.cell}`,
+        found: hexOf(color),
         ...(presetId !== undefined ? { presetId } : {}),
       });
     }
@@ -237,68 +346,172 @@ export function findBreaches(
   return out;
 }
 
-const hitOf = (breach: LimitBreach, outcome: LimitHit['outcome']): LimitHit => ({
-  ruleId: breach.rule.id,
-  ruleName: breach.rule.name,
-  ...(breach.rule.notes ? { notes: breach.rule.notes } : {}),
-  outcome,
-  fixtureId: breach.fixtureId,
-  attribute: breach.key,
-  asked: breach.level,
-  allowed: breach.allowed,
-  ...(breach.presetId !== undefined ? { presetId: breach.presetId } : {}),
-});
+/** Do the values set some of the color channels of a cell but not all of them? */
+function isPartialColor(fixtureId: string, values: AttributeValues, rig: LimitRig): boolean {
+  if (Object.values(values).some((value) => value.kind === 'color')) return false;
+  return rig.colorModel(fixtureId).cells.some((cell) => {
+    const names = cell.emitters.size > 0 ? cell.emitters : cell.cmy;
+    const set = [...names].filter(
+      (name) => (cell.cell !== undefined && `${name}.${cell.cell}` in values) || name in values,
+    );
+    return set.length > 0 && set.length < names.size;
+  });
+}
 
-export interface EnforceInput {
-  fixtureId: string;
+const hitOf = (breach: LimitBreach, outcome: LimitHit['outcome']): LimitHit => {
+  const { constraint } = breach.rule;
+  return {
+    ruleId: breach.rule.id,
+    ruleName: breach.rule.name,
+    ...(breach.rule.notes ? { notes: breach.rule.notes } : {}),
+    outcome,
+    fixtureId: breach.fixtureId,
+    attribute: breach.key,
+    ...(breach.level !== undefined ? { asked: breach.level } : {}),
+    ...(breach.allowed !== undefined ? { allowed: breach.allowed } : {}),
+    ...(constraint.kind === 'range' ? {} : { constraint: constraint.kind }),
+    ...(breach.found !== undefined ? { found: breach.found } : {}),
+    ...(constraint.kind === 'colors' ? { only: constraint.allowed.map((c) => c.name) } : {}),
+    ...(breach.presetId !== undefined ? { presetId: breach.presetId } : {}),
+  };
+};
+
+export interface EnforceInput extends Omit<LimitSubject, 'values'> {
   /** The fixture's values as they would be after the change. */
   next: AttributeValues;
   /** As they were: a value that was already there is left alone (it is on the Compliance page). */
   before: AttributeValues;
-  source: PresetSource;
-  levelOf: LevelOf;
   /** An admin: nothing is changed, what goes past a limit is noted. */
   exempt: boolean;
+  /** Set right what can be (the Fix button): a color becomes the nearest allowed one. */
+  fix?: boolean;
 }
 
-/**
- * Hold a change to one fixture inside the limits. `set` has the values to write on top of `next`
- * (raw levels; one that a preset gave unlinks the fixture from it for that kind of value).
- */
-export function enforceLimits(
-  limits: LimitSet,
-  input: EnforceInput,
-): { set: AttributeValues; hits: LimitHit[] } {
+export interface Enforced {
+  /**
+   * Values to write on top of `next`: levels, and the channels of a color. One that a preset gave
+   * unlinks the fixture from it for that kind of value.
+   */
+  set: AttributeValues;
+  /** Attributes that have no nearest allowed value: they stay as they were before the change. */
+  keep: string[];
+  hits: LimitHit[];
+}
+
+/** Hold a change to one fixture inside the limits. */
+export function enforceLimits(limits: LimitSet, input: EnforceInput): Enforced {
   const set: AttributeValues = {};
+  const keep = new Set<string>();
   const hits: LimitHit[] = [];
-  const { fixtureId, source, levelOf } = input;
-  const breaches = findBreaches(limits, fixtureId, input.next, source, levelOf);
-  if (breaches.length === 0) return { set, hits };
-  const before = shownValues(fixtureId, input.before, source);
+  const breaches = findBreaches(limits, { ...input, values: input.next });
+  if (breaches.length === 0) return { set, keep: [], hits };
+  const was = new Map(
+    findBreaches(limits, { ...input, values: input.before }).map((b) => [
+      `${b.rule.id}|${b.key}`,
+      b,
+    ]),
+  );
   for (const breach of breaches) {
-    const was = before.get(breach.key);
-    const level = was && levelOfValue(fixtureId, breach.key, was.value, levelOf);
-    if (level !== undefined && Math.abs(level - breach.level) <= EPSILON) continue;
+    const old = was.get(`${breach.rule.id}|${breach.key}`);
+    if (old && isSame(old, breach, input)) continue;
     if (input.exempt) hits.push(hitOf(breach, 'override'));
     else if (breach.rule.mode === 'report') hits.push(hitOf(breach, 'reported'));
-    else {
+    else if (breach.allowed !== undefined) {
       hits.push(hitOf(breach, 'clamped'));
       set[breach.key] = { kind: 'raw', value: breach.allowed };
+    } else if (!input.fix) {
+      hits.push(hitOf(breach, 'kept'));
+      keep.add(breach.key);
+    } else if (isColors(breach.rule)) {
+      const channels = nearestChannels(limits, input, breach);
+      if (!channels) continue;
+      hits.push(hitOf(breach, 'clamped'));
+      for (const [key, value] of Object.entries(channels)) set[key] = { kind: 'raw', value };
     }
   }
-  return { set, hits };
+  return { set, keep: [...keep], hits };
+}
+
+/** Was a value past the limit in the same way before the change? */
+function isSame(old: LimitBreach, breach: LimitBreach, input: EnforceInput): boolean {
+  if (breach.level !== undefined) {
+    return old.level !== undefined && Math.abs(old.level - breach.level) <= EPSILON;
+  }
+  if (breach.rule.constraint.kind !== 'presetsOnly') return old.found === breach.found;
+  const read = (values: AttributeValues) =>
+    JSON.stringify(shownValues(input.fixtureId, values, input.source).get(breach.key)?.value);
+  return old.presetId === breach.presetId && read(input.before) === read(input.next);
+}
+
+/** The channels of the allowed color nearest to what a cell shows, as bright as it is now. */
+function nearestChannels(
+  limits: LimitSet,
+  input: EnforceInput,
+  breach: LimitBreach,
+): Record<string, number> | null {
+  const { fixtureId, rig } = input;
+  const values = plainValues(input.next, fixtureId, input.source);
+  const full = isPartialColor(fixtureId, colorPart(values), rig)
+    ? { ...input.under?.(), ...values }
+    : values;
+  const cellKey = (color: CellColor) =>
+    color.cell === undefined ? 'Color' : `Color.${color.cell}`;
+  const color = colorsOfValues(fixtureId, full, rig).find((c) => cellKey(c) === breach.key);
+  if (!color) return null;
+  const rules = limits.holding(fixtureId, 'Color', 'colors').map((rule) => rule.constraint);
+  const nearest = nearestAllowed(rules, color);
+  if (!nearest) return null;
+  const usesWhite = Object.entries(full).some(
+    ([key, value]) => /^ColorAdd_(W|WW|CW)\b/.test(key) && value.kind === 'raw' && value.value > 0,
+  );
+  const model = rig.colorModel(fixtureId);
+  return channelsForColor(nearest.hex, color.level, model, color.cell, usesWhite);
+}
+
+const colorPart = (values: AttributeValues): AttributeValues =>
+  Object.fromEntries(
+    Object.entries(values).filter(([key, value]) => valueFamily(key, value) === 'Color'),
+  );
+
+/**
+ * What the cues of a list track from the cues before them, for {@link LimitSubject.under}. Worked
+ * out when first asked for: only a color that is set in part needs it.
+ */
+export function trackedInCues(
+  list: ResolvableCuelist,
+  source: PresetSource,
+): (index: number) => (fixtureId: string) => AttributeValues | undefined {
+  let resolved: ResolvedCuelist | null = null;
+  return (index) => (fixtureId) => {
+    if (index < 1 || list.cues[index]?.mode === 'blocked') return undefined;
+    resolved ??= resolveCuelist(list, { unrecorded: false, presets: source });
+    const look = resolved.cues[index - 1]?.look[fixtureId];
+    return look && plainValues(lookToValues(look), fixtureId, source);
+  };
 }
 
 /** The attribute names or families an effect drives, as far as a limit is concerned. */
 function effectTouches(fx: Pick<EffectTemplate, 'kind' | 'attributes'>, rule: LimitRule): boolean {
-  if (fx.kind === 'color-chase') return false;
+  const { constraint } = rule;
+  if (constraint.kind === 'capabilities') {
+    const names = constraint.forbidden.flatMap((f) => ('attribute' in f ? [f.attribute] : []));
+    const kinds = constraint.forbidden.some((f) => 'kind' in f);
+    if (fx.kind === 'color-chase' || fx.kind === 'position-shape') return false;
+    return typeof fx.attributes === 'string'
+      ? (kinds && fx.attributes === 'Beam') ||
+          names.some((name) => attributeCategory(name) === fx.attributes)
+      : fx.attributes.some(
+          (name) => names.includes(name) || (kinds && attributeCategory(name) === 'Beam'),
+        );
+  }
+  if (fx.kind === 'color-chase') return coversAttribute(rule, 'ColorAdd_R');
   if (fx.kind === 'position-shape')
     return coversAttribute(rule, 'Pan') || coversAttribute(rule, 'Tilt');
   if (typeof fx.attributes !== 'string') {
     return fx.attributes.some((name) => coversAttribute(rule, name));
   }
   return typeof rule.attributes === 'string'
-    ? rule.attributes === fx.attributes
+    ? rule.attributes === 'All' || rule.attributes === fx.attributes
     : rule.attributes.some((name) => attributeCategory(name) === fx.attributes);
 }
 
@@ -317,15 +530,19 @@ export function effectSwing(
 export interface EffectCheck {
   /** Rules the swing breaks, with the end that does. */
   breaches: LimitBreach[];
-  /** Rules on attributes the effect drives, whose effect cannot be worked out. */
+  /** Rules on attributes the effect drives that cannot be checked for it. */
   unchecked: LimitRule[];
 }
 
-/** An effect against the rules of the fixtures it runs on. */
+/**
+ * An effect against the rules of the fixtures it runs on. `fromPreset`: a preset gives it, which is
+ * what a rule that allows presets only asks for.
+ */
 export function checkEffect(
   limits: LimitSet,
   fx: Pick<EffectTemplate, 'kind' | 'mode' | 'offset' | 'size' | 'attributes'>,
   fixtureIds: Iterable<string>,
+  fromPreset = false,
 ): EffectCheck {
   const swing = effectSwing(fx);
   const breaches = new Map<string, LimitBreach>();
@@ -334,7 +551,8 @@ export function checkEffect(
   for (const fixtureId of fixtureIds) {
     for (const rule of limits.allRulesFor(fixtureId)) {
       if (breaches.has(rule.id) || unchecked.has(rule.id) || !effectTouches(fx, rule)) continue;
-      if (!swing) {
+      if (fromPreset && rule.constraint.kind === 'presetsOnly') continue;
+      if (!swing || !isRange(rule)) {
         unchecked.set(rule.id, rule);
         continue;
       }
@@ -376,8 +594,9 @@ export function enforceEffectLimits<
   let range: AllowedRange = { min: 0, max: 1 };
   for (const fixtureId of fixtureIds) {
     for (const rule of limits.allRulesFor(fixtureId)) {
-      if (rule.mode === 'restrict' && effectTouches(fx, rule))
+      if (rule.mode === 'restrict' && isRange(rule) && effectTouches(fx, rule)) {
         range = overlap(range, rangeOf(rule));
+      }
     }
   }
   if (isEmpty(range)) {

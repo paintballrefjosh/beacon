@@ -3,6 +3,8 @@ import { attributeNameSchema } from '../attributes.js';
 import { cuelistIdSchema, fixtureIdSchema, groupIdSchema, limitRuleIdSchema } from '../ids.js';
 import { nameSchema, normalizedSchema } from './common.js';
 import { attributeFamily } from './preset-family.js';
+import { presetCategoryIdSchema } from './preset.js';
+import { CAPABILITY_KINDS } from './profile.js';
 
 /**
  * Limits (docs/design/limits.md): what an admin allows on some fixtures, for every show in the
@@ -12,13 +14,13 @@ export const LIMIT_MODES = ['report', 'restrict'] as const;
 export const limitModeSchema = z.enum(LIMIT_MODES);
 export type LimitMode = z.infer<typeof limitModeSchema>;
 
-/** The families a range can cover as a whole. Color is not a number and gets its own rules. */
-export const LIMIT_FAMILIES = ['Intensity', 'Position', 'Beam'] as const;
+/** What a rule can cover as a whole. A range covers one of the first three. */
+export const LIMIT_FAMILIES = ['Intensity', 'Position', 'Beam', 'Color', 'All'] as const;
 export const limitFamilySchema = z.enum(LIMIT_FAMILIES);
 export type LimitFamily = z.infer<typeof limitFamilySchema>;
 
 /** The allowed range, normalized 0..1 like every value. An end left out is not limited. */
-export const limitRangeSchema = z
+const limitRangeSchema = z
   .object({
     kind: z.literal('range'),
     min: normalizedSchema.optional(),
@@ -30,6 +32,51 @@ export const limitRangeSchema = z
   .refine((range) => (range.min ?? 0) <= (range.max ?? 1), {
     message: 'the lowest allowed value is above the highest',
   });
+
+export const COLOR_TOLERANCES = ['exact', 'close', 'loose'] as const;
+export const colorToleranceSchema = z.enum(COLOR_TOLERANCES);
+export type ColorTolerance = z.infer<typeof colorToleranceSchema>;
+
+export const limitColorSchema = z.object({
+  name: nameSchema,
+  hex: z.string().regex(/^#[0-9a-fA-F]{6}$/, 'a color is written #rrggbb'),
+});
+export type LimitColor = z.infer<typeof limitColorSchema>;
+
+/** Only these colors, at any brightness. */
+const limitColorsSchema = z.object({
+  kind: z.literal('colors'),
+  allowed: z.array(limitColorSchema).min(1).max(50),
+  tolerance: colorToleranceSchema.default('close'),
+});
+
+/** A function of a channel: every one of a kind (any strobe), or one by its name. */
+export const limitFunctionSchema = z.union([
+  z.object({ kind: z.enum(CAPABILITY_KINDS) }),
+  z.object({ attribute: attributeNameSchema, name: nameSchema }),
+]);
+export type LimitFunction = z.infer<typeof limitFunctionSchema>;
+
+/** None of these functions. */
+const limitCapabilitiesSchema = z.object({
+  kind: z.literal('capabilities'),
+  forbidden: z.array(limitFunctionSchema).min(1).max(100),
+});
+
+/** Only values that a preset gives (of these categories, when named). */
+const limitPresetsOnlySchema = z.object({
+  kind: z.literal('presetsOnly'),
+  categories: z.array(presetCategoryIdSchema).min(1).max(100).optional(),
+});
+
+export const limitConstraintSchema = z.discriminatedUnion('kind', [
+  limitRangeSchema,
+  limitColorsSchema,
+  limitCapabilitiesSchema,
+  limitPresetsOnlySchema,
+]);
+export type LimitConstraint = z.infer<typeof limitConstraintSchema>;
+export type LimitKind = LimitConstraint['kind'];
 
 const limitRuleShape = {
   name: nameSchema,
@@ -57,22 +104,46 @@ const limitRuleShape = {
       .min(1)
       .max(50),
   ]),
-  constraint: limitRangeSchema,
+  constraint: limitConstraintSchema,
+  /** A preset an admin approved may give values past this rule. */
+  approvedPresetsMayExceed: z.boolean().default(false),
   /** Highlight stays inside the range too. */
   highlightObeys: z.boolean().default(true),
   /** Why the rule exists; shown when it stops someone. */
   notes: z.string().max(1000).optional(),
 };
 
-export const limitRuleSchema = z.object({
-  id: limitRuleIdSchema,
-  ...limitRuleShape,
-  order: z.number().int().min(0),
-});
+/** What a rule covers has to suit what it says. */
+const suits = (rule: { attributes: unknown; constraint: { kind: string } }): boolean => {
+  switch (rule.constraint.kind) {
+    case 'range':
+      return rule.attributes !== 'Color' && rule.attributes !== 'All';
+    case 'colors':
+      return rule.attributes === 'Color';
+    case 'capabilities':
+      return rule.attributes === 'All';
+    default:
+      return true;
+  }
+};
+const UNSUITED = {
+  path: ['attributes'],
+  message:
+    'a range covers Intensity, Position, Beam or named attributes, colors cover Color and ' +
+    'capabilities cover All',
+};
+
+export const limitRuleSchema = z
+  .object({
+    id: limitRuleIdSchema,
+    ...limitRuleShape,
+    order: z.number().int().min(0),
+  })
+  .refine(suits, UNSUITED);
 export type LimitRule = z.infer<typeof limitRuleSchema>;
 
 /** A rule as an admin writes it (the server gives it an id and a place). */
-export const limitRuleDraftSchema = z.object(limitRuleShape);
+export const limitRuleDraftSchema = z.object(limitRuleShape).refine(suits, UNSUITED);
 export type LimitRuleDraft = z.infer<typeof limitRuleDraftSchema>;
 
 const masterLimitShape = {
@@ -100,11 +171,13 @@ export const limitsSchema = z.object({
 });
 export type Limits = z.infer<typeof limitsSchema>;
 
-export const LIMIT_OUTCOMES = ['clamped', 'refused', 'reported', 'override'] as const;
+export const LIMIT_OUTCOMES = ['clamped', 'kept', 'refused', 'reported', 'override'] as const;
 
 /**
- * One value that met a limit: kept inside it (`clamped`), not done (`refused`), let through and
- * listed (`reported`), or let through because an admin did it (`override`).
+ * One value that met a limit: kept inside it (`clamped`), left as it was while the rest of the
+ * change was done (`kept`: a color or function has no nearest allowed value), the whole change not
+ * done (`refused`), let through and listed (`reported`), or let through because an admin did it
+ * (`override`).
  */
 export const limitHitSchema = z.object({
   ruleId: z.string(),
@@ -114,8 +187,15 @@ export const limitHitSchema = z.object({
   /** Empty for a master. */
   fixtureId: z.string(),
   attribute: z.string(),
-  asked: z.number(),
-  allowed: z.number(),
+  /** The level asked for and the nearest allowed one (ranges and masters). */
+  asked: z.number().optional(),
+  allowed: z.number().optional(),
+  /** What the rule is about, when it is not a range. */
+  constraint: z.enum(['colors', 'capabilities', 'presetsOnly']).optional(),
+  /** The color (`#rrggbb`) or function asked for. */
+  found: z.string().optional(),
+  /** The names of the only colors allowed. */
+  only: z.array(z.string()).optional(),
   /** The preset the fixture was unlinked from to keep it inside the limit. */
   presetId: z.string().optional(),
 });
@@ -167,11 +247,44 @@ export const complianceItemSchema = z.object({
   /** The effect that goes past it, or that could not be worked out (`unchecked`). */
   effectName: z.string().optional(),
   unchecked: z.boolean().default(false),
+  /** What the rule is about, when it is not a range. */
+  constraint: z.enum(['colors', 'capabilities', 'presetsOnly']).optional(),
+  /** The colors (`#rrggbb`) or functions found. */
+  found: z.array(z.string()).optional(),
+  /** The names of the only colors allowed. */
+  only: z.array(z.string()).optional(),
+  /** Approving this preset would make it fine. */
+  approvable: z.string().optional(),
+  /** Set when an admin accepted it as it is now. */
+  accepted: z.object({ note: z.string(), by: z.string(), at: z.string() }).optional(),
   /** `compliance.fix` can set it right. */
   fixable: z.boolean(),
 });
 export type ComplianceItem = z.infer<typeof complianceItemSchema>;
 
 /** `GET /compliance`. */
-export const complianceSchema = z.object({ items: z.array(complianceItemSchema) });
+export const complianceSchema = z.object({
+  items: z.array(complianceItemSchema),
+  /** Presets that lost their approval because someone else changed them. */
+  approvalsLost: z.array(
+    z.object({ presetId: z.string(), name: z.string(), by: z.string(), at: z.string() }),
+  ),
+});
+
+/**
+ * A known exception (show table `compliance_accepted`): one line of the Compliance page an admin
+ * accepted. It holds for what was found then; a value that goes further is listed again.
+ */
+export const complianceAcceptedSchema = z.object({
+  /** The line's id. */
+  id: z.string().min(1).max(500),
+  note: z.string().max(1000),
+  by: z.string(),
+  at: z.string(),
+  low: z.number().optional(),
+  high: z.number().optional(),
+  found: z.array(z.string()).optional(),
+  fixtureIds: z.array(z.string()),
+});
+export type ComplianceAccepted = z.infer<typeof complianceAcceptedSchema>;
 export type Compliance = z.infer<typeof complianceSchema>;

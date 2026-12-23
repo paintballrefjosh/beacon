@@ -2,11 +2,13 @@ import { z } from 'zod';
 import { defineCommand } from '../define.js';
 import { cueIdSchema, cuelistIdSchema, limitRuleIdSchema, presetIdSchema } from '../../ids.js';
 import {
+  complianceAcceptedSchema,
   limitRuleDraftSchema,
   limitRuleSchema,
   masterLimitDraftSchema,
   masterLimitSchema,
 } from '../../schemas/limit.js';
+import { presetSchema } from '../../schemas/preset.js';
 
 // Limits (docs/design/limits.md) live in the venue: every show in it follows them. Only holders
 // of `limits.manage` edit them, and an AI client never does (`mcp: false`).
@@ -81,10 +83,11 @@ export const complianceFix = defineCommand({
   title: 'Fix values past a limit',
   description:
     'Set the values in cues and presets of the open show that are past a limit to the nearest ' +
-    'allowed value, in one undo step. Fixtures that got the value from a preset are unlinked ' +
+    'allowed value or color, in one undo step. Fixtures that got the value from a preset are unlinked ' +
     'from it for that kind of value. Without `cueIds` and `presetIds` it covers all of them; ' +
-    '`ruleId` fixes for one limit only. Live values and effects that cannot be worked out are ' +
-    'left alone.',
+    '`ruleId` fixes for one limit only. Live values, functions that are ' +
+    'not allowed, values that must come from a preset and effects that cannot be worked out ' +
+    'are left alone.',
   input: z.object({
     ruleId: limitRuleIdSchema.optional(),
     cueIds: z.array(cueIdSchema).max(10_000).optional(),
@@ -97,6 +100,55 @@ export const complianceFix = defineCommand({
   }),
 });
 
+export const complianceAccept = defineCommand({
+  ...managing,
+  category: 'recording',
+  name: 'compliance.accept',
+  title: 'Accept a value past a limit',
+  description:
+    'Mark one line of the Compliance page of the open show as a known exception, with a note. It ' +
+    'holds for the values found now: one that goes further past the limit is listed again. ' +
+    'Limits still hold new changes.',
+  input: z.object({ itemId: z.string().min(1).max(500), note: z.string().max(1000).default('') }),
+  output: complianceAcceptedSchema,
+});
+
+export const complianceUnaccept = defineCommand({
+  ...managing,
+  category: 'recording',
+  name: 'compliance.unaccept',
+  title: 'No longer accept a value past a limit',
+  description: 'List a line of the Compliance page again that `compliance.accept` accepted.',
+  input: z.object({ itemId: z.string().min(1).max(500) }),
+  output: z.object({ itemId: z.string(), accepted: z.literal(false) }),
+});
+
+export const presetApprove = defineCommand({
+  ...managing,
+  category: 'recording',
+  name: 'preset.approve',
+  idempotent: true,
+  title: 'Approve a preset',
+  description:
+    'Let a preset go past the limits that allow approved presets to. The approval ends when ' +
+    'anyone but an admin changes what the preset holds.',
+  input: z.object({ presetId: presetIdSchema }),
+  output: presetSchema,
+});
+
+export const presetUnapprove = defineCommand({
+  ...managing,
+  category: 'recording',
+  name: 'preset.unapprove',
+  idempotent: true,
+  title: 'End the approval of a preset',
+  description:
+    'The preset is held by every limit again. What cues already use of it stays, and is listed ' +
+    'on the Compliance page. Also clears the note that a change ended its approval.',
+  input: z.object({ presetId: presetIdSchema }),
+  output: presetSchema,
+});
+
 export const limitCommands = [
   limitCreate,
   limitUpdate,
@@ -104,4 +156,8 @@ export const limitCommands = [
   limitReorder,
   masterLimitSet,
   complianceFix,
+  complianceAccept,
+  complianceUnaccept,
+  presetApprove,
+  presetUnapprove,
 ] as const;

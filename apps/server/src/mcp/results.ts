@@ -48,6 +48,16 @@ export function limitNote(hits: readonly LimitHit[]): string {
     .map(({ hit, fixtures }) => {
       const what = `${hit.attribute}${hit.fixtureId ? ` on ${fixtures.size} fixture(s)` : ''}`;
       const why = `limit "${hit.ruleName}"${hit.notes ? `: ${hit.notes}` : ''}`;
+      if (hit.outcome === 'kept') {
+        const only =
+          hit.constraint === 'presetsOnly'
+            ? 'only presets may set it'
+            : `${hit.found ?? 'that'} is not allowed${hit.only ? `, only ${hit.only.join(', ')}` : ''}`;
+        return `Not changed: ${what} stays as it was, ${only} (${why})`;
+      }
+      if (hit.asked === undefined || hit.allowed === undefined) {
+        return `Past a limit, allowed and logged: ${what} ${hit.found ?? ''} (${why})`;
+      }
       return hit.outcome === 'clamped'
         ? `Limited: ${what} was set to ${percent(hit.allowed)} instead of ${percent(hit.asked)} (${why})` +
             (hit.presetId ? '; those fixtures are unlinked from the preset for this' : '')

@@ -1,4 +1,10 @@
-import { complianceFix } from '@beacon/core';
+import {
+  complianceAccept,
+  complianceFix,
+  complianceUnaccept,
+  presetApprove,
+  presetUnapprove,
+} from '@beacon/core';
 import type { ComplianceItem, Fixture } from '@beacon/core';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -12,7 +18,8 @@ import { requestCuelistTab } from '../state/closed-cuelists.js';
 import { cueFocus } from '../state/cue-focus.js';
 import { Button } from '../ui/button.js';
 import controls from '../ui/controls.module.css';
-import { ConfirmDialog } from '../ui/dialog.js';
+import { ConfirmDialog, Modal } from '../ui/dialog.js';
+import { Field } from '../ui/field.js';
 import { LockIcon } from '../ui/icons.js';
 import panel from '../ui/panel.module.css';
 import { useToast } from '../ui/toast.js';
@@ -37,8 +44,29 @@ export function whereText(t: T, item: ComplianceItem): string {
   }
 }
 
+const MAX_FOUND = 6;
+const foundText = (item: ComplianceItem): string => {
+  const found = item.found ?? [];
+  return found.length > MAX_FOUND ? `${found.slice(0, MAX_FOUND).join(', ')} …` : found.join(', ');
+};
+
 /** "at 100%, allowed 80%", or that an effect cannot be checked. */
 export function valueText(t: T, item: ComplianceItem): string {
+  if (!item.unchecked && item.constraint) {
+    const values = {
+      attribute: item.attribute,
+      found: foundText(item),
+      only: item.only?.join(', ') ?? '',
+    };
+    switch (item.constraint) {
+      case 'colors':
+        return t('compliance.colorValue', values);
+      case 'capabilities':
+        return t('compliance.functionValue', values);
+      case 'presetsOnly':
+        return t('compliance.presetsOnlyValue', values);
+    }
+  }
   if (item.unchecked || item.low === undefined || item.high === undefined) {
     return t('compliance.unchecked', { effect: item.effectName ?? '' });
   }
@@ -78,14 +106,20 @@ export function complianceCsv(
       names(item.fixtureIds),
       item.effectName ? `${item.attribute} (${item.effectName})` : item.attribute,
       item.low === undefined || item.high === undefined
-        ? ''
+        ? foundText(item)
         : item.low === item.high
           ? levelText(item.high)
           : `${levelText(item.low)}–${levelText(item.high)}`,
-      item.allowed === undefined ? '' : levelText(item.allowed),
+      item.allowed === undefined ? (item.only?.join(', ') ?? '') : levelText(item.allowed),
       item.ruleName || t('limits.masters'),
       t(`limits.modes.${item.mode}`),
-      t(item.unchecked ? 'compliance.csv.notChecked' : 'compliance.csv.past'),
+      t(
+        item.accepted
+          ? 'compliance.csv.accepted'
+          : item.unchecked
+            ? 'compliance.csv.notChecked'
+            : 'compliance.csv.past',
+      ),
     ]),
   ];
   return `\uFEFF${rows.map((row) => row.map(csvField).join(',')).join('\r\n')}\r\n`;
@@ -119,6 +153,16 @@ function CompliancePanel() {
   const fixtures = useFixtures().data;
   const [ruleId, setRuleId] = useState('');
   const [confirmAll, setConfirmAll] = useState(false);
+  const [accepting, setAccepting] = useState<ComplianceItem | null>(null);
+  const [note, setNote] = useState('');
+  const refresh = [queryKeys.compliance, queryKeys.presets, queryKeys.history];
+  const accept = useCommand(complianceAccept, {
+    invalidate: refresh,
+    onSuccess: () => setAccepting(null),
+  });
+  const unaccept = useCommand(complianceUnaccept, { invalidate: refresh });
+  const approve = useCommand(presetApprove, { invalidate: refresh });
+  const unapprove = useCommand(presetUnapprove, { invalidate: refresh });
   const fix = useCommand(complianceFix, {
     invalidate: [queryKeys.compliance, queryKeys.presets, queryKeys.cuelists, queryKeys.history],
     onSuccess: (result) => {
@@ -139,8 +183,11 @@ function CompliancePanel() {
     [items, t],
   );
   const shown = rules.has(ruleId) ? items.filter((item) => item.ruleId === ruleId) : items;
-  const byRule = [...rules].filter(([id]) => shown.some((item) => item.ruleId === id));
-  const fixable = shown.filter((item) => item.fixable);
+  const listed = shown.filter((item) => !item.accepted);
+  const accepted = shown.filter((item) => item.accepted);
+  const lost = list.data?.approvalsLost ?? [];
+  const byRule = [...rules].filter(([id]) => listed.some((item) => item.ruleId === id));
+  const fixable = listed.filter((item) => item.fixable);
 
   const download = () => {
     const names = (ids: readonly string[]) => namesOf(t, fixtures, ids, Infinity);
@@ -197,13 +244,13 @@ function CompliancePanel() {
           {t('compliance.export')}
         </Button>
       </div>
-      {items.length === 0 ? (
+      {items.length === 0 && lost.length === 0 ? (
         <div className={panel.empty} data-testid="compliance-empty">
           <p>{t('compliance.empty')}</p>
         </div>
       ) : null}
       {byRule.map(([id, name]) => {
-        const own = shown.filter((item) => item.ruleId === id);
+        const own = listed.filter((item) => item.ruleId === id);
         return (
           <section key={id} className={styles.group} aria-label={name}>
             <h3 className={styles.heading}>
@@ -235,6 +282,26 @@ function CompliancePanel() {
                         {t('compliance.fix')}
                       </Button>
                     ) : null}
+                    {item.approvable ? (
+                      <Button
+                        disabled={approve.isPending}
+                        aria-label={t('compliance.approveNamed', { where: whereText(t, item) })}
+                        onClick={() => approve.mutate({ presetId: item.approvable ?? '' })}
+                      >
+                        {t('compliance.approve')}
+                      </Button>
+                    ) : null}
+                    {item.where.kind === 'cue' || item.where.kind === 'preset' ? (
+                      <Button
+                        aria-label={t('compliance.acceptNamed', { where: whereText(t, item) })}
+                        onClick={() => {
+                          setNote('');
+                          setAccepting(item);
+                        }}
+                      >
+                        {t('compliance.accept')}
+                      </Button>
+                    ) : null}
                   </div>
                 </li>
               ))}
@@ -242,6 +309,107 @@ function CompliancePanel() {
           </section>
         );
       })}
+      {lost.length > 0 ? (
+        <section className={styles.group} aria-label={t('compliance.approvalsLost')}>
+          <h3 className={styles.heading}>
+            {t('compliance.approvalsLost')} ({lost.length})
+          </h3>
+          <ul className={styles.list}>
+            {lost.map(({ presetId, name, by, at }) => (
+              <li key={presetId} className={styles.item}>
+                <div className={styles.text}>
+                  <span className={styles.where}>{t('compliance.where.preset', { name })}</span>
+                  <span className={styles.detail}>
+                    {t('compliance.approvalLost', { by, when: new Date(at).toLocaleString() })}
+                  </span>
+                </div>
+                <div className={styles.actions}>
+                  <Button
+                    disabled={approve.isPending}
+                    aria-label={t('compliance.approveAgainNamed', { name })}
+                    onClick={() => approve.mutate({ presetId })}
+                  >
+                    {t('compliance.approveAgain')}
+                  </Button>
+                  <Button
+                    disabled={unapprove.isPending}
+                    aria-label={t('compliance.dismissNamed', { name })}
+                    onClick={() => unapprove.mutate({ presetId })}
+                  >
+                    {t('compliance.dismiss')}
+                  </Button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+      {accepted.length > 0 ? (
+        <section className={styles.group} aria-label={t('compliance.accepted')}>
+          <h3 className={styles.heading}>
+            {t('compliance.accepted')} ({accepted.length})
+          </h3>
+          <ul className={styles.list}>
+            {accepted.map((item) => (
+              <li key={item.id} className={styles.item}>
+                <div className={styles.text}>
+                  <span className={styles.where}>{whereText(t, item)}</span>
+                  <span>
+                    {item.ruleName}: {valueText(t, item)}
+                  </span>
+                  <span className={styles.detail}>
+                    {t(item.accepted?.note ? 'compliance.acceptedNote' : 'compliance.acceptedBy', {
+                      by: item.accepted?.by,
+                      note: item.accepted?.note,
+                    })}
+                  </span>
+                </div>
+                <div className={styles.actions}>
+                  <Button
+                    disabled={unaccept.isPending}
+                    aria-label={t('compliance.unacceptNamed', { where: whereText(t, item) })}
+                    onClick={() => unaccept.mutate({ itemId: item.id })}
+                  >
+                    {t('compliance.unaccept')}
+                  </Button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+      <Modal
+        open={accepting !== null}
+        onOpenChange={(open) => !open && setAccepting(null)}
+        title={t('compliance.acceptTitle')}
+        description={t('compliance.acceptMessage')}
+        footer={
+          <>
+            <Button size="touch" onClick={() => setAccepting(null)}>
+              {t('common.cancel')}
+            </Button>
+            <Button
+              size="touch"
+              variant="primary"
+              disabled={accept.isPending}
+              onClick={() =>
+                accepting && accept.mutate({ itemId: accepting.id, note: note.trim() })
+              }
+            >
+              {t('compliance.accept')}
+            </Button>
+          </>
+        }
+      >
+        <Field label={t('compliance.acceptNote')}>
+          <input
+            className={controls.input}
+            value={note}
+            maxLength={1000}
+            onChange={(event) => setNote(event.target.value)}
+          />
+        </Field>
+      </Modal>
       <ConfirmDialog
         open={confirmAll}
         onOpenChange={setConfirmAll}

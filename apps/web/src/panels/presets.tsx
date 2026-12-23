@@ -1,10 +1,12 @@
 import {
+  presetApprove,
   presetCategoryCreate,
   presetCategoryDelete,
   presetCategoryReorder,
   presetCategoryUpdate,
   presetDelete,
   presetDuplicate,
+  presetUnapprove,
   presetUpdate,
 } from '@beacon/core';
 import type { Preset, PresetCategory, PresetFamily } from '@beacon/core';
@@ -19,6 +21,7 @@ import {
   useProgramRun,
 } from '../api/program.js';
 import { useEditTarget } from '../api/edit-target.js';
+import { usePresetMarks } from '../api/limits.js';
 import { useSelectionAssignments } from '../api/selection-assignments.js';
 import { useFixtures, useProfiles } from '../api/rig.js';
 import { useCan } from '../api/session.js';
@@ -42,6 +45,7 @@ import controls from '../ui/controls.module.css';
 import { Modal } from '../ui/dialog.js';
 import dialogStyles from '../ui/dialog.module.css';
 import { Field } from '../ui/field.js';
+import { ApprovedMark, LimitMark } from '../ui/limit-mark.js';
 import { useLongPress } from '../ui/long-press.js';
 import panel from '../ui/panel.module.css';
 import { PresetIcon } from '../ui/program-icons.js';
@@ -87,6 +91,8 @@ interface PresetTileProps {
   /** Nothing is selected: shown greyed out, a tap does nothing (the menu still opens). */
   idle: boolean;
   canEdit: boolean;
+  /** The limits that would hold some of it back on some lights. */
+  mark: string | undefined;
   onSelect: () => void;
   onMenu: (x: number, y: number) => void;
   onEdit: () => void;
@@ -148,7 +154,14 @@ function PresetTile(props: PresetTileProps) {
       <span className={styles.number}>{preset.number}</span>
       <span className={styles.name}>{preset.name}</span>
       {preview ? <PresetPreviewView preview={preview} /> : null}
-      <span className={styles.scope}>{t(`presets.scope.${preset.scope}`)}</span>
+      <span className={styles.tags}>
+        {props.mark ? (
+          <LimitMark label={t('limits.mark.preset', { rules: props.mark })} />
+        ) : preset.approved ? (
+          <ApprovedMark by={preset.approved.by} />
+        ) : null}
+        <span className={styles.scope}>{t(`presets.scope.${preset.scope}`)}</span>
+      </span>
     </button>
   );
 }
@@ -159,8 +172,10 @@ function PresetsPanel() {
   const can = useCan();
   const canEdit = can('program.edit');
   const canManage = can('show.manage');
+  const canApprove = can('limits.manage');
   const history = useProgramHistory();
   const presets = usePresets();
+  const marks = usePresetMarks(presets.data);
   const categoriesQuery = usePresetCategories();
   const fixtures = useFixtures();
   const profiles = useProfiles();
@@ -246,6 +261,18 @@ function PresetsPanel() {
     }
   };
 
+  const approve = async (preset: Preset, on: boolean) => {
+    try {
+      await run(on ? presetApprove : presetUnapprove, { presetId: preset.id });
+      toast.push({
+        kind: 'success',
+        message: t(on ? 'presets.approvedToast' : 'presets.unapprovedToast', { name: preset.name }),
+      });
+    } catch (e) {
+      toast.push({ kind: 'error', message: errorMessage(t, e) });
+    }
+  };
+
   const moveCategory = async (category: PresetCategory, direction: -1 | 1) => {
     const ids = categories.map((c) => c.id);
     const at = ids.indexOf(category.id);
@@ -300,6 +327,16 @@ function PresetsPanel() {
         disabled: !canEdit,
         onSelect: () => void duplicate(preset),
       },
+      ...(canApprove
+        ? [
+            {
+              id: 'approve',
+              label: t(preset.approved ? 'presets.menu.unapprove' : 'presets.menu.approve'),
+              separatorBefore: true,
+              onSelect: () => void approve(preset, !preset.approved),
+            },
+          ]
+        : []),
       {
         id: 'delete',
         label: t('presets.menu.delete'),
@@ -372,6 +409,7 @@ function PresetsPanel() {
             assigned={assignments.presetIds.has(preset.id)}
             idle={selection.length === 0}
             canEdit={canEdit}
+            mark={marks.get(preset.id)}
             onSelect={() => onTile(preset)}
             onMenu={(x, y) => canEdit && setMenu({ x, y, kind: 'preset', preset })}
             onEdit={() => setDialog({ kind: 'edit', preset })}

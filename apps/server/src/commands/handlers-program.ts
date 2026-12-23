@@ -618,6 +618,9 @@ export function registerProgramHandlers(registry: CommandRegistry<ServerContext>
     );
     const copy = presetSchema.parse({
       ...structuredClone(source),
+      // A copy has not been approved.
+      approved: undefined,
+      approvalLost: undefined,
       id: newId<PresetId>(),
       number,
       name: input.name ?? `${source.name} copy`.slice(0, 200),

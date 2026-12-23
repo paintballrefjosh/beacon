@@ -662,4 +662,12 @@ export const SHOW_MIGRATIONS: readonly Migration[] = [
       );
     },
   },
+  {
+    version: 9,
+    name: 'accepted exceptions to limits',
+    up(db) {
+      // `(id, data JSON)` documents; the id is that of a line of the Compliance page.
+      db.exec('CREATE TABLE compliance_accepted (id TEXT PRIMARY KEY, data TEXT NOT NULL);');
+    },
+  },
 ];

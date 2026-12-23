@@ -202,8 +202,8 @@ test('Role permissions: toggle, save, warn about your own role, reset', async ({
 
   await page.getByRole('button', { name: 'Reset to defaults' }).click();
   await page.getByRole('button', { name: 'Save changes' }).click();
-  await expect(page.getByText('Role permissions saved.')).toBeVisible();
-  expect((await admin.getRolePermissions()).overrides).toEqual({});
+  // The message of the first save may still be there.
+  await expect.poll(async () => (await admin.getRolePermissions()).overrides).toEqual({});
 });
 
 test('API tokens: the secret is shown once; revoking stops the token', async ({

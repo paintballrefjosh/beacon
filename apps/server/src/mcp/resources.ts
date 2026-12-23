@@ -50,7 +50,7 @@ const STATIC: readonly ResourceInfo[] = [
     name: 'limits',
     title: 'Limits',
     description:
-      'What values an admin allows on some fixtures and masters (0..1). A `restrict` rule keeps your changes inside its range; read this before building a look.',
+      'What values an admin allows on some fixtures and masters (levels 0..1). A `restrict` rule keeps your changes inside its range, and leaves a fixture as it was when you set a color or function it does not allow, or a value that only presets may set. Read this before building a look.',
     mimeType: RESOURCE_MIME,
   },
   {

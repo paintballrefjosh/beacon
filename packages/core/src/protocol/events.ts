@@ -32,6 +32,7 @@ export const CHANGE_ENTITIES = [
   'group',
   'limitRule',
   'masterLimit',
+  'complianceAccepted',
   'preset',
   'presetCategory',
   'cuelist',

@@ -32,7 +32,7 @@ export function limitNotes(
   };
   const namesOf = (hits: readonly LimitHit[]) => unique(hits.map((hit) => hit.ruleName)).join(', ');
   const levelsOf = (hits: readonly LimitHit[]) =>
-    unique(hits.map((hit) => levelText(hit.allowed))).join(' / ');
+    unique(hits.map((hit) => levelText(hit.allowed ?? 0))).join(' / ');
   const lightsOf = (hits: readonly LimitHit[]) =>
     new Set(hits.flatMap((hit) => (hit.fixtureId ? [hit.fixtureId] : []))).size;
 
@@ -69,6 +69,29 @@ export function limitNotes(
               level: levelsOf(held),
             })) +
         why(held),
+    });
+  }
+  const kept = notice.hits.filter((hit) => hit.outcome === 'kept');
+  for (const ruleId of unique(kept.map((hit) => hit.ruleId))) {
+    const hits = kept.filter((hit) => hit.ruleId === ruleId);
+    const constraint = hits[0]?.constraint;
+    const values = {
+      count: lightsOf(hits),
+      rule: namesOf(hits),
+      only: hits[0]?.only?.join(', ') ?? '',
+      found: unique(hits.flatMap((hit) => (hit.found ? [hit.found] : []))).join(', '),
+    };
+    notes.push({
+      key: `kept|${ruleId}`,
+      kind: 'warning',
+      message:
+        by +
+        (constraint === 'colors'
+          ? t('limits.note.color', values)
+          : constraint === 'capabilities'
+            ? t('limits.note.function', values)
+            : t('limits.note.presetsOnly', values)) +
+        why(hits),
     });
   }
   const past = notice.hits.filter((hit) => hit.outcome === 'override');

@@ -569,3 +569,23 @@
     min-height: 48px;
   }
 }
+
+/* A color that a limit does not allow on the selected lights: crossed out. */
+.notAllowed {
+  position: relative;
+  opacity: 0.6;
+}
+
+.notAllowed::after {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to top right,
+    transparent calc(50% - 2px),
+    var(--danger) calc(50% - 1.5px),
+    var(--danger) calc(50% + 1.5px),
+    transparent calc(50% + 2px)
+  );
+  content: '';
+  pointer-events: none;
+}

@@ -7,6 +7,7 @@ import {
 import type { Preset } from '@beacon/core';
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
+import { usePresetMarks } from '../api/limits.js';
 import { useLiveCommand } from '../api/live-command.js';
 import { usePresetSource } from '../api/preset-links.js';
 import { useGroups, usePresetCategories, usePresets } from '../api/program.js';
@@ -19,6 +20,7 @@ import type { PresetPreview } from '../lib/preset-preview.js';
 import { useOptimisticValue } from '../lib/use-live-value.js';
 import { PresetPreviewView } from '../panels/preset-preview.js';
 import { Button } from '../ui/button.js';
+import { ApprovedMark, LimitMark } from '../ui/limit-mark.js';
 import { byNumber, presetTabs, sameFixtures, selectionLabel } from './remote-model.js';
 import styles from './remote.module.css';
 
@@ -45,6 +47,7 @@ export function PresetsTab({ connected, category, onCategory }: PresetsTabProps)
   const profiles = useProfiles().data;
   const groupsData = useGroups().data;
   const presets = usePresets();
+  const marks = usePresetMarks(presets.data);
   const categories = usePresetCategories().data ?? FALLBACK_CATEGORIES;
   const presetSource = usePresetSource();
   const [chosen, setSelection] = useOptimisticValue<readonly string[]>(
@@ -202,6 +205,7 @@ export function PresetsTab({ connected, category, onCategory }: PresetsTabProps)
                 preset={preset}
                 preview={previews.get(preset.id)}
                 used={used.has(preset.id)}
+                mark={marks.get(preset.id)}
                 disabled={
                   !connected ||
                   selection.length === 0 ||
@@ -221,6 +225,8 @@ function PresetButton(props: {
   preset: Preset;
   preview: PresetPreview | undefined;
   used: boolean;
+  /** The limits that would hold some of it back. */
+  mark: string | undefined;
   disabled: boolean;
   onApply: () => void;
 }) {
@@ -243,6 +249,11 @@ function PresetButton(props: {
         />
       ) : null}
       <span className={styles.presetName}>{preset.name}</span>
+      {props.mark ? (
+        <LimitMark label={t('limits.mark.preset', { rules: props.mark })} />
+      ) : preset.approved ? (
+        <ApprovedMark by={preset.approved.by} />
+      ) : null}
       {props.used ? (
         <span className={styles.presetCheck} aria-hidden="true">
           ✓

@@ -19,6 +19,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent, MouseEvent, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HistoryButtons, useProgramHistory } from '../api/history.js';
+import { useCueMarks } from '../api/limits.js';
 import { useActiveCue, useLeavingCue } from '../api/playback.js';
 import { useCuelist, useProgramRun } from '../api/program.js';
 import { useCommand } from '../api/use-command.js';
@@ -61,6 +62,7 @@ import grid from './grid.module.css';
 import { useOpenPanel } from './open-panel.js';
 import { PasteSpecialDialog } from './paste-special-dialog.js';
 import { PcoImportWizard } from './pco-import-wizard.js';
+import { LimitMark } from '../ui/limit-mark.js';
 import { PcoBadge, PcoSyncDialog, isRemovedCue } from './pco-sync.js';
 import { AiBadge, ReviewButtons } from './review-ui.js';
 import { TimecodeTriggerDialog } from './timecode-trigger-dialog.js';
@@ -131,6 +133,7 @@ export function CueSheetView(props: CueSheetViewProps) {
   const focus = useCueFocus();
   const cuelistId = props.cuelistId;
   const cuelist = useCuelist(cuelistId);
+  const marks = useCueMarks(cuelist.data);
   const active = useActiveCue(cuelistId);
   const leaving = useLeavingCue(cuelistId);
   const openPanel = useOpenPanel();
@@ -922,6 +925,7 @@ export function CueSheetView(props: CueSheetViewProps) {
         label={t('cueSheet.strip.label')}
         isLive={isLiveCue}
         isNext={isNextCue}
+        markOf={(cue) => marks.get(cue.id)}
         isRemoved={(cue) => cue.externalRef !== undefined && isRemovedCue(cue.name)}
         fillOf={fillOf}
         onCardClick={onRowClick}
@@ -1032,6 +1036,11 @@ export function CueSheetView(props: CueSheetViewProps) {
                 {cell(
                   'name',
                   <>
+                    {marks.has(cue.id) ? (
+                      <span className={styles.limitMark}>
+                        <LimitMark label={t('limits.mark.cue', { rules: marks.get(cue.id) })} />
+                      </span>
+                    ) : null}
                     {pending ? <AiBadge review={pending} /> : null}
                     {cue.externalRef ? (
                       <span

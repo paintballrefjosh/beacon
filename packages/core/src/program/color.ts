@@ -68,7 +68,7 @@ function clamp01(v: number): number {
   return v < 0 ? 0 : v > 1 ? 1 : v;
 }
 
-function srgbToLinear(c: number): number {
+export function srgbToLinear(c: number): number {
   return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
 }
 
@@ -85,7 +85,7 @@ export function linearRgbToLab(r: number, g: number, b: number): [number, number
 }
 
 /** Parse `#rrggbb` (sRGB) into linear RGB. */
-function hexToLinear(hex: string): [number, number, number] {
+export function hexToLinear(hex: string): [number, number, number] {
   const n = parseInt(hex.slice(1), 16);
   return [
     srgbToLinear(((n >> 16) & 255) / 255),

@@ -290,6 +290,7 @@ test('Presets: record from Live, the right-click menu and custom categories', as
     'Edit…F2',
     'Update from current values…',
     'Duplicate',
+    'Approve',
     'Delete…',
   ]);
   await shots(page, '4-preset-menu');

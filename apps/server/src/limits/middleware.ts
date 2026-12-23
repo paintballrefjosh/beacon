@@ -21,7 +21,7 @@ export function limitsMiddleware(): CommandMiddleware<ServerContext> {
   }
   const open = new Map<string, Open>();
   const keyOf = (hit: LimitHit) => `${hit.ruleId}|${hit.fixtureId}|${hit.attribute}|${hit.outcome}`;
-  const distance = (hit: LimitHit) => Math.abs(hit.asked - hit.allowed);
+  const distance = (hit: LimitHit) => Math.abs((hit.asked ?? 0) - (hit.allowed ?? 0));
   return {
     name: 'limits',
     after(call) {
@@ -56,7 +56,7 @@ export function limitsMiddleware(): CommandMiddleware<ServerContext> {
             command: LIMIT_AUDIT_COMMAND,
             showId: ctx.showId ?? null,
             input: { command, count: all.length, hits: all.slice(0, MAX_AUDITED_HITS) },
-            ok: all.every((hit) => hit.outcome !== 'refused'),
+            ok: all.every((hit) => hit.outcome !== 'refused' && hit.outcome !== 'kept'),
           });
         }, GESTURE_MS);
         timer.unref();

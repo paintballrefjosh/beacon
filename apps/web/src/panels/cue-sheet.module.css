@@ -325,3 +325,9 @@
 .cueRow[data-drop='after'] {
   box-shadow: 0 3px 0 var(--accent);
 }
+
+.limitMark {
+  display: inline-flex;
+  margin-right: var(--space-1);
+  vertical-align: middle;
+}

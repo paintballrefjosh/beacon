@@ -398,3 +398,24 @@
   color: var(--text-faint);
   font-size: var(--text-xs);
 }
+
+/* A color or function that a limit does not allow on the selected fixtures: crossed out. */
+.notAllowed {
+  position: relative;
+  opacity: 0.6;
+}
+
+.notAllowed::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(
+    to top right,
+    transparent calc(50% - 2px),
+    var(--danger) calc(50% - 1.5px),
+    var(--danger) calc(50% + 1.5px),
+    transparent calc(50% + 2px)
+  );
+  content: '';
+  pointer-events: none;
+}

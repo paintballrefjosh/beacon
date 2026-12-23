@@ -1,7 +1,10 @@
 import {
   BeaconError,
   clashingRule,
+  complianceAccept,
+  complianceAcceptedSchema,
   complianceFix,
+  complianceUnaccept,
   limitCreate,
   limitDelete,
   limitReorder,
@@ -10,13 +13,22 @@ import {
   masterLimitSchema,
   masterLimitSet,
   newId,
+  presetApprove,
+  presetUnapprove,
 } from '@beacon/core';
-import type { CommandRegistry, LimitRule, LimitRuleDraft, LimitRuleId } from '@beacon/core';
+import type { CommandRegistry, LimitRule, LimitRuleDraft, LimitRuleId, Preset } from '@beacon/core';
 import { holdCue, holdPreset } from '../limits/enforce.js';
 import type { LimitCheck } from '../limits/enforce.js';
-import { limitSetOf, readLimits } from '../limits/limits-service.js';
+import { currentCompliance, isAcceptable } from '../limits/compliance.js';
+import { limitSetOf, readAccepted, readLimits } from '../limits/limits-service.js';
 import type { ServerContext } from '../services.js';
-import { limitCheckFor, openProgramSession, plural, writerFor } from './program-support.js';
+import {
+  checkForCue,
+  limitCheckFor,
+  openProgramSession,
+  plural,
+  writerFor,
+} from './program-support.js';
 import type { ProgramSession } from './program-support.js';
 
 function requireRule(rules: readonly LimitRule[], id: string): LimitRule {
@@ -122,6 +134,55 @@ export function registerLimitHandlers(registry: CommandRegistry<ServerContext>):
     return { limit };
   });
 
+  registry.register(complianceAccept, (input, ctx) => {
+    const s = openProgramSession(ctx);
+    const item = currentCompliance(ctx.services).find((i) => i.id === input.itemId);
+    if (!item) throw BeaconError.notFound('This is no longer past a limit');
+    if (!isAcceptable(item)) {
+      throw BeaconError.conflict('Only values in cues and presets can be accepted');
+    }
+    const { low, high, found, fixtureIds } = item;
+    const accepted = complianceAcceptedSchema.parse({
+      id: item.id,
+      note: input.note,
+      by: ctx.actor.displayName,
+      at: new Date().toISOString(),
+      low,
+      high,
+      found,
+      fixtureIds,
+    });
+    const before = readAccepted(s.showDb).find((a) => a.id === item.id) ?? null;
+    s.atomic(() => s.showWriter.put('compliance_accepted', accepted, before));
+    ctx.recorder.summary = `Accepted a value past the limit "${item.ruleName}"`;
+    return accepted;
+  });
+
+  registry.register(complianceUnaccept, (input, ctx) => {
+    const s = openProgramSession(ctx);
+    const before = readAccepted(s.showDb).find((a) => a.id === input.itemId);
+    if (!before) throw BeaconError.notFound('This was not accepted');
+    s.atomic(() => s.showWriter.remove('compliance_accepted', [{ id: before.id, before }]));
+    ctx.recorder.summary = 'No longer accepted a value past a limit';
+    return { itemId: before.id, accepted: false as const };
+  });
+
+  const setApproval = (ctx: ServerContext, presetId: string, approve: boolean): Preset => {
+    const s = openProgramSession(ctx);
+    const current = s.program.preset(presetId);
+    if (!current) throw BeaconError.notFound('Preset not found', { presetId });
+    const { approved, approvalLost, ...rest } = current;
+    ctx.recorder.summary = `${approve ? 'Approved' : 'Ended the approval of'} preset "${current.name}"`;
+    if (approve ? approved && !approvalLost : !approved && !approvalLost) return current;
+    const next: Preset = approve
+      ? { ...rest, approved: { by: ctx.actor.displayName, at: new Date().toISOString() } }
+      : rest;
+    s.atomic(() => writerFor(s, current.scope).put('presets', next, current));
+    return next;
+  };
+  registry.register(presetApprove, (input, ctx) => setApproval(ctx, input.presetId, true));
+  registry.register(presetUnapprove, (input, ctx) => setApproval(ctx, input.presetId, false));
+
   registry.register(complianceFix, (input, ctx) => {
     const s = openProgramSession(ctx);
     const { rules } = readLimits(s.venueDb);
@@ -133,7 +194,7 @@ export function registerLimitHandlers(registry: CommandRegistry<ServerContext>):
         : { ...rule, enabled: rule.enabled && rule.mode === 'restrict' },
     );
     const set = limitSetOf(s.venueDb, fixing);
-    const check: LimitCheck = { ...limitCheckFor(ctx, s), set, exempt: false, keepUnfit: true };
+    const check: LimitCheck = { ...limitCheckFor(ctx, s), set, exempt: false, fix: true };
     const all = input.cueIds === undefined && input.presetIds === undefined;
     const cueIds = new Set<string>(input.cueIds);
     const presetIds = new Set<string>(input.presetIds);
@@ -151,7 +212,9 @@ export function registerLimitHandlers(registry: CommandRegistry<ServerContext>):
       for (const cue of s.program.allCues()) {
         if (!all && !cueIds.has(cue.id)) continue;
         // Effects of presets run as the preset says: they stay on the list.
-        const fixed = holdCue(quiet, { ...check, presets: () => new Map() }, cue, null);
+        const { under } = checkForCue(ctx, s, cue);
+        const forCue = { ...check, presets: () => new Map(), ...(under ? { under } : {}) };
+        const fixed = holdCue(quiet, forCue, cue, null);
         if (fixed === cue) continue;
         s.showWriter.put('cues', fixed, cue);
         out.cues++;

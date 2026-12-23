@@ -9,6 +9,7 @@ import {
   effectTemplateSchema,
   fixtureProfileSchema,
   fixtureSchema,
+  complianceAcceptedSchema,
   limitRuleSchema,
   masterLimitSchema,
   storedGroupSchema,
@@ -132,6 +133,14 @@ registerDocTable({
   entity: 'preset',
   parse: (doc) => toJsonDoc(presetSchema.parse(doc)),
   label: presetLabel,
+});
+
+registerDocTable({
+  scope: 'show',
+  table: 'compliance_accepted',
+  entity: 'complianceAccepted',
+  parse: (doc) => toJsonDoc(complianceAcceptedSchema.parse(doc)),
+  label: () => 'accepted exception',
 });
 
 registerDocTable({

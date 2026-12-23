@@ -1,6 +1,6 @@
 # Limits and compliance: design draft
 
-Status: **approved** (2026-11-26), with three additions on 2026-12-23 (see §14). Phase 1 is built (SPEC §4.8). Decisions already made are
+Status: **approved** (2026-11-26), with three additions on 2026-12-23 (see §14). Phases 1 and 2 are built (SPEC §4.8). Decisions already made are
 marked _Decided_. All questions were answered on 2026-11-26 (see §13). Approved for the build.
 
 ## 1. What it is for
@@ -256,3 +256,17 @@ viewer gets a "Limits" filter.
   like an admin. Any other role is bound. Consoles act as Operators and are bound.
 - **A minimum is not a guarantee.** Limits check the values people set. A fixture no cue controls, a
   release and Blackout (unless denied) can still take it below the minimum.
+
+As built in phase 2:
+
+- **A color, function or value by hand that is not allowed is refused for the lights the limit
+  covers only.** They keep what they had (and stay linked to their preset); the rest of the change,
+  and the other lights, go through. A look for the whole stage works even when one light may not take
+  its color.
+- **Brightness is not part of a color.** A color is compared at full strength, so an allowed color may
+  be dimmed. What a fixture makes of an allowed color (its nearest color wheel slot) is allowed.
+- **A color set in part** (one emitter in a tracking cue, or in Live) is judged with what the light
+  shows for the other emitters.
+- **Not covered by a color limit:** a color wheel in front of a color mixing light, color temperature
+  and color macro channels. "Presets only" or forbidden functions cover those.
+- **Effects** on lights with these limits are listed as "not checked" until phase 3.

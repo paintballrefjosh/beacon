@@ -2,7 +2,8 @@ import { programmerSetAttribute, programmerSetColor, programmerSetIntensity } fr
 import type { FixtureValues } from '@beacon/core';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useAllowedBand } from '../api/limits.js';
+import { useAllowedBand, useColorLimit, usePresetsOnly } from '../api/limits.js';
+import type { PresetsOnly } from '../api/limits.js';
 import { useHeldColor } from '../api/held-color.js';
 import type { LiveCommand } from '../api/live-command.js';
 import {
@@ -23,6 +24,7 @@ import {
 import { useOptimisticValue, useThrottledSender } from '../lib/use-live-value.js';
 import { Button } from '../ui/button.js';
 import { Fader } from '../ui/fader.js';
+import { LimitText } from '../ui/limit-mark.js';
 import { ColorWheel, XyPad } from '../ui/pad.js';
 import type { RemoteControls } from './remote-model.js';
 import styles from './remote.module.css';
@@ -37,6 +39,13 @@ export interface ControlProps {
   disabled: boolean;
 }
 
+function OnlyPresets({ limit }: { limit: PresetsOnly | null }) {
+  const { t } = useTranslation();
+  return limit ? (
+    <LimitText>{t('limits.mark.presetsOnly', { rules: limit.names })}</LimitText>
+  ) : null;
+}
+
 /** Hold the picker's own value for this long after an edit before following the programmer. */
 const OWN_EDIT_MS = 1200;
 
@@ -44,8 +53,10 @@ const OWN_EDIT_MS = 1200;
  * Intensity: a tall fader (about 30 sends a second while dragging, the last value always
  * arrives) with 0, 50 % and Full buttons beside it.
  */
-export function IntensityControl({ values, ids, run, disabled }: ControlProps) {
+export function IntensityControl({ values, ids, run, disabled: off }: ControlProps) {
   const { t } = useTranslation();
+  const presetsOnly = usePresetsOnly(ids, 'Dimmer');
+  const disabled = off || presetsOnly?.holds === true;
   const held = programmedValues(values, ids, ['Dimmer']);
   const allowed = useAllowedBand(ids, 'Dimmer');
   const summary = summarizeRaw(held);
@@ -65,6 +76,7 @@ export function IntensityControl({ values, ids, run, disabled }: ControlProps) {
       data-section="intensity"
     >
       <h2 className={styles.cardTitle}>{t('remote.intensity.title')}</h2>
+      <OnlyPresets limit={presetsOnly} />
       <div className={styles.intensityRow}>
         <Fader
           big
@@ -102,7 +114,10 @@ export function IntensityControl({ values, ids, run, disabled }: ControlProps) {
 
 /** Color: swatches, a hue and saturation wheel with a brightness slider, color-wheel slots. */
 export function ColorControl(props: ControlProps & { controls: RemoteControls }) {
-  const { values, ids, run, disabled, controls } = props;
+  const { values, ids, run, controls } = props;
+  const limit = useColorLimit(ids);
+  const presetsOnly = usePresetsOnly(ids, 'ColorAdd_R');
+  const disabled = props.disabled || presetsOnly?.holds === true;
   const { t } = useTranslation();
   const shown = useHeldColor(values, ids);
   const held = programmedValues(values, ids, heldColorAttributes(values, ids));
@@ -141,17 +156,42 @@ export function ColorControl(props: ControlProps & { controls: RemoteControls })
   return (
     <section className={styles.card} aria-label={t('remote.color.title')} data-section="color">
       <h2 className={styles.cardTitle}>{t('remote.color.title')}</h2>
+      <OnlyPresets limit={presetsOnly} />
       {controls.color ? (
         <>
+          {limit && limit.offered.length > 0 ? (
+            <div
+              className={styles.swatches}
+              role="group"
+              aria-label={t('limits.mark.allowedColors')}
+            >
+              {limit.offered.map((swatch) => (
+                <button
+                  key={swatch.hex}
+                  type="button"
+                  className={styles.swatch}
+                  style={{ background: swatch.hex }}
+                  disabled={disabled}
+                  aria-label={swatch.name}
+                  onClick={() => pickSwatch(swatch.hex)}
+                />
+              ))}
+            </div>
+          ) : null}
           <div className={styles.swatches} role="group" aria-label={t('remote.color.swatches')}>
             {COLOR_SWATCHES.map((swatch) => (
               <button
                 key={swatch.key}
                 type="button"
-                className={styles.swatch}
+                className={`${styles.swatch} ${limit?.allows(swatch.hex) === false ? styles.notAllowed : ''}`}
                 style={{ background: swatch.hex }}
                 disabled={disabled}
                 aria-label={t(`programmer.swatch.${swatch.key}`)}
+                title={
+                  limit?.allows(swatch.hex) === false
+                    ? t('limits.mark.function', { rules: limit.names })
+                    : undefined
+                }
                 onClick={() => pickSwatch(swatch.hex)}
               />
             ))}
@@ -220,8 +260,10 @@ interface PanTilt {
 }
 
 /** Pan and tilt on an XY pad with a fine mode (a tenth of the speed) and a centre button. */
-export function PositionControl({ values, ids, run, disabled }: ControlProps) {
+export function PositionControl({ values, ids, run, disabled: off }: ControlProps) {
   const { t } = useTranslation();
+  const presetsOnly = usePresetsOnly(ids, 'Pan');
+  const disabled = off || presetsOnly?.holds === true;
   const panHeld = programmedValues(values, ids, ['Pan']);
   const tiltHeld = programmedValues(values, ids, ['Tilt']);
   const active = panHeld.length > 0 || tiltHeld.length > 0;
@@ -266,6 +308,7 @@ export function PositionControl({ values, ids, run, disabled }: ControlProps) {
       data-section="position"
     >
       <h2 className={styles.cardTitle}>{t('remote.position.title')}</h2>
+      <OnlyPresets limit={presetsOnly} />
       <div className={styles.padBox}>
         <XyPad
           label={t('remote.position.pad')}
@@ -314,7 +357,10 @@ export function PositionControl({ values, ids, run, disabled }: ControlProps) {
 
 /** A beam attribute (zoom, focus) as a wide horizontal slider. */
 export function BeamControl(props: ControlProps & { attribute: string; title: string }) {
-  const { values, ids, run, disabled, attribute, title } = props;
+  const { values, ids, run, attribute, title } = props;
+  const allowed = useAllowedBand(ids, attribute);
+  const presetsOnly = usePresetsOnly(ids, attribute);
+  const disabled = props.disabled || presetsOnly?.holds === true;
   const held = programmedValues(values, ids, [attribute]);
   const summary = summarizeRaw(held);
   const [level, setLevel] = useOptimisticValue(summary.kind === 'value' ? summary.value : 0.5);
@@ -329,11 +375,13 @@ export function BeamControl(props: ControlProps & { attribute: string; title: st
           {percent(level)}%
         </output>
       </div>
+      <OnlyPresets limit={presetsOnly} />
       <Fader
         big
         label={title}
         value={level}
         active={held.length > 0}
+        allowed={allowed}
         disabled={disabled}
         onChange={(value) => {
           setLevel(value);

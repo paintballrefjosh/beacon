@@ -577,16 +577,26 @@ Cue {
 ### 4.8 Limits and Compliance
 
 An admin sets what may be programmed on some fixtures, for every show in the venue. The full design
-is in [design/limits.md](design/limits.md); phase 1 is built: number ranges and masters.
+is in [design/limits.md](design/limits.md); phases 1 and 2 are built.
 
-- A **limit** (`limitRule`, venue data) covers fixtures, groups (followed as they change) and tags;
-  Intensity, Position, Beam or named attributes; and a lowest and/or highest value. A **master
-  limit** does the same for the Grand Master or a cuelist master, and can forbid Blackout.
+- A **limit** (`limitRule`, venue data) covers fixtures, groups (followed as they change) and tags. It
+  says one of four things (`constraint`): a lowest and/or highest **level** of Intensity, Position,
+  Beam or named attributes; **only these colors** (exact, close or loose, at any brightness);
+  **functions that are not allowed** (any strobe, or one gobo); or **presets only**: nobody sets the
+  value by hand, only a preset (of some categories, if named) gives it. A **master limit** does the same for the Grand Master or a cuelist master, and can forbid Blackout.
 - **Report** only lists what goes past it. **Restrict** also holds new changes at the nearest allowed
   value: Live, cues, presets, effects, masters and (per limit) Highlight, whoever makes the change.
   Two restrict limits that no value can meet together cannot be saved.
 - A preset past a limit is applied and held at the limit. Those lights are **unlinked** from the
   preset for that kind of value, and a message names the preset and the limit.
+- A color, a function or a value by hand that is not allowed has no nearest allowed value: those
+  lights **keep what they had**, still linked to the preset that gave it. The rest of the change
+  is made, also for the other lights, and a message says what was not changed.
+- An admin can **approve** a preset (Presets menu). A limit can let approved presets go past it. The
+  approval ends when anybody but an admin changes what the preset holds; a copy is not approved.
+- Swatches and functions that are not allowed are crossed out, the allowed colors are offered, and a
+  control that only presets may set says so. Presets that would be held back, and cues with values
+  past a limit, carry a mark with the limit's name.
 - An effect with a fixed intensity swing is scaled into the range. An effect of a preset that would go
   past a limit is refused. Other effects on a limited attribute are listed as **not checked**.
 - **Only the Admin role is exempt**, for people, API tokens and AI assistants alike. What an admin
@@ -595,7 +605,11 @@ is in [design/limits.md](design/limits.md); phase 1 is built: number ranges and 
   Saving a limit offers to fix them all at once. A minimum is not a guarantee: a light no cue
   controls, a release or Blackout can still go below it.
 - **Compliance** (`#/compliance`, Admin menu) lists every value in Live, cues, presets and masters
-  that is past a limit, with Open, Fix (cues and presets, one undo step) and a CSV export.
+  that is past a limit, with Open, Fix (cues and presets, one undo step) and a CSV export. Fix gives
+  a color the nearest allowed one; a function, or a value that must come from a preset, is changed by
+  hand. **Accept** marks an entry as a known exception with a note (`complianceAccepted`, show
+  data): it is listed apart until its values go further past the limit. Presets whose approval ended
+  are listed too.
 - **Audit:** `limit.hit` entries hold who, what was asked and what was allowed. Hits within 2 seconds
   of each other from the same person and command are one entry, with the furthest value.
 
@@ -1228,7 +1242,8 @@ description (used for OpenAPI, MCP and surface binding).
   `fixture.delete`
 - **RDM:** `rdm.discover`, `rdm.identify`, `rdm.setAddress`, `rdm.setPersonality`, `rdm.setLabel`
 - **Limits:** `limit.create`, `limit.update`, `limit.delete`, `limit.reorder`, `masterLimit.set`,
-  `compliance.fix` (`limits.manage`; not offered to MCP clients). `GET /limits`, `GET /compliance` and
+  `compliance.fix`, `compliance.accept`, `compliance.unaccept`, `preset.approve`,
+  `preset.unapprove` (`limits.manage`; not offered to MCP clients). `GET /limits`, `GET /compliance` and
   `POST /limits/preview` read them (§4.8)
 - **System:** `undo`, `redo`, `show.lock`, `show.unlock`, `snapshot.create`, `show.open`
 - **Administration:** `user.create`, `user.update`, `user.delete`, `user.setPin` and

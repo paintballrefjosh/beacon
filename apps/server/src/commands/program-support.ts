@@ -1,4 +1,4 @@
-import { BeaconError } from '@beacon/core';
+import { BeaconError, compareCueNumbers, plainValues } from '@beacon/core';
 import type {
   AttributeValues,
   CueRecord,
@@ -11,9 +11,10 @@ import type {
 import type { Database as Db } from 'better-sqlite3';
 import { ProgramReader } from '../catalog/program.js';
 import { RigReader } from '../catalog/rig.js';
-import { holdCue, holdPreset } from '../limits/enforce.js';
+import { holdCue, holdPreset, withApproval } from '../limits/enforce.js';
 import type { LimitCheck } from '../limits/enforce.js';
 import type { ServerContext } from '../services.js';
+import { inheritedValues } from '../playback/unlink.js';
 import { deepEqual } from '../undo/doc-json.js';
 import { EntityWriter } from '../undo/doc-tables.js';
 import { stampReview } from './review.js';
@@ -64,9 +65,34 @@ export function limitCheckFor(
       preset: (id) => memo(presets, id, () => s.program.preset(id)),
       profileOf: (id) => memo(profiles, id, () => s.rig.fixture(id)?.profileId),
     },
-    levelOf: limits.levelOf,
+    rig: limits.rig,
     groups: limits.set.isEmpty ? [] : s.program.groups(),
     presets: () => new Map(s.program.presets().map((p) => [p.id as string, p])),
+  };
+}
+
+/** {@link limitCheckFor} for a cue: what it tracks completes a color it sets only in part. */
+export function checkForCue(
+  ctx: ServerContext,
+  s: Pick<ProgramSession, 'rig' | 'program'>,
+  cue: CueRecord,
+): LimitCheck {
+  const check = limitCheckFor(ctx, s);
+  let tracked: Record<string, AttributeValues> | null = null;
+  const read = () => {
+    const list = s.program.cuelist(cue.cuelistId);
+    if (!list) return {};
+    const cues = [...s.program.cues(cue.cuelistId).filter((c) => c.id !== cue.id), cue].sort(
+      (a, b) => compareCueNumbers(a.number, b.number),
+    );
+    return inheritedValues({ ...list, cues }, cue.id, check.source);
+  };
+  return {
+    ...check,
+    under: (fixtureId) => {
+      const own = (tracked ??= read())[fixtureId];
+      return own && plainValues(own, fixtureId, check.source);
+    },
   };
 }
 
@@ -94,15 +120,16 @@ export function openProgramSession(ctx: ServerContext): ProgramSession {
     putCue(cue, before) {
       const held = services.limits.set.isEmpty
         ? cue
-        : holdCue(ctx, limitCheckFor(ctx, { rig, program }), cue, before);
+        : holdCue(ctx, checkForCue(ctx, { rig, program }, cue), cue, before);
       const stored = stampReview(ctx, held, before);
       showWriter.put('cues', stored, before);
       return stored;
     },
     putPreset(preset, before) {
+      const next = withApproval(ctx, preset, before);
       const stored = services.limits.set.isEmpty
-        ? preset
-        : holdPreset(ctx, limitCheckFor(ctx, { rig, program }), preset, before, rig.fixtures());
+        ? next
+        : holdPreset(ctx, limitCheckFor(ctx, { rig, program }), next, before, rig.fixtures());
       (preset.scope === 'venue' ? venueWriter : showWriter).put('presets', stored, before);
       return stored;
     },

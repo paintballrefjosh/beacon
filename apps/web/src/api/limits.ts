@@ -1,14 +1,33 @@
-import { LimitSet, complianceSchema, limitsSchema } from '@beacon/core';
-import type { Preset } from '@beacon/core';
+import {
+  LimitSet,
+  allowsColor,
+  buildLimitRig,
+  complianceSchema,
+  findBreaches,
+  isForbidden,
+  limitsSchema,
+  trackedInCues,
+} from '@beacon/core';
+import type {
+  AttributeValues,
+  Capability,
+  Fixture,
+  FixtureProfile,
+  LimitColor,
+  LimitRig,
+  Preset,
+  PresetSource,
+  ResolvableCuelist,
+} from '@beacon/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { queryKeys } from '../lib/changes.js';
 import { limitNotes } from '../lib/limit-note.js';
 import { useToast } from '../ui/toast.js';
-import { useGroups } from './program.js';
-import { retry, useFixtures } from './rig-queries.js';
-import { useClient, useTopic } from './session.js';
+import { useGroups, usePresets } from './program.js';
+import { retry, useFixtures, useProfiles } from './rig-queries.js';
+import { useClient, useMe, useTopic } from './session.js';
 
 /** The limits of the open show's venue. */
 export function useLimits() {
@@ -37,14 +56,32 @@ export interface AllowedBand {
   max: number;
 }
 
-/** What `restrict` limits allow for an attribute on all of these fixtures, or `undefined`. */
-export function useAllowedBand(
-  fixtureIds: readonly string[],
-  attribute: string,
-): AllowedBand | undefined {
+interface LimitTools {
+  set: LimitSet;
+  rig: LimitRig;
+  source: PresetSource;
+}
+
+/** The limits ready to check values with, or `null` when there are none (or nothing loaded yet). */
+function useLimitTools(): LimitTools | null {
   const rules = useLimits().data?.rules;
   const fixtures = useFixtures().data;
   const groups = useGroups().data;
+  const profiles = useProfiles().data;
+  const presets = usePresets().data;
+  const rig = useMemo(() => {
+    const fixtureById = new Map<string, Fixture>(fixtures?.map((f) => [f.id, f]));
+    const profileById = new Map<string, FixtureProfile>(profiles?.map((p) => [p.id, p]));
+    return buildLimitRig(
+      (id) => fixtureById.get(id),
+      (id) => profileById.get(id),
+    );
+  }, [fixtures, profiles]);
+  const source = useMemo<PresetSource>(() => {
+    const presetById = new Map<string, Preset>(presets?.map((p) => [p.id, p]));
+    const profileOf = new Map<string, string>(fixtures?.map((f) => [f.id, f.profileId]));
+    return { preset: (id) => presetById.get(id), profileOf: (id) => profileOf.get(id) };
+  }, [presets, fixtures]);
   const set = useMemo(
     () =>
       rules && rules.length > 0 && fixtures
@@ -52,6 +89,18 @@ export function useAllowedBand(
         : null,
     [rules, fixtures, groups],
   );
+  return useMemo(() => (set ? { set, rig, source } : null), [set, rig, source]);
+}
+
+const namesOf = (rules: readonly { name: string }[]): string =>
+  [...new Set(rules.map((rule) => rule.name))].join(', ');
+
+/** What `restrict` limits allow for an attribute on all of these fixtures, or `undefined`. */
+export function useAllowedBand(
+  fixtureIds: readonly string[],
+  attribute: string,
+): AllowedBand | undefined {
+  const set = useLimitTools()?.set;
   if (!set) return undefined;
   let min = 0;
   let max = 1;
@@ -63,6 +112,131 @@ export function useAllowedBand(
   }
   // Fixtures with ranges that do not meet have no level that suits them all: nothing to show.
   return min > max || (min <= 0 && max >= 1) ? undefined : { min, max };
+}
+
+export interface ColorLimit {
+  /** The names of the limits. */
+  names: string;
+  /** May every one of the fixtures have this color? */
+  allows: (hex: string) => boolean;
+  /** The colors the limits name that suit every fixture. */
+  offered: readonly LimitColor[];
+}
+
+/** What `restrict` limits allow as the color of these fixtures, or `null`. */
+export function useColorLimit(fixtureIds: readonly string[]): ColorLimit | null {
+  const tools = useLimitTools();
+  const key = fixtureIds.join();
+  return useMemo(() => {
+    if (!tools) return null;
+    const held = fixtureIds
+      .map((id) => ({ id, rules: tools.set.holding(id, 'Color', 'colors') }))
+      .filter(({ rules }) => rules.length > 0);
+    if (held.length === 0) return null;
+    const allows = (hex: string) =>
+      held.every(({ id, rules }) =>
+        allowsColor(
+          rules.map((rule) => rule.constraint),
+          hex,
+          id,
+          tools.rig,
+        ),
+      );
+    const rules = held.flatMap((h) => h.rules);
+    const byHex = new Map(
+      rules.flatMap((rule) => rule.constraint.allowed).map((c) => [c.hex.toLowerCase(), c]),
+    );
+    return {
+      names: namesOf(rules),
+      allows,
+      offered: [...byHex.values()].filter((c) => allows(c.hex)),
+    };
+    // `key` stands for the fixtures.
+  }, [tools, key]);
+}
+
+/** Which functions of an attribute limits forbid on these fixtures: the limits' names. */
+export function useForbiddenFunctions(
+  fixtureIds: readonly string[],
+  attribute: string,
+): (capability: Pick<Capability, 'name' | 'kind'>) => string | undefined {
+  const set = useLimitTools()?.set;
+  return ({ name, kind }) => {
+    if (!set) return undefined;
+    const rules = fixtureIds
+      .flatMap((id) => set.holding(id, attribute, 'capabilities'))
+      .filter((rule) => isForbidden({ attribute, name, kind }, rule.constraint.forbidden));
+    return rules.length > 0 ? namesOf(rules) : undefined;
+  };
+}
+
+export interface PresetsOnly {
+  names: string;
+  /** The signed-in person is held by it (not an admin). */
+  holds: boolean;
+}
+
+/** Set when only presets may set an attribute on every one of these fixtures. */
+export function usePresetsOnly(
+  fixtureIds: readonly string[],
+  attribute: string,
+): PresetsOnly | null {
+  const set = useLimitTools()?.set;
+  const { actor } = useMe();
+  if (!set || fixtureIds.length === 0) return null;
+  const rules = fixtureIds.map((id) => set.holding(id, attribute, 'presetsOnly'));
+  if (rules.some((own) => own.length === 0)) return null;
+  return { names: namesOf(rules.flat()), holds: actor.role !== 'admin' };
+}
+
+/** The presets that a `restrict` limit would hold back, with the names of the limits. */
+export function usePresetMarks(presets: readonly Preset[] | undefined): Map<string, string> {
+  const tools = useLimitTools();
+  const fixtures = useFixtures().data;
+  return useMemo(() => {
+    const marks = new Map<string, string>();
+    if (!tools || !presets) return marks;
+    const covered = (fixtures ?? []).filter((f) => tools.set.covers(f.id));
+    for (const preset of presets) {
+      const byFixture = preset.values.byFixture as Record<string, AttributeValues | undefined>;
+      const byProfile = preset.values.byProfile as Record<string, AttributeValues | undefined>;
+      const rules = covered.flatMap((f) => {
+        const values = byFixture[f.id] ?? byProfile[f.profileId];
+        if (!values) return [];
+        return findBreaches(tools.set, {
+          ...tools,
+          fixtureId: f.id,
+          values,
+          preset: { approved: preset.approved !== undefined },
+        }).flatMap(({ rule }) => (rule.mode === 'restrict' ? [rule] : []));
+      });
+      if (rules.length > 0) marks.set(preset.id, namesOf(rules));
+    }
+    return marks;
+  }, [tools, presets, fixtures]);
+}
+
+/** The cues of a list with values past a limit, with the names of the limits. */
+export function useCueMarks(list: ResolvableCuelist | undefined): Map<string, string> {
+  const tools = useLimitTools();
+  return useMemo(() => {
+    const marks = new Map<string, string>();
+    if (!tools || !list) return marks;
+    const under = trackedInCues(list, tools.source);
+    list.cues.forEach((cue, index) => {
+      const rules = Object.entries(cue.values as Record<string, AttributeValues>).flatMap(
+        ([fixtureId, values]) =>
+          findBreaches(tools.set, {
+            ...tools,
+            fixtureId,
+            values,
+            under: () => under(index)(fixtureId),
+          }).map(({ rule }) => rule),
+      );
+      if (rules.length > 0) marks.set(cue.id, namesOf(rules));
+    });
+    return marks;
+  }, [tools, list]);
 }
 
 /** What a `restrict` limit allows for a master (`grand` or a cuelist id), or `undefined`. */

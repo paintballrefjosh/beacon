@@ -10,6 +10,7 @@ import {
   presetRefFixtures,
   startedPresets,
   yieldToPreset,
+  attributeFamily,
   intoRange,
 } from '@beacon/core';
 import type {
@@ -394,9 +395,29 @@ export class ProgrammerService {
   ): LimitHit[] {
     if (!check || check.set.isEmpty) return [];
     const next = Object.fromEntries(Object.keys(before).map((id) => [id, b.values[id]]));
-    const { values, hits, changed } = holdValues(check, next, before);
-    if (changed) this.#putValues(b, { ...b.values, ...values });
+    const held = { ...check, under: (id: string) => this.#liveColor(id) };
+    const { values, hits, changed } = holdValues(held, next, before);
+    if (changed) {
+      const rest = { ...b.values };
+      for (const id of Object.keys(next)) delete rest[id];
+      this.#putValues(b, { ...rest, ...values });
+    }
     return hits;
+  }
+
+  /** The color channels of a fixture as the stage shows them, or their defaults. */
+  #liveColor(fixtureId: string): AttributeValues | undefined {
+    const compiled = this.#program.current();
+    if (!compiled) return undefined;
+    const live = this.#engine.getSlotValues();
+    const now = live && live.programVersion === compiled.version ? live.values : null;
+    const out: AttributeValues = {};
+    for (const slot of compiled.ctx.index.fixtureSlots(fixtureId)) {
+      const def = compiled.program.slots[slot];
+      if (!def || attributeFamily(def.attribute) !== 'Color') continue;
+      out[def.attribute] = { kind: 'raw', value: now?.[slot] ?? def.default };
+    }
+    return out;
   }
 
   /**
@@ -769,9 +790,15 @@ export class ProgrammerService {
     for (const b of this.#buffers.values()) {
       if (b.mode !== 'live' || !b.highlight) continue;
       for (const fixtureId of b.selection) {
+        const keepsColor =
+          !b.highlightFree &&
+          this.#limits?.set
+            .holding(fixtureId, 'Color', 'colors')
+            .some((rule) => rule.highlightObeys) === true;
         for (const slot of index.fixtureSlots(fixtureId)) {
           const def = compiled.program.slots[slot];
           if (!def) continue;
+          if (keepsColor && attributeFamily(def.attribute) === 'Color') continue;
           const channel = index.channelOf(slot);
           let level = channel?.highlight;
           if (level === undefined) {

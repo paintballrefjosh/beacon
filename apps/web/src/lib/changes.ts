@@ -211,6 +211,7 @@ export function staleQueryKeys(event: ShowChangeEvent): (readonly string[])[] {
 const CHECKED_BY_LIMITS: ReadonlySet<string> = new Set([
   'limitRule',
   'masterLimit',
+  'complianceAccepted',
   'cue',
   'cuelist',
   'preset',
@@ -256,6 +257,8 @@ function staleKeysOf(event: ShowChangeEvent): (readonly string[])[] {
       return [queryKeys.fixtures, queryKeys.patch, queryKeys.history];
     case 'roomObject':
       // The plan's room-object cache is patched by `syncRigCache`; only the history list lives here.
+      return [queryKeys.history];
+    case 'complianceAccepted':
       return [queryKeys.history];
     case 'limitRule':
     case 'masterLimit':

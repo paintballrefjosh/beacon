@@ -58,6 +58,8 @@ export const BUILTIN_PRESET_CATEGORY_IDS: readonly string[] = DEFAULT_PRESET_CAT
 export const PRESET_SCOPES = ['venue', 'show'] as const;
 export const presetScopeSchema = z.enum(PRESET_SCOPES);
 
+const approvalSchema = z.object({ by: z.string(), at: z.string() });
+
 /**
  * A reusable named value set (SPEC §4.6). `category` is the id of the pool it belongs to; it
  * only organizes presets. What a preset applies is what it holds.
@@ -80,5 +82,9 @@ export const presetSchema = z.object({
    * they reference it (how an FX preset is applied to a selection, like a color preset).
    */
   effects: z.array(effectTemplateSchema).optional(),
+  /** An admin approved it: limits that say so let it go past them (docs/design/limits.md §5). */
+  approved: approvalSchema.optional(),
+  /** Who changed it after it was approved, which ended the approval. */
+  approvalLost: approvalSchema.optional(),
 });
 export type Preset = z.infer<typeof presetSchema>;

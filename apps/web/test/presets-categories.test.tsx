@@ -172,7 +172,14 @@ describe('Presets panel: right-click menu', () => {
       within(menu)
         .getAllByRole('menuitem')
         .map((item) => item.textContent),
-    ).toEqual(['Apply', 'Edit…F2', 'Update from current values…', 'Duplicate', 'Delete…']);
+    ).toEqual([
+      'Apply',
+      'Edit…F2',
+      'Update from current values…',
+      'Duplicate',
+      'Approve',
+      'Delete…',
+    ]);
     await user.click(within(menu).getByRole('menuitem', { name: 'Duplicate' }));
     await waitFor(() => expect(program.callsOf('preset.duplicate')).toHaveLength(1));
     expect(program.callsOf('preset.duplicate')[0]?.input).toEqual({

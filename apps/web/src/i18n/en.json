@@ -721,7 +721,8 @@
     "artnetMapped": "Art-Net node",
     "artnetAlias": "Art-Net node name",
     "limitRule": "limit",
-    "masterLimit": "master limit"
+    "masterLimit": "master limit",
+    "complianceAccepted": "accepted exceptions"
   },
   "changes": {
     "verb": {
@@ -1386,7 +1387,9 @@
       "moveRight": "Move right",
       "deleteCategory": "Delete category…",
       "presetLabel": "Preset {{name}}",
-      "categoryLabel": "Category {{name}}"
+      "categoryLabel": "Category {{name}}",
+      "approve": "Approve",
+      "unapprove": "End approval"
     },
     "recordTitle": "Record preset",
     "updateTitle": "Update preset {{name}}",
@@ -1429,7 +1432,9 @@
     "categoryMoveTo": "Move its presets to",
     "categoryMoveHint": "Presets are renumbered if the number is taken. Cues that use them keep working.",
     "categoryMoveAndDelete": "Move presets and delete",
-    "categoryDelete": "Delete category"
+    "categoryDelete": "Delete category",
+    "approvedToast": "{{name}} is approved.",
+    "unapprovedToast": "{{name}} is no longer approved."
   },
   "cuelists": {
     "panelTitle": "Cuelists",
@@ -4765,7 +4770,7 @@
   "limits": {
     "title": "Limits",
     "description": "What may be set on some fixtures and masters",
-    "intro": "A limit keeps some fixtures inside a range, in every show of this venue. Admins can go past a limit, and that is logged. Playback is never stopped: a cue that already goes past a limit still plays as recorded.",
+    "intro": "A limit says what some fixtures may do, in every show of this venue. Admins can go past a limit, and that is logged. Playback is never stopped: a cue that already goes past a limit still plays as recorded.",
     "needsShow": "Limits belong to the venue of the open show. Open a show first.",
     "none": "There are no limits yet.",
     "add": "Add a limit",
@@ -4789,7 +4794,9 @@
       "Intensity": "Intensity",
       "Position": "Position",
       "Beam": "Beam",
-      "named": "Chosen attributes"
+      "named": "Chosen attributes",
+      "Color": "Color",
+      "All": "Everything"
     },
     "min": "Lowest %",
     "max": "Highest %",
@@ -4815,7 +4822,9 @@
       "covers": "Choose at least one group, fixture or tag.",
       "names": "Choose at least one attribute.",
       "range": "Give a lowest or a highest value from 0 to 100.",
-      "order": "The lowest value is above the highest."
+      "order": "The lowest value is above the highest.",
+      "colors": "Add at least one color, and give each a name.",
+      "functions": "Choose at least one function."
     },
     "preview": {
       "incomplete": "Fill in the limit to see what is past it now.",
@@ -4842,7 +4851,8 @@
       "message_one": "1 value in cues and presets is past \"{{name}}\". Until you fix it, it plays as recorded and stays on the Compliance page.",
       "message_other": "{{count}} values in cues and presets are past \"{{name}}\". Until you fix them, they play as recorded and stay on the Compliance page.",
       "fix": "Fix them all now",
-      "later": "Leave for later"
+      "later": "Leave for later",
+      "cannotFix": "These cannot be set right by Beacon: open them from the Compliance page."
     },
     "fixed_one": "Fixed 1 value.",
     "fixed_other": "Fixed {{count}} values.",
@@ -4855,7 +4865,70 @@
       "clamped_one": "Held 1 light at {{level}}: the limit \"{{rule}}\".",
       "clamped_other": "Held {{count}} lights at {{level}}: the limit \"{{rule}}\".",
       "master": "{{name}} is limited: held at {{level}}.",
-      "override": "This goes past the limit \"{{rule}}\". It is allowed because you are an admin, and it is logged."
+      "override": "This goes past the limit \"{{rule}}\". It is allowed because you are an admin, and it is logged.",
+      "color_one": "The color of 1 light was not changed: the limit \"{{rule}}\" allows only {{only}}.",
+      "color_other": "The color of {{count}} lights was not changed: the limit \"{{rule}}\" allows only {{only}}.",
+      "function_one": "{{found}} was not set on 1 light: the limit \"{{rule}}\" does not allow it.",
+      "function_other": "{{found}} was not set on {{count}} lights: the limit \"{{rule}}\" does not allow it.",
+      "presetsOnly_one": "1 light was not changed: the limit \"{{rule}}\" lets only presets set this.",
+      "presetsOnly_other": "{{count}} lights were not changed: the limit \"{{rule}}\" lets only presets set this."
+    },
+    "kind": {
+      "label": "Kind of limit",
+      "range": "Lowest and highest level",
+      "colors": "Only these colors",
+      "capabilities": "Functions that are not allowed",
+      "presetsOnly": "Presets only"
+    },
+    "kindHint": {
+      "range": "Levels stay between two values.",
+      "colors": "At any brightness.",
+      "capabilities": "Such as strobe, or one gobo.",
+      "presetsOnly": "Nobody sets a value by hand: only a preset can."
+    },
+    "modeHintKeep": "A light keeps what it had when a change is not allowed. The rest of the change is made.",
+    "colors": {
+      "title": "Allowed colors",
+      "name": "Name of the color",
+      "pick": "Color",
+      "remove": "Remove {{name}}",
+      "add": "Add a color",
+      "new": "Color {{n}}",
+      "quick": "Add {{name}}",
+      "removeShort": "Remove"
+    },
+    "tolerance": {
+      "label": "How close",
+      "exact": "Exactly these",
+      "close": "Close to these",
+      "loose": "Loosely like these"
+    },
+    "functions": {
+      "title": "Not allowed",
+      "find": "Find a function",
+      "kind": {
+        "strobe": "Any strobe",
+        "effect": "Any effect",
+        "macro": "Any macro",
+        "rotation": "Any rotation",
+        "reset": "Any reset"
+      }
+    },
+    "categories": "Only presets from (none chosen: any)",
+    "approved": "Approved presets may go past this limit",
+    "summary": {
+      "colors": "only {{colors}}",
+      "capabilities": "no {{functions}}",
+      "presetsOnly": "presets only"
+    },
+    "mark": {
+      "cue": "Past a limit: {{rules}}",
+      "preset": "Some lights will not take all of this: the limit {{rules}}",
+      "approved": "Approved by {{by}}",
+      "presetsOnly": "Only presets can set this: the limit \"{{rules}}\".",
+      "swatch": "{{color}} (not allowed: {{rules}})",
+      "function": "Not allowed: {{rules}}",
+      "allowedColors": "Allowed colors"
     }
   },
   "compliance": {
@@ -4894,7 +4967,29 @@
       "mode": "Mode",
       "status": "Status",
       "past": "Past the limit",
-      "notChecked": "Not checked"
-    }
+      "notChecked": "Not checked",
+      "accepted": "Accepted"
+    },
+    "colorValue": "{{attribute}} {{found}}, allowed: {{only}}",
+    "functionValue": "{{attribute}}: {{found}} is not allowed",
+    "presetsOnlyValue": "{{attribute}} was not set by a preset",
+    "accept": "Accept",
+    "acceptNamed": "Accept {{where}}",
+    "acceptTitle": "Accept this as it is?",
+    "acceptMessage": "It moves to \"Accepted\" and is no longer counted. It is listed again if it goes further past the limit.",
+    "acceptNote": "Note (optional)",
+    "accepted": "Accepted",
+    "acceptedBy": "Accepted by {{by}}",
+    "acceptedNote": "Accepted by {{by}}: {{note}}",
+    "unaccept": "List again",
+    "unacceptNamed": "List {{where}} again",
+    "approve": "Approve preset",
+    "approveNamed": "Approve the preset of {{where}}",
+    "approvalsLost": "Approval ended by a change",
+    "approvalLost": "Changed by {{by}} on {{when}}",
+    "approveAgain": "Approve again",
+    "approveAgainNamed": "Approve {{name}} again",
+    "dismiss": "Dismiss",
+    "dismissNamed": "Dismiss {{name}}"
   }
 }

@@ -28,6 +28,10 @@ Work through these in order. Items that don't touch the same code can run in par
       at it, with a message that names the limit and any preset the lights were unlinked from. Admins
       are not held, but it is logged. Admin → **Compliance** lists what is past a limit, with Fix and a
       CSV export. Sliders show the allowed range.
+- [x] **Limits, phase 2** (§4.8): three more kinds of limit: only these colors, functions that are not
+      allowed (such as strobe), and presets only. Lights keep what they had when a change is not
+      allowed; the rest of it is made. Admins can approve presets to go past a limit, and accept known
+      exceptions on the Compliance page. Cues and presets with values past a limit carry a mark.
 
 ## Released in 0.31
 
@@ -482,8 +486,8 @@ Small fixes:
 
 ## Guardrails and compliance (design approved: docs/design/limits.md)
 
-- [ ] **Limits (guardrails)** (phase 1, ranges and masters, is done; phase 2 is colors, capabilities,
-      presets only and approved presets; phase 3 is other effects and a printable list): an admin sets allowed ranges per fixture, group or tag and per
+- [ ] **Limits (guardrails)** (phases 1 and 2 are done; phase 3 is color and other effects, "never these
+      colors", a printable list and a menu badge): an admin sets allowed ranges per fixture, group or tag and per
       attribute, e.g. house lights intensity 40–80%, or allowed colors. Manual changes (Fixture
       Controls, Live, cue edits, consoles and remotes, the AI assistant, the API) are kept inside the
       range.
@@ -491,7 +495,7 @@ Small fixes:
     hand.
   - Option: **presets may exceed the limits**. An admin-approved preset can go outside the range
     that applies to manual changes.
-- [ ] **Compliance page** (basic page done; accepting known exceptions and a menu badge are next): an
+- [ ] **Compliance page** (done except a menu badge and a printable list): an
       admin-only page, usable remotely, with a quick list of everything that
       doesn't meet the guidelines: which cue, preset or live value, which fixture and attribute
       (intensity, color, any other), and what the rule is. Criteria to be worked out.

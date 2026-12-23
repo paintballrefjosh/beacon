@@ -223,7 +223,7 @@ describe('what is past a limit', () => {
       headers: { cookie: h.admin.cookie },
       payload: { rule: draft },
     });
-    expect(preview.json()).toEqual({ stored: 5, live: 0, unchecked: 0 });
+    expect(preview.json()).toEqual({ stored: 5, live: 0, unchecked: 0, fixable: 5 });
 
     await h.ok('limit.create', { rule: draft });
     const items = await compliance();
@@ -295,5 +295,184 @@ describe('API tokens and AI assistants', () => {
     });
     expect(result.isError).toBeFalsy();
     expect(textOf(result)).toMatch(/set to 50% instead of 90% \(limit "Front wash"\)/);
+  });
+});
+
+describe('colors, functions and presets only', () => {
+  const rgbw = (r: number, g: number, b: number, w = 0) => ({
+    ColorAdd_R: raw(r),
+    ColorAdd_G: raw(g),
+    ColorAdd_B: raw(b),
+    ColorAdd_W: raw(w),
+  });
+  const RED = rgbw(1, 0, 0);
+  const BLUE = rgbw(0, 0, 1);
+  const onlyRed = {
+    name: 'Cross stays red',
+    attributes: 'Color',
+    constraint: { kind: 'colors', allowed: [{ name: 'Red', hex: '#ff0000' }] },
+  };
+  type Values = Record<string, Record<string, AttributeValue>>;
+  const colorRig = async (rule: object | null = onlyRed) => {
+    const r = await rig(rule);
+    const live = async () =>
+      (await r.h.get<ProgrammerBuffer>('/programmer', r.prog.cookie)).body.values as Values;
+    const color = (fixtureIds: string[], [red, g, b]: [number, number, number], as = r.prog) =>
+      r.h.ok('programmer.setColor', { fixtureIds, color: { r: red, g, b } }, as);
+    const record = (values: object, as = { cookie: r.h.admin.cookie }, number = 1) =>
+      r.h.ok<{ preset: Preset }>(
+        'preset.record',
+        { category: 'All', number, name: 'Look', values: { byFixture: values } },
+        as,
+      );
+    const all = (value: object) => Object.fromEntries(r.ids.map((id) => [id, value]));
+    return { ...r, live, color, record, all };
+  };
+
+  it('leaves the color of those lights as it was, changes the others, and says so', async () => {
+    const { ids, color, live, notices } = await colorRig();
+    await color(ids, [1, 0, 0]);
+    expect(notices).toEqual([]);
+    await color(ids, [0, 0, 1]);
+    const values = await live();
+    expect(values[ids[0]]).toEqual(RED);
+    expect(values[ids[2]]).toEqual(BLUE);
+    expect(notices.at(-1)?.hits).toMatchObject([
+      { outcome: 'kept', constraint: 'colors', fixtureId: ids[0], found: '#0000ff', only: ['Red'] },
+      { outcome: 'kept', fixtureId: ids[1] },
+    ]);
+  });
+
+  it('a first color that is not allowed leaves nothing behind', async () => {
+    const { ids, color, live } = await colorRig();
+    await color(ids, [0, 0, 1]);
+    expect(Object.keys(await live())).toEqual([ids[2]]);
+  });
+
+  it('takes the rest of a preset', async () => {
+    const { h, ids, prog, live, record, all } = await colorRig();
+    const { preset } = await record(all({ ...BLUE, Dimmer: raw(0.4) }));
+    await h.ok('programmer.applyPreset', { presetId: preset.id, fixtureIds: ids }, prog);
+    const values = await live();
+    expect(values[ids[0]]).toEqual({
+      Preset_All: { kind: 'preset', presetId: preset.id, except: ['Color'] },
+    });
+    expect(values[ids[2]]).toEqual({ Preset_All: { kind: 'preset', presetId: preset.id } });
+  });
+
+  it('reads one channel in a cue together with what the cue tracks', async () => {
+    const { ids, cue, notices } = await colorRig();
+    const [a] = ids;
+    await cue({ values: { [a]: RED } });
+    const dimmer = await cue({ values: { [a]: { ColorAdd_G: raw(0.01) } } });
+    expect(dimmer.values[a as never]).toEqual({ ColorAdd_G: raw(0.01) });
+    expect(notices).toEqual([]);
+    const pink = await cue({ values: { [a]: { ColorAdd_B: raw(1) } } });
+    expect(pink.values).toEqual({});
+    expect(notices.at(-1)?.hits).toMatchObject([{ outcome: 'kept', found: '#ff19ff' }]);
+  });
+
+  it('Fix sets the nearest allowed color; preview says how many it can', async () => {
+    const { h, ids, list, cue, draft, compliance, all } = await colorRig(null);
+    const old = await cue({ values: all(rgbw(0.5, 0, 0.1)) });
+    const rule = { ...draft, ...onlyRed };
+    const preview = await h.server.app.inject({
+      method: 'POST',
+      url: '/api/v1/limits/preview',
+      headers: { cookie: h.admin.cookie },
+      payload: { rule },
+    });
+    expect(preview.json()).toEqual({ stored: 2, live: 0, unchecked: 0, fixable: 2 });
+    await h.ok('limit.create', { rule });
+    expect(await compliance()).toMatchObject([
+      { attribute: 'Color', constraint: 'colors', only: ['Red'], fixable: true },
+    ]);
+    await h.ok('compliance.fix', {});
+    const fixed = (await h.get<{ cues: CueRecord[] }>(`/cuelists/${list.id}`)).body.cues.find(
+      (c) => c.id === old.id,
+    )?.values as unknown as Values;
+    expect(fixed[ids[0]]).toEqual(rgbw(0.5, 0, 0));
+    expect(fixed[ids[2]]).toEqual(rgbw(0.5, 0, 0.1));
+    expect(await compliance()).toEqual([]);
+  });
+
+  it('presets only: typed values stay out, presets get in, an admin may type', async () => {
+    const { h, ids, prog, live, record, all, compliance } = await colorRig({
+      constraint: { kind: 'presetsOnly' },
+    });
+    const { preset } = await record(all({ Dimmer: raw(0.4) }), prog);
+    await h.ok('programmer.applyPreset', { presetId: preset.id, fixtureIds: ids }, prog);
+    const linked = { Preset_All: { kind: 'preset', presetId: preset.id } };
+    await h.ok(
+      'programmer.setAttribute',
+      { fixtureIds: ids, attribute: 'Dimmer', value: raw(0.9) },
+      prog,
+    );
+    const values = await live();
+    expect(values[ids[0]]).toEqual(linked);
+    expect(values[ids[2]]).toEqual({ Dimmer: raw(0.9) });
+    expect(await compliance()).toEqual([]);
+    await h.ok('programmer.setAttribute', {
+      fixtureIds: [ids[0]],
+      attribute: 'Dimmer',
+      value: raw(0.9),
+    });
+    expect(await compliance()).toMatchObject([
+      { constraint: 'presetsOnly', found: ['Dimmer'], fixable: false },
+    ]);
+  });
+
+  it('an approved preset may exceed; an edit by someone else ends the approval', async () => {
+    const { h, ids, prog, live, record, all, compliance } = await colorRig({
+      approvedPresetsMayExceed: true,
+    });
+    const { preset } = await record(all({ Dimmer: raw(1) }));
+    expect(await compliance()).toMatchObject([{ approvable: preset.id }]);
+    expect((await h.run('preset.approve', { presetId: preset.id }, prog)).status).toBe(403);
+    await h.ok('preset.approve', { presetId: preset.id });
+    expect(await compliance()).toEqual([]);
+    await h.ok('programmer.applyPreset', { presetId: preset.id, fixtureIds: ids }, prog);
+    expect((await live())[ids[0]]).toEqual({
+      Preset_All: { kind: 'preset', presetId: preset.id },
+    });
+
+    // A new name changes nothing it holds; a copy is not approved.
+    const renamed = await h.ok<Preset>('preset.update', { presetId: preset.id, name: 'X' }, prog);
+    expect(renamed.approved).toBeDefined();
+    const copy = await h.ok<Preset>('preset.duplicate', { presetId: preset.id }, prog);
+    expect(copy.approved).toBeUndefined();
+    await h.ok('preset.delete', { presetId: copy.id }, prog);
+
+    const values = { byFixture: { set: { [ids[2]]: { Dimmer: raw(0.5) } } } };
+    const edited = await h.ok<Preset>('preset.update', { presetId: preset.id, values }, prog);
+    expect(edited.approved).toBeUndefined();
+    expect(edited.approvalLost).toMatchObject({ by: expect.any(String) as string });
+    const { items, approvalsLost } = (await h.get<Compliance>('/compliance')).body;
+    expect(approvalsLost).toMatchObject([{ presetId: preset.id, name: 'X' }]);
+    expect(items.map((i) => i.where.kind).sort()).toEqual(['live', 'preset']);
+    await h.ok('undo', {}, prog);
+    expect((await h.get<Compliance>('/compliance')).body.items).toEqual([]);
+  });
+
+  it('an accepted value stays accepted until it goes further, and undoes', async () => {
+    const { h, ids, cue, compliance } = await colorRig({});
+    const admin = { cookie: h.admin.cookie };
+    const old = await cue({ values: { [ids[0]]: { Dimmer: raw(0.9) } } }, admin);
+    const [item] = await compliance();
+    const itemId = item?.id;
+    await h.ok('compliance.accept', { itemId, note: 'Christmas Eve' });
+    expect(await compliance()).toMatchObject([{ accepted: { note: 'Christmas Eve' } }]);
+    const set = (level: number) =>
+      h.ok('cue.setValues', { cueId: old.id, fixtureIds: [ids[0]], set: { Dimmer: raw(level) } });
+    await set(0.85);
+    expect((await compliance())[0]?.accepted).toBeDefined();
+    await set(1);
+    expect((await compliance())[0]?.accepted).toBeUndefined();
+    await set(0.9);
+    await h.ok('compliance.unaccept', { itemId });
+    expect((await compliance())[0]?.accepted).toBeUndefined();
+    await h.ok('undo');
+    expect((await compliance())[0]?.accepted).toBeDefined();
+    expect((await h.run('compliance.accept', { itemId: 'gone' })).status).toBe(404);
   });
 });

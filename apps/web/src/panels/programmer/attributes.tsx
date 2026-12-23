@@ -1,7 +1,7 @@
 import { programmerSetAttribute } from '@beacon/core';
 import type { AttributeValue, Capability } from '@beacon/core';
 import { useTranslation } from 'react-i18next';
-import { useAllowedBand } from '../../api/limits.js';
+import { useAllowedBand, useForbiddenFunctions, usePresetsOnly } from '../../api/limits.js';
 import type { AttributeControl } from '../../lib/programmer-model.js';
 import { percent, programmedValues, summarizeRaw } from '../../lib/programmer-model.js';
 import { useOptimisticValue, useThrottledSender } from '../../lib/use-live-value.js';
@@ -9,6 +9,7 @@ import { useEditTargetState } from '../../state/edit-target.js';
 import { Button } from '../../ui/button.js';
 import { CloseIcon } from '../../ui/icons.js';
 import { Fader } from '../../ui/fader.js';
+import { LimitText } from '../../ui/limit-mark.js';
 import styles from '../programmer.module.css';
 import type { SectionProps } from './section.js';
 
@@ -34,7 +35,8 @@ function AttributeRow({
   const activeCapability = control.capabilities.find((c) => c.id === capabilityValue?.id);
   const [level, setLevel] = useOptimisticValue(raw.kind === 'value' ? raw.value : 0);
   const [position, setPosition] = useOptimisticValue(capabilityValue?.value ?? 0);
-  const disabled = !canEdit;
+  const presetsOnly = usePresetsOnly(fixtureIds, attribute);
+  const disabled = !canEdit || presetsOnly?.holds === true;
 
   const sendRaw = useThrottledSender((value: number) => {
     void run(programmerSetAttribute, { fixtureIds, attribute, value: { kind: 'raw', value } });
@@ -49,6 +51,7 @@ function AttributeRow({
   });
 
   const allowed = useAllowedBand(fixtureIds, attribute);
+  const forbidden = useForbiddenFunctions(fixtureIds, attribute);
 
   const label = control.label === attribute ? attribute : `${control.label} (${attribute})`;
   return (
@@ -98,6 +101,9 @@ function AttributeRow({
         }}
         onCommit={() => sendRaw.flush()}
       />
+      {presetsOnly ? (
+        <LimitText>{t('limits.mark.presetsOnly', { rules: presetsOnly.names })}</LimitText>
+      ) : null}
       {control.capabilities.length > 0 ? (
         <div
           className={styles.capabilities}
@@ -110,7 +116,14 @@ function AttributeRow({
               size="touch"
               disabled={disabled}
               aria-pressed={activeCapability?.id === capability.id}
-              className={activeCapability?.id === capability.id ? styles.capabilityOn : ''}
+              className={`${activeCapability?.id === capability.id ? styles.capabilityOn : ''} ${
+                forbidden(capability) ? styles.notAllowed : ''
+              }`}
+              title={
+                forbidden(capability)
+                  ? t('limits.mark.function', { rules: forbidden(capability) })
+                  : undefined
+              }
               onClick={() => {
                 setPosition(0);
                 sendRaw.cancel();

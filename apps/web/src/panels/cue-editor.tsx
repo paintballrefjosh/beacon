@@ -2,6 +2,7 @@ import { cueSetTiming } from '@beacon/core';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HistoryButtons, useProgramHistory } from '../api/history.js';
+import { useCueMarks } from '../api/limits.js';
 import { useCuelist, useProgramRun } from '../api/program.js';
 import { reviewOf } from '../api/review-model.js';
 import { useCan } from '../api/session.js';
@@ -16,6 +17,7 @@ import controls from '../ui/controls.module.css';
 import panel from '../ui/panel.module.css';
 import { CueEditorIcon } from '../ui/program-icons.js';
 import { ClockIcon } from '../ui/m8-icons.js';
+import { LimitMark } from '../ui/limit-mark.js';
 import styles from './cue-editor.module.css';
 import { CueValuesEditor } from './cue-values-editor.js';
 import { definePanel } from './panel-definition.js';
@@ -78,6 +80,7 @@ function CueEditorPanel() {
   const history = useProgramHistory();
   const focus = useCueFocus();
   const cuelist = useCuelist(focus.cuelistId);
+  const marks = useCueMarks(cuelist.data);
   const [problem, setProblem] = useState<string | null>(null);
   const [showPrevious, setShowPrevious] = useState(false);
   const [editingTimecode, setEditingTimecode] = useState(false);
@@ -123,6 +126,9 @@ function CueEditorPanel() {
     <div className={`${panel.root} ${styles.root}`} onKeyDown={history.onKeyDown}>
       <div className={panel.toolbar} role="toolbar" aria-label={t('cueEditor.toolbar')}>
         <h2 className={styles.heading}>{heading}</h2>
+        {cue && marks.has(cue.id) ? (
+          <LimitMark label={t('limits.mark.cue', { rules: marks.get(cue.id) })} />
+        ) : null}
         {cue && cue.trigger.kind === 'timecode' ? (
           <button
             type="button"

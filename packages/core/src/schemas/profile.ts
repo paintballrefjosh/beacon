@@ -49,6 +49,8 @@ export const CAPABILITY_KINDS = [
   'other',
 ] as const;
 
+export type CapabilityKind = (typeof CAPABILITY_KINDS)[number];
+
 /** A DMX range on a channel with a meaning, e.g. "Strobe slow→fast", "Gobo 3", "Open". */
 export const capabilitySchema = z
   .object({

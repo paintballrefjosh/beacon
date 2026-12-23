@@ -395,7 +395,7 @@ export function createServer(options: ServerOptions): BeaconServer {
     ...hardware.artnetDevices,
   });
   const auth = new AuthService(system, { now, ...options.auth });
-  const limits = new LimitsService({ catalog, settings: system.settings, program, bus });
+  const limits = new LimitsService({ catalog, settings: system.settings, bus });
   const programmer = new ProgrammerService({ engine: engineFacade, program, bus, limits });
   const playback = new PlaybackService({ engine: engineFacade, program, bus, live, catalog, now });
   // Network MIDI (RTP-MIDI) peers join the machine's MIDI ports (SPEC §12.1).

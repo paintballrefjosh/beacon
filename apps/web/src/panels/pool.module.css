@@ -108,9 +108,12 @@
   grid-area: number;
 }
 
-.presetTile .scope {
+.presetTile .tags {
+  display: flex;
   grid-area: tag;
+  align-items: center;
   justify-self: end;
+  gap: var(--space-1);
 }
 
 .presetTile .name {

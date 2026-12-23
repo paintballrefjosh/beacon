@@ -6,6 +6,8 @@ export * from './values.js';
 export * from './selection.js';
 export * from './fan.js';
 export * from './preset-link.js';
+export * from './limit-rig.js';
+export * from './limit-keep.js';
 export * from './limits.js';
 export * from './fx-compile.js';
 export * from './resolve.js';

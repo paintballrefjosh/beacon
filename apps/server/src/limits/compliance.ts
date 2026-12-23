@@ -6,28 +6,37 @@ import {
   findBreaches,
   presetRefFixtures,
   presetRefsOf,
+  trackedInCues,
   resolveGroupFixtures,
 } from '@beacon/core';
 import type {
   AttributeValues,
+  ComplianceAccepted,
   ComplianceItem,
   ComplianceWhere,
   EffectInstance,
   EffectTemplate,
   FixtureValues,
-  LevelOf,
+  LimitRig,
+  LimitRule,
   Limits,
+  Preset,
   PresetSource,
   LimitSet,
 } from '@beacon/core';
 import type { ProgramReader } from '../catalog/program.js';
+import { openProgramReader } from '../commands/program-support.js';
+import type { Services } from '../services.js';
+import { limitSetOf, readAccepted } from './limits-service.js';
 
 export interface ComplianceInput {
   limits: Limits;
   set: LimitSet;
   program: ProgramReader;
   fixtures: readonly { id: string; profileId: string }[];
-  levelOf: LevelOf;
+  rig: LimitRig;
+  /** Lines an admin accepted as they were. */
+  accepted?: readonly ComplianceAccepted[];
   /** Every Live buffer that holds something. */
   live: readonly { who: string; values: FixtureValues; effects: readonly EffectInstance[] }[];
   masters: { grand: number; cuelists: ReadonlyMap<string, number> };
@@ -52,15 +61,35 @@ export function findCompliance(input: ComplianceInput): ComplianceItem[] {
     values: Readonly<Record<string, AttributeValues>>,
     effects: readonly { effect: EffectTemplate; fromPreset: boolean }[],
     fixable: boolean,
+    more: { preset?: Preset; under?: (fixtureId: string) => AttributeValues | undefined } = {},
   ) => {
+    const { preset, under } = more;
     for (const [fixtureId, own] of Object.entries(values)) {
-      for (const breach of findBreaches(set, fixtureId, own, source, input.levelOf)) {
+      const breaches = findBreaches(set, {
+        fixtureId,
+        values: own,
+        source,
+        rig: input.rig,
+        ...(preset ? { preset: { approved: preset.approved !== undefined } } : {}),
+        ...(under ? { under: () => under(fixtureId) } : {}),
+      });
+      for (const breach of breaches) {
+        const { constraint, approvedPresetsMayExceed } = breach.rule;
+        const giver = preset?.id ?? breach.presetId;
+        const approvable =
+          approvedPresetsMayExceed && constraint.kind !== 'presetsOnly' ? giver : undefined;
         const id = `${place}|${breach.rule.id}|${breach.key}`;
         const item = items.get(id);
         if (item) {
-          item.fixtureIds.push(fixtureId);
-          if (breach.level < (item.low ?? 1)) item.low = breach.level;
-          if (breach.level > (item.high ?? 0)) item.high = breach.level;
+          if (item.fixtureIds.at(-1) !== fixtureId) item.fixtureIds.push(fixtureId);
+          if (breach.level !== undefined) {
+            if (breach.level < (item.low ?? 1)) item.low = breach.level;
+            if (breach.level > (item.high ?? 0)) item.high = breach.level;
+          }
+          if (breach.found !== undefined && !item.found?.includes(breach.found)) {
+            item.found?.push(breach.found);
+          }
+          if (item.approvable !== approvable) delete item.approvable;
           continue;
         }
         items.set(id, {
@@ -71,11 +100,15 @@ export function findCompliance(input: ComplianceInput): ComplianceItem[] {
           mode: breach.rule.mode,
           fixtureIds: [fixtureId],
           attribute: breach.key,
-          low: breach.level,
-          high: breach.level,
-          allowed: breach.allowed,
+          ...(breach.level !== undefined ? { low: breach.level, high: breach.level } : {}),
+          ...(breach.allowed !== undefined ? { allowed: breach.allowed } : {}),
+          ...(constraint.kind !== 'range' ? { constraint: constraint.kind } : {}),
+          ...(breach.found !== undefined ? { found: [breach.found] } : {}),
+          ...(constraint.kind === 'colors' ? { only: constraint.allowed.map((c) => c.name) } : {}),
+          ...(approvable !== undefined ? { approvable } : {}),
           unchecked: false,
-          fixable,
+          // A function, or a value that must come from a preset, has nothing to be set to.
+          fixable: fixable && (constraint.kind === 'range' || constraint.kind === 'colors'),
         });
       }
     }
@@ -84,7 +117,12 @@ export function findCompliance(input: ComplianceInput): ComplianceItem[] {
       const targets = [
         ...new Set([...(groupId ? resolveGroupFixtures(groupId, groups) : []), ...fixtureIds]),
       ];
-      const { breaches, unchecked } = checkEffect(set, effect, targets);
+      const { breaches, unchecked } = checkEffect(
+        set,
+        effect,
+        targets,
+        fromPreset || preset !== undefined,
+      );
       const swing = effectSwing(effect);
       const covered = targets.filter((id) => set.covers(id));
       for (const rule of [...breaches.map((b) => b.rule), ...unchecked]) {
@@ -98,7 +136,9 @@ export function findCompliance(input: ComplianceInput): ComplianceItem[] {
           mode: rule.mode,
           fixtureIds: covered,
           attribute: typeof effect.attributes === 'string' ? effect.attributes : 'Effect',
-          ...(breach && swing ? { low: swing.min, high: swing.max, allowed: breach.allowed } : {}),
+          ...(breach?.allowed !== undefined && swing
+            ? { low: swing.min, high: swing.max, allowed: breach.allowed }
+            : {}),
           effectName: effect.name,
           unchecked: !breach,
           fixable: fixable && !fromPreset && breach !== undefined,
@@ -135,10 +175,13 @@ export function findCompliance(input: ComplianceInput): ComplianceItem[] {
         values,
         (preset.effects ?? []).map((effect) => ({ effect, fromPreset: false })),
         true,
+        { preset },
       );
     }
     for (const list of program.cuelists()) {
-      for (const cue of program.cues(list.id)) {
+      const cues = program.cues(list.id);
+      const underCue = trackedInCues({ ...list, cues }, source);
+      for (const [index, cue] of cues.entries()) {
         scan(
           {
             kind: 'cue',
@@ -152,6 +195,7 @@ export function findCompliance(input: ComplianceInput): ComplianceItem[] {
           cue.values,
           withPresetEffects(cue.values, cue.effects),
           true,
+          { under: underCue(index) },
         );
       }
     }
@@ -178,5 +222,54 @@ export function findCompliance(input: ComplianceInput): ComplianceItem[] {
       fixable: false,
     });
   }
+  for (const own of input.accepted ?? []) {
+    const item = items.get(own.id);
+    if (item && stillAsAccepted(item, own)) {
+      item.accepted = { note: own.note, by: own.by, at: own.at };
+    }
+  }
   return [...items.values()];
+}
+
+/** Only cues and presets are stored, so only what is in them can be accepted. */
+export const isAcceptable = (item: ComplianceItem): boolean =>
+  item.where.kind === 'cue' || item.where.kind === 'preset';
+
+/** Does a line go no further past the limit than when it was accepted? */
+function stillAsAccepted(item: ComplianceItem, own: ComplianceAccepted): boolean {
+  const { allowed } = item;
+  const past = ({ low, high }: { low?: number | undefined; high?: number | undefined }) =>
+    allowed === undefined || low === undefined || high === undefined
+      ? 0
+      : Math.max(Math.abs(low - allowed), Math.abs(high - allowed));
+  return (
+    item.fixtureIds.every((id) => own.fixtureIds.includes(id)) &&
+    past(item) <= past(own) + 1e-6 &&
+    (item.found ?? []).every((found) => own.found?.includes(found))
+  );
+}
+
+/** What is past a limit in the open show; `rules` checks other rules than the venue's. */
+export function currentCompliance(
+  services: Services,
+  rules?: readonly LimitRule[],
+): ComplianceItem[] {
+  const { program, rig, venueId, showId } = openProgramReader(services);
+  services.program.ensureFresh();
+  const { limits } = services;
+  return findCompliance({
+    limits: rules ? { rules: [...rules], masters: [] } : limits.limits,
+    set: rules ? limitSetOf(services.catalog.venues.handle(venueId), rules) : limits.set,
+    program,
+    fixtures: rig.fixtures(),
+    rig: limits.rig,
+    ...(rules ? {} : { accepted: readAccepted(services.catalog.shows.handle(showId)) }),
+    live: services.programmer.liveContents(),
+    masters: {
+      grand: services.live.grandMaster,
+      cuelists: new Map(
+        services.playback.snapshot().cuelists.map((list) => [list.cuelistId, list.master]),
+      ),
+    },
+  });
 }

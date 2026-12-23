@@ -113,3 +113,93 @@ test('limit two lights, fix what is past it, and hold an editor at it', async ({
   await expect.poll(async () => (await dmx(client))[0]).toBe(255);
   await client.rawCommand('programmer.clear', {});
 });
+
+test('presets only, approved presets and an accepted exception', async ({ page, browser }) => {
+  test.setTimeout(150_000);
+  const { client, fixtureIds, cuelistId } = await seedService();
+  await client.rawCommand('programmer.clear', {});
+  await client.rawCommand('cuelist.release', { cuelistId }).catch(() => undefined);
+  const editor = `Presets ${Date.now() % 100_000}`;
+  await client.rawCommand('user.create', { name: editor, role: 'programmer', pin: '1234' });
+  const values = (level: number) => ({
+    byFixture: Object.fromEntries(
+      fixtureIds.map((id) => [id, { Dimmer: { kind: 'raw', value: level } }]),
+    ),
+  });
+  await client.rawCommand('preset.record', {
+    name: 'Worship',
+    category: 'Intensity',
+    scope: 'show',
+    values: values(1),
+  });
+
+  // Limits on the first light: presets only, and at most 80 % unless the preset is approved.
+  const applyTo = { fixtureIds: [fixtureIds[0]] };
+  await client.rawCommand('limit.create', {
+    rule: {
+      name: 'Presets please',
+      mode: 'restrict',
+      applyTo,
+      attributes: 'Intensity',
+      constraint: { kind: 'presetsOnly' },
+    },
+  });
+  await client.rawCommand('limit.create', {
+    rule: {
+      name: 'Not too bright',
+      mode: 'restrict',
+      applyTo,
+      attributes: 'Intensity',
+      constraint: { kind: 'range', max: 0.8 },
+      approvedPresetsMayExceed: true,
+    },
+  });
+
+  // Approve the preset from the Compliance page.
+  await signIn(page, 'Admin');
+  await pickMenuItem(page, 'Admin', 'Compliance');
+  const list = page.getByTestId('compliance');
+  await shot(page, 'compliance-kinds');
+  await list.getByRole('button', { name: 'Approve the preset of Preset Worship' }).click();
+  await expect(list.getByText('Preset Worship')).toHaveCount(0);
+
+  // Accept a cue as it is.
+  const accept = list.getByRole('button', { name: /^Accept Cue 1 / }).first();
+  await accept.click();
+  await page.getByLabel('Note (optional)').fill('Christmas Eve');
+  await page.getByRole('dialog').getByRole('button', { name: 'Accept' }).click();
+  await expect(list.getByRole('region', { name: 'Accepted' })).toContainText('Christmas Eve');
+  await shot(page, 'accepted');
+
+  // The marks in the cue sheet, and the rule editor for colors.
+  await page.goto('/#/');
+  await expect(page.locator('[data-mark="limit"]').first()).toBeVisible();
+  await shot(page, 'marks');
+  await openSettings(page, 'Admin', 'Limits');
+  await page.getByRole('button', { name: 'Add a limit' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add a limit' });
+  await dialog.getByLabel('Name', { exact: true }).fill('Cross stays warm');
+  await dialog.getByLabel('Kind of limit').selectOption('colors');
+  await dialog.getByRole('button', { name: 'Add Warm white' }).click();
+  await dialog.getByRole('button', { name: 'Add Amber' }).click();
+  await dialog.getByText('Allowed colors').scrollIntoViewIfNeeded();
+  await shot(page, 'rule-colors');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await closeSettings(page);
+
+  // On the phone the slider is off for that light and says why; the approved preset is at 100 %.
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const phone = await context.newPage();
+  await signIn(phone, editor, '/remote');
+  await phone.getByRole('button', { name: 'Next fixture' }).click();
+  await expect(phone.getByTestId('remote-fixture')).toContainText('Fixture 1');
+  await expect(phone.getByText(/Only presets can set this.*Presets please/)).toBeVisible();
+  await expect(phone.getByRole('button', { name: 'Full', exact: true })).toBeDisabled();
+  await shot(phone, 'phone-presets-only');
+  await phone.getByRole('tab', { name: 'Presets' }).click();
+  await phone.getByRole('button', { name: /Worship/ }).click();
+  await expect.poll(async () => (await dmx(client))[0]).toBe(255);
+  await shot(phone, 'phone-approved');
+  await context.close();
+  await client.rawCommand('programmer.clear', {});
+});
