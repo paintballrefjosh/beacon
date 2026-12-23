@@ -10,15 +10,52 @@ Work through these in order. Items that don't touch the same code can run in par
 1. **Edit layout mode** in the 2D plan (done, 0.0.6).
 2. **Right-click fixture menu**: 2D plan and fixture lists, not 3D (done, 0.0.8).
 3. **Show day** (done, 0.0.7).
-4. **Faster programming** (below): group icons with nesting (done, 0.0.10), fan, nudging, carried values and preset previews (done, 0.0.11).
+4. **Faster programming**: group icons with nesting (done, 0.0.10), fan, nudging, carried values and preset previews (done, 0.0.11).
 5. **Limits and compliance** (below): design approved (docs/design/limits.md); build in three phases.
 
 ## Up next
 
-- [ ] **Vista import: more shows** (§4.1): it has read one show, saved by Vista 3.4.1762. Try others,
-      and check effect speed and direction and CMY color on the rig.
+- [ ] **Effect overlap** (§6): an **Overlap** setting (0–100%) for how much the fixtures of an effect
+      run at the same time. 0%: one fixture at a time, the next starts when the one before it has
+      finished. 100%: all fixtures start and run together. In between, each fixture starts before the
+      one before it has finished. Today **Spread** only shifts where each fixture is in the cycle;
+      every fixture keeps running all the time. Decided (2026-12-22):
+  - **Waiting for its turn:** a fixture sits at its normal cue value, except in an intensity swing,
+    where it sits at the low end of the swing (0% for a swing from 0% to 100%).
+  - **Speed:** the BPM gets a choice of **Per cycle** (default: one beat is a whole pass over all the
+    fixtures) or **Per fixture** (one beat is one fixture's run, so less overlap makes the pass
+    longer). At 100% overlap the two are the same.
+  - **Spread:** Overlap replaces it while it is on. Blocks and wings still decide which fixtures run
+    together. Spatial effects stay as they are at first.
+- [ ] **Remove Blind mode for people** (§5.4): decided 2026-12-22. A person edits either what is on
+      stage (the Live tab or the active cue) or a cue that is not active; there is no third mode.
+      Take out the BLIND banner and **Go live** button, the phone remote's badge and banner, the
+      "Blind edits" plan label, the control surface light and the `programmer.blind` permission, and
+      refuse `programmer.setMode` blind for a signed-in person. The AI assistant keeps its own private
+      workspace, which never reaches the lights (its tools check `programmer.blind` today, so they
+      need `program.edit` alone instead).
+  - **One edit permission for people:** with it a person can edit Live and every cue, active or not;
+    without it, none of them. `programmer.live` stops being a separate switch for a role.
+  - **Tokens stay separate:** an AI or API token that can edit cues must not gain the lights through
+    this change, so live access stays its own switch for tokens.
+- [x] **Vista import: more shows** (§4.1): closed 2026-12-22 without trying more shows or checking
+      effect speed and direction and CMY color on the rig; problems are handled as they come up.
 
 ## Done, not released yet
+
+_Nothing yet._
+
+## Released in 0.30
+
+- [x] **Art-Net node names, collapsible cards and an offline alert**: a node whose name cannot
+      be set from its own software (a CR041R, say) can be named in Beacon; the name is shown in
+      the devices window, the flags and the alert. Cards are collapsed by default. A mapped node
+      that drops offline raises a red pop-up over the status bar naming it, until clicked or
+      dismissed.
+- [x] **Art-Net devices window**: it has a Close button, and the status bar light is green when all
+      mapped nodes are online.
+
+## Released in 0.29
 
 - [x] **Art-Net: map nodes, never broadcast by itself** (§8.1.1): a node that is found gets nothing
       until an Admin maps it, and a mapped node that goes offline is still sent to at its last
@@ -26,17 +63,14 @@ Work through these in order. Items that don't touch the same code can run in par
       and nothing is broadcast right after the server starts. Admins can unmap a node, and forget
       one (it comes back unmapped). Art-Net devices is a window (Setup menu, Output Settings,
       status bar) instead of a tab on the Patch page. The status bar shows "x of y Art-Net nodes
-      online" (red when x is not y) and a flag for nodes that are not mapped. **Upgrade note for the
-      release:** no node gets Art-Net until it is mapped (nodes with a port override are mapped by
+      online" (red when x is not y) and a flag for nodes that are not mapped. **Upgrade
+      note:** no node gets Art-Net until it is mapped (nodes with a port override are mapped by
       the upgrade), and universes that relied on broadcast need "Also broadcast this universe".
-- [x] **Art-Net node names, collapsible cards and an offline alert**: a node whose name cannot
-      be set from its own software (a CR041R, say) can be named in Beacon; the name is shown in
-      the devices window, the flags and the alert. Cards are collapsed by default. A mapped node
-      that drops offline raises a red pop-up over the status bar naming it, until clicked or
-      dismissed.
 - [x] **Splash screen**: a start-up screen (mark, name, moving bar) shows from the first byte of
       the page, while Beacon checks who is signed in, and while the server is not answering yet
       (it keeps asking, and the app comes up by itself).
+- [x] **RDM on two-port Art-Net nodes**: devices are found when two ports of a node share a
+      universe.
 
 ## Released in 0.28
 
@@ -441,17 +475,10 @@ Small fixes:
       categories
 - [x] Cues: right-click "Edit…" opens every property of the cue
 
-## Show day
-
-Nothing left; see Released in 0.0.7.
-
-## Faster programming
-
-All Faster programming items are done (see "Done, not released yet").
-
 ## Setup and confidence
 
-- [ ] **Tablet and phone remote page**: big touch targets for GO and a few presets
+- [ ] **Presets on the phone remote**: a few big preset buttons. The remote (`/remote`) already has
+      GO, Back and Pause, and a Focus tab for fixtures.
 
 ## Guardrails and compliance (design approved: docs/design/limits.md)
 
@@ -477,9 +504,7 @@ All Faster programming items are done (see "Done, not released yet").
 
 ## Open questions
 
-- [ ] Blind mode: Live can still end up blind (set by the AI assistant, a remote or the API). The
-      BLIND banner has a **Go live** button. Auto-switching to live was avoided because it would put
-      staged values on stage. Is the button enough?
+None open.
 
 ## Small fixes
 
