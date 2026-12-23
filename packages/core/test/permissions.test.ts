@@ -30,6 +30,7 @@ const SPEC_TABLE: Record<string, [Cell, Cell, Cell]> = {
   'users.manage': [false, false, true],
   'system.settings': [false, false, true],
   'show.lock': [true, true, true],
+  'limits.manage': [false, false, true],
 };
 
 describe('default role permissions match SPEC §2.1', () => {

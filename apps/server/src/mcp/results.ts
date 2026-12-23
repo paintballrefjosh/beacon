@@ -1,5 +1,5 @@
 import { toBeaconError } from '@beacon/core';
-import type { BeaconError } from '@beacon/core';
+import type { BeaconError, LimitHit } from '@beacon/core';
 import type { ToolOutput } from './types.js';
 
 /** What a `tools/call` returns (the part of the MCP result Beacon uses). */
@@ -34,9 +34,32 @@ export function compactJson(value: unknown, limit = 6000): string {
   return `${text.slice(0, limit)}... (truncated, ${text.length} characters; see structuredContent)`;
 }
 
+/** What limits did to a call, so an AI client can adjust instead of trying again. */
+export function limitNote(hits: readonly LimitHit[]): string {
+  const percent = (v: number) => `${Math.round(v * 1000) / 10}%`;
+  const kept = new Map<string, { hit: LimitHit; fixtures: Set<string> }>();
+  for (const hit of hits) {
+    const key = `${hit.ruleId}|${hit.outcome}|${hit.attribute}|${hit.allowed}`;
+    const entry = kept.get(key) ?? { hit, fixtures: new Set() };
+    entry.fixtures.add(hit.fixtureId);
+    kept.set(key, entry);
+  }
+  return [...kept.values()]
+    .map(({ hit, fixtures }) => {
+      const what = `${hit.attribute}${hit.fixtureId ? ` on ${fixtures.size} fixture(s)` : ''}`;
+      const why = `limit "${hit.ruleName}"${hit.notes ? `: ${hit.notes}` : ''}`;
+      return hit.outcome === 'clamped'
+        ? `Limited: ${what} was set to ${percent(hit.allowed)} instead of ${percent(hit.asked)} (${why})` +
+            (hit.presetId ? '; those fixtures are unlinked from the preset for this' : '')
+        : `Past a limit, allowed and logged: ${what} at ${percent(hit.asked)} (${why})`;
+    })
+    .join('\n');
+}
+
 /** A successful result: the text summary, then the data as structured content. */
-export function okResult(output: ToolOutput): CallResult {
-  const result: CallResult = { content: [{ type: 'text', text: output.text }] };
+export function okResult(output: ToolOutput, hits: readonly LimitHit[] = []): CallResult {
+  const text = hits.length > 0 ? `${output.text}\n${limitNote(hits)}` : output.text;
+  const result: CallResult = { content: [{ type: 'text', text }] };
   if (output.data) result.structuredContent = output.data;
   return result;
 }
@@ -54,7 +77,9 @@ export function errorResult(error: unknown): CallResult {
     const where = issue.path.length > 0 ? `${issue.path.join('.')}: ` : '';
     lines.push(`  - ${where}${issue.message}`);
   }
-  const hint = HINTS[e.code];
+  // A limit says itself what is allowed; it is not about the token's permissions.
+  const limited = e.details !== undefined && 'limits' in e.details;
+  const hint = limited ? 'Choose a value the limit allows (see beacon://limits).' : HINTS[e.code];
   if (hint) lines.push(hint);
   return {
     content: [{ type: 'text', text: lines.join('\n') }],

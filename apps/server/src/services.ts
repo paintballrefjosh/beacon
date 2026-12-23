@@ -1,4 +1,4 @@
-import type { Actor, CommandContext, TlsStatus } from '@beacon/core';
+import type { Actor, CommandContext, LimitHit, TlsStatus } from '@beacon/core';
 import type { ArtNetNode, DiscoverArtNetOptions, Ipv4Interface } from '@beacon/protocols';
 import type { FastifyBaseLogger } from 'fastify';
 import type { AuthService } from './auth/auth-service.js';
@@ -11,6 +11,7 @@ import type { InputService } from './hardware/inputs.js';
 import type { PcoService } from './integrations/pco/pco-service.js';
 import type { RdmService } from './hardware/rdm-service.js';
 import type { SerialLister } from './hardware/serial.js';
+import type { LimitsService } from './limits/limits-service.js';
 import type { LibraryService } from './library/library-service.js';
 import type { ChangeEmitter, EventBus } from './events/bus.js';
 import type { PlaybackService } from './playback/playback-service.js';
@@ -59,6 +60,8 @@ export interface Services {
   live: LiveState;
   /** Compiles the open show for the engine and keeps it in step (see `playback/`). */
   program: ProgramService;
+  /** The venue's limits on fixtures and masters (docs/design/limits.md). */
+  limits: LimitsService;
   /** Per-actor programmer buffers and the live programmer layer. */
   programmer: ProgrammerService;
   /** Cuelist runtime state and the transport commands' helper. */
@@ -101,6 +104,8 @@ export interface ServerContext extends CommandContext {
    * `EntityWriter`, which records here; the undo and changes middleware read it afterwards.
    */
   recorder: ChangeRecorder;
+  /** What limits did to this call's values (see `limits/enforce.ts`). */
+  limitHits: LimitHit[];
   /**
    * A handler sets this when the call edited the open show's data without recording entity
    * changes (a published layout). Auto-save counts the call as a change.
@@ -125,6 +130,7 @@ export function createContext(
     actor,
     services,
     recorder: new ChangeRecorder(),
+    limitHits: [],
     showLocked: services.system.settings.showLocked,
     showId: services.system.settings.currentShowId,
   };

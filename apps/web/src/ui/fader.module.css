@@ -122,6 +122,50 @@
   opacity: 1;
 }
 
+/* The levels a limit does not allow, with a line at the edge. */
+.lower,
+.upper {
+  --at: calc(var(--inset) + (100% - var(--thumb)) * var(--edge));
+  position: absolute;
+  background: repeating-linear-gradient(45deg, var(--warn) 0 2px, transparent 2px 6px);
+}
+
+.horizontal .lower,
+.horizontal .upper {
+  top: 0;
+  bottom: 0;
+}
+
+.horizontal .lower {
+  left: 0;
+  width: var(--at);
+  border-right: 2px solid var(--warn);
+}
+
+.horizontal .upper {
+  right: 0;
+  left: var(--at);
+  border-left: 2px solid var(--warn);
+}
+
+.vertical .lower,
+.vertical .upper {
+  left: 0;
+  right: 0;
+}
+
+.vertical .lower {
+  bottom: 0;
+  height: var(--at);
+  border-top: 2px solid var(--warn);
+}
+
+.vertical .upper {
+  top: 0;
+  bottom: var(--at);
+  border-bottom: 2px solid var(--warn);
+}
+
 .thumb {
   position: absolute;
   width: var(--thumb);

@@ -30,6 +30,8 @@ export const CHANGE_ENTITIES = [
   'roomObject',
   'scene',
   'group',
+  'limitRule',
+  'masterLimit',
   'preset',
   'presetCategory',
   'cuelist',
@@ -144,10 +146,11 @@ export type PlaybackTopicEvent = z.infer<typeof playbackTopicEventSchema>;
  * activity monitor; see `surfaceEventSchema`), `propresenter` (ProPresenter connection status,
  * slide changes and fired triggers; see `proPresenterEventPayloadSchema`), `timecode` (timecode
  * source status; see `timecodeEventSchema`), `artnet` (the Art-Net device list, a full
- * `artnetSnapshotSchema` each time) and `output:N[-M]` (raw DMX).
+ * `artnetSnapshotSchema` each time), `limits` (what a limit did to the subscriber's own changes;
+ * see `limitNoticeSchema`) and `output:N[-M]` (raw DMX).
  */
 export const TOPIC_PATTERN =
-  /^(?:playback|show\.changes|state:fixtures|programmer|rdm|audit|engine\.stats|engine\.events|cue\.events|surfaces|propresenter|timecode|artnet|output:[1-9]\d*(?:-[1-9]\d*)?)$/;
+  /^(?:playback|show\.changes|state:fixtures|programmer|rdm|audit|engine\.stats|engine\.events|cue\.events|surfaces|propresenter|timecode|artnet|limits|output:[1-9]\d*(?:-[1-9]\d*)?)$/;
 
 export const topicSchema = z.string().regex(TOPIC_PATTERN, 'unknown topic');
 export type Topic = z.infer<typeof topicSchema>;
@@ -167,7 +170,8 @@ export type ParsedTopic =
         | 'surfaces'
         | 'propresenter'
         | 'timecode'
-        | 'artnet';
+        | 'artnet'
+        | 'limits';
     }
   | { kind: 'output'; from: number; to: number };
 

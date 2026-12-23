@@ -9,6 +9,8 @@ import {
   effectTemplateSchema,
   fixtureProfileSchema,
   fixtureSchema,
+  limitRuleSchema,
+  masterLimitSchema,
   storedGroupSchema,
   roomObjectSchema,
   presetCategorySchema,
@@ -95,6 +97,22 @@ registerDocTable({
   entity: 'group',
   parse: (doc) => toJsonDoc(storedGroupSchema.parse(doc)),
   label: (doc) => `group ${num(field(doc, 'number'))} "${str(field(doc, 'name'))}"`,
+});
+
+registerDocTable({
+  scope: 'venue',
+  table: 'limit_rules',
+  entity: 'limitRule',
+  parse: (doc) => toJsonDoc(limitRuleSchema.parse(doc)),
+  label: (doc) => `limit "${str(field(doc, 'name'))}"`,
+});
+
+registerDocTable({
+  scope: 'venue',
+  table: 'master_limits',
+  entity: 'masterLimit',
+  parse: (doc) => toJsonDoc(masterLimitSchema.parse(doc)),
+  label: (_doc, id) => (id === 'grand' ? 'grand master limit' : 'cuelist master limit'),
 });
 
 const presetLabel = (doc: JsonValue): string =>

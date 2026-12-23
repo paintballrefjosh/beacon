@@ -286,10 +286,9 @@ export function savePreset(
       ...withEffects(input.effects),
     });
   }
-  const writer = writerFor(s, scope);
-  s.atomic(() => writer.put('presets', preset, existing ?? null));
-  ctx.recorder.summary = `Recorded ${presetLabel(preset, category.name)}`;
-  return { preset, created: !existing };
+  const stored = s.atomic(() => s.putPreset(preset, existing ?? null));
+  ctx.recorder.summary = `Recorded ${presetLabel(stored, category.name)}`;
+  return { preset: stored, created: !existing };
 }
 
 // ---- effect library -----------------------------------------------------------------------
@@ -559,10 +558,9 @@ export function registerProgramHandlers(registry: CommandRegistry<ServerContext>
           : current.values.byProfile,
       },
     });
-    const writer = writerFor(s, current.scope);
-    s.atomic(() => writer.put('presets', next, current));
-    ctx.recorder.summary = `Updated ${presetLabel(next)}`;
-    return next;
+    const stored = s.atomic(() => s.putPreset(next, current));
+    ctx.recorder.summary = `Updated ${presetLabel(stored)}`;
+    return stored;
   });
 
   registry.register(presetDelete, (input, ctx) => {

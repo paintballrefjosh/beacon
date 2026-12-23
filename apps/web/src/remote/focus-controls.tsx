@@ -2,6 +2,7 @@ import { programmerSetAttribute, programmerSetColor, programmerSetIntensity } fr
 import type { FixtureValues } from '@beacon/core';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useAllowedBand } from '../api/limits.js';
 import { useHeldColor } from '../api/held-color.js';
 import type { LiveCommand } from '../api/live-command.js';
 import {
@@ -46,6 +47,7 @@ const OWN_EDIT_MS = 1200;
 export function IntensityControl({ values, ids, run, disabled }: ControlProps) {
   const { t } = useTranslation();
   const held = programmedValues(values, ids, ['Dimmer']);
+  const allowed = useAllowedBand(ids, 'Dimmer');
   const summary = summarizeRaw(held);
   const [level, setLevel] = useOptimisticValue(summary.kind === 'value' ? summary.value : 0);
   const send = useThrottledSender((value: number) => {
@@ -71,6 +73,7 @@ export function IntensityControl({ values, ids, run, disabled }: ControlProps) {
           label={t('remote.intensity.fader')}
           value={level}
           active={held.length > 0}
+          allowed={allowed}
           disabled={disabled}
           onChange={(value) => {
             setLevel(value);

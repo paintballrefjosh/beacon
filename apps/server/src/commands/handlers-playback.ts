@@ -58,7 +58,9 @@ import { PlaybackService } from '../playback/playback-service.js';
 import type { ServerContext } from '../services.js';
 import { assertNoOverlap, editEffect, targetFixtures } from '../playback/effect-edit.js';
 import { UnlinkTally } from '../playback/unlink.js';
-import { openProgramReader } from './program-support.js';
+import { checkPresetEffects, holdEffect, holdMaster, refuse } from '../limits/enforce.js';
+import type { LimitCheck } from '../limits/enforce.js';
+import { limitCheckFor, openProgramReader } from './program-support.js';
 import { listSome } from './rig-support.js';
 
 /** The compiled open show, compiling pending changes first. */
@@ -76,6 +78,10 @@ function presetLookup(ctx: ServerContext): (id: string) => Preset | undefined {
     return cache.get(id);
   };
 }
+
+/** What the caller's changes to Live are checked against. */
+const limitCheck = (ctx: ServerContext): LimitCheck =>
+  limitCheckFor(ctx, openProgramReader(ctx.services));
 
 /**
  * Refuse effects that fight with what the caller's Live (or blind) buffer plays. `candidates` are
@@ -125,11 +131,18 @@ function editLiveEffect(
     },
   );
   if (!result) return null;
-  if (result.stored) {
-    assertNoEffectOverlap(compiled, [result.stored], result.values, result.effects);
+  let { stored } = result;
+  if (stored) {
+    assertNoEffectOverlap(compiled, [stored], result.values, result.effects);
+    stored = holdEffect(ctx, limitCheck(ctx), stored);
   }
-  programmer.replaceContent(ctx.actor, result.values, result.effects);
-  return { stored: result.stored, unlinked: tally.output(lookup) };
+  const { id } = result.stored ?? {};
+  programmer.replaceContent(
+    ctx.actor,
+    result.values,
+    result.effects.map((fx) => (stored && fx.id === id ? stored : fx)),
+  );
+  return { stored, unlinked: tally.output(lookup) };
 }
 
 /** Fixtures a programmer command edits: those given, else the caller's selection. */
@@ -189,7 +202,13 @@ function setValue(
     throw BeaconError.notFound('Preset not found', { presetId: value.presetId });
   }
   const mode = ctx.services.system.settings.get('presets.unlink');
-  const result = programmer.setValue(ctx.actor, compiled, ids, key, value, lookup, mode);
+  const check = limitCheck(ctx);
+  if (value.kind === 'preset') {
+    const next = Object.fromEntries(ids.map((id) => [id, { [key]: value }]));
+    checkPresetEffects(ctx, check, next, programmer.values(ctx.actor));
+  }
+  const result = programmer.setValue(ctx.actor, compiled, ids, key, value, lookup, mode, check);
+  ctx.limitHits.push(...result.hits);
   return { ...editResult(ctx, result), ...result.unlinked.output(lookup) };
 }
 
@@ -241,7 +260,9 @@ export function registerPlaybackHandlers(registry: CommandRegistry<ServerContext
     programmer.assertMayUse(ctx.actor, programmer.mode(ctx.actor));
     const compiled = compiledShow(ctx);
     const { accepted, count, skipped } = programmer.acceptable(compiled, input.values);
-    const effects = input.effects ?? [];
+    const check = limitCheck(ctx);
+    const effects = (input.effects ?? []).map((fx) => holdEffect(ctx, check, fx));
+    checkPresetEffects(ctx, check, input.values, programmer.values(ctx.actor));
     if (count === 0 && effects.length === 0) {
       throw BeaconError.conflict('None of the fixtures has the attributes being pasted', {
         fixtureIds: skipped.slice(0, 20),
@@ -256,14 +277,16 @@ export function registerPlaybackHandlers(registry: CommandRegistry<ServerContext
       }
     }
     const unlinkMode = ctx.services.system.settings.get('presets.unlink');
-    const unlinked = programmer.setValues(
+    const { unlinked, hits } = programmer.setValues(
       ctx.actor,
       compiled,
       accepted,
       effects,
       lookup,
       unlinkMode,
+      check,
     );
+    ctx.limitHits.push(...hits);
     return {
       applied: count,
       skipped: skipped as Id<'Fixture'>[],
@@ -310,12 +333,24 @@ export function registerPlaybackHandlers(registry: CommandRegistry<ServerContext
         programmer.effects(ctx.actor),
       );
     }
-    return editResult(ctx, programmer.applyPreset(ctx.actor, compiled, preset, ids, lookup));
+    const check = limitCheck(ctx);
+    const ref = {
+      [presetRefKey(preset.category)]: { kind: 'preset' as const, presetId: preset.id },
+    };
+    const next = Object.fromEntries(ids.map((id) => [id, ref]));
+    checkPresetEffects(ctx, check, next, programmer.values(ctx.actor));
+    const result = programmer.applyPreset(ctx.actor, compiled, preset, ids, lookup, check);
+    ctx.limitHits.push(...result.hits);
+    return editResult(ctx, result);
   });
 
   registry.register(programmerHighlight, (input, ctx) => {
     ctx.services.programmer.assertMayUse(ctx.actor, 'live');
-    ctx.services.programmer.setHighlight(ctx.actor, input.on);
+    ctx.services.programmer.setHighlight(
+      ctx.actor,
+      input.on,
+      ctx.services.limits.exempt(ctx.actor),
+    );
     return { highlight: input.on };
   });
 
@@ -358,8 +393,9 @@ export function registerPlaybackHandlers(registry: CommandRegistry<ServerContext
       programmer.values(ctx.actor),
       programmer.effects(ctx.actor),
     );
-    programmer.setEffect(ctx.actor, effect);
-    return { effect, mode: programmer.mode(ctx.actor) };
+    const held = holdEffect(ctx, limitCheck(ctx), effect);
+    programmer.setEffect(ctx.actor, held);
+    return { effect: held, mode: programmer.mode(ctx.actor) };
   });
 
   registry.register(programmerRemoveEffect, (input, ctx) => {
@@ -504,19 +540,37 @@ export function registerPlaybackHandlers(registry: CommandRegistry<ServerContext
     return { released };
   });
 
-  registry.register(cuelistSetMaster, (input, { services }) => {
+  registry.register(cuelistSetMaster, (input, ctx) => {
+    const { services } = ctx;
     const { def } = services.playback.require(input.cuelistId);
-    services.engine.setCuelistMaster(def.id, input.level);
-    return { cuelistId: input.cuelistId, level: input.level };
+    const level = holdMaster(ctx, def.id, def.name, input.level);
+    services.engine.setCuelistMaster(def.id, level);
+    return { cuelistId: input.cuelistId, level };
   });
 
-  registry.register(masterGrandSet, (input, { services }) => {
-    services.playback.setGrandMaster(input.level);
-    return { level: input.level };
+  registry.register(masterGrandSet, (input, ctx) => {
+    const level = holdMaster(ctx, 'grand', 'Grand master', input.level);
+    ctx.services.playback.setGrandMaster(level);
+    return { level };
   });
 
-  registry.register(masterBlackoutToggle, (input, { services }) => {
+  registry.register(masterBlackoutToggle, (input, ctx) => {
+    const { services } = ctx;
     const on = input.on ?? !services.live.blackout;
+    if (on && services.limits.master('grand')?.blackout === 'deny') {
+      const hit = {
+        ruleId: 'grand',
+        ruleName: 'Grand master',
+        fixtureId: '',
+        attribute: 'Blackout',
+        asked: 1,
+        allowed: 0,
+      };
+      if (!services.limits.exempt(ctx.actor)) {
+        refuse(ctx, [{ ...hit, outcome: 'refused' }], 'Blackout is not allowed here');
+      }
+      ctx.limitHits.push({ ...hit, outcome: 'override' });
+    }
     services.playback.setBlackout(on);
     return { blackout: on };
   });

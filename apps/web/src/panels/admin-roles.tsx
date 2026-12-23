@@ -1,5 +1,6 @@
 import {
   ADMIN_LOCKOUT_PROTECTED,
+  NEVER_FOR_OPERATORS,
   DEFAULT_ROLE_PERMISSIONS,
   ROLES,
   ROLE_PERMISSIONS,
@@ -171,8 +172,9 @@ function RolesPanel() {
               {ROLES.map((role) => {
                 const granted = isGranted(role, permission, current);
                 const isDefault = defaults[role].includes(permission);
+                const never = role === 'operator' && NEVER_FOR_OPERATORS.includes(permission);
                 const protectedCell =
-                  role === 'admin' && ADMIN_LOCKOUT_PROTECTED.includes(permission);
+                  never || (role === 'admin' && ADMIN_LOCKOUT_PROTECTED.includes(permission));
                 return (
                   <td
                     key={role}
@@ -186,7 +188,11 @@ function RolesPanel() {
                       })}
                       checked={granted}
                       disabled={protectedCell || save.isPending}
-                      title={protectedCell ? t('admin.roles.protected') : undefined}
+                      title={
+                        protectedCell
+                          ? t(never ? 'admin.roles.neverOperator' : 'admin.roles.protected')
+                          : undefined
+                      }
                       onChange={(event) =>
                         setDraft(withPermission(current, role, permission, event.target.checked))
                       }

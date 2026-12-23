@@ -1,6 +1,6 @@
 # Limits and compliance: design draft
 
-Status: **approved** (2026-11-26). Nothing here is built yet. Decisions already made are
+Status: **approved** (2026-11-26), with three additions on 2026-12-23 (see §14). Phase 1 is built (SPEC §4.8). Decisions already made are
 marked _Decided_. All questions were answered on 2026-11-26 (see §13). Approved for the build.
 
 ## 1. What it is for
@@ -244,3 +244,15 @@ viewer gets a "Limits" filter.
   set values outside the limits while the show is unlocked. The `during` field is dropped.
 - **Q8. Blackout is its own setting on a master limit,** allowed by default.
 - **Q9. Operators see the rule's name and notes** when a limit stops a change.
+
+## 14. Decisions (2026-12-23)
+
+- **A preset past a range is applied and held at the limit.** The fixtures that would go past it get
+  the limit as their own value and are unlinked from the preset for that type of value (later changes
+  to the preset do not reach it). The person always gets a message that says so and names the limit.
+- **Intensity effects are in phase 1.** An intensity swing with a fixed range (absolute, not relative)
+  is kept inside the range. Other effects on a limited attribute are listed as "not checked".
+- **AI assistants and API tokens follow their role.** One with the Admin role is exempt, and logged,
+  like an admin. Any other role is bound. Consoles act as Operators and are bound.
+- **A minimum is not a guarantee.** Limits check the values people set. A fixture no cue controls, a
+  release and Blackout (unless denied) can still take it below the minimum.

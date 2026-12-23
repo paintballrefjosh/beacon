@@ -3,6 +3,7 @@ import { aiReviewPanel } from './ai-review.js';
 import { artnetDevicesPanel } from './artnet-devices.js';
 import { channelTestPanel } from './channel-test.js';
 import { clockPanel } from './clock.js';
+import { compliancePanel } from './compliance.js';
 import { cueEditorPanel } from './cue-editor.js';
 import { cuelistTabsPanel } from './cuelist-tabs.js';
 import { effectsPanel } from './effects.js';
@@ -57,6 +58,7 @@ export const PANELS: readonly PanelDefinition[] = [
   clockPanel,
   rdmPanel,
   surfacesPanel,
+  compliancePanel,
 ];
 
 const BY_ID: ReadonlyMap<string, PanelDefinition> = new Map(

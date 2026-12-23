@@ -351,7 +351,7 @@ export function registerPartsHandlers(registry: CommandRegistry<ServerContext>):
     s.atomic(() => {
       s.showWriter.putMany('preset_categories', fresh(categories));
       s.venueWriter.putMany('groups', fresh(groups));
-      s.showWriter.putMany('presets', fresh(presets));
+      for (const preset of presets) s.putPreset(preset, null);
       s.showWriter.putMany('cuelists', fresh(cuelists));
       for (const cue of cues) s.putCue(cue, null);
     });

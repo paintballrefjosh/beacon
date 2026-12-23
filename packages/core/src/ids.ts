@@ -24,6 +24,7 @@ export type SnapshotId = Id<'Snapshot'>;
 export type UserId = Id<'User'>;
 export type TokenId = Id<'Token'>;
 export type LayoutId = Id<'Layout'>;
+export type LimitRuleId = Id<'LimitRule'>;
 export type AuditId = Id<'Audit'>;
 
 /** Generate a new UUIDv7 (time-ordered). Pass the branded type: `newId<CueId>()`. */
@@ -54,4 +55,5 @@ export const snapshotIdSchema = idSchema('Snapshot');
 export const userIdSchema = idSchema('User');
 export const tokenIdSchema = idSchema('Token');
 export const layoutIdSchema = idSchema('Layout');
+export const limitRuleIdSchema = idSchema('LimitRule');
 export const auditIdSchema = idSchema('Audit');

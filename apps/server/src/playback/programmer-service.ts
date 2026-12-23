@@ -10,6 +10,7 @@ import {
   presetRefFixtures,
   startedPresets,
   yieldToPreset,
+  intoRange,
 } from '@beacon/core';
 import type {
   Actor,
@@ -23,8 +24,12 @@ import type {
   ProgrammerBuffer,
   ProgrammerMode,
   SlotValues,
+  LimitHit,
 } from '@beacon/core';
 import type { EngineFacade } from '../engine/facade.js';
+import { holdValues } from '../limits/enforce.js';
+import type { LimitCheck } from '../limits/enforce.js';
+import type { LimitsService } from '../limits/limits-service.js';
 import type { EventBus } from '../events/bus.js';
 import type { CompiledShow, ProgramService } from './program-service.js';
 import { UnlinkTally, unlinkForEdit } from './unlink.js';
@@ -50,7 +55,11 @@ interface Buffer {
   /** Write order per effect id, for "last write wins" between actors. */
   effectStamps: Map<string, number>;
   mode: ProgrammerMode;
+  /** Whose it is, for people. */
+  who: string;
   highlight: boolean;
+  /** Highlighted by someone the limits do not hold. */
+  highlightFree?: boolean;
 }
 
 export const programmerTopic = 'programmer';
@@ -123,6 +132,7 @@ export class ProgrammerService {
   readonly #engine: EngineFacade;
   readonly #program: ProgramService;
   readonly #bus: EventBus;
+  readonly #limits: LimitsService | undefined;
   /** What the engine's programmer layer holds, by slot key. */
   #sent = new Map<string, number>();
   /** Key of the effect set last sent to the engine (see `#syncEffects`), and what it compiled to. */
@@ -133,7 +143,13 @@ export class ProgrammerService {
   #holdTimer: NodeJS.Timeout | null = null;
   #unsubscribe: (() => void) | null = null;
 
-  constructor(options: { engine: EngineFacade; program: ProgramService; bus: EventBus }) {
+  constructor(options: {
+    engine: EngineFacade;
+    program: ProgramService;
+    bus: EventBus;
+    limits?: LimitsService;
+  }) {
+    this.#limits = options.limits;
     this.#engine = options.engine;
     this.#program = options.program;
     this.#bus = options.bus;
@@ -159,6 +175,7 @@ export class ProgrammerService {
     let buffer = this.#buffers.get(key);
     if (!buffer) {
       buffer = {
+        who: actor.displayName,
         selection: [],
         stepSet: null,
         stepIndex: 0,
@@ -192,6 +209,13 @@ export class ProgrammerService {
   /** The effects the actor has programmed, in order (not a copy: read only). */
   effects(actor: Actor): readonly EffectInstance[] {
     return [...this.#buffer(actor).effects.values()];
+  }
+
+  /** What every live buffer holds, with whose it is (the Compliance page). */
+  liveContents(): { who: string; values: FixtureValues; effects: EffectInstance[] }[] {
+    return [...this.#buffers.values()]
+      .filter((b) => b.mode === 'live' && (Object.keys(b.values).length > 0 || b.effects.size > 0))
+      .map((b) => ({ who: b.who, values: b.values, effects: [...b.effects.values()] }));
   }
 
   mode(actor: Actor): ProgrammerMode {
@@ -332,8 +356,10 @@ export class ProgrammerService {
     effects: readonly EffectInstance[],
     lookup: (presetId: string) => Preset | undefined,
     unlinkMode: PresetUnlinkMode,
-  ): UnlinkTally {
+    check?: LimitCheck,
+  ): { unlinked: UnlinkTally; hits: LimitHit[] } {
     const b = this.#buffer(actor);
+    const was = this.#before(b, Object.keys(accepted));
     const tally = this.#unlink(b, compiled, accepted, lookup, unlinkMode);
     for (const [fixtureId, own] of Object.entries(accepted as Record<string, AttributeValues>)) {
       const profileId = compiled.ctx.fixtures.get(fixtureId)?.profileId;
@@ -350,8 +376,27 @@ export class ProgrammerService {
       b.effectStamps.set(effect.id, ++this.#stamp);
     }
     for (const [presetId, on] of startedPresets(accepted)) this.#yieldEffects(b, presetId, on);
+    const hits = this.#holdLimits(b, was, check);
     this.#changed(actor, b, false);
-    return tally;
+    return { unlinked: tally, hits };
+  }
+
+  /** What some fixtures hold now, to compare with after an edit. */
+  #before(b: Buffer, fixtureIds: readonly string[]): Record<string, AttributeValues> {
+    return Object.fromEntries(fixtureIds.map((id) => [id, { ...b.values[id] }]));
+  }
+
+  /** Hold what an edit just wrote inside the limits, before any of it reaches the output. */
+  #holdLimits(
+    b: Buffer,
+    before: Readonly<Record<string, AttributeValues>>,
+    check: LimitCheck | undefined,
+  ): LimitHit[] {
+    if (!check || check.set.isEmpty) return [];
+    const next = Object.fromEntries(Object.keys(before).map((id) => [id, b.values[id]]));
+    const { values, hits, changed } = holdValues(check, next, before);
+    if (changed) this.#putValues(b, { ...b.values, ...values });
+    return hits;
   }
 
   /**
@@ -472,7 +517,8 @@ export class ProgrammerService {
     value: AttributeValue | RelativeChange,
     lookup: (presetId: string) => Preset | undefined,
     unlinkMode: PresetUnlinkMode,
-  ): { applied: string[]; skipped: string[]; unlinked: UnlinkTally } {
+    check?: LimitCheck,
+  ): { applied: string[]; skipped: string[]; unlinked: UnlinkTally; hits: LimitHit[] } {
     const b = this.#buffer(actor);
     const applied: string[] = [];
     const skipped: string[] = [];
@@ -495,6 +541,7 @@ export class ProgrammerService {
       }
       incoming[fixtureId] = { [key]: next };
     }
+    const was = this.#before(b, Object.keys(incoming));
     const unlinked = this.#unlink(b, compiled, incoming, lookup, unlinkMode);
     for (const [fixtureId, own] of Object.entries(incoming)) {
       const profileId = compiled.ctx.fixtures.get(fixtureId)?.profileId;
@@ -508,8 +555,9 @@ export class ProgrammerService {
       applied.push(fixtureId);
     }
     for (const [presetId, on] of startedPresets(incoming)) this.#yieldEffects(b, presetId, on);
+    const hits = this.#holdLimits(b, was, check);
     this.#changed(actor, b, false);
-    return { applied, skipped, unlinked };
+    return { applied, skipped, unlinked, hits };
   }
 
   /**
@@ -522,8 +570,10 @@ export class ProgrammerService {
     preset: Preset,
     fixtureIds: readonly string[],
     lookup: (presetId: string) => Preset | undefined,
-  ): { applied: string[]; skipped: string[] } {
+    check?: LimitCheck,
+  ): { applied: string[]; skipped: string[]; hits: LimitHit[] } {
     const b = this.#buffer(actor);
+    const was = this.#before(b, fixtureIds);
     const applied: string[] = [];
     const skipped: string[] = [];
     const key = presetRefKey(preset.category);
@@ -549,8 +599,9 @@ export class ProgrammerService {
       applied.push(fixtureId);
     }
     this.#yieldEffects(b, preset.id, new Set(applied));
+    const hits = this.#holdLimits(b, was, check);
     this.#changed(actor, b, false);
-    return { applied, skipped };
+    return { applied, skipped, hits };
   }
 
   /** Add an effect, or replace the one with the same id (keeping its position). */
@@ -579,9 +630,10 @@ export class ProgrammerService {
     return n;
   }
 
-  setHighlight(actor: Actor, on: boolean): void {
+  setHighlight(actor: Actor, on: boolean, free = false): void {
     const b = this.#buffer(actor);
     b.highlight = on;
+    b.highlightFree = free;
     this.#changed(actor, b, true);
   }
 
@@ -721,9 +773,15 @@ export class ProgrammerService {
           const def = compiled.program.slots[slot];
           if (!def) continue;
           const channel = index.channelOf(slot);
-          if (channel?.highlight !== undefined) out.set(slot, channel.highlight);
-          else if (def.intensity) out.set(slot, 1);
-          else if (OPEN_WHITE.has(def.attribute.split('.')[0] as string)) out.set(slot, 1);
+          let level = channel?.highlight;
+          if (level === undefined) {
+            if (!def.intensity && !OPEN_WHITE.has(def.attribute.split('.')[0] as string)) continue;
+            level = 1;
+          }
+          const range = b.highlightFree
+            ? null
+            : this.#limits?.set.allowed(fixtureId, def.attribute, true);
+          out.set(slot, range ? intoRange(range, level) : level);
         }
       }
     }

@@ -7,6 +7,7 @@ import { playbackCommands } from './definitions/playback.js';
 import { profileCommands } from './definitions/profile.js';
 import { fixtureCommands } from './definitions/fixture.js';
 import { groupCommands } from './definitions/group.js';
+import { limitCommands } from './definitions/limit.js';
 import { presetCommands } from './definitions/preset.js';
 import { effectCommands } from './definitions/effect.js';
 import { cuelistDataCommands } from './definitions/cuelist.js';
@@ -39,6 +40,7 @@ export * from './definitions/playback.js';
 export * from './definitions/profile.js';
 export * from './definitions/fixture.js';
 export * from './definitions/group.js';
+export * from './definitions/limit.js';
 export * from './definitions/preset.js';
 export * from './definitions/effect.js';
 export * from './definitions/cuelist.js';
@@ -69,6 +71,7 @@ export const ALL_COMMAND_DEFINITIONS = [
   ...profileCommands,
   ...fixtureCommands,
   ...groupCommands,
+  ...limitCommands,
   ...presetCommands,
   ...effectCommands,
   ...cuelistDataCommands,

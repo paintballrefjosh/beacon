@@ -29,6 +29,7 @@ export const PERMISSIONS = [
   'users.manage',
   'system.settings',
   'show.lock',
+  'limits.manage',
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 export const permissionSchema = z.enum(PERMISSIONS);
@@ -52,6 +53,7 @@ export const PERMISSION_DESCRIPTIONS: Readonly<Record<Permission, string>> = {
   'users.manage': 'Users, roles, permissions',
   'system.settings': 'Server settings, network binding, updates',
   'show.lock': 'Toggle Show Lock',
+  'limits.manage': 'Set limits on fixtures and masters, and see and fix what is past them',
 };
 
 export const ROLES = ['operator', 'programmer', 'admin'] as const;
@@ -95,6 +97,9 @@ export type RolePermissionOverrides = z.infer<typeof rolePermissionOverridesSche
 /** Permissions that the admin role can never lose, to prevent locking everyone out. */
 export const ADMIN_LOCKOUT_PROTECTED: readonly Permission[] = ['users.manage', 'system.settings'];
 
+/** Operators are who limits are for: they can never be given these. */
+export const NEVER_FOR_OPERATORS: readonly Permission[] = ['limits.manage'];
+
 /** The permissions an admin switches per role: all but the ones that only tokens have. */
 export type RolePermission = Exclude<Permission, 'programmer.live'>;
 export const ROLE_PERMISSIONS: readonly RolePermission[] = PERMISSIONS.filter(
@@ -133,6 +138,7 @@ export function tokenRolePermissions(
     }
   }
   if (role === 'admin') for (const p of ADMIN_LOCKOUT_PROTECTED) result.add(p);
+  if (role === 'operator') for (const p of NEVER_FOR_OPERATORS) result.delete(p);
   return PERMISSIONS.filter((p) => result.has(p));
 }
 

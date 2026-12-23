@@ -26,6 +26,8 @@ export interface FaderProps {
   /** A bigger track and thumb for the main fader of a panel. */
   big?: boolean;
   className?: string;
+  /** The levels a limit allows (0..1): the rest of the track is shaded. */
+  allowed?: { min: number; max: number } | undefined;
 }
 
 /** After the last wheel tick this long, the burst is over and `onCommit` is called. */
@@ -53,6 +55,7 @@ export function Fader(props: FaderProps) {
     active,
     big,
     className,
+    allowed,
   } = props;
   const track = useRef<HTMLDivElement>(null);
   const thumb = useRef<HTMLDivElement>(null);
@@ -215,6 +218,20 @@ export function Fader(props: FaderProps) {
     >
       <div className={styles.rail}>
         <div className={styles.fill} />
+        {allowed && allowed.min > 0 ? (
+          <div
+            className={styles.lower}
+            data-limit="min"
+            style={{ '--edge': allowed.min } as CSSProperties}
+          />
+        ) : null}
+        {allowed && allowed.max < 1 ? (
+          <div
+            className={styles.upper}
+            data-limit="max"
+            style={{ '--edge': allowed.max } as CSSProperties}
+          />
+        ) : null}
       </div>
       <div ref={thumb} className={styles.thumb} />
     </div>

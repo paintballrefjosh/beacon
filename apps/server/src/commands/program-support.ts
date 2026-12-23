@@ -4,12 +4,15 @@ import type {
   CueRecord,
   FixtureValues,
   Group,
+  Preset,
   ShowId,
   VenueId,
 } from '@beacon/core';
 import type { Database as Db } from 'better-sqlite3';
 import { ProgramReader } from '../catalog/program.js';
 import { RigReader } from '../catalog/rig.js';
+import { holdCue, holdPreset } from '../limits/enforce.js';
+import type { LimitCheck } from '../limits/enforce.js';
 import type { ServerContext } from '../services.js';
 import { deepEqual } from '../undo/doc-json.js';
 import { EntityWriter } from '../undo/doc-tables.js';
@@ -34,9 +37,37 @@ export interface ProgramSession {
   atomic<T>(fn: () => T): T;
   /**
    * Write a cue (call inside `atomic`). Cues written by an MCP actor are stamped as pending
-   * review (see `stampReview`); the stored cue is returned and must be what the command outputs.
+   * review (see `stampReview`), and values are held inside the venue's limits; the stored cue is
+   * returned and must be what the command outputs.
    */
   putCue(cue: CueRecord, before: CueRecord | null): CueRecord;
+  /** Write a preset the same way (call inside `atomic`). */
+  putPreset(preset: Preset, before: Preset | null): Preset;
+}
+
+/** What the caller's changes are checked against (see `limits/enforce.ts`). */
+export function limitCheckFor(
+  ctx: ServerContext,
+  s: Pick<ProgramSession, 'rig' | 'program'>,
+): LimitCheck {
+  const { limits } = ctx.services;
+  const presets = new Map<string, Preset | undefined>();
+  const profiles = new Map<string, string | undefined>();
+  const memo = <T>(cache: Map<string, T>, id: string, read: () => T): T => {
+    if (!cache.has(id)) cache.set(id, read());
+    return cache.get(id) as T;
+  };
+  return {
+    set: limits.set,
+    exempt: limits.exempt(ctx.actor),
+    source: {
+      preset: (id) => memo(presets, id, () => s.program.preset(id)),
+      profileOf: (id) => memo(profiles, id, () => s.rig.fixture(id)?.profileId),
+    },
+    levelOf: limits.levelOf,
+    groups: limits.set.isEmpty ? [] : s.program.groups(),
+    presets: () => new Map(s.program.presets().map((p) => [p.id as string, p])),
+  };
 }
 
 export function openProgramSession(ctx: ServerContext): ProgramSession {
@@ -47,19 +78,32 @@ export function openProgramSession(ctx: ServerContext): ProgramSession {
   const venueDb = services.catalog.venues.handle(show.venueId);
   const showDb = services.catalog.shows.handle(showId);
   const showWriter = new EntityWriter(ctx.recorder, 'show', showId, showDb);
+  const venueWriter = new EntityWriter(ctx.recorder, 'venue', show.venueId, venueDb);
+  const rig = new RigReader(venueDb);
+  const program = new ProgramReader(venueDb, showDb);
   return {
     showId,
     venueId: show.venueId,
     showDb,
     venueDb,
-    rig: new RigReader(venueDb),
-    program: new ProgramReader(venueDb, showDb),
+    rig,
+    program,
     showWriter,
-    venueWriter: new EntityWriter(ctx.recorder, 'venue', show.venueId, venueDb),
+    venueWriter,
     atomic: (fn) => venueDb.transaction(() => showDb.transaction(fn)())(),
     putCue(cue, before) {
-      const stored = stampReview(ctx, cue, before);
+      const held = services.limits.set.isEmpty
+        ? cue
+        : holdCue(ctx, limitCheckFor(ctx, { rig, program }), cue, before);
+      const stored = stampReview(ctx, held, before);
       showWriter.put('cues', stored, before);
+      return stored;
+    },
+    putPreset(preset, before) {
+      const stored = services.limits.set.isEmpty
+        ? preset
+        : holdPreset(ctx, limitCheckFor(ctx, { rig, program }), preset, before, rig.fixtures());
+      (preset.scope === 'venue' ? venueWriter : showWriter).put('presets', stored, before);
       return stored;
     },
   };

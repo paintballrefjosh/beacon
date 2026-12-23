@@ -14,9 +14,12 @@ import panel from '../ui/panel.module.css';
 import admin from './admin.module.css';
 import { defineSection } from '../settings/section-definition.js';
 
-/** Command categories to filter by, plus `auth` (logins are logged without a command). */
+/**
+ * Command categories to filter by, plus `auth` (logins are logged without a command) and
+ * `limit` (what limits held, refused or let an admin do).
+ */
 export const AUDIT_CATEGORIES: readonly string[] = [
-  ...new Set([...ALL_COMMAND_DEFINITIONS.map((def) => def.category), 'auth']),
+  ...new Set([...ALL_COMMAND_DEFINITIONS.map((def) => def.category), 'auth', 'limit']),
 ].sort();
 
 /** The filter form's raw values (what the inputs hold). */

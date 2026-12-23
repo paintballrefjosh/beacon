@@ -1,6 +1,7 @@
 import { programmerSetAttribute } from '@beacon/core';
 import type { AttributeValue, Capability } from '@beacon/core';
 import { useTranslation } from 'react-i18next';
+import { useAllowedBand } from '../../api/limits.js';
 import type { AttributeControl } from '../../lib/programmer-model.js';
 import { percent, programmedValues, summarizeRaw } from '../../lib/programmer-model.js';
 import { useOptimisticValue, useThrottledSender } from '../../lib/use-live-value.js';
@@ -47,6 +48,8 @@ function AttributeRow({
     });
   });
 
+  const allowed = useAllowedBand(fixtureIds, attribute);
+
   const label = control.label === attribute ? attribute : `${control.label} (${attribute})`;
   return (
     <div
@@ -87,6 +90,7 @@ function AttributeRow({
         label={t('programmer.attributeFader', { attribute })}
         value={level}
         active={raw.kind === 'value'}
+        allowed={allowed}
         disabled={disabled}
         onChange={(value) => {
           setLevel(value);

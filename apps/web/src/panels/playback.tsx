@@ -10,6 +10,7 @@ import {
 } from '@beacon/core';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useMasterBand } from '../api/limits.js';
 import { useLiveCommand } from '../api/live-command.js';
 import type { LiveCommand } from '../api/live-command.js';
 import { usePlaybackLive } from '../api/playback.js';
@@ -46,9 +47,12 @@ function MasterFader(props: {
   canRun: boolean;
   onSend: (level: number) => void;
   testId: string;
+  /** `grand` or a cuelist id, for its limit. */
+  master: string;
 }) {
   const [level, setLevel] = useOptimisticValue(props.value);
   const send = useThrottledSender(props.onSend);
+  const allowed = useMasterBand(props.master);
   return (
     <div className={styles.faderBlock} data-fader={props.testId}>
       <output className={styles.level} aria-label={`${props.label} ${percent(level)}%`}>
@@ -58,6 +62,7 @@ function MasterFader(props: {
         orientation="vertical"
         label={props.label}
         value={level}
+        allowed={allowed}
         disabled={!props.canRun}
         onChange={(value) => {
           setLevel(value);
@@ -164,6 +169,7 @@ function CuelistStrip({ cuelist, live, withCues, focused, canRun, run }: StripPr
 
       <MasterFader
         testId={`cuelist-${cuelist.number}`}
+        master={cuelist.id}
         label={t('playback.masterOf', { name: cuelist.name })}
         title={t('playback.master')}
         value={live?.master ?? cuelist.masterLevel}
@@ -329,6 +335,7 @@ function PlaybackPanel() {
         <div className={styles.master} data-master="grand">
           <MasterFader
             testId="grand"
+            master="grand"
             label={t('playback.grandMaster')}
             title={t('playback.grandMasterShort')}
             value={live.grandMaster ?? 1}

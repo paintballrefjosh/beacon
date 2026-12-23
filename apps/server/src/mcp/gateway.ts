@@ -17,7 +17,7 @@ import {
   isInitializeRequest,
 } from '@modelcontextprotocol/sdk/types.js';
 import { BeaconError, hasPermission, toBeaconError } from '@beacon/core';
-import type { Actor, ShowChangeEvent } from '@beacon/core';
+import type { Actor, LimitHit, ShowChangeEvent } from '@beacon/core';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { TokenBucketLimiter } from '../commands/rate-limit.js';
 import type { RouteDeps } from '../http/deps.js';
@@ -191,10 +191,11 @@ export function registerMcp(
 
   // ---- one protocol server per session -----------------------------------------------------------
 
-  const envFor = (actor: Actor, requestId: string): ToolEnv => {
+  const envFor = (actor: Actor, requestId: string, limitHits: LimitHit[]): ToolEnv => {
     const runWithSummary: ToolEnv['runWithSummary'] = async <T>(name: string, input: unknown) => {
       const ctx = createContext(services, actor, requestId);
       const output = (await registry.execute(name, input, ctx)) as T;
+      limitHits.push(...ctx.limitHits);
       return { output, summary: ctx.recorder.summary };
     };
     return {
@@ -247,11 +248,12 @@ export function registerMcp(
             `Tool "${tool.name}" needs the "${missing.join('", "')}" permission, which this token does not have`,
           );
         }
+        const limitHits: LimitHit[] = [];
         const output = await tool.call(
           request.params.arguments ?? {},
-          envFor(actor, String(extra.requestId)),
+          envFor(actor, String(extra.requestId), limitHits),
         );
-        return okResult(output);
+        return okResult(output, limitHits);
       } catch (error) {
         return errorResult(error);
       }

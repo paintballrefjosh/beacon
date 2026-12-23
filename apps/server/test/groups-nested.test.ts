@@ -317,7 +317,7 @@ describe('groups migration (version 8)', () => {
     old.db.close();
 
     const upgraded = openDatabase(path, { ...options, migrations: VENUE_MIGRATIONS });
-    expect(upgraded.migration).toMatchObject({ from: 7, to: 8 });
+    expect(upgraded.migration).toMatchObject({ from: 7, to: VENUE_MIGRATIONS.at(-1)?.version });
     const rows = upgraded.db.prepare('SELECT id, data FROM groups ORDER BY number').all() as {
       id: string;
       data: string;

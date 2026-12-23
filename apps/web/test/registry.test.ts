@@ -65,6 +65,7 @@ describe('panel registry', () => {
         'timecode',
         'clock',
         'surfaces',
+        'compliance',
       ].sort(),
     );
   });
@@ -137,6 +138,7 @@ describe('panel registry', () => {
       'clock',
       'rdm',
       'surfaces',
+      'compliance',
     ]);
   });
 

@@ -483,7 +483,10 @@ function editCueEffect(
       windowMs: CUE_EDIT_COALESCE_MS,
     };
   }
-  return { cue, effect: result ? result.stored : next, ...tally.output(lookup) };
+  // As stored: a limit may have changed its size.
+  const id = (result ? result.stored : next)?.id;
+  const effect = cue.effects.find((fx) => fx.id === id) ?? null;
+  return { cue, effect, ...tally.output(lookup) };
 }
 
 /** Bind the cuelist and cue data commands (no playback, no programmer recording). */

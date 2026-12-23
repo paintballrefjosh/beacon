@@ -3,6 +3,7 @@ import type { OutputConfig, TlsStatus } from '@beacon/core';
 import type { BeaconClient } from '@beacon/client';
 import { DEFAULT_PRESET_CATEGORIES, newId } from '@beacon/core';
 import type {
+  ComplianceItem,
   CueId,
   CueRecord,
   CuelistId,
@@ -10,6 +11,7 @@ import type {
   FixtureId,
   Group,
   GroupId,
+  Limits,
   Preset,
   PresetCategory,
   PresetCategoryId,
@@ -121,6 +123,10 @@ export class FakeProgram {
   /** `GET /preset-categories`: the built-in categories unless a test changes them. */
   categories: PresetCategory[] = structuredClone([...DEFAULT_PRESET_CATEGORIES]);
   cuelists: CuelistWithCues[] = [];
+  /** `GET /limits`, `GET /compliance` and `POST /limits/preview`. */
+  limits: Limits = { rules: [], masters: [] };
+  compliance: ComplianceItem[] = [];
+  limitPreview = { stored: 0, live: 0, unchecked: 0 };
   readonly calls: RecordedCall[] = [];
   /** How many times `GET /playback` was fetched (the polling fallback). */
   playbackPolls = 0;
@@ -364,6 +370,10 @@ export class FakeProgram {
               }),
             );
           }
+          if (path === '/limits') return Promise.resolve(structuredClone(this.limits));
+          if (path === '/compliance') {
+            return Promise.resolve({ items: structuredClone(this.compliance) });
+          }
           if (path === '/effects') return Promise.resolve(structuredClone(this.library));
           if (path === '/reviews') return Promise.resolve({ items: this.reviewItems() });
           if (path === '/groups') return Promise.resolve(structuredClone(this.groups));
@@ -384,6 +394,9 @@ export class FakeProgram {
               ? Promise.resolve(structuredClone(list))
               : Promise.reject(new Error('no such cuelist'));
           }
+        }
+        if (method === 'POST' && path === '/limits/preview') {
+          return Promise.resolve({ ...this.limitPreview });
         }
         return base.request(method, path, options);
       },

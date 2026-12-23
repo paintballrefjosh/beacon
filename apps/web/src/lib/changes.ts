@@ -24,6 +24,8 @@ export const queryKeys = {
   fixtures: ['fixtures'] as const,
   patch: ['patch'] as const,
   history: ['history'] as const,
+  limits: ['limits'] as const,
+  compliance: ['compliance'] as const,
   groups: ['groups'] as const,
   presets: ['presets'] as const,
   /** The open show's preset categories (`GET /preset-categories`). */
@@ -201,6 +203,22 @@ export function describeEngineEvent(event: EngineEvent, t: T): string {
 
 /** Which cached queries a change makes stale. */
 export function staleQueryKeys(event: ShowChangeEvent): (readonly string[])[] {
+  const keys = staleKeysOf(event);
+  // What is past a limit depends on all of these.
+  return CHECKED_BY_LIMITS.has(event.entity) ? [...keys, queryKeys.compliance] : keys;
+}
+
+const CHECKED_BY_LIMITS: ReadonlySet<string> = new Set([
+  'limitRule',
+  'masterLimit',
+  'cue',
+  'cuelist',
+  'preset',
+  'group',
+  'fixture',
+]);
+
+function staleKeysOf(event: ShowChangeEvent): (readonly string[])[] {
   switch (event.entity) {
     case 'show':
       return [queryKeys.shows, queryKeys.status];
@@ -226,6 +244,8 @@ export function staleQueryKeys(event: ShowChangeEvent): (readonly string[])[] {
             queryKeys.cuelists,
             queryKeys.reviews,
             queryKeys.proPresenterTriggers,
+            queryKeys.limits,
+            queryKeys.compliance,
           ]
         : [queryKeys.status, queryKeys.shows, queryKeys.settings];
     // Bulk edits send a "refetch" hint (`patch: []`, many ids); refetching whole lists is
@@ -237,6 +257,9 @@ export function staleQueryKeys(event: ShowChangeEvent): (readonly string[])[] {
     case 'roomObject':
       // The plan's room-object cache is patched by `syncRigCache`; only the history list lives here.
       return [queryKeys.history];
+    case 'limitRule':
+    case 'masterLimit':
+      return [queryKeys.limits, queryKeys.history];
     case 'group':
       return [queryKeys.groups, queryKeys.history];
     case 'preset':

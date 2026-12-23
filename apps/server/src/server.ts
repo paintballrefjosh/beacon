@@ -38,6 +38,8 @@ import { registerMcp } from './mcp/gateway.js';
 import type { McpGateway, McpGatewayOptions } from './mcp/gateway.js';
 import { PlaybackService } from './playback/playback-service.js';
 import { ProgramService } from './playback/program-service.js';
+import { LimitsService } from './limits/limits-service.js';
+import { limitsMiddleware } from './limits/middleware.js';
 import { ProgrammerService } from './playback/programmer-service.js';
 import { credentialsFromRequest, registerAuthHook } from './http/auth-hook.js';
 import type { RouteDeps } from './http/deps.js';
@@ -52,6 +54,7 @@ import { outputRoutes } from './http/routes-outputs.js';
 import { planRoutes, registerImageBodies } from './http/routes-plan.js';
 import { roomRoutes } from './http/routes-room.js';
 import { registerSceneBodies, sceneRoutes } from './http/routes-scene.js';
+import { limitRoutes } from './http/routes-limits.js';
 import { playbackRoutes } from './http/routes-playback.js';
 import { programRoutes } from './http/routes-program.js';
 import { registerShowBodies, resourceRoutes } from './http/routes-resources.js';
@@ -392,7 +395,8 @@ export function createServer(options: ServerOptions): BeaconServer {
     ...hardware.artnetDevices,
   });
   const auth = new AuthService(system, { now, ...options.auth });
-  const programmer = new ProgrammerService({ engine: engineFacade, program, bus });
+  const limits = new LimitsService({ catalog, settings: system.settings, program, bus });
+  const programmer = new ProgrammerService({ engine: engineFacade, program, bus, limits });
   const playback = new PlaybackService({ engine: engineFacade, program, bus, live, catalog, now });
   // Network MIDI (RTP-MIDI) peers join the machine's MIDI ports (SPEC §12.1).
   const networkMidi = new NetworkMidiService();
@@ -503,6 +507,7 @@ export function createServer(options: ServerOptions): BeaconServer {
     }),
     live,
     program,
+    limits,
     programmer,
     playback,
     library,
@@ -563,6 +568,7 @@ export function createServer(options: ServerOptions): BeaconServer {
   registry
     .use(auditMiddleware())
     .use(rateLimitMiddleware(options.rateLimit ?? { capacity: 100, refillPerSec: 50 }))
+    .use(limitsMiddleware())
     .use(undoMiddleware())
     .use(changesMiddleware())
     .use(autoSaveMiddleware());
@@ -597,6 +603,7 @@ export function createServer(options: ServerOptions): BeaconServer {
     ...rigRoutes(deps),
     ...programRoutes(deps),
     ...playbackRoutes(deps),
+    ...limitRoutes(deps),
     ...surfaceRoutes(deps),
     ...pcoRoutes(deps),
     ...propresenterRoutes(deps),
@@ -750,6 +757,7 @@ export function createServer(options: ServerOptions): BeaconServer {
     await rdm.close();
     services.program.stop();
     services.programmer.stop();
+    services.limits.stop();
     services.playback.stop();
     unsubscribeEngine?.();
     try {

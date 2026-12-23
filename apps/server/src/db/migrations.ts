@@ -470,6 +470,18 @@ export const VENUE_MIGRATIONS: readonly Migration[] = [
       }
     },
   },
+  {
+    version: 9,
+    name: 'limits on fixtures and masters',
+    up(db) {
+      // `(id, data JSON)` documents like groups, so they take part in undo and `show.changes` and
+      // travel with the venue (docs/design/limits.md).
+      db.exec(`
+        CREATE TABLE limit_rules (id TEXT PRIMARY KEY, data TEXT NOT NULL);
+        CREATE TABLE master_limits (id TEXT PRIMARY KEY, data TEXT NOT NULL);
+      `);
+    },
+  },
 ];
 
 const OLD_TIMING_FIELDS = ['fadeInSec', 'fadeOutSec', 'delayInSec', 'delayOutSec', 'byCategory'];

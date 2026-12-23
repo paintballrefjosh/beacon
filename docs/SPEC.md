@@ -64,6 +64,7 @@ role. The defaults are below.
 | `users.manage` | Users, roles, permissions | ❌ | ❌ | ✅ |
 | `system.settings` | Server settings, network binding, updates | ❌ | ❌ | ✅ |
 | `show.lock` | Toggle Show Lock (see §11.4) | ✅ | ✅ | ✅ |
+| `limits.manage` | Set limits, see and fix what is past them (§4.8); an Operator can never be given it | ❌ | ❌ | ✅ |
 
 Editing is **one permission for people**: with `program.edit` a person can edit Live and every cue,
 running or not; without it, neither. API tokens have one more key, `programmer.live` (edit values on
@@ -572,6 +573,31 @@ Cue {
   markEnabled: boolean,                               // move-in-black (default true)
 }
 ```
+
+### 4.8 Limits and Compliance
+
+An admin sets what may be programmed on some fixtures, for every show in the venue. The full design
+is in [design/limits.md](design/limits.md); phase 1 is built: number ranges and masters.
+
+- A **limit** (`limitRule`, venue data) covers fixtures, groups (followed as they change) and tags;
+  Intensity, Position, Beam or named attributes; and a lowest and/or highest value. A **master
+  limit** does the same for the Grand Master or a cuelist master, and can forbid Blackout.
+- **Report** only lists what goes past it. **Restrict** also holds new changes at the nearest allowed
+  value: Live, cues, presets, effects, masters and (per limit) Highlight, whoever makes the change.
+  Two restrict limits that no value can meet together cannot be saved.
+- A preset past a limit is applied and held at the limit. Those lights are **unlinked** from the
+  preset for that kind of value, and a message names the preset and the limit.
+- An effect with a fixed intensity swing is scaled into the range. An effect of a preset that would go
+  past a limit is refused. Other effects on a limited attribute are listed as **not checked**.
+- **Only the Admin role is exempt**, for people, API tokens and AI assistants alike. What an admin
+  does past a limit is allowed, shown and logged. Consoles act as Operators.
+- **Playback is never stopped or changed.** Values that were there before the limit play as recorded.
+  Saving a limit offers to fix them all at once. A minimum is not a guarantee: a light no cue
+  controls, a release or Blackout can still go below it.
+- **Compliance** (`#/compliance`, Admin menu) lists every value in Live, cues, presets and masters
+  that is past a limit, with Open, Fix (cues and presets, one undo step) and a CSV export.
+- **Audit:** `limit.hit` entries hold who, what was asked and what was allowed. Hits within 2 seconds
+  of each other from the same person and command are one entry, with the furthest value.
 
 ---
 
@@ -1201,6 +1227,9 @@ description (used for OpenAPI, MCP and surface binding).
 - **Patch:** `fixture.add`, `fixture.patch`, `fixture.unpatch`, `fixture.move`, `fixture.update`,
   `fixture.delete`
 - **RDM:** `rdm.discover`, `rdm.identify`, `rdm.setAddress`, `rdm.setPersonality`, `rdm.setLabel`
+- **Limits:** `limit.create`, `limit.update`, `limit.delete`, `limit.reorder`, `masterLimit.set`,
+  `compliance.fix` (`limits.manage`; not offered to MCP clients). `GET /limits`, `GET /compliance` and
+  `POST /limits/preview` read them (§4.8)
 - **System:** `undo`, `redo`, `show.lock`, `show.unlock`, `snapshot.create`, `show.open`
 - **Administration:** `user.create`, `user.update`, `user.delete`, `user.setPin` and
   `role.setPermissions` (`users.manage`), `token.create` and `token.revoke` (`integrations.manage`),
@@ -1247,6 +1276,8 @@ when; the change is pushed as `settings` events (`showLock`, `showLockedBy`).
 - `artnet` pushes the Art-Net device snapshot (§8.1.1: devices, ports, flags) on every change and
   after every poll (`output.configure`). Subscribing starts the polling; the last unsubscribe stops it
   unless Art-Net output is in use (§8.1.1).
+- `limits` tells a person what a limit did to their own changes (§4.8), and whoever runs playback what
+  it did to those of a console.
 - The `playback` topic also carries `{ "type": "masters", "grandMaster": 1, "blackout": false }`
   events (the current values arrive right after subscribing).
 
@@ -1530,7 +1561,7 @@ Generated from the command registry (§9.3), plus higher-level read tools design
 
 ### 11.3 Resources & Prompts
 - **Resources:** `beacon://show`, `beacon://venue`, `beacon://cuelists/{id}`, `beacon://presets`,
-  `beacon://groups`, `beacon://fixtures`, `beacon://room` (room objects).
+  `beacon://groups`, `beacon://fixtures`, `beacon://room` (room objects), `beacon://limits` (§4.8).
 - **Prompts:** "Build a look for a song", "Create a service cuelist from an order of service",
   "Diagnose fixture problems".
 

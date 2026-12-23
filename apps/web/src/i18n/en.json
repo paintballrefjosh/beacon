@@ -520,6 +520,10 @@
     "custom": {
       "title": "Custom",
       "description": "Your own arrangement of any panels"
+    },
+    "compliance": {
+      "title": "Compliance",
+      "description": "Everything in this show that is past a limit"
     }
   },
   "lock": {
@@ -715,7 +719,9 @@
     "scene": "3D scene",
     "artnetOverride": "Art-Net override",
     "artnetMapped": "Art-Net node",
-    "artnetAlias": "Art-Net node name"
+    "artnetAlias": "Art-Net node name",
+    "limitRule": "limit",
+    "masterLimit": "master limit"
   },
   "changes": {
     "verb": {
@@ -2492,8 +2498,10 @@
         "integrations.manage": "API tokens, MCP access, integrations",
         "users.manage": "Users, roles and permissions",
         "system.settings": "Server settings and network",
-        "show.lock": "Turn Show Lock on and off"
-      }
+        "show.lock": "Turn Show Lock on and off",
+        "limits.manage": "Set limits and fix what is past them"
+      },
+      "neverOperator": "Operators cannot be given this."
     },
     "tokens": {
       "panelTitle": "API tokens",
@@ -4753,5 +4761,140 @@
   "splash": {
     "starting": "Starting Beacon…",
     "waiting": "Waiting for the Beacon server…"
+  },
+  "limits": {
+    "title": "Limits",
+    "description": "What may be set on some fixtures and masters",
+    "intro": "A limit keeps some fixtures inside a range, in every show of this venue. Admins can go past a limit, and that is logged. Playback is never stopped: a cue that already goes past a limit still plays as recorded.",
+    "needsShow": "Limits belong to the venue of the open show. Open a show first.",
+    "none": "There are no limits yet.",
+    "add": "Add a limit",
+    "edit": "Change the limit",
+    "editShort": "Edit",
+    "editNamed": "Edit {{name}}",
+    "deleteNamed": "Delete {{name}}",
+    "enabled": "{{name}} is on",
+    "name": "Name",
+    "nameHint": "People see it when the limit stops them.",
+    "notes": "Why (optional)",
+    "notesHint": "Shown with the name.",
+    "covers": "Applies to",
+    "groups": "Groups",
+    "fixtures": "Fixtures",
+    "findFixture": "Find a fixture",
+    "tags": "Fixture tags",
+    "tagsHint": "Separate tags with commas.",
+    "what": "What is limited",
+    "family": {
+      "Intensity": "Intensity",
+      "Position": "Position",
+      "Beam": "Beam",
+      "named": "Chosen attributes"
+    },
+    "min": "Lowest %",
+    "max": "Highest %",
+    "mode": "What it does",
+    "modes": {
+      "off": "No limit",
+      "restrict": "Restrict",
+      "report": "Report only"
+    },
+    "modeHint": {
+      "restrict": "Changes past the limit are held at the nearest allowed value.",
+      "report": "Changes are allowed and listed on the Compliance page."
+    },
+    "highlight": "Highlight stays inside this limit too",
+    "range": {
+      "both": "{{min}} to {{max}}",
+      "max": "at most {{max}}",
+      "min": "at least {{min}}",
+      "none": "any level"
+    },
+    "problem": {
+      "name": "Give the limit a name.",
+      "covers": "Choose at least one group, fixture or tag.",
+      "names": "Choose at least one attribute.",
+      "range": "Give a lowest or a highest value from 0 to 100.",
+      "order": "The lowest value is above the highest."
+    },
+    "preview": {
+      "incomplete": "Fill in the limit to see what is past it now.",
+      "stored_one": "1 value in cues and presets is past this now.",
+      "stored_other": "{{count}} values in cues and presets are past this now.",
+      "live_one": "1 in Live.",
+      "live_other": "{{count}} in Live.",
+      "unchecked_one": "1 effect cannot be checked.",
+      "unchecked_other": "{{count}} effects cannot be checked."
+    },
+    "count": {
+      "groups_one": "1 group",
+      "groups_other": "{{count}} groups",
+      "fixtures_one": "1 fixture",
+      "fixtures_other": "{{count}} fixtures",
+      "tags": "tagged {{tags}}"
+    },
+    "masters": "Masters",
+    "mastersHint": "Hold the grand master or a cuelist's master inside a range.",
+    "grand": "Grand master",
+    "blackout": "Allow Blackout",
+    "past": {
+      "title": "Some values are already past this limit",
+      "message_one": "1 value in cues and presets is past \"{{name}}\". Until you fix it, it plays as recorded and stays on the Compliance page.",
+      "message_other": "{{count}} values in cues and presets are past \"{{name}}\". Until you fix them, they play as recorded and stay on the Compliance page.",
+      "fix": "Fix them all now",
+      "later": "Leave for later"
+    },
+    "fixed_one": "Fixed 1 value.",
+    "fixed_other": "Fixed {{count}} values.",
+    "deleteTitle": "Delete this limit?",
+    "deleteMessage": "\"{{name}}\" will no longer hold any fixture. Values it changed stay as they are.",
+    "note": {
+      "aPreset": "its preset",
+      "unlinked_one": "1 light was unlinked from {{preset}} because of the limit \"{{rule}}\". It stays at {{level}}.",
+      "unlinked_other": "{{count}} lights were unlinked from {{preset}} because of the limit \"{{rule}}\". They stay at {{level}}.",
+      "clamped_one": "Held 1 light at {{level}}: the limit \"{{rule}}\".",
+      "clamped_other": "Held {{count}} lights at {{level}}: the limit \"{{rule}}\".",
+      "master": "{{name}} is limited: held at {{level}}.",
+      "override": "This goes past the limit \"{{rule}}\". It is allowed because you are an admin, and it is logged."
+    }
+  },
+  "compliance": {
+    "title": "Compliance",
+    "description": "Everything in this show that is past a limit",
+    "filter": "Show limit",
+    "allLimits": "All limits",
+    "empty": "Nothing in this show is past a limit.",
+    "open": "Open",
+    "openNamed": "Open {{where}}",
+    "fix": "Fix",
+    "fixNamed": "Fix {{where}}",
+    "fixAll": "Fix all",
+    "fixAllTitle": "Fix all of these?",
+    "fixAllMessage_one": "1 entry in cues and presets is set to the nearest allowed value. You can undo it.",
+    "fixAllMessage_other": "{{count}} entries in cues and presets are set to the nearest allowed value. You can undo it.",
+    "export": "Export CSV",
+    "more": "{{names}} and {{count}} more",
+    "value": "{{attribute}} at {{value}}, allowed {{allowed}}",
+    "effectValue": "Effect {{effect}} at {{value}}, allowed {{allowed}}",
+    "unchecked": "Effect {{effect}} cannot be checked",
+    "where": {
+      "live": "Live ({{who}})",
+      "cue": "Cue {{number}} in {{cuelistName}}",
+      "cueNamed": "Cue {{number}} {{name}} in {{cuelistName}}",
+      "preset": "Preset {{name}}",
+      "master": "Master of {{name}}"
+    },
+    "csv": {
+      "where": "Where",
+      "fixtures": "Fixtures",
+      "attribute": "Attribute",
+      "value": "Value",
+      "allowed": "Allowed",
+      "limit": "Limit",
+      "mode": "Mode",
+      "status": "Status",
+      "past": "Past the limit",
+      "notChecked": "Not checked"
+    }
   }
 }

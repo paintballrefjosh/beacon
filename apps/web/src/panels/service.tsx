@@ -9,6 +9,7 @@ import {
 } from '@beacon/core';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useMasterBand } from '../api/limits.js';
 import { useRestoreHouseLook } from '../api/house-look.js';
 import { useLiveCommand } from '../api/live-command.js';
 import { usePlaybackLive } from '../api/playback.js';
@@ -49,9 +50,12 @@ function LevelFader(props: {
   disabled: boolean;
   testId: string;
   onSend: (level: number) => void;
+  /** `grand` or a cuelist id, for its limit. */
+  master: string;
 }) {
   const [level, setLevel] = useOptimisticValue(props.value);
   const send = useThrottledSender(props.onSend);
+  const allowed = useMasterBand(props.master);
   return (
     <div className={styles.level} data-fader={props.testId}>
       <div className={styles.levelHead}>
@@ -64,6 +68,7 @@ function LevelFader(props: {
         big
         label={props.label}
         value={level}
+        allowed={allowed}
         disabled={props.disabled}
         onChange={(value) => {
           setLevel(value);
@@ -448,6 +453,7 @@ function ServicePanel() {
           {selected ? (
             <LevelFader
               testId="cuelist"
+              master={selected.id}
               label={t('service.cuelistMaster', { name: selected.name })}
               value={state?.master ?? selected.masterLevel}
               disabled={controlsOff}
@@ -456,6 +462,7 @@ function ServicePanel() {
           ) : null}
           <LevelFader
             testId="grand"
+            master="grand"
             label={t('playback.grandMaster')}
             value={live.grandMaster ?? 1}
             disabled={controlsOff}

@@ -12,6 +12,7 @@ import {
   surfaceEventSchema,
   timecodeEventSchema,
   tempoEventSchema,
+  limitNoticeSchema,
 } from '@beacon/core';
 import type {
   ArtnetSnapshot,
@@ -27,6 +28,7 @@ import type {
   SurfaceEvent,
   TempoEvent,
   TimecodeEvent,
+  LimitNotice,
 } from '@beacon/core';
 import { z } from 'zod';
 
@@ -103,6 +105,8 @@ export interface TopicEventMap {
   timecode: TimecodeEvent;
   /** The Art-Net device list with port assignments and mismatch flags (`output.configure`): a full snapshot on subscribe, on every change and about every 3 s while polling. */
   artnet: ArtnetSnapshot;
+  /** What limits did to the subscriber's own changes, and to those of consoles. */
+  limits: LimitNotice;
 }
 
 export type KnownTopic = keyof TopicEventMap;
@@ -130,6 +134,7 @@ const TOPIC_SCHEMAS: Readonly<Record<string, z.ZodType>> = {
   propresenter: proPresenterEventPayloadSchema,
   timecode: timecodeEventSchema,
   artnet: artnetSnapshotSchema,
+  limits: limitNoticeSchema,
 };
 
 /** The schema that validates events of `topic`, if the topic has a fixed payload. */

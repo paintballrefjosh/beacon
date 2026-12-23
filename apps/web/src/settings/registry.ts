@@ -1,5 +1,6 @@
 import type { Permission } from '@beacon/core';
 import { adminAuditSection } from '../panels/admin-audit.js';
+import { adminLimitsSection } from '../panels/admin-limits.js';
 import { adminRolesSection } from '../panels/admin-roles.js';
 import { adminSettingsSection } from '../panels/admin-settings.js';
 import { adminTokensSection } from '../panels/admin-tokens.js';
@@ -24,6 +25,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   adminUsersSection,
   adminRolesSection,
   adminTokensSection,
+  adminLimitsSection,
   adminAuditSection,
 ];
 

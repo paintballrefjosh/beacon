@@ -99,7 +99,8 @@ export const PAGE_LAYOUTS = {
     { panel: 'playback', reference: 'surfaces', direction: 'right', ratio: 0.25 },
     { panel: 'outputMonitor', reference: 'playback', direction: 'within', inactive: true },
   ],
-} as const satisfies Record<'patch' | '2d' | '3d' | 'consoles', LayoutSpec>;
+  compliance: [{ panel: 'compliance' }],
+} as const satisfies Record<'patch' | '2d' | '3d' | 'consoles' | 'compliance', LayoutSpec>;
 
 /** The built-in layout of a page for a role (Custom is the role's classic layout). */
 export function layoutForPage(page: string, role: Role | null): LayoutSpec {

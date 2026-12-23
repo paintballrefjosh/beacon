@@ -40,7 +40,7 @@ import { PANEL_GROUPS, groupPanels } from './panel-groups.js';
 import { PendingConsolesButton } from './pending-consoles-button.js';
 import { PhoneRemoteDialog } from './phone-remote-dialog.js';
 import { artnetRequests } from './artnet-request.js';
-import { hashForPage } from './pages.js';
+import { hashForPage, switcherPages } from './pages.js';
 import type { PageDefinition, PageId } from './pages.js';
 import type { Theme } from './theme.js';
 import styles from './workspace.module.css';
@@ -259,7 +259,7 @@ function PageNav({
   const { t } = useTranslation();
   return (
     <nav className={styles.pageNav} aria-label={t('pages.nav')} data-testid="page-nav">
-      {pages.map((page) => {
+      {switcherPages(pages, active).map((page) => {
         const Icon = page.icon;
         const keys = keysOf?.(page);
         return (

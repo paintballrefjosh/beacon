@@ -34,6 +34,7 @@ import {
   getPage,
   hashForPage,
   pageFromHash,
+  switcherPages,
   visiblePages,
 } from '../src/workspace/pages.js';
 import type { PageId } from '../src/workspace/pages.js';
@@ -55,8 +56,8 @@ const canFor = (role: Role) => {
 };
 
 describe('the pages', () => {
-  it('are Patch, 2D, 3D, Consoles and Custom, in that order', () => {
-    expect(PAGE_IDS).toEqual(['patch', '2d', '3d', 'consoles', 'custom']);
+  it('are Patch, 2D, 3D, Consoles, Custom and Compliance, in that order', () => {
+    expect(PAGE_IDS).toEqual(['patch', '2d', '3d', 'consoles', 'custom', 'compliance']);
     expect(PAGES.map((page) => page.id)).toEqual([...PAGE_IDS]);
   });
 
@@ -67,6 +68,7 @@ describe('the pages', () => {
       ['3d', 'visualizer3d'],
       ['consoles', 'surfaces'],
       ['custom', null],
+      ['compliance', 'compliance'],
     ]);
     for (const page of PAGES) {
       if (page.mainPanel) expect(getPanel(page.mainPanel)).toBeDefined();
@@ -102,8 +104,14 @@ describe('which pages a role sees', () => {
     expect(ids('operator')).toEqual(['patch', '2d', '3d', 'custom']);
   });
 
-  it('shows a Programmer and an Admin every page', () => {
-    expect(ids('programmer')).toEqual([...PAGE_IDS]);
+  it('keeps Compliance out of the page switcher until it is on show', () => {
+    const shown = (active: PageId) => switcherPages(PAGES, active).map((page) => page.id);
+    expect(shown('2d')).toEqual(['patch', '2d', '3d', 'consoles', 'custom']);
+    expect(shown('compliance')).toEqual([...PAGE_IDS]);
+  });
+
+  it('shows an Admin every page, and a Programmer all but Compliance', () => {
+    expect(ids('programmer')).toEqual(PAGE_IDS.filter((id) => id !== 'compliance'));
     expect(ids('admin')).toEqual([...PAGE_IDS]);
   });
 
@@ -111,7 +119,7 @@ describe('which pages a role sees', () => {
     const { actor } = makeMe('admin');
     const without = { ...actor, permissions: actor.permissions.filter((p) => p !== 'show.view') };
     const visible = visiblePages((permission) => actorCan(without, permission), getPanel);
-    expect(visible.map((page) => page.id)).toEqual(['consoles', 'custom']);
+    expect(visible.map((page) => page.id)).toEqual(['consoles', 'custom', 'compliance']);
     expect(
       visiblePages(
         () => true,
@@ -232,6 +240,7 @@ describe('the default page shortcuts', () => {
     ]);
     expect(pageActions.every((definition) => definition.scope === 'workspace')).toBe(true);
     for (const page of PAGES) {
+      if (page.shortcut === null) continue;
       const [binding] = DEFAULT_BINDINGS[page.shortcut];
       expect(binding).toBeDefined();
       expect(findConflicts(DEFAULT_BINDINGS, page.shortcut, binding ?? '')).toEqual([]);

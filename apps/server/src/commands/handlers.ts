@@ -27,6 +27,7 @@ import type { ServerContext } from '../services.js';
 import { registerAdminHandlers } from './handlers-admin.js';
 import { registerCueHandlers } from './handlers-cues.js';
 import { registerHardwareHandlers } from './handlers-hardware.js';
+import { registerLimitHandlers } from './handlers-limits.js';
 import { registerLayoutHandlers } from './handlers-layout.js';
 import { registerPlanHandlers } from './handlers-plan.js';
 import { registerRoomHandlers } from './handlers-room.js';
@@ -59,6 +60,7 @@ export function registerHandlers(registry: CommandRegistry<ServerContext>): void
   registerMvrHandlers(registry);
   registerPartsHandlers(registry);
   registerProgramHandlers(registry);
+  registerLimitHandlers(registry);
   registerCueHandlers(registry);
   registerPlaybackHandlers(registry);
   registerRecordHandlers(registry);

@@ -23,6 +23,11 @@ Work through these in order. Items that don't touch the same code can run in par
 - [x] **Presets on the phone remote** (§12.2): a **Presets** tab with a big button per preset. Pick a
       group, **All** or a fixture, then tap a preset to put it on those lights in Live. **Clear**
       takes it off again.
+- [x] **Limits, phase 1** (§4.8): Settings → **Limits** holds fixtures, groups or tags inside a range
+      (intensity, position, beam or chosen attributes), and masters too. Changes past a limit are held
+      at it, with a message that names the limit and any preset the lights were unlinked from. Admins
+      are not held, but it is logged. Admin → **Compliance** lists what is past a limit, with Fix and a
+      CSV export. Sliders show the allowed range.
 
 ## Released in 0.31
 
@@ -477,7 +482,8 @@ Small fixes:
 
 ## Guardrails and compliance (design approved: docs/design/limits.md)
 
-- [ ] **Limits (guardrails)**: an admin sets allowed ranges per fixture, group or tag and per
+- [ ] **Limits (guardrails)** (phase 1, ranges and masters, is done; phase 2 is colors, capabilities,
+      presets only and approved presets; phase 3 is other effects and a printable list): an admin sets allowed ranges per fixture, group or tag and per
       attribute, e.g. house lights intensity 40–80%, or allowed colors. Manual changes (Fixture
       Controls, Live, cue edits, consoles and remotes, the AI assistant, the API) are kept inside the
       range.
@@ -485,7 +491,8 @@ Small fixes:
     hand.
   - Option: **presets may exceed the limits**. An admin-approved preset can go outside the range
     that applies to manual changes.
-- [ ] **Compliance page**: an admin-only page, usable remotely, with a quick list of everything that
+- [ ] **Compliance page** (basic page done; accepting known exceptions and a menu badge are next): an
+      admin-only page, usable remotely, with a quick list of everything that
       doesn't meet the guidelines: which cue, preset or live value, which fixture and attribute
       (intensity, color, any other), and what the rule is. Criteria to be worked out.
 - Decided (2026-11-24):

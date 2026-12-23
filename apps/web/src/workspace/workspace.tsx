@@ -663,7 +663,7 @@ function WorkspaceShell({ layoutStore: provided }: WorkspaceProps) {
   };
 
   const pageKeys = (entry: PageDefinition): string => {
-    const binding = bindings[entry.shortcut][0];
+    const binding = entry.shortcut ? bindings[entry.shortcut][0] : undefined;
     return binding ? bindingParts(binding).join('+') : '';
   };
 

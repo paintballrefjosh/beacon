@@ -46,6 +46,14 @@ const STATIC: readonly ResourceInfo[] = [
     mimeType: RESOURCE_MIME,
   },
   {
+    uri: 'beacon://limits',
+    name: 'limits',
+    title: 'Limits',
+    description:
+      'What values an admin allows on some fixtures and masters (0..1). A `restrict` rule keeps your changes inside its range; read this before building a look.',
+    mimeType: RESOURCE_MIME,
+  },
+  {
     uri: 'beacon://groups',
     name: 'groups',
     title: 'Groups',
@@ -144,6 +152,7 @@ export function readResource(services: Services, actor: Actor, uri: string): unk
     if (!open) return [];
     return openProgramReader(services).program.presets();
   }
+  if (uri === 'beacon://limits') return services.limits.limits;
   if (uri === 'beacon://groups') {
     if (!open) return [];
     const rig = loadRig(services);

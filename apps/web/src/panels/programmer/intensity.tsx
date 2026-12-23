@@ -1,6 +1,7 @@
 import { programmerSetAttribute, programmerSetIntensity } from '@beacon/core';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useAllowedBand } from '../../api/limits.js';
 import { clamp01, percent, programmedValues, summarizeRaw } from '../../lib/programmer-model.js';
 import { useOptimisticValue, useThrottledSender } from '../../lib/use-live-value.js';
 import { Button } from '../../ui/button.js';
@@ -108,6 +109,7 @@ export function IntensitySection({ layout, values, canEdit, run, release }: Sect
   const serverLevel = summary.kind === 'value' ? summary.value : 0;
   const [level, setLevel, optimistic] = useOptimisticValue(serverLevel);
   const disabled = !canEdit || ids.length === 0;
+  const allowed = useAllowedBand(ids, 'Dimmer');
 
   const send = useThrottledSender((value: number) => {
     void run(programmerSetIntensity, { fixtureIds: ids, level: value });
@@ -146,6 +148,7 @@ export function IntensitySection({ layout, values, canEdit, run, release }: Sect
             label={t('programmer.intensityFader')}
             value={level}
             active={active}
+            allowed={allowed}
             disabled={disabled}
             onChange={move}
             onCommit={() => send.flush()}

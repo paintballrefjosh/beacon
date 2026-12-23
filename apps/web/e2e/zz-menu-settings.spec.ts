@@ -120,6 +120,8 @@ test('the menu bar offers Setup, Admin, View and Help to an Admin', async ({ pag
     'Users',
     'Role permissions',
     'API tokens',
+    'Limits',
+    'Compliance',
     'Audit log',
   ]);
   await menuTitle(page, 'Help').hover();

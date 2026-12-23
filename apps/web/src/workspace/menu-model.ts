@@ -144,6 +144,20 @@ export function buildMenus({ can, layoutLocked, showOpen = true }: MenuContext):
     });
   }
 
+  const adminEntries = sectionEntries('admin');
+  if (!layoutLocked && can('limits.manage')) {
+    const limits = adminEntries.findIndex(
+      (entry) => entry.kind === 'section' && entry.section.id === 'adminLimits',
+    );
+    adminEntries.splice(limits + 1, 0, {
+      kind: 'page',
+      id: 'compliance',
+      page: 'compliance',
+      labelKey: 'compliance.title',
+      icon: ListIcon,
+    });
+  }
+
   const action = (
     id: MenuActionId,
     labelKey: TranslationKey,
@@ -170,7 +184,7 @@ export function buildMenus({ can, layoutLocked, showOpen = true }: MenuContext):
   const menus: MenuSpec[] = [
     { id: 'file', labelKey: 'menuBar.file', entries: fileEntries },
     { id: 'setup', labelKey: 'menuBar.setup', entries: setupEntries },
-    { id: 'admin', labelKey: 'menuBar.admin', entries: sectionEntries('admin') },
+    { id: 'admin', labelKey: 'menuBar.admin', entries: adminEntries },
     {
       id: 'view',
       labelKey: 'menuBar.view',

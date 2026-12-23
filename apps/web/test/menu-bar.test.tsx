@@ -51,7 +51,14 @@ describe('menu model: what each role is offered', () => {
       'integrations',
       'adminSettings',
     ]);
-    expect(menus[2]?.entries).toEqual(['adminUsers', 'adminRoles', 'adminTokens', 'adminAudit']);
+    expect(menus[2]?.entries).toEqual([
+      'adminUsers',
+      'adminRoles',
+      'adminTokens',
+      'adminLimits',
+      'compliance',
+      'adminAudit',
+    ]);
   });
 
   it('offers the File menu by role, and Save, Export and cuelists only with a show open', () => {
@@ -94,7 +101,7 @@ describe('menu model: what each role is offered', () => {
   it('hides a menu whose every item needs a permission the user lacks', () => {
     const { actor } = makeMe('admin');
     const held: readonly Permission[] = actor.permissions.filter(
-      (p) => p !== 'users.manage' && p !== 'integrations.manage',
+      (p) => !['users.manage', 'integrations.manage', 'limits.manage'].includes(p),
     );
     const menus = buildMenus({
       can: (permission) => permission === null || held.includes(permission),
