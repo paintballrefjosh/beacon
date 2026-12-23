@@ -3,7 +3,7 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { App } from '../src/app.js';
 import { SplashScreen } from '../src/ui/splash.js';
-import { fakeClient, makeMe } from './helpers.js';
+import { FakeSocket, fakeClient, makeMe } from './helpers.js';
 
 /** The error a client makes when the server does not answer (`isNetworkError`). */
 const networkError = () =>
@@ -40,7 +40,9 @@ describe('Splash screen', () => {
         up ? Promise.resolve({ needsSetup: false }) : Promise.reject(networkError()),
       me: () => Promise.resolve(makeMe('admin')),
     });
-    render(<App client={client} />);
+    // Signed in, the app opens its live connection.
+    const socket = new FakeSocket();
+    render(<App client={client} createSocket={() => socket.asSocket()} />);
     expect(await screen.findByText('Waiting for the Beacon server…')).toBeVisible();
     up = true;
     await waitFor(() => expect(screen.queryByText('Waiting for the Beacon server…')).toBeNull(), {

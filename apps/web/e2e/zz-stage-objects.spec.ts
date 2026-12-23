@@ -577,9 +577,8 @@ test('Edit layout is the one mode that moves things; the plan lock is gone', asy
   // Everything is still selected.
   await expect(selectedCount).toHaveText('2 selected');
 
-  // Undo: the fixtures and the room objects are two history steps, so two Ctrl+Z.
+  // Undo: the drag is one step for the fixtures and the room objects together (SPEC §9.5).
   await wrap.focus();
-  await page.keyboard.press('Control+z');
   await page.keyboard.press('Control+z');
   await expect.poll(positions).toEqual(start);
   await expect

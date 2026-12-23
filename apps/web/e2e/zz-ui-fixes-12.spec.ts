@@ -380,7 +380,10 @@ test.describe('tile menus', () => {
     await expect(tile).toBeVisible();
     await expect(page.getByRole('button', { name: 'Edit tiles' })).toHaveCount(0);
 
-    await tile.click({ button: 'right' });
+    // Nothing is selected, so the tile is greyed out (aria-disabled), but its menu still opens.
+    // `force`: Playwright waits for an enabled button otherwise; the mouse click is a real one.
+    await expect(tile).toHaveAttribute('aria-disabled', 'true');
+    await tile.click({ button: 'right', force: true });
     const menu = page.getByRole('menu', { name: 'Preset Half' });
     await expect(menu.getByRole('menuitem')).toHaveText([
       'Apply',
