@@ -136,8 +136,8 @@ export class FakeProgram {
     mode: 'live',
     highlight: false,
   };
-  /** The global tempo `GET /playback` reports (`null`: the server sent none). */
-  tempo: { bpm: number; beatPhase: number } | null = null;
+  /** The global tempo `GET /playback` reports (`null`: it sends none; unset: 120 BPM). */
+  tempo: { bpm: number; beatPhase: number } | null | undefined = undefined;
   /** `GET /playback`; `null` derives an idle state from the cuelists. */
   playback: PlaybackState | null = null;
   /** `GET /settings/ui` (readable by every role); `null` answers with a failure. */
@@ -360,7 +360,7 @@ export class FakeProgram {
             return Promise.resolve(
               structuredClone({
                 ...(this.playback ?? this.idlePlayback()),
-                ...(this.tempo ? { tempo: this.tempo } : {}),
+                ...(this.tempo === undefined ? {} : { tempo: this.tempo ?? undefined }),
               }),
             );
           }

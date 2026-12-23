@@ -170,10 +170,15 @@ describe('Ctrl+C / Ctrl+V of fixture settings', () => {
 
   it('skips a key press another handler already took (room objects, the cue sheet)', async () => {
     const rig = setup();
-    mount(rig);
-    await screen.findByText('A button');
+    mount(rig, <Probe />);
+    // With values to copy: else nothing is copied whoever takes the key.
+    await screen.findByText('Live holds 2');
     fixtureSelection.set([rig.par1.id]);
-    document.addEventListener('keydown', (event) => event.preventDefault(), { once: true });
+    // Like a handler on the element itself: it runs before the global shortcuts on the document.
+    window.addEventListener('keydown', (event) => event.preventDefault(), {
+      once: true,
+      capture: true,
+    });
     key(ctrl('c'));
     expect(fixtureClipboard.get('user-admin')).toBeNull();
   });

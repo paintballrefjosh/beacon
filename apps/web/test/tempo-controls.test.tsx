@@ -1,6 +1,7 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
+import { liveKeys } from '../src/api/live-feed.js';
 import { TempoClock } from '../src/api/tempo.js';
 import { ManualFrameClock } from '../src/lib/frame-clock.js';
 import { playbackPanel } from '../src/panels/playback.js';
@@ -63,7 +64,11 @@ describe('TempoControls', () => {
   });
 
   it('shows a dash while no tempo is known', async () => {
-    renderProgram(<TempoControls variant="bar" />, { program: setup(null) });
+    const { queryClient } = renderProgram(<TempoControls variant="bar" />, {
+      program: setup(null),
+    });
+    // Also once the server has answered, not only before.
+    await waitFor(() => expect(queryClient.getQueryData(liveKeys.playbackSnapshot)).toBeDefined());
     expect(await screen.findByTestId('tempo-bpm')).toHaveTextContent('—');
   });
 
