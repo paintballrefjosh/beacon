@@ -1,11 +1,11 @@
-import { attributeCategory, parseAttributeKey } from '../attributes.js';
+import { parseAttributeKey } from '../attributes.js';
 import { attributeFamily } from '../schemas/index.js';
 import type {
   AttributeValue,
   AttributeValues,
-  EffectTemplate,
   Fixture,
   Group,
+  LimitColorConstraint,
   LimitHit,
   LimitKind,
   LimitRule,
@@ -15,7 +15,7 @@ import {
   channelsForColor,
   colorsMeet,
   colorsOfValues,
-  hexOf,
+  breachName,
   isAllowedColor,
   isForbidden,
   nearestAllowed,
@@ -40,11 +40,12 @@ export interface AllowedRange {
   max: number;
 }
 
-type RangeRule = LimitRule & { constraint: { kind: 'range' } };
-type ColorsRule = LimitRule & { constraint: { kind: 'colors' } };
+export type RangeRule = LimitRule & { constraint: { kind: 'range' } };
+type ColorsRule = LimitRule & { constraint: LimitColorConstraint };
 
-const isRange = (rule: LimitRule): rule is RangeRule => rule.constraint.kind === 'range';
-const isColors = (rule: LimitRule): rule is ColorsRule => rule.constraint.kind === 'colors';
+export const isRange = (rule: LimitRule): rule is RangeRule => rule.constraint.kind === 'range';
+export const isColors = (rule: LimitRule): rule is ColorsRule =>
+  rule.constraint.kind === 'colors' || rule.constraint.kind === 'notColors';
 
 export interface LimitSetInput {
   rules: readonly LimitRule[];
@@ -52,7 +53,7 @@ export interface LimitSetInput {
   groups: readonly Group[];
 }
 
-const rangeOf = (rule: RangeRule): AllowedRange => ({
+export const rangeOf = (rule: RangeRule): AllowedRange => ({
   min: rule.constraint.min ?? 0,
   max: rule.constraint.max ?? 1,
 });
@@ -61,12 +62,12 @@ const rangeOf = (rule: RangeRule): AllowedRange => ({
 export const breaks = (range: AllowedRange, level: number): boolean =>
   level < range.min - EPSILON || level > range.max + EPSILON;
 
-const overlap = (a: AllowedRange, b: AllowedRange): AllowedRange => ({
+export const overlap = (a: AllowedRange, b: AllowedRange): AllowedRange => ({
   min: Math.max(a.min, b.min),
   max: Math.min(a.max, b.max),
 });
 
-const isEmpty = (range: AllowedRange): boolean => range.min > range.max + EPSILON;
+export const isEmpty = (range: AllowedRange): boolean => range.min > range.max + EPSILON;
 
 export const intoRange = (range: AllowedRange, level: number): number =>
   Math.min(range.max, Math.max(range.min, level));
@@ -123,6 +124,13 @@ export class LimitSet {
       range = range ? overlap(range, rangeOf(rule)) : rangeOf(rule);
     }
     return range;
+  }
+
+  /** The `restrict` rules about a fixture's color. */
+  colorRules(fixtureId: string): ColorsRule[] {
+    return this.allRulesFor(fixtureId)
+      .filter(isColors)
+      .filter((rule) => rule.mode === 'restrict');
   }
 
   /** The `restrict` rules of one kind that hold an attribute. */
@@ -225,6 +233,17 @@ export const plainValues = (
   Object.fromEntries(
     [...shownValues(fixtureId, values, source)].map(([key, { value }]) => [key, value]),
   );
+
+/** Values with others under them: a color as one request takes the place of all of its channels. */
+export function valuesOver(
+  under: AttributeValues | undefined,
+  own: AttributeValues,
+): AttributeValues {
+  if (!under) return own;
+  if (!Object.values(own).some((value) => value.kind === 'color')) return { ...under, ...own };
+  const rest = Object.entries(under).filter(([key, value]) => valueFamily(key, value) !== 'Color');
+  return { ...Object.fromEntries(rest), ...own };
+}
 
 function levelOfValue(
   fixtureId: string,
@@ -338,7 +357,7 @@ function colorBreaches(
         rule,
         fixtureId,
         key: color.cell === undefined ? 'Color' : `Color.${color.cell}`,
-        found: hexOf(color),
+        found: breachName(rule.constraint, color),
         ...(presetId !== undefined ? { presetId } : {}),
       });
     }
@@ -358,7 +377,7 @@ function isPartialColor(fixtureId: string, values: AttributeValues, rig: LimitRi
   });
 }
 
-const hitOf = (breach: LimitBreach, outcome: LimitHit['outcome']): LimitHit => {
+export const hitOf = (breach: LimitBreach, outcome: LimitHit['outcome']): LimitHit => {
   const { constraint } = breach.rule;
   return {
     ruleId: breach.rule.id,
@@ -458,7 +477,7 @@ function nearestChannels(
     color.cell === undefined ? 'Color' : `Color.${color.cell}`;
   const color = colorsOfValues(fixtureId, full, rig).find((c) => cellKey(c) === breach.key);
   if (!color) return null;
-  const rules = limits.holding(fixtureId, 'Color', 'colors').map((rule) => rule.constraint);
+  const rules = limits.colorRules(fixtureId).map((rule) => rule.constraint);
   const nearest = nearestAllowed(rules, color);
   if (!nearest) return null;
   const usesWhite = Object.entries(full).some(
@@ -488,126 +507,6 @@ export function trackedInCues(
     const look = resolved.cues[index - 1]?.look[fixtureId];
     return look && plainValues(lookToValues(look), fixtureId, source);
   };
-}
-
-/** The attribute names or families an effect drives, as far as a limit is concerned. */
-function effectTouches(fx: Pick<EffectTemplate, 'kind' | 'attributes'>, rule: LimitRule): boolean {
-  const { constraint } = rule;
-  if (constraint.kind === 'capabilities') {
-    const names = constraint.forbidden.flatMap((f) => ('attribute' in f ? [f.attribute] : []));
-    const kinds = constraint.forbidden.some((f) => 'kind' in f);
-    if (fx.kind === 'color-chase' || fx.kind === 'position-shape') return false;
-    return typeof fx.attributes === 'string'
-      ? (kinds && fx.attributes === 'Beam') ||
-          names.some((name) => attributeCategory(name) === fx.attributes)
-      : fx.attributes.some(
-          (name) => names.includes(name) || (kinds && attributeCategory(name) === 'Beam'),
-        );
-  }
-  if (fx.kind === 'color-chase') return coversAttribute(rule, 'ColorAdd_R');
-  if (fx.kind === 'position-shape')
-    return coversAttribute(rule, 'Pan') || coversAttribute(rule, 'Tilt');
-  if (typeof fx.attributes !== 'string') {
-    return fx.attributes.some((name) => coversAttribute(rule, name));
-  }
-  return typeof rule.attributes === 'string'
-    ? rule.attributes === 'All' || rule.attributes === fx.attributes
-    : rule.attributes.some((name) => attributeCategory(name) === fx.attributes);
-}
-
-/**
- * How far an effect swings, when that is known: an absolute waveform or spatial effect goes from
- * `offset` to `offset + size`. Anything else depends on the values under it.
- */
-export function effectSwing(
-  fx: Pick<EffectTemplate, 'kind' | 'mode' | 'offset' | 'size'>,
-): AllowedRange | null {
-  if ((fx.kind !== 'waveform' && fx.kind !== 'spatial') || fx.mode !== 'absolute') return null;
-  const clamp = (v: number) => Math.min(1, Math.max(0, v));
-  return { min: clamp(fx.offset), max: clamp(fx.offset + fx.size) };
-}
-
-export interface EffectCheck {
-  /** Rules the swing breaks, with the end that does. */
-  breaches: LimitBreach[];
-  /** Rules on attributes the effect drives that cannot be checked for it. */
-  unchecked: LimitRule[];
-}
-
-/**
- * An effect against the rules of the fixtures it runs on. `fromPreset`: a preset gives it, which is
- * what a rule that allows presets only asks for.
- */
-export function checkEffect(
-  limits: LimitSet,
-  fx: Pick<EffectTemplate, 'kind' | 'mode' | 'offset' | 'size' | 'attributes'>,
-  fixtureIds: Iterable<string>,
-  fromPreset = false,
-): EffectCheck {
-  const swing = effectSwing(fx);
-  const breaches = new Map<string, LimitBreach>();
-  const unchecked = new Map<string, LimitRule>();
-  const probe = typeof fx.attributes === 'string' ? PROBES[fx.attributes] : fx.attributes[0];
-  for (const fixtureId of fixtureIds) {
-    for (const rule of limits.allRulesFor(fixtureId)) {
-      if (breaches.has(rule.id) || unchecked.has(rule.id) || !effectTouches(fx, rule)) continue;
-      if (fromPreset && rule.constraint.kind === 'presetsOnly') continue;
-      if (!swing || !isRange(rule)) {
-        unchecked.set(rule.id, rule);
-        continue;
-      }
-      const range = rangeOf(rule);
-      const level = breaks(range, swing.max) && swing.max > range.max ? swing.max : swing.min;
-      if (!breaks(range, level)) continue;
-      breaches.set(rule.id, {
-        rule,
-        fixtureId,
-        key: probe ?? 'Dimmer',
-        level,
-        allowed: intoRange(range, level),
-      });
-    }
-  }
-  return { breaches: [...breaches.values()], unchecked: [...unchecked.values()] };
-}
-
-/** A name to show for an effect that drives a whole category. */
-const PROBES: Readonly<Record<string, string>> = { Intensity: 'Dimmer', Position: 'Pan' };
-
-export interface EnforcedEffect<T> {
-  /** The effect to store, or `null` when no swing fits every fixture it runs on. */
-  effect: T | null;
-  hits: LimitHit[];
-}
-
-/** Hold an effect's swing inside the limits of all fixtures it runs on. */
-export function enforceEffectLimits<
-  T extends Pick<EffectTemplate, 'kind' | 'mode' | 'offset' | 'size' | 'attributes'>,
->(limits: LimitSet, fx: T, fixtureIds: readonly string[], exempt: boolean): EnforcedEffect<T> {
-  const { breaches } = checkEffect(limits, fx, fixtureIds);
-  const swing = effectSwing(fx);
-  if (breaches.length === 0 || !swing) return { effect: fx, hits: [] };
-  const outcome = (rule: LimitRule) =>
-    exempt ? 'override' : rule.mode === 'report' ? 'reported' : 'clamped';
-  const hits = breaches.map((breach) => hitOf(breach, outcome(breach.rule)));
-  if (exempt || breaches.every((b) => b.rule.mode === 'report')) return { effect: fx, hits };
-  let range: AllowedRange = { min: 0, max: 1 };
-  for (const fixtureId of fixtureIds) {
-    for (const rule of limits.allRulesFor(fixtureId)) {
-      if (rule.mode === 'restrict' && isRange(rule) && effectTouches(fx, rule)) {
-        range = overlap(range, rangeOf(rule));
-      }
-    }
-  }
-  if (isEmpty(range)) {
-    return {
-      effect: null,
-      hits: hits.map((hit) => (hit.outcome === 'clamped' ? { ...hit, outcome: 'refused' } : hit)),
-    };
-  }
-  const min = intoRange(range, swing.min);
-  const max = intoRange(range, swing.max);
-  return { effect: { ...fx, offset: min, size: max - min }, hits };
 }
 
 /** A master level against its limit: the level to set, and what to say about it. */

@@ -1,4 +1,5 @@
-import { parseAttributeKey } from '../attributes.js';
+import { attributeCategory, formatAttributeKey, parseAttributeKey } from '../attributes.js';
+import type { AttributeCategory } from '../attributes.js';
 import type {
   AttributeValue,
   AttributeValues,
@@ -8,6 +9,7 @@ import type {
   Fixture,
   FixtureProfile,
   LimitColor,
+  LimitColorConstraint,
   LimitFunction,
 } from '../schemas/index.js';
 import {
@@ -19,6 +21,7 @@ import {
   srgbToLinear,
 } from './color.js';
 import type { FixtureColorModel } from './color.js';
+import { isSnapChannel } from './layout.js';
 import { colorOfAttributeValues, wheelColorsOfModel } from './visual.js';
 
 /**
@@ -42,6 +45,10 @@ export interface LimitRig {
   ): number | undefined;
   /** The function a value selects on a channel, if the channel has named functions. */
   functionOf(fixtureId: string, key: string, value: AttributeValue): FixtureFunction | undefined;
+  /** The functions a channel passes through between two levels. */
+  functionsBetween(fixtureId: string, key: string, low: number, high: number): FixtureFunction[];
+  /** The channels (keys with their cell) an effect on a category or named attributes drives. */
+  drivenKeys(fixtureId: string, attributes: readonly string[] | AttributeCategory): string[];
   colorModel(fixtureId: string): FixtureColorModel;
 }
 
@@ -51,6 +58,13 @@ export function buildLimitRig(
 ): LimitRig {
   interface Mode {
     channels: ReadonlyMap<string, ChannelDef>;
+    /** What an effect can drive, as the slot layout has it. */
+    slots: readonly {
+      key: string;
+      attribute: string;
+      category: AttributeCategory;
+      snap: boolean;
+    }[];
     colors: FixtureColorModel;
   }
   const modes = new Map<string, Mode | null>();
@@ -79,7 +93,19 @@ export function buildLimitRig(
           channels.set(attribute, channel);
         }
       }
-      made = { channels, colors: buildColorModel(p, mode.channels) };
+      const slots = mode.channels.map((channel) => {
+        const { attribute, cell } = channel;
+        const category = attributeCategory(attribute);
+        const snap = isSnapChannel(channel, category);
+        return { key: formatAttributeKey(attribute, cell), attribute, category, snap };
+      });
+      if (
+        slots.some((slot) => slot.attribute.startsWith('ColorAdd_')) &&
+        !slots.some((slot) => slot.attribute === 'Dimmer')
+      ) {
+        slots.push({ key: 'Dimmer', attribute: 'Dimmer', category: 'Intensity', snap: false });
+      }
+      made = { slots, channels, colors: buildColorModel(p, mode.channels) };
     }
     modes.set(id, made);
     return made;
@@ -112,6 +138,31 @@ export function buildLimitRig(
       );
       return cap && { attribute, name: cap.name, kind: cap.kind };
     },
+    functionsBetween(fixtureId, key, low, high) {
+      const channel = modeOf(fixtureId)?.channels.get(key);
+      if (!channel) return [];
+      const { attribute } = parseAttributeKey(key);
+      const caps = channel.capabilities ?? [];
+      if (caps.length === 0) {
+        return attribute.includes('Strobe') && high > 0
+          ? [{ attribute, name: attribute, kind: 'strobe' }]
+          : [];
+      }
+      const top = 2 ** channel.resolution - 1;
+      return caps
+        .filter((c) => c.dmxFrom <= Math.round(high * top) && c.dmxTo >= Math.round(low * top))
+        .map(({ name, kind }) => ({ attribute, name, kind }));
+    },
+    drivenKeys(fixtureId, attributes) {
+      const slots = modeOf(fixtureId)?.slots ?? [];
+      return slots
+        .filter((slot) =>
+          typeof attributes === 'string'
+            ? slot.category === attributes && !slot.snap
+            : attributes.includes(slot.attribute),
+        )
+        .map((slot) => slot.key);
+    },
     colorModel: (fixtureId) => modeOf(fixtureId)?.colors ?? NO_COLOR_MODEL,
   };
 }
@@ -138,14 +189,13 @@ const DARK = 0.02;
 /** Emitters add up past 1 where a preview clips: mixed this much darker, they keep their hue. */
 const HEADROOM = 16;
 
-/** The colors a fixture's values make, per cell. Cells without a color or light are left out. */
-export function colorsOfValues(
+/** The level of every channel that values set, with a color as the channels it comes to. */
+export function levelsOfValues(
   fixtureId: string,
   values: AttributeValues,
   rig: LimitRig,
-): CellColor[] {
+): Record<string, number> {
   const model = rig.colorModel(fixtureId);
-  if (model.cells.length === 0) return [];
   const levels: Record<string, number> = {};
   for (const [key, value] of Object.entries(values)) {
     if (value.kind === 'color') {
@@ -161,6 +211,18 @@ export function colorsOfValues(
           : undefined;
     if (level !== undefined) levels[key] = level;
   }
+  return levels;
+}
+
+/** The colors a fixture's values make, per cell. Cells without a color or light are left out. */
+export function colorsOfValues(
+  fixtureId: string,
+  values: AttributeValues,
+  rig: LimitRig,
+): CellColor[] {
+  const model = rig.colorModel(fixtureId);
+  if (model.cells.length === 0) return [];
+  const levels = levelsOfValues(fixtureId, values, rig);
   const cells = new Map<number | undefined, Record<string, number>>();
   for (const [key, level] of Object.entries(levels)) {
     const { attribute, cell } = parseAttributeKey(key);
@@ -198,10 +260,15 @@ const atFull = (hex: string): Rgb => {
   return top === 0 ? rgb : [rgb[0] / top, rgb[1] / top, rgb[2] / top];
 };
 
-interface ColorRule {
-  allowed: readonly LimitColor[];
-  tolerance: ColorTolerance;
-}
+type ColorRule = LimitColorConstraint;
+
+const near = (colors: readonly LimitColor[], rgb: Rgb, tolerance: ColorTolerance) =>
+  colors.find((c) => difference(atFull(c.hex), rgb) <= TOLERANCE[tolerance]);
+
+/** What to call a color that breaks a rule: the name of the forbidden one, or `#rrggbb`. */
+export const breachName = (rule: ColorRule, color: CellColor): string =>
+  (rule.kind === 'notColors' && near(rule.forbidden, color.rgb, rule.tolerance)?.name) ||
+  hexOf(color);
 
 /** The channel values that give a color on one cell of a fixture. */
 export function channelsForColor(
@@ -229,8 +296,8 @@ export function isAllowedColor(
   fixtureId: string,
   rig: LimitRig,
 ): boolean {
-  const tolerance = TOLERANCE[rule.tolerance];
-  if (rule.allowed.some((c) => difference(atFull(c.hex), color.rgb) <= tolerance)) return true;
+  if (rule.kind === 'notColors') return !near(rule.forbidden, color.rgb, rule.tolerance);
+  if (near(rule.allowed, color.rgb, rule.tolerance)) return true;
   // What this fixture makes of an allowed color is allowed too: a color wheel has only so many.
   const model = rig.colorModel(fixtureId);
   return rule.allowed.some((c) => {
@@ -249,17 +316,24 @@ export function isAllowedColor(
 /** Do two rules have a color that suits both? */
 export const colorsMeet = (a: ColorRule, b: ColorRule): boolean => {
   const inside = (rule: ColorRule) => (c: LimitColor) =>
-    rule.allowed.some(
-      (own) => difference(atFull(own.hex), atFull(c.hex)) <= TOLERANCE[rule.tolerance],
-    );
-  return a.allowed.some(inside(b)) || b.allowed.some(inside(a));
+    rule.kind === 'colors'
+      ? near(rule.allowed, atFull(c.hex), rule.tolerance) !== undefined
+      : near(rule.forbidden, atFull(c.hex), rule.tolerance) === undefined;
+  // Two lists of forbidden colors always leave something.
+  if (a.kind === 'notColors' && b.kind === 'notColors') return true;
+  return (
+    (a.kind === 'colors' && a.allowed.some(inside(b))) ||
+    (b.kind === 'colors' && b.allowed.some(inside(a)))
+  );
 };
 
 /** The allowed color nearest to `color` that suits every rule, or `null`. */
 export function nearestAllowed(rules: readonly ColorRule[], color: CellColor): LimitColor | null {
   const suitable = rules
-    .flatMap((rule) => rule.allowed)
-    .filter((c) => rules.every((rule) => colorsMeet({ allowed: [c], tolerance: 'exact' }, rule)))
+    .flatMap((rule) => (rule.kind === 'colors' ? rule.allowed : []))
+    .filter((c) =>
+      rules.every((rule) => colorsMeet({ kind: 'colors', allowed: [c], tolerance: 'exact' }, rule)),
+    )
     .map((c) => ({ c, d: difference(atFull(c.hex), color.rgb) }))
     .sort((a, b) => a.d - b.d);
   return suitable[0]?.c ?? null;

@@ -57,3 +57,54 @@
   min-width: 180px;
   max-width: 100%;
 }
+
+/* The list on paper: hidden on the screen, and the only thing on the page while printing. */
+.print {
+  display: none;
+}
+
+@media print {
+  :global(body):has(> .print) {
+    height: auto;
+    overflow: visible;
+    background: #fff;
+  }
+
+  :global(body):has(> .print) > *:not(.print) {
+    display: none !important;
+  }
+
+  .print {
+    display: block;
+    color: #000;
+    font-size: 10pt;
+  }
+
+  .print h1 {
+    font-size: 16pt;
+  }
+
+  .print h2 {
+    margin: 12pt 0 4pt;
+    font-size: 12pt;
+    break-after: avoid;
+  }
+
+  .print table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  .print th,
+  .print td {
+    padding: 3pt 6pt;
+    border: 1px solid #888;
+    text-align: left;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+  }
+
+  .print tr {
+    break-inside: avoid;
+  }
+}

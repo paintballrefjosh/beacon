@@ -35,6 +35,8 @@ import {
   selectionSet,
   tempoSet,
   tempoTap,
+  plainValues,
+  valuesOver,
 } from '@beacon/core';
 import type {
   AttributeValue,
@@ -80,8 +82,16 @@ function presetLookup(ctx: ServerContext): (id: string) => Preset | undefined {
 }
 
 /** What the caller's changes to Live are checked against. */
-const limitCheck = (ctx: ServerContext): LimitCheck =>
-  limitCheckFor(ctx, openProgramReader(ctx.services));
+function limitCheck(ctx: ServerContext): LimitCheck {
+  const check = limitCheckFor(ctx, openProgramReader(ctx.services));
+  const { playback, programmer } = ctx.services;
+  const cues = playback.cueValues();
+  const live = programmer.values(ctx.actor) as Record<string, AttributeValues | undefined>;
+  return {
+    ...check,
+    under: (id) => valuesOver(cues(id), plainValues(live[id] ?? {}, id, check.source)),
+  };
+}
 
 /**
  * Refuse effects that fight with what the caller's Live (or blind) buffer plays. `candidates` are
@@ -134,7 +144,8 @@ function editLiveEffect(
   let { stored } = result;
   if (stored) {
     assertNoEffectOverlap(compiled, [stored], result.values, result.effects);
-    stored = holdEffect(ctx, limitCheck(ctx), stored);
+    const before = effects.find((fx) => fx.id === effectId);
+    stored = holdEffect(ctx, limitCheck(ctx), stored, { values: result.values, before });
   }
   const { id } = result.stored ?? {};
   programmer.replaceContent(
@@ -261,7 +272,9 @@ export function registerPlaybackHandlers(registry: CommandRegistry<ServerContext
     const compiled = compiledShow(ctx);
     const { accepted, count, skipped } = programmer.acceptable(compiled, input.values);
     const check = limitCheck(ctx);
-    const effects = (input.effects ?? []).map((fx) => holdEffect(ctx, check, fx));
+    const effects = (input.effects ?? []).map((fx) =>
+      holdEffect(ctx, check, fx, { values: input.values }),
+    );
     checkPresetEffects(ctx, check, input.values, programmer.values(ctx.actor));
     if (count === 0 && effects.length === 0) {
       throw BeaconError.conflict('None of the fixtures has the attributes being pasted', {
@@ -393,7 +406,7 @@ export function registerPlaybackHandlers(registry: CommandRegistry<ServerContext
       programmer.values(ctx.actor),
       programmer.effects(ctx.actor),
     );
-    const held = holdEffect(ctx, limitCheck(ctx), effect);
+    const held = holdEffect(ctx, limitCheck(ctx), effect, { values: {} });
     programmer.setEffect(ctx.actor, held);
     return { effect: held, mode: programmer.mode(ctx.actor) };
   });

@@ -50,6 +50,13 @@ const limitColorsSchema = z.object({
   tolerance: colorToleranceSchema.default('close'),
 });
 
+/** None of these colors, at any brightness. */
+const limitNotColorsSchema = z.object({
+  kind: z.literal('notColors'),
+  forbidden: z.array(limitColorSchema).min(1).max(50),
+  tolerance: colorToleranceSchema.default('close'),
+});
+
 /** A function of a channel: every one of a kind (any strobe), or one by its name. */
 export const limitFunctionSchema = z.union([
   z.object({ kind: z.enum(CAPABILITY_KINDS) }),
@@ -72,11 +79,16 @@ const limitPresetsOnlySchema = z.object({
 export const limitConstraintSchema = z.discriminatedUnion('kind', [
   limitRangeSchema,
   limitColorsSchema,
+  limitNotColorsSchema,
   limitCapabilitiesSchema,
   limitPresetsOnlySchema,
 ]);
 export type LimitConstraint = z.infer<typeof limitConstraintSchema>;
 export type LimitKind = LimitConstraint['kind'];
+/** A rule about colors: only these, or none of these. */
+export type LimitColorConstraint = Extract<LimitConstraint, { kind: 'colors' | 'notColors' }>;
+/** What a value past a rule is about, when the rule is not a range. */
+const pastKindSchema = z.enum(['colors', 'notColors', 'capabilities', 'presetsOnly']);
 
 const limitRuleShape = {
   name: nameSchema,
@@ -119,6 +131,7 @@ const suits = (rule: { attributes: unknown; constraint: { kind: string } }): boo
     case 'range':
       return rule.attributes !== 'Color' && rule.attributes !== 'All';
     case 'colors':
+    case 'notColors':
       return rule.attributes === 'Color';
     case 'capabilities':
       return rule.attributes === 'All';
@@ -191,8 +204,8 @@ export const limitHitSchema = z.object({
   asked: z.number().optional(),
   allowed: z.number().optional(),
   /** What the rule is about, when it is not a range. */
-  constraint: z.enum(['colors', 'capabilities', 'presetsOnly']).optional(),
-  /** The color (`#rrggbb`) or function asked for. */
+  constraint: pastKindSchema.optional(),
+  /** The color (`#rrggbb`, or the name of one that is not allowed) or function asked for. */
   found: z.string().optional(),
   /** The names of the only colors allowed. */
   only: z.array(z.string()).optional(),
@@ -248,8 +261,8 @@ export const complianceItemSchema = z.object({
   effectName: z.string().optional(),
   unchecked: z.boolean().default(false),
   /** What the rule is about, when it is not a range. */
-  constraint: z.enum(['colors', 'capabilities', 'presetsOnly']).optional(),
-  /** The colors (`#rrggbb`) or functions found. */
+  constraint: pastKindSchema.optional(),
+  /** The colors (`#rrggbb`, or the names of ones that are not allowed) or functions found. */
   found: z.array(z.string()).optional(),
   /** The names of the only colors allowed. */
   only: z.array(z.string()).optional(),

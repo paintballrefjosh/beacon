@@ -203,3 +203,76 @@ test('presets only, approved presets and an accepted exception', async ({ page, 
   await context.close();
   await client.rawCommand('programmer.clear', {});
 });
+
+test('effects, forbidden colors, the open count and the printed list', async ({ page }) => {
+  test.setTimeout(120_000);
+  const { client, fixtureIds, cuelistId } = await seedService();
+  // This server's dimmers have no color, so the effects here are about intensity.
+  const pulse = (mode: string, size: number) => ({
+    id: crypto.randomUUID(),
+    name: 'Pulse',
+    kind: 'waveform',
+    waveform: 'sine',
+    mode,
+    attributes: 'Intensity',
+    rate: { mode: 'hz', hz: 1 },
+    offset: 0,
+    size,
+    targets: { fixtureIds: [fixtureIds[1]] },
+  });
+  await client.rawCommand('limit.create', {
+    rule: {
+      name: 'Calm house',
+      mode: 'restrict',
+      applyTo: { fixtureIds: [fixtureIds[1]] },
+      attributes: 'Intensity',
+      constraint: { kind: 'range', max: 0.7 },
+    },
+  });
+  await client.rawCommand('cue.create', {
+    cuelistId,
+    mode: 'blocked',
+    name: 'Pulsing',
+    values: { [fixtureIds[1] as string]: { Dimmer: { kind: 'raw', value: 0.6 } } },
+    effects: [pulse('relative', 0.4)],
+  });
+  await signIn(page, 'Admin');
+  await page.getByRole('menuitem', { name: 'Admin', exact: true }).click();
+  await expect(page.getByTestId('compliance-count')).toBeVisible();
+  await shot(page, 'menu-count');
+  await page.keyboard.press('Escape');
+  await pickMenuItem(page, 'Admin', 'Compliance');
+  const list = page.getByTestId('compliance');
+  const calm = list.getByRole('region', { name: 'Calm house' });
+  const row = calm.getByRole('listitem').filter({ hasText: 'Pulsing' });
+  await expect(row).toContainText('Effect Pulse at 40%–80%, allowed 70%');
+
+  // On paper there is only the list.
+  await page.evaluate(() => {
+    window.print = () => undefined;
+  });
+  await list.getByRole('button', { name: 'Print' }).click();
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.getByTestId('compliance-print')).toBeVisible();
+  await expect(page.getByTestId('compliance')).toBeHidden();
+  await shot(page, 'print');
+  await page.emulateMedia({ media: null });
+  await page.evaluate(() => void window.dispatchEvent(new Event('afterprint')));
+  await expect(page.getByTestId('compliance-print')).toHaveCount(0);
+
+  // Fix makes the swing smaller.
+  await row.getByRole('button', { name: /^Fix / }).click();
+  await expect(row).toHaveCount(0);
+
+  await openSettings(page, 'Admin', 'Limits');
+  await page.getByRole('button', { name: 'Add a limit' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add a limit' });
+  await dialog.getByLabel('Name', { exact: true }).fill('No red on the cross');
+  await dialog.getByLabel('Kind of limit').selectOption('notColors');
+  await dialog.getByRole('button', { name: 'Add Red' }).click();
+  await shot(page, 'rule-never');
+  await dialog.getByRole('checkbox', { name: /1$/ }).first().check();
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText(/never Red/)).toBeVisible();
+  await closeSettings(page);
+});

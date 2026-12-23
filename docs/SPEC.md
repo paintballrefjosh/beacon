@@ -577,11 +577,11 @@ Cue {
 ### 4.8 Limits and Compliance
 
 An admin sets what may be programmed on some fixtures, for every show in the venue. The full design
-is in [design/limits.md](design/limits.md); phases 1 and 2 are built.
+is in [design/limits.md](design/limits.md); all three phases are built.
 
 - A **limit** (`limitRule`, venue data) covers fixtures, groups (followed as they change) and tags. It
-  says one of four things (`constraint`): a lowest and/or highest **level** of Intensity, Position,
-  Beam or named attributes; **only these colors** (exact, close or loose, at any brightness);
+  says one of five things (`constraint`): a lowest and/or highest **level** of Intensity, Position,
+  Beam or named attributes; **only these colors** (exact, close or loose, at any brightness); **never these colors**;
   **functions that are not allowed** (any strobe, or one gobo); or **presets only**: nobody sets the
   value by hand, only a preset (of some categories, if named) gives it. A **master limit** does the same for the Grand Master or a cuelist master, and can forbid Blackout.
 - **Report** only lists what goes past it. **Restrict** also holds new changes at the nearest allowed
@@ -597,8 +597,15 @@ is in [design/limits.md](design/limits.md); phases 1 and 2 are built.
 - Swatches and functions that are not allowed are crossed out, the allowed colors are offered, and a
   control that only presets may set says so. Presets that would be held back, and cues with values
   past a limit, carry a mark with the limit's name.
-- An effect with a fixed intensity swing is scaled into the range. An effect of a preset that would go
-  past a limit is refused. Other effects on a limited attribute are listed as **not checked**.
+- **Effects** are worked out for each light they run on: the levels they swing between, every color of
+  a chase or wave, and the functions they pass. A swing past a range is made smaller. A relative
+  effect swings around what its cue holds or tracks; in Live, around what Live and the running cues
+  give. An effect with a color or function that is not allowed, or a hand-made one where only presets
+  may set the value, is refused, and so is a preset that brings one along.
+- What an effect swings around can change later (another cue, a fader). The effect is not changed
+  then; the cue is listed on the Compliance page, and so is Live. An effect is listed as **not
+  checked** when nothing says what it swings around, or when it gives color channels random levels.
+  Each effect is checked by itself, not several on top of each other.
 - **Only the Admin role is exempt**, for people, API tokens and AI assistants alike. What an admin
   does past a limit is allowed, shown and logged. Consoles act as Operators.
 - **Playback is never stopped or changed.** Values that were there before the limit play as recorded.
@@ -606,10 +613,11 @@ is in [design/limits.md](design/limits.md); phases 1 and 2 are built.
   controls, a release or Blackout can still go below it.
 - **Compliance** (`#/compliance`, Admin menu) lists every value in Live, cues, presets and masters
   that is past a limit, with Open, Fix (cues and presets, one undo step) and a CSV export. Fix gives
-  a color the nearest allowed one; a function, or a value that must come from a preset, is changed by
+  a color (also in a chase) the nearest allowed one; a function, or a value that must come from a preset, is changed by
   hand. **Accept** marks an entry as a known exception with a note (`complianceAccepted`, show
   data): it is listed apart until its values go further past the limit. Presets whose approval ended
-  are listed too.
+  are listed too. **Print** puts the list on paper. The Compliance item in the Admin menu shows how
+  many entries are open.
 - **Audit:** `limit.hit` entries hold who, what was asked and what was allowed. Hits within 2 seconds
   of each other from the same person and command are one entry, with the furthest value.
 

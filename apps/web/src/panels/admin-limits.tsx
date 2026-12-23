@@ -46,11 +46,12 @@ import admin from './admin.module.css';
 import styles from './limits.module.css';
 
 const REFRESH = [queryKeys.limits, queryKeys.compliance, queryKeys.history];
-const KINDS: readonly LimitKind[] = ['range', 'colors', 'capabilities', 'presetsOnly'];
+const KINDS: readonly LimitKind[] = ['range', 'colors', 'notColors', 'capabilities', 'presetsOnly'];
 /** What a rule of a kind can cover as a whole; a single one is not asked for. */
 const FAMILIES: Readonly<Record<LimitKind, readonly LimitFamily[]>> = {
   range: ['Intensity', 'Position', 'Beam'],
   colors: ['Color'],
+  notColors: ['Color'],
   capabilities: ['All'],
   presetsOnly: ['Intensity', 'Color', 'Position', 'Beam', 'All'],
 };
@@ -83,6 +84,10 @@ function ruleText(t: T, rule: LimitRule): string {
     case 'colors':
       return t('limits.summary.colors', {
         colors: constraint.allowed.map((c) => c.name).join(', '),
+      });
+    case 'notColors':
+      return t('limits.summary.notColors', {
+        colors: constraint.forbidden.map((c) => c.name).join(', '),
       });
     case 'capabilities':
       return t('limits.summary.capabilities', {
@@ -129,7 +134,12 @@ interface Form {
 function formOf(rule: LimitRule | null): Form {
   const constraint = rule?.constraint;
   const range = constraint?.kind === 'range' ? constraint : undefined;
-  const colors = constraint?.kind === 'colors' ? constraint : undefined;
+  const colors =
+    constraint?.kind === 'colors'
+      ? constraint.allowed
+      : constraint?.kind === 'notColors'
+        ? constraint.forbidden
+        : [];
   return {
     name: rule?.name ?? '',
     notes: rule?.notes ?? '',
@@ -144,8 +154,8 @@ function formOf(rule: LimitRule | null): Form {
     highlightObeys: rule?.highlightObeys ?? true,
     enabled: rule?.enabled ?? true,
     kind: constraint?.kind ?? 'range',
-    colors: colors?.allowed ?? [],
-    tolerance: colors?.tolerance ?? 'close',
+    colors,
+    tolerance: constraint && 'tolerance' in constraint ? constraint.tolerance : 'close',
     functions: new Set(
       constraint?.kind === 'capabilities' ? constraint.forbidden.map(functionId) : [],
     ),
@@ -160,13 +170,16 @@ type Problem = 'name' | 'covers' | 'names' | 'range' | 'order' | 'colors' | 'fun
 function constraintOf(form: Form): LimitRuleDraft['constraint'] | Problem {
   switch (form.kind) {
     case 'colors':
-      return form.colors.length === 0 || form.colors.some((c) => c.name.trim() === '')
-        ? 'colors'
-        : {
-            kind: 'colors',
-            allowed: form.colors.map((c) => ({ ...c, name: c.name.trim() })),
-            tolerance: form.tolerance,
-          };
+    case 'notColors': {
+      if (form.colors.length === 0 || form.colors.some((c) => c.name.trim() === '')) {
+        return 'colors';
+      }
+      const list = form.colors.map((c) => ({ ...c, name: c.name.trim() }));
+      const { tolerance } = form;
+      return form.kind === 'colors'
+        ? { kind: 'colors', allowed: list, tolerance }
+        : { kind: 'notColors', forbidden: list, tolerance };
+    }
     case 'capabilities':
       return form.functions.size === 0
         ? 'functions'
@@ -273,19 +286,20 @@ function Picks(props: {
   );
 }
 
-/** The colors a rule allows: a color and a name each. */
+/** The colors a rule is about: a color and a name each. */
 function ColorList(props: {
+  title: string;
   colors: readonly LimitColor[];
   error: string | undefined;
   onChange: (next: readonly LimitColor[]) => void;
 }) {
-  const { colors, error, onChange } = props;
+  const { title, colors, error, onChange } = props;
   const { t } = useTranslation();
   const change = (index: number, patch: Partial<LimitColor>) =>
     onChange(colors.map((c, i) => (i === index ? { ...c, ...patch } : c)));
   return (
     <fieldset className={styles.covers}>
-      <legend className={controls.label}>{t('limits.colors.title')}</legend>
+      <legend className={controls.label}>{title}</legend>
       {colors.map((color, index) => (
         <div key={index} className={styles.colorRow}>
           <input
@@ -512,8 +526,9 @@ function RuleDialog(props: {
             ))}
           </select>
         </Field>
-        {form.kind === 'colors' ? (
+        {form.kind === 'colors' || form.kind === 'notColors' ? (
           <ColorList
+            title={t(form.kind === 'colors' ? 'limits.colors.title' : 'limits.functions.title')}
             colors={form.colors}
             error={errorFor('colors')}
             onChange={(colors) => set({ colors })}
@@ -560,7 +575,7 @@ function RuleDialog(props: {
               </select>
             </Field>
           ) : null}
-          {form.kind === 'colors' ? (
+          {form.kind === 'colors' || form.kind === 'notColors' ? (
             <Field label={t('limits.tolerance.label')}>
               <select
                 className={controls.select}
@@ -641,7 +656,7 @@ function RuleDialog(props: {
             {t('limits.approved')}
           </label>
         )}
-        {form.kind === 'range' || form.kind === 'colors' ? (
+        {form.kind !== 'capabilities' && form.kind !== 'presetsOnly' ? (
           <label className={controls.checkbox}>
             <input
               type="checkbox"

@@ -2,7 +2,7 @@ import { newId } from '@beacon/core';
 import type { ComplianceItem, FixtureId, LimitHit, LimitRule, LimitRuleId } from '@beacon/core';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { LiveSync } from '../src/api/live-sync.js';
 import { useAllowedBand } from '../src/api/limits.js';
 import { i18next } from '../src/i18n/index.js';
@@ -244,6 +244,16 @@ describe('other kinds of limit', () => {
     });
   });
 
+  it('never these colors', async () => {
+    const { user, dialog, save } = await open(new FakeProgram());
+    await user.selectOptions(dialog.getByLabelText('Kind of limit'), 'notColors');
+    await user.click(dialog.getByRole('button', { name: 'Add Red' }));
+    expect(await save()).toMatchObject({
+      attributes: 'Color',
+      constraint: { kind: 'notColors', tolerance: 'close', forbidden: [{ name: 'Red' }] },
+    });
+  });
+
   it('presets only, and a control that says so', async () => {
     const { user, dialog, save } = await open(new FakeProgram());
     await user.selectOptions(dialog.getByLabelText('Kind of limit'), 'presetsOnly');
@@ -256,6 +266,32 @@ describe('other kinds of limit', () => {
 });
 
 describe('the Compliance page', () => {
+  it('prints the list, with effects in words, and tidies up after', async () => {
+    const user = userEvent.setup();
+    const print = vi.fn();
+    vi.stubGlobal('print', print);
+    const program = new FakeProgram();
+    program.compliance = [
+      cueItem({
+        id: 'fx',
+        effectName: 'Chase',
+        constraint: 'notColors',
+        found: ['Red'],
+        low: undefined,
+        high: undefined,
+        allowed: undefined,
+      }),
+    ];
+    renderProgram(<Compliance />, { program });
+    await user.click(await screen.findByRole('button', { name: 'Print' }));
+    const sheet = within(await screen.findByTestId('compliance-print'));
+    expect(sheet.getByText('Effect Chase: Red is not allowed')).toBeInTheDocument();
+    expect(print).toHaveBeenCalledTimes(1);
+    act(() => void window.dispatchEvent(new Event('afterprint')));
+    expect(screen.queryByTestId('compliance-print')).toBeNull();
+    vi.unstubAllGlobals();
+  });
+
   it('accepts an entry with a note, lists it apart, and approves a preset', async () => {
     const user = userEvent.setup();
     const program = new FakeProgram();

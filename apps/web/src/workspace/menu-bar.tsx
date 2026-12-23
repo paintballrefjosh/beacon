@@ -2,6 +2,7 @@ import * as Menu from '@radix-ui/react-dropdown-menu';
 import { useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useOpenCompliance } from '../api/limits.js';
 import type { SettingsSection } from '../settings/section-definition.js';
 import { rememberMenuTrigger } from './menu-focus.js';
 import type { MenuActionId, MenuId, MenuSpec } from './menu-model.js';
@@ -22,6 +23,18 @@ export interface MenuBarProps {
    * shows a panel there when it names one (Setup, Art-Net Devices: the Patch page's tab).
    */
   onPage: (page: PageId, panel?: string) => void;
+}
+
+/** How many entries are open on the Compliance page. Asked for while the menu is open. */
+function ComplianceCount() {
+  const { t } = useTranslation();
+  const count = useOpenCompliance();
+  return count > 0 ? (
+    <span className={styles.count} data-testid="compliance-count">
+      <span aria-hidden="true">{count > 99 ? '99+' : count}</span>
+      <span className="sr-only">{t('compliance.openCount', { count })}</span>
+    </span>
+  ) : null;
 }
 
 type OpenedBy = 'pointer' | 'hover' | 'keyboard';
@@ -222,6 +235,7 @@ export function MenuBar({
                       >
                         <Icon />
                         <span>{t(entry.labelKey)}</span>
+                        {entry.id === 'compliance' ? <ComplianceCount /> : null}
                       </Menu.Item>
                     );
                   }

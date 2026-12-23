@@ -6,6 +6,7 @@ import {
   checkEffect,
   clashingRule,
   enforceEffectLimits,
+  hexToLinear,
   enforceLimits,
   enforceMasterLimit,
   findBreaches,
@@ -71,6 +72,8 @@ const source: PresetSource = {
 const lights: LimitRig = {
   levelOf: () => 0.9,
   functionOf: () => undefined,
+  functionsBetween: () => [],
+  drivenKeys: (_, attributes) => (attributes === 'Intensity' ? ['Dimmer'] : []),
   colorModel: () => NO_COLOR_MODEL,
 };
 const ref = { kind: 'preset', presetId: PRESET } as AttributeValue;
@@ -204,14 +207,18 @@ describe('Limit rules: effects', () => {
     attributes: 'Intensity' as const,
   };
 
+  const held = { rig: lights, exempt: false };
+
   it('keeps an intensity swing inside the range', () => {
     const set = new LimitSet({ rules: [rule()], ...rig });
-    const { effect, hits } = enforceEffectLimits(set, swing, [HOUSE_1, STAGE], false);
+    const { effect, hits } = enforceEffectLimits(set, swing, [HOUSE_1, STAGE], held);
     expect(effect?.offset).toBeCloseTo(0.4);
     expect(effect?.size).toBeCloseTo(0.4);
     expect(hits).toMatchObject([{ outcome: 'clamped' }]);
-    expect(enforceEffectLimits(set, swing, [STAGE], false)).toEqual({ effect: swing, hits: [] });
-    expect(enforceEffectLimits(set, swing, [HOUSE_1], true).effect).toBe(swing);
+    expect(enforceEffectLimits(set, swing, [STAGE], held)).toEqual({ effect: swing, hits: [] });
+    expect(enforceEffectLimits(set, swing, [HOUSE_1], { ...held, exempt: true }).effect).toBe(
+      swing,
+    );
   });
 
   it('refuses a swing no level of which fits every fixture', () => {
@@ -220,17 +227,18 @@ describe('Limit rules: effects', () => {
       rule({ applyTo: { tags: ['stage'] }, constraint: { kind: 'range', min: 0.5 } }),
     ];
     const set = new LimitSet({ rules, ...rig });
-    const { effect, hits } = enforceEffectLimits(set, swing, [HOUSE_1, STAGE], false);
+    const { effect, hits } = enforceEffectLimits(set, swing, [HOUSE_1, STAGE], held);
     expect(effect).toBeNull();
     expect(hits.every((hit) => hit.outcome === 'refused')).toBe(true);
   });
 
   it('says so when it cannot work an effect out', () => {
     const set = new LimitSet({ rules: [rule()], ...rig });
-    const relative = checkEffect(set, { ...swing, mode: 'relative' }, [HOUSE_1]);
+    const relative = checkEffect(set, { ...swing, mode: 'relative' }, [HOUSE_1], held);
     expect(relative.breaches).toEqual([]);
     expect(relative.unchecked).toHaveLength(1);
-    expect(checkEffect(set, { ...swing, attributes: 'Color' }, [HOUSE_1]).unchecked).toEqual([]);
+    const color = checkEffect(set, { ...swing, attributes: 'Color' }, [HOUSE_1], held);
+    expect(color.unchecked).toEqual([]);
   });
 });
 
@@ -420,6 +428,142 @@ describe('Limit rules: colors, functions and presets only', () => {
     const blue = rule({ attributes: 'Color', constraint: colors });
     expect(clashingRule(blue, [warm], rig)).toBe(warm);
     expect(clashingRule(blue, [rule()], rig)).toBeNull();
+  });
+
+  describe('effects', () => {
+    const wave = {
+      kind: 'waveform' as const,
+      waveform: 'sine' as const,
+      mode: 'relative' as const,
+      offset: 0,
+      size: 0.4,
+      attributes: 'Intensity' as const,
+    };
+    const lit = (value: number) => ({
+      rig: real,
+      exempt: false,
+      under: () => ({ Dimmer: raw(value) }),
+    });
+    const set = (...rules: LimitRule[]) => new LimitSet({ rules, ...rig });
+    const chase = (...hex: string[]) => ({
+      ...wave,
+      kind: 'color-chase' as const,
+      attributes: 'Color' as const,
+      colors: hex.map((h) => {
+        const [r, g, b] = hexToLinear(h);
+        return { r, g, b, whiteBoost: false };
+      }),
+    });
+    const on = { rig: real, exempt: false };
+
+    it('makes a relative swing smaller around what the light is set to', () => {
+      const house = set(rule());
+      expect(enforceEffectLimits(house, wave, [HOUSE_1], lit(0.6)).effect).toBe(wave);
+      const { effect, hits } = enforceEffectLimits(house, wave, [HOUSE_1], lit(0.7));
+      // 0.5 to 0.8, seen from 0.7.
+      expect(effect?.offset).toBeCloseTo(-0.05);
+      expect(effect?.size).toBeCloseTo(0.3);
+      expect(hits).toMatchObject([{ outcome: 'clamped', allowed: 0.8 }]);
+      expect(hits[0]?.asked).toBeCloseTo(0.9);
+      expect(checkEffect(house, wave, [HOUSE_1], on).unchecked).toHaveLength(1);
+    });
+
+    it('checks every color of a chase, and Fix takes the nearest allowed ones', () => {
+      const good = chase('#ffb46b', '#000000');
+      expect(checkEffect(set(warm), good, [HOUSE_1], on).breaches).toEqual([]);
+      const bad = chase('#ffb46b', '#0000ff');
+      const refused = enforceEffectLimits(set(warm), bad, [HOUSE_1], on);
+      expect(refused.effect).toBeNull();
+      expect(refused.hits).toMatchObject([
+        { outcome: 'refused', constraint: 'colors', found: '#0000ff', only: ['Warm'] },
+      ]);
+      const fixed = enforceEffectLimits(set(warm), bad, [HOUSE_1], { ...on, fix: true }).effect;
+      expect(fixed?.colors?.[0]).toEqual(bad.colors[0]);
+      expect(checkEffect(set(warm), fixed ?? bad, [HOUSE_1], on).breaches).toEqual([]);
+      // An admin is not held, and what was there before may stay while the rest changes.
+      expect(enforceEffectLimits(set(warm), bad, [HOUSE_1], { ...on, exempt: true })).toMatchObject(
+        { effect: bad, hits: [{ outcome: 'override' }] },
+      );
+      const faster = enforceEffectLimits(set(warm), bad, [HOUSE_1], { ...on, before: bad });
+      expect(faster).toEqual({ effect: bad, hits: [] });
+    });
+
+    it('works out the colors of a wave on color channels', () => {
+      const blue = { ...wave, attributes: ['ColorAdd_B'], mode: 'absolute' as const, size: 1 };
+      const under = () => rgbw(1, 0, 0);
+      const { breaches } = checkEffect(set(warm), blue, [HOUSE_1], { ...on, under });
+      expect(breaches[0]?.found).toContain('#ff00ff');
+      // Without the other channels nobody knows, and random mixes can be anything.
+      expect(checkEffect(set(warm), blue, [HOUSE_1], on).unchecked).toHaveLength(1);
+      const random = { ...blue, attributes: 'Color' as const, waveform: 'random' as const };
+      expect(checkEffect(set(warm), random, [HOUSE_1], { ...on, under }).unchecked).toHaveLength(1);
+      const all = { ...random, waveform: 'sine' as const };
+      expect(checkEffect(set(warm), all, [HOUSE_1], on).breaches[0]?.found).toEqual(['#ffffff']);
+    });
+
+    it('finds the functions a channel passes, and only the ends of a square wave', () => {
+      const noStrobe = set(
+        rule({
+          attributes: 'All',
+          constraint: { kind: 'capabilities', forbidden: [{ kind: 'strobe' }] },
+        }),
+      );
+      const shutter = { ...wave, attributes: ['Shutter1'], mode: 'absolute' as const };
+      expect(checkEffect(noStrobe, shutter, [HOUSE_1], on).breaches[0]?.found).toEqual(['Strobe']);
+      const open = { ...shutter, size: 0.01 };
+      expect(checkEffect(noStrobe, open, [HOUSE_1], on).breaches).toEqual([]);
+      expect(checkEffect(noStrobe, wave, [HOUSE_1], on)).toEqual({ breaches: [], unchecked: [] });
+    });
+
+    it('presets only: an effect has to come from a preset of the right kind', () => {
+      const only = set(
+        rule({ constraint: { kind: 'presetsOnly', categories: ['Intensity'] }, attributes: 'All' }),
+      );
+      const by = (category?: string) =>
+        checkEffect(only, wave, [HOUSE_1], {
+          ...on,
+          ...(category ? { preset: { approved: false, category } } : {}),
+        }).breaches.length;
+      expect([by(), by('Color'), by('Intensity')]).toEqual([1, 1, 0]);
+    });
+
+    it('an approved preset may take its effect past a rule that says so', () => {
+      const open = set(rule({ approvedPresetsMayExceed: true }));
+      const past = (approved: boolean) =>
+        checkEffect(open, wave, [HOUSE_1], { ...lit(0.8), preset: { approved } }).breaches.length;
+      expect([past(false), past(true)]).toEqual([1, 0]);
+    });
+  });
+
+  it('never these colors: by name, at any brightness, with nothing to fix them to', () => {
+    const noRed = rule({
+      attributes: 'Color',
+      constraint: { kind: 'notColors', forbidden: [{ name: 'Red', hex: '#ff0000' }] },
+    });
+    expect(run([noRed], rgbw(0, 0, 1)).hits).toEqual([]);
+    expect(run([noRed], rgbw(0.3, 0, 0))).toMatchObject({
+      keep: ['Color'],
+      hits: [{ outcome: 'kept', constraint: 'notColors', found: 'Red' }],
+    });
+    expect(run([noRed], rgbw(1, 0, 0), { fix: true }).set).toEqual({});
+    // Together with a list of allowed colors, Fix has something to go to.
+    const list = (hex: string) =>
+      rule({
+        attributes: 'Color',
+        constraint: {
+          kind: 'colors',
+          allowed: [
+            { name: 'Pure', hex: '#ff0000' },
+            { name: 'Other', hex },
+          ],
+        },
+      });
+    expect(run([noRed, list('#0000ff')], rgbw(1, 0, 0), { fix: true }).set).toMatchObject({
+      ColorAdd_B: raw(1),
+    });
+    expect(clashingRule(noRed, [list('#0000ff')], rig)).toBeNull();
+    const clash = list('#fe0000');
+    expect(clashingRule(noRed, [clash], rig)).toBe(clash);
   });
 
   describe('keeping what was there', () => {

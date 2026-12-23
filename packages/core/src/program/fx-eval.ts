@@ -175,7 +175,7 @@ export function waveformValue(id: ProgramWaveformId, x: number, duty: number, se
 }
 
 /** Number of levels of the `step` waveform: `clamp(round(1 / duty), 2, 64)`. */
-function stepCount(duty: number): number {
+export function stepCount(duty: number): number {
   const raw = duty > 0 ? Math.round(1 / duty) : MAX_STEPS;
   return raw < 2 ? 2 : raw > MAX_STEPS ? MAX_STEPS : raw;
 }

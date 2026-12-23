@@ -4871,20 +4871,24 @@
       "function_one": "{{found}} was not set on 1 light: the limit \"{{rule}}\" does not allow it.",
       "function_other": "{{found}} was not set on {{count}} lights: the limit \"{{rule}}\" does not allow it.",
       "presetsOnly_one": "1 light was not changed: the limit \"{{rule}}\" lets only presets set this.",
-      "presetsOnly_other": "{{count}} lights were not changed: the limit \"{{rule}}\" lets only presets set this."
+      "presetsOnly_other": "{{count}} lights were not changed: the limit \"{{rule}}\" lets only presets set this.",
+      "notColor_one": "The color of 1 light was not changed: the limit \"{{rule}}\" does not allow {{found}}.",
+      "notColor_other": "The color of {{count}} lights was not changed: the limit \"{{rule}}\" does not allow {{found}}."
     },
     "kind": {
       "label": "Kind of limit",
       "range": "Lowest and highest level",
       "colors": "Only these colors",
       "capabilities": "Functions that are not allowed",
-      "presetsOnly": "Presets only"
+      "presetsOnly": "Presets only",
+      "notColors": "Never these colors"
     },
     "kindHint": {
       "range": "Levels stay between two values.",
       "colors": "At any brightness.",
       "capabilities": "Such as strobe, or one gobo.",
-      "presetsOnly": "Nobody sets a value by hand: only a preset can."
+      "presetsOnly": "Nobody sets a value by hand: only a preset can.",
+      "notColors": "Every other color is fine. Counts at any brightness."
     },
     "modeHintKeep": "A light keeps what it had when a change is not allowed. The rest of the change is made.",
     "colors": {
@@ -4919,7 +4923,8 @@
     "summary": {
       "colors": "only {{colors}}",
       "capabilities": "no {{functions}}",
-      "presetsOnly": "presets only"
+      "presetsOnly": "presets only",
+      "notColors": "never {{colors}}"
     },
     "mark": {
       "cue": "Past a limit: {{rules}}",
@@ -4990,6 +4995,12 @@
     "approveAgain": "Approve again",
     "approveAgainNamed": "Approve {{name}} again",
     "dismiss": "Dismiss",
-    "dismissNamed": "Dismiss {{name}}"
+    "dismissNamed": "Dismiss {{name}}",
+    "print": "Print",
+    "printDone": "Done",
+    "effectNamed": "Effect {{effect}}",
+    "presetsOnlyEffect": "{{attribute}} does not come from a preset",
+    "openCount_one": "1 open entry",
+    "openCount_other": "{{count}} open entries"
   }
 }

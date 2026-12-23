@@ -1,19 +1,21 @@
 import {
   breaks,
   checkEffect,
-  effectSwing,
-  expandPresetEffects,
+  effectFixtures,
+  effectsInCues,
   findBreaches,
-  presetRefFixtures,
-  presetRefsOf,
+  plainValues,
+  runningEffects,
   trackedInCues,
-  resolveGroupFixtures,
+  valuesOver,
 } from '@beacon/core';
 import type {
   AttributeValues,
   ComplianceAccepted,
   ComplianceItem,
   ComplianceWhere,
+  CueEffect,
+  EffectBreach,
   EffectInstance,
   EffectTemplate,
   FixtureValues,
@@ -39,8 +41,12 @@ export interface ComplianceInput {
   accepted?: readonly ComplianceAccepted[];
   /** Every Live buffer that holds something. */
   live: readonly { who: string; values: FixtureValues; effects: readonly EffectInstance[] }[];
+  /** What the running cues give a fixture: what effects in Live run over. */
+  cueValues?: (fixtureId: string) => AttributeValues;
   masters: { grand: number; cuelists: ReadonlyMap<string, number> };
 }
+
+type ScannedEffect = Pick<CueEffect, 'presetId' | 'tracked'> & { effect: EffectTemplate };
 
 /** Everything in the open show that is past a limit now, or cannot be checked. */
 export function findCompliance(input: ComplianceInput): ComplianceItem[] {
@@ -59,9 +65,14 @@ export function findCompliance(input: ComplianceInput): ComplianceItem[] {
     where: ComplianceWhere,
     place: string,
     values: Readonly<Record<string, AttributeValues>>,
-    effects: readonly { effect: EffectTemplate; fromPreset: boolean }[],
+    effects: readonly ScannedEffect[],
     fixable: boolean,
-    more: { preset?: Preset; under?: (fixtureId: string) => AttributeValues | undefined } = {},
+    more: {
+      preset?: Preset;
+      under?: (fixtureId: string) => AttributeValues | undefined;
+      /** All a fixture is set to under the effects. */
+      ground?: (fixtureId: string) => AttributeValues | undefined;
+    } = {},
   ) => {
     const { preset, under } = more;
     for (const [fixtureId, own] of Object.entries(values)) {
@@ -112,55 +123,67 @@ export function findCompliance(input: ComplianceInput): ComplianceItem[] {
         });
       }
     }
-    for (const { effect, fromPreset } of effects) {
-      const { groupId, fixtureIds = [] } = effect.targets;
-      const targets = [
-        ...new Set([...(groupId ? resolveGroupFixtures(groupId, groups) : []), ...fixtureIds]),
+    const ground =
+      more.ground ??
+      ((id: string) => valuesOver(under?.(id), plainValues(values[id] ?? {}, id, source)));
+    for (const { effect, presetId, tracked } of effects) {
+      const giver = preset ?? (presetId === undefined ? undefined : presetById.get(presetId));
+      const { breaches, unchecked } = checkEffect(set, effect, effectFixtures(effect, groups), {
+        rig: input.rig,
+        under: ground,
+        ...(giver
+          ? {
+              preset: {
+                approved: giver.approved !== undefined,
+                ...(preset ? {} : { category: giver.category }),
+              },
+            }
+          : {}),
+      });
+      const found: { rule: LimitRule; fixtureIds: string[]; breach?: EffectBreach }[] = [
+        ...breaches.map((breach) => ({ ...breach, breach })),
+        ...unchecked,
       ];
-      const { breaches, unchecked } = checkEffect(
-        set,
-        effect,
-        targets,
-        fromPreset || preset !== undefined,
-      );
-      const swing = effectSwing(effect);
-      const covered = targets.filter((id) => set.covers(id));
-      for (const rule of [...breaches.map((b) => b.rule), ...unchecked]) {
-        const breach = breaches.find((b) => b.rule === rule);
+      for (const { rule, fixtureIds, breach } of found) {
+        const { constraint } = rule;
+        // Listed with the cue that starts it.
+        if (tracked && constraint.kind === 'presetsOnly') continue;
         const id = `${place}|${rule.id}|fx:${effect.id}`;
+        const can =
+          constraint.kind === 'range' ||
+          (constraint.kind === 'colors' && effect.kind === 'color-chase');
         items.set(id, {
           id,
           where,
           ruleId: rule.id,
           ruleName: rule.name,
           mode: rule.mode,
-          fixtureIds: covered,
+          fixtureIds,
           attribute: typeof effect.attributes === 'string' ? effect.attributes : 'Effect',
-          ...(breach?.allowed !== undefined && swing
-            ? { low: swing.min, high: swing.max, allowed: breach.allowed }
+          ...(breach?.allowed !== undefined
+            ? { low: breach.low, high: breach.high, allowed: breach.allowed }
+            : {}),
+          ...(breach && constraint.kind !== 'range' ? { constraint: constraint.kind } : {}),
+          ...(breach?.found ? { found: breach.found } : {}),
+          ...(constraint.kind === 'colors' ? { only: constraint.allowed.map((c) => c.name) } : {}),
+          ...(breach && giver && rule.approvedPresetsMayExceed && constraint.kind !== 'presetsOnly'
+            ? { approvable: giver.id }
             : {}),
           effectName: effect.name,
           unchecked: !breach,
-          fixable: fixable && !fromPreset && breach !== undefined,
+          fixable: fixable && presetId === undefined && !tracked && breach !== undefined && can,
         });
       }
     }
   };
-  const withPresetEffects = (values: FixtureValues, own: readonly EffectInstance[]) => {
-    const refs = presetRefsOf(values);
-    const given =
-      refs.size === 0
-        ? []
-        : expandPresetEffects(refs, { presets: presetById }, presetRefFixtures(values));
-    return [
-      ...own.map((effect) => ({ effect, fromPreset: false })),
-      ...given.map((p) => ({ effect: p.effect, fromPreset: true })),
-    ];
-  };
+  const running = (values: FixtureValues, own: readonly EffectInstance[]) =>
+    runningEffects(values, own, presetById);
 
   if (!set.isEmpty) {
     for (const { who, values, effects } of input.live) {
-      scan({ kind: 'live', who }, `live:${who}`, values, withPresetEffects(values, effects), false);
+      scan({ kind: 'live', who }, `live:${who}`, values, running(values, effects), false, {
+        ...(input.cueValues ? { under: input.cueValues } : {}),
+      });
     }
     for (const preset of presets) {
       const values: Record<string, AttributeValues> = { ...preset.values.byFixture };
@@ -173,7 +196,7 @@ export function findCompliance(input: ComplianceInput): ComplianceItem[] {
         { kind: 'preset', presetId: preset.id, name: preset.name, category: preset.category },
         `preset:${preset.id}`,
         values,
-        (preset.effects ?? []).map((effect) => ({ effect, fromPreset: false })),
+        (preset.effects ?? []).map((effect) => ({ effect })),
         true,
         { preset },
       );
@@ -181,7 +204,9 @@ export function findCompliance(input: ComplianceInput): ComplianceItem[] {
     for (const list of program.cuelists()) {
       const cues = program.cues(list.id);
       const underCue = trackedInCues({ ...list, cues }, source);
+      const running = effectsInCues({ ...list, cues }, source, groups, presetById);
       for (const [index, cue] of cues.entries()) {
+        const { effects, under: ground } = running(index);
         scan(
           {
             kind: 'cue',
@@ -193,9 +218,9 @@ export function findCompliance(input: ComplianceInput): ComplianceItem[] {
           },
           `cue:${cue.id}`,
           cue.values,
-          withPresetEffects(cue.values, cue.effects),
+          effects,
           true,
-          { under: underCue(index) },
+          { under: underCue(index), ground },
         );
       }
     }
@@ -265,6 +290,7 @@ export function currentCompliance(
     rig: limits.rig,
     ...(rules ? {} : { accepted: readAccepted(services.catalog.shows.handle(showId)) }),
     live: services.programmer.liveContents(),
+    cueValues: services.playback.cueValues(),
     masters: {
       grand: services.live.grandMaster,
       cuelists: new Map(

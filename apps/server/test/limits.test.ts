@@ -249,7 +249,8 @@ describe('what is past a limit', () => {
     const { ids, house, cue, compliance } = await rig({ mode: 'report' });
     const loud = await cue({ values: { [ids[0]]: { Dimmer: raw(1) } } });
     expect(loud.values[ids[0] as never]).toEqual({ Dimmer: raw(1) });
-    await cue({ effects: [swing(house, 0, 0.4, 'relative')] });
+    // Nothing in this cue says what the effect swings around.
+    await cue({ mode: 'blocked', effects: [swing(house, 0, 0.4, 'relative')] });
     const items = await compliance();
     expect(items.map((i) => [i.unchecked, i.fixable, i.effectName])).toEqual([
       [false, true, undefined],
@@ -474,5 +475,113 @@ describe('colors, functions and presets only', () => {
     await h.ok('undo');
     expect((await compliance())[0]?.accepted).toBeDefined();
     expect((await h.run('compliance.accept', { itemId: 'gone' })).status).toBe(404);
+  });
+});
+
+describe('effects on limited lights', () => {
+  const chase = (fixtureIds: string[], ...colors: [number, number, number][]) => ({
+    ...swing(fixtureIds, 0, 1),
+    name: 'Chase',
+    kind: 'color-chase',
+    waveform: undefined,
+    attributes: 'Color',
+    colors: colors.map(([r, g, b]) => ({ r, g, b, whiteBoost: false })),
+  });
+  const RED: [number, number, number] = [1, 0, 0];
+  const BLUE: [number, number, number] = [0, 0, 1];
+  const onlyRed = {
+    name: 'Only red',
+    attributes: 'Color',
+    constraint: { kind: 'colors', allowed: [{ name: 'Red', hex: '#ff0000' }] },
+  };
+
+  it('holds a relative effect in Live around what the running cue gives', async () => {
+    const { h, ids, prog, list, cue, everyone } = await rig();
+    await cue({ values: everyone(raw(0.7)) });
+    await h.ok('cuelist.go', { cuelistId: list.id });
+    const { effect } = await h.ok<{ effect: EffectInstance }>(
+      'programmer.setEffect',
+      { effect: swing(ids, 0, 0.4, 'relative') },
+      prog,
+    );
+    // It would go 0.7 to 1.1 (offset 0, 0.2 either way: 0.5 to 0.9); 0.8 is the most.
+    expect(effect.size).toBeCloseTo(0.3);
+    expect(effect.offset).toBeCloseTo(-0.05);
+  });
+
+  it('lists a cue that lifts an effect of an earlier cue past the limit', async () => {
+    const { house, cue, compliance } = await rig();
+    const values = (level: number) =>
+      Object.fromEntries(house.map((id) => [id, { Dimmer: raw(level) }]));
+    await cue({ values: values(0.5), effects: [swing(house, 0, 0.4, 'relative')] });
+    expect(await compliance()).toEqual([]);
+    await cue({ name: 'Up', values: values(0.8) });
+    const items = await compliance();
+    expect(items).toMatchObject([
+      { where: { name: 'Up' }, effectName: 'Pulse', fixable: false, unchecked: false },
+    ]);
+    expect(items[0]?.high).toBeCloseTo(1);
+  });
+
+  it('refuses a chase with a color that is not allowed, by hand and from a preset', async () => {
+    const { h, ids, prog, cue, compliance } = await rig(onlyRed);
+    const refused = await h.run('programmer.setEffect', { effect: chase(ids, RED, BLUE) }, prog);
+    expect(refused.status).toBe(403);
+    expect(JSON.stringify(refused.body)).toContain('Allowed: Red');
+    await h.ok('programmer.setEffect', { effect: chase(ids, RED) }, prog);
+    await h.ok('programmer.clear', {}, prog);
+
+    // An admin is not held.
+    await h.ok('programmer.setEffect', { effect: chase(ids, RED, BLUE) });
+    const { preset } = await h.ok<{ preset: Preset }>('preset.recordFromOutput', {
+      source: 'all',
+      includeEffects: true,
+      category: 'Effects',
+      number: 1,
+      name: 'Disco',
+    });
+    expect(preset.effects).toHaveLength(1);
+    await h.ok('programmer.clear', {});
+    const apply = await h.run(
+      'programmer.applyPreset',
+      { presetId: preset.id, fixtureIds: ids },
+      prog,
+    );
+    expect(apply.status).toBe(403);
+
+    // An admin may, and Fix makes the chase use the colors that are allowed.
+    const made = await cue({ effects: [chase(ids, RED, BLUE)] }, { cookie: h.admin.cookie });
+    expect(await compliance()).toMatchObject([
+      {
+        effectName: 'Chase',
+        constraint: 'colors',
+        found: ['#0000ff'],
+        only: ['Red'],
+        fixable: true,
+      },
+    ]);
+    await h.ok('compliance.fix', { cueIds: [made.id], presetIds: [] });
+    expect(await compliance()).toEqual([]);
+  });
+
+  it('never these colors: the light keeps its color and the message names the limit', async () => {
+    const { h, house, prog, notices } = await rig({
+      name: 'No red',
+      attributes: 'Color',
+      constraint: { kind: 'notColors', forbidden: [{ name: 'Red', hex: '#ff0000' }] },
+    });
+    const color = (r: number, g: number) => ({
+      color: { r, g, b: 0, whiteBoost: false },
+      fixtureIds: house,
+    });
+    await h.ok('programmer.setColor', color(0, 1), prog);
+    await h.ok('programmer.setColor', color(1, 0), prog);
+    const live = (await h.get<ProgrammerBuffer>('/programmer', prog.cookie)).body.values as never;
+    expect(live[house[0] as never]).toMatchObject({ ColorAdd_R: raw(0), ColorAdd_G: raw(1) });
+    expect(notices.at(-1)?.hits[0]).toMatchObject({
+      outcome: 'kept',
+      constraint: 'notColors',
+      found: 'Red',
+    });
   });
 });

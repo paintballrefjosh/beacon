@@ -792,9 +792,7 @@ export class ProgrammerService {
       for (const fixtureId of b.selection) {
         const keepsColor =
           !b.highlightFree &&
-          this.#limits?.set
-            .holding(fixtureId, 'Color', 'colors')
-            .some((rule) => rule.highlightObeys) === true;
+          this.#limits?.set.colorRules(fixtureId).some((rule) => rule.highlightObeys) === true;
         for (const slot of index.fixtureSlots(fixtureId)) {
           const def = compiled.program.slots[slot];
           if (!def) continue;

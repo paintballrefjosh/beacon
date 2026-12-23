@@ -88,9 +88,11 @@ export function limitNotes(
         by +
         (constraint === 'colors'
           ? t('limits.note.color', values)
-          : constraint === 'capabilities'
-            ? t('limits.note.function', values)
-            : t('limits.note.presetsOnly', values)) +
+          : constraint === 'notColors'
+            ? t('limits.note.notColor', values)
+            : constraint === 'capabilities'
+              ? t('limits.note.function', values)
+              : t('limits.note.presetsOnly', values)) +
         why(hits),
     });
   }

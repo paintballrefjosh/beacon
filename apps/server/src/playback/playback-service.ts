@@ -1,5 +1,6 @@
 import { BeaconError, cueNumberToHundredths } from '@beacon/core';
 import type {
+  AttributeValues,
   Id,
   CuelistPlaybackState,
   CuelistRuntimeState,
@@ -337,6 +338,46 @@ export class PlaybackService {
       this.#published.set(def.id, json);
       this.#bus.publish({ topic: 'playback', data: event });
     }
+  }
+
+  /**
+   * What the running cues give a fixture, before masters, effects and Live: what an effect in Live
+   * swings around. A channel no cue sets is at its default.
+   */
+  cueValues(): (fixtureId: string) => AttributeValues {
+    const compiled = this.#program.current();
+    let levels: Map<number, number> | null = null;
+    const read = (show: CompiledShow): Map<number, number> => {
+      const out = new Map<number, { level: number; priority: number }>();
+      const active = show.program.cuelists
+        .map((def) => ({ def, cue: def.cues[this.#states.get(def.id)?.activeCueIndex ?? -1] }))
+        .sort((a, b) => a.def.priority - b.def.priority);
+      for (const { def, cue } of active) {
+        cue?.slots.forEach((slot, i) => {
+          const level = cue.values[i] ?? 0;
+          const was = out.get(slot);
+          const highest =
+            was?.priority === def.priority &&
+            def.intensityMerge === 'HTP' &&
+            show.program.slots[slot]?.intensity === true;
+          out.set(slot, {
+            level: highest ? Math.max(was.level, level) : level,
+            priority: def.priority,
+          });
+        });
+      }
+      return new Map([...out].map(([slot, { level }]) => [slot, level]));
+    };
+    return (fixtureId) => {
+      if (!compiled) return {};
+      levels ??= read(compiled);
+      const out: AttributeValues = {};
+      for (const slot of compiled.ctx.index.fixtureSlots(fixtureId)) {
+        const def = compiled.program.slots[slot];
+        if (def) out[def.attribute] = { kind: 'raw', value: levels.get(slot) ?? def.default };
+      }
+      return out;
+    };
   }
 
   /** The id of the cue a cuelist is on (null when it is not active). */

@@ -11,7 +11,7 @@ Work through these in order. Items that don't touch the same code can run in par
 2. **Right-click fixture menu**: 2D plan and fixture lists, not 3D (done, 0.0.8).
 3. **Show day** (done, 0.0.7).
 4. **Faster programming**: group icons with nesting (done, 0.0.10), fan, nudging, carried values and preset previews (done, 0.0.11).
-5. **Limits and compliance** (below): design approved (docs/design/limits.md); build in three phases.
+5. **Limits and compliance** (below): done (docs/design/limits.md).
 
 ## Up next
 
@@ -32,6 +32,9 @@ Work through these in order. Items that don't touch the same code can run in par
       allowed (such as strobe), and presets only. Lights keep what they had when a change is not
       allowed; the rest of it is made. Admins can approve presets to go past a limit, and accept known
       exceptions on the Compliance page. Cues and presets with values past a limit carry a mark.
+- [x] **Limits, phase 3** (§4.8): effects are checked for each light they run on (levels, colors and
+      functions), a fifth kind of limit "never these colors", a printed Compliance list, and the number
+      of open entries in the Admin menu.
 
 ## Released in 0.31
 
@@ -486,19 +489,9 @@ Small fixes:
 
 ## Guardrails and compliance (design approved: docs/design/limits.md)
 
-- [ ] **Limits (guardrails)** (phases 1 and 2 are done; phase 3 is color and other effects, "never these
-      colors", a printable list and a menu badge): an admin sets allowed ranges per fixture, group or tag and per
-      attribute, e.g. house lights intensity 40–80%, or allowed colors. Manual changes (Fixture
-      Controls, Live, cue edits, consoles and remotes, the AI assistant, the API) are kept inside the
-      range.
-  - Option: **presets only**. Fixtures or attributes can only be set by applying a preset, not by
-    hand.
-  - Option: **presets may exceed the limits**. An admin-approved preset can go outside the range
-    that applies to manual changes.
-- [ ] **Compliance page** (done except a menu badge and a printable list): an
-      admin-only page, usable remotely, with a quick list of everything that
-      doesn't meet the guidelines: which cue, preset or live value, which fixture and attribute
-      (intensity, color, any other), and what the rule is. Criteria to be worked out.
+- [x] **Limits (guardrails)** and the **Compliance page**: all three phases are done.
+- [ ] Small things left from the design: a list of what admins did past a limit, filters by cuelist and
+      fixture on the Compliance page, and a "Limits" filter in the Audit Log.
 - Decided (2026-11-24):
   - Each rule has an admin setting: **report** (flag it on the compliance page, allow it) or
     **restrict** (block or clamp the change).

@@ -5,11 +5,14 @@ import {
   presetApprove,
   presetUnapprove,
 } from '@beacon/core';
-import type { ComplianceItem, Fixture } from '@beacon/core';
-import { useMemo, useState } from 'react';
+import type { Compliance, ComplianceItem, Fixture } from '@beacon/core';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useCompliance } from '../api/limits.js';
+import { useShows, useStatus } from '../api/queries.js';
 import { useFixtures } from '../api/rig-queries.js';
+
 import { useCommand } from '../api/use-command.js';
 import type { T } from '../i18n/index.js';
 import { queryKeys } from '../lib/changes.js';
@@ -54,17 +57,22 @@ const foundText = (item: ComplianceItem): string => {
 export function valueText(t: T, item: ComplianceItem): string {
   if (!item.unchecked && item.constraint) {
     const values = {
-      attribute: item.attribute,
+      attribute: item.effectName
+        ? t('compliance.effectNamed', { effect: item.effectName })
+        : item.attribute,
       found: foundText(item),
       only: item.only?.join(', ') ?? '',
     };
     switch (item.constraint) {
       case 'colors':
         return t('compliance.colorValue', values);
+      case 'notColors':
       case 'capabilities':
         return t('compliance.functionValue', values);
       case 'presetsOnly':
-        return t('compliance.presetsOnlyValue', values);
+        return item.effectName
+          ? t('compliance.presetsOnlyEffect', values)
+          : t('compliance.presetsOnlyValue', values);
     }
   }
   if (item.unchecked || item.low === undefined || item.high === undefined) {
@@ -133,6 +141,94 @@ function namesOf(t: T, fixtures: readonly Fixture[] | undefined, ids: readonly s
     : t('compliance.more', { names: names.slice(0, max).join(', '), count: names.length - max });
 }
 
+/**
+ * The list on paper, for the weekly check: every entry under its limit, with room to tick it off.
+ * It is on the page only while the browser prints, and then it is all there is.
+ */
+function CompliancePrint(props: {
+  items: readonly ComplianceItem[];
+  approvalsLost: Compliance['approvalsLost'];
+  fixtures: readonly Fixture[] | undefined;
+  onDone: () => void;
+}) {
+  const { items, approvalsLost, fixtures, onDone } = props;
+  const { t } = useTranslation();
+  const showId = useStatus().data?.currentShowId;
+  const show = useShows().data?.find((s) => s.id === showId);
+  const done = useRef(onDone);
+  done.current = onDone;
+  useEffect(() => {
+    const finish = () => done.current();
+    window.addEventListener('afterprint', finish);
+    window.print();
+    return () => window.removeEventListener('afterprint', finish);
+  }, []);
+  const open = items.filter((item) => !item.accepted);
+  const nameOf = (item: ComplianceItem) =>
+    item.where.kind === 'master' ? t('limits.masters') : item.ruleName;
+  const groups = [...new Set(open.map((item) => item.ruleId))].map((id) =>
+    open.filter((item) => item.ruleId === id),
+  );
+  const accepted = items.filter((item) => item.accepted);
+  const table = (title: string, rows: readonly ComplianceItem[], withLimit: boolean) => (
+    <section key={title + (rows[0]?.id ?? '')}>
+      <h2>
+        {title} ({rows.length})
+      </h2>
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">{t('compliance.csv.where')}</th>
+            <th scope="col">{t('compliance.csv.value')}</th>
+            <th scope="col">{t('compliance.csv.fixtures')}</th>
+            <th scope="col">{t(withLimit ? 'compliance.accepted' : 'compliance.printDone')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((item) => (
+            <tr key={item.id}>
+              <td>{whereText(t, item)}</td>
+              <td>
+                {withLimit ? `${nameOf(item)}: ` : ''}
+                {valueText(t, item)}
+              </td>
+              <td>{namesOf(t, fixtures, item.fixtureIds, 12)}</td>
+              <td>
+                {item.accepted
+                  ? [item.accepted.by, item.accepted.note].filter(Boolean).join(': ')
+                  : '☐'}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+  return createPortal(
+    <div className={styles.print} data-testid="compliance-print">
+      <h1>{t('compliance.title')}</h1>
+      <p>{[show?.name, new Date().toLocaleString()].filter(Boolean).join(' · ')}</p>
+      {items.length === 0 && approvalsLost.length === 0 ? <p>{t('compliance.empty')}</p> : null}
+      {groups.map((rows) => rows[0] && table(nameOf(rows[0]), rows, false))}
+      {approvalsLost.length > 0 ? (
+        <section>
+          <h2>{t('compliance.approvalsLost')}</h2>
+          <ul>
+            {approvalsLost.map(({ presetId, name, by, at }) => (
+              <li key={presetId}>
+                {t('compliance.where.preset', { name })}:{' '}
+                {t('compliance.approvalLost', { by, when: new Date(at).toLocaleString() })}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+      {accepted.length > 0 ? table(t('compliance.accepted'), accepted, true) : null}
+    </div>,
+    document.body,
+  );
+}
+
 /** Go to the place an entry is about. */
 function open(item: ComplianceItem): void {
   const { where } = item;
@@ -155,6 +251,7 @@ function CompliancePanel() {
   const [confirmAll, setConfirmAll] = useState(false);
   const [accepting, setAccepting] = useState<ComplianceItem | null>(null);
   const [note, setNote] = useState('');
+  const [printing, setPrinting] = useState(false);
   const refresh = [queryKeys.compliance, queryKeys.presets, queryKeys.history];
   const accept = useCommand(complianceAccept, {
     invalidate: refresh,
@@ -243,6 +340,7 @@ function CompliancePanel() {
         <Button disabled={shown.length === 0} onClick={download}>
           {t('compliance.export')}
         </Button>
+        <Button onClick={() => setPrinting(true)}>{t('compliance.print')}</Button>
       </div>
       {items.length === 0 && lost.length === 0 ? (
         <div className={panel.empty} data-testid="compliance-empty">
@@ -377,6 +475,14 @@ function CompliancePanel() {
             ))}
           </ul>
         </section>
+      ) : null}
+      {printing ? (
+        <CompliancePrint
+          items={shown}
+          approvalsLost={lost}
+          fixtures={fixtures}
+          onDone={() => setPrinting(false)}
+        />
       ) : null}
       <Modal
         open={accepting !== null}

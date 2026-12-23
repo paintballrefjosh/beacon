@@ -2,7 +2,10 @@ import {
   LimitSet,
   allowsColor,
   buildLimitRig,
+  checkEffect,
   complianceSchema,
+  effectFixtures,
+  effectsInCues,
   findBreaches,
   isForbidden,
   limitsSchema,
@@ -13,6 +16,7 @@ import type {
   Capability,
   Fixture,
   FixtureProfile,
+  Group,
   LimitColor,
   LimitRig,
   Preset,
@@ -39,6 +43,12 @@ export function useLimits() {
   });
 }
 
+/** How many entries of the Compliance page are open: neither fixed nor accepted. */
+export function useOpenCompliance(): number {
+  const items = useCompliance().data?.items ?? [];
+  return items.filter((item) => !item.accepted).length;
+}
+
 /** What is past a limit now (`limits.manage`). */
 export function useCompliance() {
   const client = useClient();
@@ -57,6 +67,8 @@ export interface AllowedBand {
 }
 
 interface LimitTools {
+  groups: readonly Group[];
+  presetById: ReadonlyMap<string, Preset>;
   set: LimitSet;
   rig: LimitRig;
   source: PresetSource;
@@ -77,11 +89,14 @@ function useLimitTools(): LimitTools | null {
       (id) => profileById.get(id),
     );
   }, [fixtures, profiles]);
+  const presetById = useMemo(
+    () => new Map<string, Preset>(presets?.map((p) => [p.id, p])),
+    [presets],
+  );
   const source = useMemo<PresetSource>(() => {
-    const presetById = new Map<string, Preset>(presets?.map((p) => [p.id, p]));
     const profileOf = new Map<string, string>(fixtures?.map((f) => [f.id, f.profileId]));
     return { preset: (id) => presetById.get(id), profileOf: (id) => profileOf.get(id) };
-  }, [presets, fixtures]);
+  }, [presetById, fixtures]);
   const set = useMemo(
     () =>
       rules && rules.length > 0 && fixtures
@@ -89,7 +104,10 @@ function useLimitTools(): LimitTools | null {
         : null,
     [rules, fixtures, groups],
   );
-  return useMemo(() => (set ? { set, rig, source } : null), [set, rig, source]);
+  return useMemo(
+    () => (set ? { set, rig, source, presetById, groups: groups ?? [] } : null),
+    [set, rig, source, presetById, groups],
+  );
 }
 
 const namesOf = (rules: readonly { name: string }[]): string =>
@@ -130,7 +148,7 @@ export function useColorLimit(fixtureIds: readonly string[]): ColorLimit | null 
   return useMemo(() => {
     if (!tools) return null;
     const held = fixtureIds
-      .map((id) => ({ id, rules: tools.set.holding(id, 'Color', 'colors') }))
+      .map((id) => ({ id, rules: tools.set.colorRules(id) }))
       .filter(({ rules }) => rules.length > 0);
     if (held.length === 0) return null;
     const allows = (hex: string) =>
@@ -144,7 +162,9 @@ export function useColorLimit(fixtureIds: readonly string[]): ColorLimit | null 
       );
     const rules = held.flatMap((h) => h.rules);
     const byHex = new Map(
-      rules.flatMap((rule) => rule.constraint.allowed).map((c) => [c.hex.toLowerCase(), c]),
+      rules
+        .flatMap(({ constraint }) => (constraint.kind === 'colors' ? constraint.allowed : []))
+        .map((c) => [c.hex.toLowerCase(), c]),
     );
     return {
       names: namesOf(rules),
@@ -210,6 +230,20 @@ export function usePresetMarks(presets: readonly Preset[] | undefined): Map<stri
           preset: { approved: preset.approved !== undefined },
         }).flatMap(({ rule }) => (rule.mode === 'restrict' ? [rule] : []));
       });
+      for (const effect of preset.effects ?? []) {
+        // One without lights of its own runs on those the preset is applied to: any of these.
+        const own = effectFixtures(effect, tools.groups);
+        const { breaches } = checkEffect(
+          tools.set,
+          effect,
+          own.length > 0 ? own : covered.map((f) => f.id),
+          {
+            rig: tools.rig,
+            preset: { approved: preset.approved !== undefined, category: preset.category },
+          },
+        );
+        rules.push(...breaches.flatMap(({ rule }) => (rule.mode === 'restrict' ? [rule] : [])));
+      }
       if (rules.length > 0) marks.set(preset.id, namesOf(rules));
     }
     return marks;
@@ -223,6 +257,7 @@ export function useCueMarks(list: ResolvableCuelist | undefined): Map<string, st
     const marks = new Map<string, string>();
     if (!tools || !list) return marks;
     const under = trackedInCues(list, tools.source);
+    const running = effectsInCues(list, tools.source, tools.groups, tools.presetById);
     list.cues.forEach((cue, index) => {
       const rules = Object.entries(cue.values as Record<string, AttributeValues>).flatMap(
         ([fixtureId, values]) =>
@@ -233,6 +268,20 @@ export function useCueMarks(list: ResolvableCuelist | undefined): Map<string, st
             under: () => under(index)(fixtureId),
           }).map(({ rule }) => rule),
       );
+      const { effects, under: ground } = running(index);
+      for (const { effect, presetId, tracked } of effects) {
+        const giver = presetId === undefined ? undefined : tools.presetById.get(presetId);
+        const { breaches } = checkEffect(tools.set, effect, effectFixtures(effect, tools.groups), {
+          rig: tools.rig,
+          under: ground,
+          ...(giver
+            ? { preset: { approved: giver.approved !== undefined, category: giver.category } }
+            : {}),
+        });
+        for (const { rule } of breaches) {
+          if (!tracked || rule.constraint.kind !== 'presetsOnly') rules.push(rule);
+        }
+      }
       if (rules.length > 0) marks.set(cue.id, namesOf(rules));
     });
     return marks;

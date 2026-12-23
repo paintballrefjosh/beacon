@@ -9,6 +9,7 @@ export * from './preset-link.js';
 export * from './limit-rig.js';
 export * from './limit-keep.js';
 export * from './limits.js';
+export * from './limit-effects.js';
 export * from './fx-compile.js';
 export * from './resolve.js';
 export * from './compile.js';

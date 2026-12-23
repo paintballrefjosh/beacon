@@ -1,6 +1,6 @@
 # Limits and compliance: design draft
 
-Status: **approved** (2026-11-26), with three additions on 2026-12-23 (see §14). Phases 1 and 2 are built (SPEC §4.8). Decisions already made are
+Status: **approved** (2026-11-26), with three additions on 2026-12-23 (see §14). All three phases are built (SPEC §4.8). Decisions already made are
 marked _Decided_. All questions were answered on 2026-11-26 (see §13). Approved for the build.
 
 ## 1. What it is for
@@ -269,4 +269,17 @@ As built in phase 2:
   shows for the other emitters.
 - **Not covered by a color limit:** a color wheel in front of a color mixing light, color temperature
   and color macro channels. "Presets only" or forbidden functions cover those.
-- **Effects** on lights with these limits are listed as "not checked" until phase 3.
+
+As built in phase 3:
+
+- **A swing past a range is made smaller; anything else is refused.** That goes for the whole effect,
+  because its size and colors are the same for all lights it runs on. Leaving the limited lights out
+  of the effect always works.
+- **A relative effect is held for what is under it when it is set.** When that changes later, the
+  effect stays as it is and the cue (or Live) is listed. Changing the effect with every fader move
+  would leave it flat after a drag up and down.
+- **Effects are checked one at a time.** Two effects that add up past a limit are not found.
+- **"Never these colors"** looks at what the light shows, not at what was asked for: a light that
+  cannot make red may be asked for it. Fix has no color to go to, so such an entry is changed by hand.
+- **Not built** from §7 and §8: the "admin activity" tab, filters by cuelist and fixture, and a
+  "Limits" filter in the Audit Log.

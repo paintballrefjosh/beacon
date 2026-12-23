@@ -1,15 +1,14 @@
 import {
   BeaconError,
   attributeFamily,
-  checkEffect,
+  effectFixtures,
   enforceEffectLimits,
   enforceLimits,
   enforceMasterLimit,
-  expandPresetEffects,
   keepValues,
-  presetRefFixtures,
-  presetRefsOf,
-  resolveGroupFixtures,
+  plainValues,
+  runningEffects,
+  valuesOver,
 } from '@beacon/core';
 import type {
   AttributeValues,
@@ -45,7 +44,10 @@ export interface LimitCheck {
    * nothing to become stays as it is.
    */
   fix?: boolean;
-  /** What a fixture shows where a cue or Live says nothing (one color channel of several). */
+  /**
+   * What a fixture shows where a cue or Live says nothing: the other channels of a color set in
+   * part, and what a relative effect swings around.
+   */
   under?: (fixtureId: string) => AttributeValues | undefined;
 }
 
@@ -66,13 +68,6 @@ export function refuse(ctx: ServerContext, hits: readonly LimitHit[], what: stri
     details: { limits: [...new Set(refused.map((hit) => hit.ruleId))] },
   });
 }
-
-const targetsOf = (fx: Pick<EffectInstance, 'targets'>, groups: readonly Group[]): string[] => [
-  ...new Set([
-    ...(fx.targets.groupId ? resolveGroupFixtures(fx.targets.groupId, groups) : []),
-    ...(fx.targets.fixtureIds ?? []),
-  ]),
-];
 
 /**
  * Values held inside the limits. A fixture that a preset took past a range is unlinked from it, and
@@ -146,24 +141,66 @@ export function holdValues(
   return { values, hits, changed: true };
 }
 
-/** An effect about to be stored: its swing held inside the limits of the fixtures it runs on. */
+/** What an effect runs over: `values` on top of what the cue or Live has there otherwise. */
+const groundOf =
+  (check: LimitCheck, values: Values) =>
+  (id: string): AttributeValues =>
+    valuesOver(check.under?.(id), plainValues(values[id] ?? {}, id, check.source));
+
+/** Why an effect cannot be stored. */
+function whyNot(name: string, hits: readonly LimitHit[]): string {
+  const about = (kind: LimitHit['constraint']) =>
+    hits.filter((hit) => hit.outcome === 'refused' && hit.constraint === kind);
+  const names = (own: readonly LimitHit[]) =>
+    [...new Set(own.flatMap((hit) => hit.found?.split(', ') ?? []))].join(', ');
+  const colors = about('colors');
+  if (colors.length > 0) {
+    const only = [...new Set(colors.flatMap((hit) => hit.only ?? []))].join(', ');
+    return `"${name}" has colors that some of its lights may not show. Allowed: ${only}`;
+  }
+  const never = [...about('notColors'), ...about('capabilities')];
+  if (never.length > 0) {
+    return `"${name}" uses ${names(never)}, which some of its lights may not show`;
+  }
+  if (about('presetsOnly').length > 0) {
+    return `Some of the lights of "${name}" may only be set by a preset, so not by this effect`;
+  }
+  return `No level of "${name}" fits every fixture it runs on`;
+}
+
+/**
+ * An effect about to be stored: its swing held inside the limits of the fixtures it runs on. One
+ * with a color or function that is not allowed is refused.
+ */
 export function holdEffect<T extends EffectInstance>(
   ctx: ServerContext,
   check: LimitCheck,
   fx: T,
+  more: {
+    /** What the effect is stored with. */
+    values: Values;
+    /** The effect as it was. */
+    before?: EffectInstance | undefined;
+    preset?: { approved: boolean };
+  },
 ): T {
   if (check.set.isEmpty) return fx;
-  const fixtures = targetsOf(fx, check.groups);
-  const { effect, hits } = enforceEffectLimits(check.set, fx, fixtures, check.exempt);
-  if (!effect && check.fix) return fx;
-  if (!effect) refuse(ctx, hits, `No level of "${fx.name}" fits every fixture it runs on`);
+  const { effect, hits } = enforceEffectLimits(check.set, fx, effectFixtures(fx, check.groups), {
+    rig: check.rig,
+    under: groundOf(check, more.values),
+    exempt: check.exempt,
+    before: more.before,
+    ...(check.fix ? { fix: true } : {}),
+    ...(more.preset ? { preset: more.preset } : {}),
+  });
+  if (!effect) refuse(ctx, hits, whyNot(fx.name, hits));
   noteHits(ctx, hits);
   return effect;
 }
 
 /**
  * Effects that presets newly bring along. They run as the preset says, so one that goes past a
- * limit is refused: apply a copy with a smaller size instead.
+ * limit is refused: apply a copy that stays inside it instead.
  */
 export function checkPresetEffects(
   ctx: ServerContext,
@@ -172,27 +209,62 @@ export function checkPresetEffects(
   before: Values,
 ): void {
   if (check.set.isEmpty) return;
-  const running = (values: Values) => {
-    const present = values as FixtureValues;
-    const refs = presetRefsOf(present);
-    if (refs.size === 0) return [];
-    return expandPresetEffects(refs, { presets: check.presets() }, presetRefFixtures(present));
-  };
+  const presets = check.presets();
+  const running = (values: Values) => runningEffects(values as FixtureValues, [], presets);
   const was = new Map(running(before).map((p) => [p.effect.id as string, p.effect]));
-  for (const { effect } of running(next)) {
-    const old = new Set(
-      was.has(effect.id) ? targetsOf(was.get(effect.id) as EffectInstance, check.groups) : [],
-    );
-    const fresh = targetsOf(effect, check.groups).filter((id) => !old.has(id));
-    const { breaches } = checkEffect(check.set, effect, fresh, true);
-    if (breaches.length === 0) continue;
-    const { hits } = enforceEffectLimits(check.set, effect, fresh, check.exempt);
-    if (hits.some((hit) => hit.outcome === 'clamped' || hit.outcome === 'refused')) {
+  for (const { effect, presetId = '' } of running(next)) {
+    const preset = presets.get(presetId);
+    const old = was.get(effect.id);
+    const had = new Set(old ? effectFixtures(old, check.groups) : []);
+    const fresh = effectFixtures(effect, check.groups).filter((id) => !had.has(id));
+    const { effect: held, hits } = enforceEffectLimits(check.set, effect, fresh, {
+      rig: check.rig,
+      under: groundOf(check, next),
+      exempt: check.exempt,
+      ...(preset
+        ? { preset: { approved: preset.approved !== undefined, category: preset.category } }
+        : {}),
+    });
+    if (!held) refuse(ctx, hits, whyNot(effect.name, hits));
+    if (held !== effect) {
       refuse(ctx, hits, `The effect "${effect.name}" of this preset goes past what is allowed`);
     }
     noteHits(ctx, hits);
   }
 }
+
+/** Effects that stay as they are, but go past a limit now that what is under them changed. */
+function noteMovedEffects(
+  ctx: ServerContext,
+  check: LimitCheck,
+  effects: readonly EffectInstance[],
+  next: Values,
+  before: Values,
+): void {
+  for (const fx of effects) {
+    if (fx.mode !== 'relative' || fx.kind === 'color-chase') continue;
+    const targets = effectFixtures(fx, check.groups);
+    if (targets.every((id) => deepEqual(next[id] ?? {}, before[id] ?? {}))) continue;
+    const past = (values: Values) =>
+      enforceEffectLimits(check.set, fx, targets, {
+        rig: check.rig,
+        under: groundOf(check, values),
+        exempt: check.exempt,
+      }).hits;
+    const old = new Set(past(before).map((hit) => `${hit.ruleId}|${hit.fixtureId}`));
+    noteHits(
+      ctx,
+      past(next).flatMap((hit) =>
+        old.has(`${hit.ruleId}|${hit.fixtureId}`)
+          ? []
+          : [{ ...hit, outcome: check.exempt ? ('override' as const) : ('reported' as const) }],
+      ),
+    );
+  }
+}
+
+const isNewEffect = (fx: EffectInstance, before: CueRecord): boolean =>
+  !before.effects.some((old) => old.id === fx.id && deepEqual(old, fx));
 
 /** A cue about to be stored. What it already held stays as it was. */
 export function holdCue(
@@ -209,10 +281,14 @@ export function holdCue(
   const effects = cue.effects.map((fx) => {
     const was = before?.effects.find((old) => old.id === fx.id);
     if (was && deepEqual(was, fx)) return fx;
-    const held = holdEffect(ctx, check, fx);
+    const held = holdEffect(ctx, check, fx, { values, before: was });
     if (held !== fx) effectsChanged = true;
     return held;
   });
+  if (before) {
+    const same = effects.filter((fx) => cue.effects.includes(fx) && !isNewEffect(fx, before));
+    noteMovedEffects(ctx, check, same, values, before.values);
+  }
   return changed || effectsChanged ? { ...cue, values, effects } : cue;
 }
 
@@ -267,8 +343,8 @@ export function holdPreset(
   const effects = preset.effects?.map((fx) => {
     const was = before?.effects?.find((old) => old.id === fx.id);
     // Without targets it is checked where it is applied.
-    if ((was && deepEqual(was, fx)) || targetsOf(fx, check.groups).length === 0) return fx;
-    const held = holdEffect(ctx, check, fx);
+    if ((was && deepEqual(was, fx)) || effectFixtures(fx, check.groups).length === 0) return fx;
+    const held = holdEffect(ctx, check, fx, { values, before: was, preset: approved });
     if (held !== fx) effectsChanged = true;
     return held;
   });
