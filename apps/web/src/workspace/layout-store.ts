@@ -88,6 +88,8 @@ export interface LayoutStore {
   adopt?(layouts: LayoutDocument): void;
   /** Write a pending autosave now (before sign-out, when the page is hidden). */
   flush?(): Promise<void>;
+  /** The page is going away: save a pending change in a way that survives that. */
+  leave?(): void;
   /** An Admin locked this user's layout: nothing is written while it is. */
   setLocked?(locked: boolean): void;
   /** Follow the autosave state ("not saved, retrying"); returns the unsubscribe function. */

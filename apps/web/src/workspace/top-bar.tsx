@@ -407,7 +407,9 @@ export function TopBar(props: TopBarProps) {
   const menus = buildMenus({
     can,
     layoutLocked: props.layoutLocked === true,
-    showOpen: Boolean(currentShow),
+    // Until it is known, as if a show is open: a File menu that comes in later would push the
+    // other menus aside just when they are clicked.
+    showOpen: !status.data || !shows.data || Boolean(currentShow),
   });
   const bindings = useShortcutBindings(me.actor.id);
   const history = locked ? undefined : props.layoutHistory;

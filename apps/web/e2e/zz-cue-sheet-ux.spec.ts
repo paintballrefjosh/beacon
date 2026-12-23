@@ -354,6 +354,7 @@ test('Cue Sheet: double-click edit, layouts, progress, column help and colors', 
   await expect(page.getByRole('tab', { name: /^Cue Editor/ })).toBeVisible();
   await expect(page.getByRole('heading', { name: /Cue 6 / })).toBeVisible();
   await dockTab(page, 'Worship Set').click();
+  await expect(page.getByRole('listbox', { name: 'Cues, left to right' })).toBeVisible();
 
   // The layout is remembered.
   await page.reload();

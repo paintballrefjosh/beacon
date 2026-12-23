@@ -321,8 +321,8 @@ describe('effectEntryValue / applyEffect', () => {
       for (const [mode, turns] of [
         ['relative', {}],
         ['absolute', {}],
-        ['relative', { window: 0.31, waitLow: roles.map((x) => (x === 1 ? 1 : 0)) }],
-        ['absolute', { window: 0.77, waitLow: roles.map((x) => (x === 1 ? 1 : 0)) }],
+        ['relative', { window: 0.31, waitLow: roles }],
+        ['absolute', { window: 0.77, waitLow: roles }],
       ] as const) {
         const e = fx({
           slots: slotIdx,

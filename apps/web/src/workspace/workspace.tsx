@@ -59,10 +59,10 @@ import { ArtnetDevicesHost } from '../panels/artnet-devices-modal.js';
 import { TopBar } from './top-bar.js';
 import styles from './workspace.module.css';
 
-/** `window.localStorage`, or `null` when the browser blocks it. */
-function browserStorage(): Storage | null {
+/** The browser's storage, or `null` when the browser blocks it. */
+function browserStorage(kind: 'localStorage' | 'sessionStorage'): Storage | null {
   try {
-    return globalThis.localStorage;
+    return globalThis[kind];
   } catch {
     return null;
   }
@@ -107,7 +107,8 @@ function WorkspaceShell({ layoutStore: provided }: WorkspaceProps) {
         ? new ServerLayoutStore({
             client,
             legacy: new LocalStorageLayoutStore(),
-            migrationMarks: browserStorage(),
+            migrationMarks: browserStorage('localStorage'),
+            leaving: browserStorage('sessionStorage'),
             ...(computer ? { computerId: computer } : {}),
           })
         : new LocalStorageLayoutStore()),
@@ -119,11 +120,12 @@ function WorkspaceShell({ layoutStore: provided }: WorkspaceProps) {
     const onHide = () => {
       if (document.visibilityState === 'hidden') void store.flush?.();
     };
+    const onLeave = () => store.leave?.();
     document.addEventListener('visibilitychange', onHide);
-    window.addEventListener('pagehide', onHide);
+    window.addEventListener('pagehide', onLeave);
     return () => {
       document.removeEventListener('visibilitychange', onHide);
-      window.removeEventListener('pagehide', onHide);
+      window.removeEventListener('pagehide', onLeave);
     };
   }, [store]);
   const userKey = me.user?.id ?? me.actor.id;

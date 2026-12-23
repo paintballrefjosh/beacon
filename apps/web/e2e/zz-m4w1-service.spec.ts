@@ -152,6 +152,39 @@ test('the Service panel fits a 10-inch tablet in portrait, in every theme', asyn
   }
 });
 
+test('the menus stay where they are while the shows load', async ({ page }) => {
+  let release = (): void => undefined;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/api/v1/shows', async (route) => {
+    await held;
+    await route.continue();
+  });
+  await signIn(page, 'Sarah', '2468');
+  const titles = page.getByRole('menubar').getByRole('menuitem');
+  await expect(titles).toHaveText(['File', 'View', 'Help']);
+  const loaded = page.waitForResponse('**/api/v1/shows');
+  release();
+  await loaded;
+  await expect(titles).toHaveText(['File', 'View', 'Help']);
+});
+
+test('a tab picked just before a reload is still open after it', async ({ page }) => {
+  await signIn(page, 'Admin', '1234');
+  const tab = (name: string) => page.getByRole('tab', { name, exact: true });
+  await expect(tab('Playback')).toBeVisible();
+  await page.waitForTimeout(1000); // a layout that was just restored settles first
+  const other =
+    (await tab('Playback').getAttribute('aria-selected')) === 'true' ? 'Shows' : 'Playback';
+  // The save of the page that goes away never arrives.
+  await page.route('**/api/v1/layouts', (route) =>
+    route.request().method() === 'POST' ? route.abort() : route.continue(),
+  );
+  await tab(other).click();
+  await expect(tab(other)).toHaveAttribute('aria-selected', 'true');
+  await page.reload();
+  await expect(tab(other)).toHaveAttribute('aria-selected', 'true');
+});
+
 test('the Help menu has the shortcuts dialog', async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 768 });
   await signIn(page, 'Sarah', '2468');

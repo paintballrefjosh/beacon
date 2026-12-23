@@ -14,6 +14,7 @@ import type { PanelPlacement } from './default-layouts.js';
 import {
   applyLayoutSpec,
   captureSnapshot,
+  captureSnapshotNow,
   closeForbiddenPanels,
   dropMovedPanels,
   ensureMainPanel,
@@ -173,20 +174,33 @@ export function PageDock(props: PageDockProps) {
     if (!api) return;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    /** A change that was not handed over yet (the timer runs, or the capture does). */
+    let changed = false;
     let guard: ReturnType<typeof setTimeout> | undefined;
 
     const save = () => {
       // A locked layout is the administrator's: never overwrite it with local changes.
       if (lockedRef.current) return;
       void captureSnapshot(api).then((snapshot) => {
+        changed = false;
         if (!cancelled && !restoringRef.current) return layouts.record(page.id, snapshot);
       });
     };
     const schedule = () => {
       if (restoringRef.current) return;
+      changed = true;
       clearTimeout(timer);
       timer = setTimeout(save, CAPTURE_DELAY_MS);
     };
+    // The page may be going away: hand over a change that is still waiting. This listener is
+    // there before any pop-out opens, so it runs before dockview closes the pop-outs.
+    const onLeave = () => {
+      if (!changed || lockedRef.current || restoringRef.current) return;
+      clearTimeout(timer);
+      changed = false;
+      void layouts.record(page.id, captureSnapshotNow(api));
+    };
+    window.addEventListener('beforeunload', onLeave);
     // Rules of the page that hold after every change. The checks wait a tick: dockview
     // empties and refills itself while it restores a layout, and the main panel must not be
     // put back in the middle of that.
@@ -234,6 +248,7 @@ export function PageDock(props: PageDockProps) {
     ];
     return () => {
       cancelled = true;
+      window.removeEventListener('beforeunload', onLeave);
       clearTimeout(timer);
       clearTimeout(guard);
       clearTimeout(settleTimer.current);

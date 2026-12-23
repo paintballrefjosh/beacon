@@ -392,13 +392,19 @@ function draftTurns(draft: EffectDraft, fixtures: readonly Pick<PreviewFixture, 
   return bakeTurns(fixtures.length, draft.phase.start, draft.grouping, draft.overlap.amount);
 }
 
-/** Does the draft swing the intensity only? Those fixtures wait at the low end. */
-function drivesIntensity(draft: EffectDraft): boolean {
-  if (draft.kind !== 'waveform' && draft.kind !== 'spatial') return false;
-  return Array.isArray(draft.attributes)
-    ? draft.attributes.length > 0 &&
-        draft.attributes.every((a) => attributeCategory(a) === 'Intensity')
-    : draft.attributes === 'Intensity';
+/**
+ * How the draft's fixtures wait (`ProgramEffect.waitLow`): at the low end when it swings the
+ * intensity only (1), easing in and out of their turn when it moves pan and tilt only (2).
+ */
+function waitOf(draft: EffectDraft): 0 | 1 | 2 {
+  if (draft.kind === 'position-shape') return 2;
+  if (draft.kind === 'color-chase') return 0;
+  const { attributes } = draft;
+  const only = (category: string) =>
+    Array.isArray(attributes)
+      ? attributes.length > 0 && attributes.every((a) => attributeCategory(a) === category)
+      : attributes === category;
+  return only('Intensity') ? 1 : only('Position') ? 2 : 0;
 }
 
 /** Phases of the draft's fixtures (the same numbers the compiler bakes). */
@@ -481,7 +487,7 @@ export function buildPreviewModel(
     ...(turns && turns.window < 1
       ? {
           window: turns.window,
-          waitLow: new Uint8Array(entries).fill(drivesIntensity(draft) ? 1 : 0),
+          waitLow: new Uint8Array(entries).fill(waitOf(draft)),
         }
       : {}),
     roles,

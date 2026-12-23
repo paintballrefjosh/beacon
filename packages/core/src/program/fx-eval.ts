@@ -63,7 +63,9 @@ import type { ProgramEffect, ProgramWaveformId } from './types.js';
  * With `fx.window` and `fx.waitLow` an entry runs only while `p < window`, and goes through the whole wave
  * in that time (the generator gets `p / window` as its `p`). For the rest of the cycle it waits:
  * at the underlying value, or, for an entry flagged in `fx.waitLow`, at the low end of its swing
- * (`g = 0`). The `random` waveform draws one value per turn.
+ * (`g = 0`). The `random` waveform draws one value per turn. An entry flagged 2 (pan and tilt)
+ * waits at the underlying value and eases: over the first and the last {@link TURN_EASE} of its
+ * turn the effect grows from nothing and shrinks back (smoothstep), so a mover does not jump.
  */
 
 const TAU = Math.PI * 2;
@@ -252,6 +254,15 @@ export function chaseValue(
 /** The largest float32 below 1: a turn never reaches the start of the next one. */
 const BELOW_ONE = 1 - 2 ** -24;
 
+/** The part of a turn that eases in, and the part that eases out. */
+export const TURN_EASE = 0.25;
+
+/** How much of the effect an easing entry shows at `turn` (0..1) of its turn. */
+function turnWeight(turn: number): number {
+  const u = turn < TURN_EASE ? turn / TURN_EASE : (1 - turn) / TURN_EASE;
+  return u >= 1 ? 1 : u * u * (3 - 2 * u);
+}
+
 /**
  * Where in its turn an entry is (0..1, float32) at `x` cycles when a turn lasts `window` of the
  * cycle, or -1 while it waits.
@@ -277,6 +288,7 @@ export function effectEntryValue(
 ): number {
   let x = cycles + (fx.phases[entry] as number);
   let v: number;
+  let weight = 1;
   if (fx.waitLow !== undefined) {
     const turn = turnPosition(x, fx.window as number);
     if (turn < 0) {
@@ -285,6 +297,7 @@ export function effectEntryValue(
       return v < 0 ? 0 : v > 1 ? 1 : v;
     }
     if (fx.kind !== 'waveform' || fx.waveform !== WAVEFORM_RANDOM) x = turn;
+    if (fx.waitLow[entry] === 2) weight = turnWeight(turn);
   }
   if (fx.kind === 'chase') {
     v = chaseValue(fx, entry, x);
@@ -295,6 +308,7 @@ export function effectEntryValue(
         : waveformValue(fx.waveform, x, fx.duty, entry);
     v = fx.mode === 'relative' ? base + fx.offset + fx.size * (g - 0.5) : fx.offset + fx.size * g;
   }
+  if (weight < 1) v = base + (v - base) * weight;
   return v < 0 ? 0 : v > 1 ? 1 : v;
 }
 
@@ -651,6 +665,11 @@ function applyTurns(
       r = relative
         ? b + offset + size * ((g[k] as number) - 0.5)
         : offset + size * (g[k] as number);
+    }
+    if (turn >= 0 && waitLow !== undefined && waitLow[k] === 2) {
+      // `turnWeight`, written out for the same reason.
+      const u = turn < TURN_EASE ? turn / TURN_EASE : (1 - turn) / TURN_EASE;
+      if (u < 1) r = b + (r - b) * (u * u * (3 - 2 * u));
     }
     r = r < 0 ? 0 : r > 1 ? 1 : r;
     out[s] = level >= 1 ? r : b + (r - b) * level;

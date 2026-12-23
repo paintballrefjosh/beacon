@@ -205,10 +205,18 @@ export function migrateOldDefaults(
 
 /** The layout on screen. `page` tags it for named layouts, which are offered on one page only. */
 export async function captureSnapshot(api: DockviewApi, page?: PageId): Promise<LayoutSnapshot> {
-  const screens = await getScreens(false);
+  lastScreens = await getScreens(false);
+  return captureSnapshotNow(api, page);
+}
+
+/** The screens as they were at the last capture. */
+let lastScreens: Awaited<ReturnType<typeof getScreens>> = null;
+
+/** {@link captureSnapshot} without waiting, for when the page is about to go away. */
+export function captureSnapshotNow(api: DockviewApi, page?: PageId): LayoutSnapshot {
   return {
     dockview: api.toJSON(),
-    popouts: capturePlacements(api.getPopouts(), screens),
+    popouts: capturePlacements(api.getPopouts(), lastScreens),
     savedAt: new Date().toISOString(),
     defaultsRev: LAYOUT_DEFAULTS_REV,
     ...(page ? { page } : {}),

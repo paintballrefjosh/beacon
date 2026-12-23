@@ -963,6 +963,9 @@ EffectInstance {
     width of one cycle is not used.
   - **Waiting** fixtures sit at the underlying value, except in an intensity waveform, where they sit
     at the low end of the swing (0 % for a swing from 0 % to 100 %).
+  - **Movers ease:** pan and tilt do not jump into a turn. The movement grows from the waiting
+    position over the first quarter of the turn and shrinks back to it over the last quarter. Turns
+    keep their timing. At 100 % nobody waits, so nothing eases.
   - **Speed** (`per`): **Per cycle** (default), one cycle of the rate is a whole pass over the
     fixtures; **Per fixture**, one cycle is one fixture's turn, so less overlap makes the pass longer.
     At 100 % the two are the same.

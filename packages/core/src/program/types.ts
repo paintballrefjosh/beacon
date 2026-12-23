@@ -186,7 +186,7 @@ export interface ProgramEffect {
   window?: number;
   /**
    * With `window`, per entry: 1 = waits at the low end of its swing (intensity), 0 = waits at the
-   * underlying value.
+   * underlying value, 2 = the same, and eases into and out of its turn (pan and tilt).
    */
   waitLow?: Uint8Array;
   /**

@@ -232,6 +232,65 @@ describe('autosave of the working layout', () => {
   });
 });
 
+describe('leaving the page', () => {
+  const label = (stored: { current: LayoutDocument | null }) =>
+    (stored.current?.pages.custom?.dockview.grid as unknown as { label: string } | undefined)
+      ?.label;
+
+  it('sends a pending change at once, in a request that outlives the page', async () => {
+    const api = new FakeLayoutApi();
+    const store = new ServerLayoutStore({ client: api, leaving: new MemoryStorage() });
+    await store.load('u');
+    store.leave(); // nothing changed
+    expect(api.saveCurrentLayout).not.toHaveBeenCalled();
+    await store.saveCurrent('u', doc('late'));
+    store.leave();
+    expect(api.saveCurrentLayout.mock.calls[0]).toMatchObject([{}, undefined, { keepalive: true }]);
+    store.dispose();
+  });
+
+  it('a reload opens with the change even when the save has not arrived', async () => {
+    const leaving = new MemoryStorage();
+    const api = new FakeLayoutApi();
+    api.layouts.push(layout({ name: 'Current', current: true, payload: doc('old') as never }));
+    const before = new ServerLayoutStore({ client: api, leaving });
+    await before.load('u');
+    await before.saveCurrent('u', doc('late'));
+    api.failWith = BeaconError.internal('aborted');
+    before.leave();
+    before.dispose();
+    api.failWith = null;
+
+    const after = new ServerLayoutStore({ client: api, leaving });
+    expect(label(await after.load('u'))).toBe('late');
+    // It reaches the server too, and is used only once.
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(api.layouts.find((l) => l.current)?.payload).toMatchObject(doc('late'));
+    expect(leaving.data.size).toBe(0);
+    after.dispose();
+  });
+
+  it('ignores what was kept for another user, or long ago', async () => {
+    for (const [user, wait] of [
+      ['someone else', 0],
+      ['u', 61_000],
+    ] as const) {
+      const leaving = new MemoryStorage();
+      const api = new FakeLayoutApi();
+      const before = new ServerLayoutStore({ client: api, leaving });
+      await before.load('u');
+      await before.saveCurrent('u', doc('late'));
+      api.failWith = BeaconError.internal('aborted');
+      before.leave();
+      before.dispose();
+      await vi.advanceTimersByTimeAsync(wait);
+      const after = new ServerLayoutStore({ client: api, leaving });
+      expect((await after.load(user)).current).toBeNull();
+      after.dispose();
+    }
+  });
+});
+
 describe('failed saves', () => {
   it('retries quietly with growing waits and keeps the newest layout', async () => {
     const api = new FakeLayoutApi();

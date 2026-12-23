@@ -289,6 +289,8 @@ interface RequestOptions<S extends z.ZodType | undefined> {
   onHeaders?: (headers: Headers) => void;
   /** Extra request headers. */
   headers?: Record<string, string>;
+  /** Let the request finish when the page that sent it goes away (bodies up to 64 KiB). */
+  keepalive?: boolean;
 }
 
 /** Options of one command call. */
@@ -406,6 +408,7 @@ export class BeaconClient implements RawCommandRunner {
             ? { body: options.rawBody as BodyInit }
             : {}),
         signal: controller.signal,
+        ...(options.keepalive ? { keepalive: true } : {}),
       });
     } catch (error) {
       if (options.signal?.aborted) throw error;
@@ -627,8 +630,13 @@ export class BeaconClient implements RawCommandRunner {
    * Save (create or replace) the caller's working layout. `computerId` keeps one working layout
    * per computer, so two computers signed in as the same user do not overwrite each other.
    */
-  saveCurrentLayout(payload: Layout['payload'], computerId?: string) {
+  saveCurrentLayout(
+    payload: Layout['payload'],
+    computerId?: string,
+    options: { keepalive?: boolean } = {},
+  ) {
     return this.request('POST', '/layouts', {
+      ...options,
       body: { current: true, payload, ...(computerId ? { computerId } : {}) },
       schema: layoutSchema,
     });

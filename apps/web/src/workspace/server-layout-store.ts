@@ -48,6 +48,11 @@ export interface ServerLayoutStoreOptions {
   /** Remembers which users were migrated (`localStorage`); without it nothing is migrated. */
   migrationMarks?: KeyValueStorage | null;
   /**
+   * Where a change is kept while the page reloads (`sessionStorage`: this tab only). The new page
+   * may read the layouts before the save of the old one has arrived.
+   */
+  leaving?: KeyValueStorage | null;
+  /**
    * How long the working layout must be left alone before it is saved. Every save is an audit
    * entry, so this is deliberately slow (at least 2 s).
    */
@@ -61,6 +66,11 @@ export const MIN_AUTOSAVE_DELAY_MS = 2000;
 export const DEFAULT_AUTOSAVE_DELAY_MS = 2500;
 const DEFAULT_RETRY_DELAYS_MS = [5_000, 15_000, 60_000] as const;
 const MIGRATION_MARK_PREFIX = 'beacon.layouts.migrated.';
+const LEAVING_KEY = 'beacon.layouts.leaving';
+/** A change kept for a reload is only good for the page that comes right after. */
+const LEAVING_MAX_AGE_MS = 60_000;
+/** Browsers refuse larger bodies (64 KiB) for a request that outlives its page. */
+const KEEPALIVE_MAX_BYTES = 60_000;
 
 /** Which layout to open at sign-in (SPEC §10.1). */
 export interface StartupChoice {
@@ -119,6 +129,8 @@ export class ServerLayoutStore implements LayoutStore {
   readonly #computerId: string | undefined;
   readonly #legacy: Pick<LayoutStore, 'load'> | undefined;
   readonly #marks: KeyValueStorage | null;
+  readonly #leaving: KeyValueStorage | null;
+  #userId: string | null = null;
   readonly #delay: number;
   readonly #retryDelays: readonly number[];
 
@@ -139,6 +151,7 @@ export class ServerLayoutStore implements LayoutStore {
     this.#computerId = options.computerId;
     this.#legacy = options.legacy;
     this.#marks = options.migrationMarks ?? null;
+    this.#leaving = options.leaving ?? null;
     this.#delay = Math.max(
       MIN_AUTOSAVE_DELAY_MS,
       options.autosaveDelayMs ?? DEFAULT_AUTOSAVE_DELAY_MS,
@@ -180,6 +193,7 @@ export class ServerLayoutStore implements LayoutStore {
     let layouts = await this.#client.listLayouts();
     if (await this.#migrate(userId, layouts)) layouts = await this.#client.listLayouts();
     this.#layouts = layouts;
+    this.#userId = userId;
 
     const mine = layouts.filter((layout) => layout.scope === 'user');
     // This computer's working layout; a computer that has none yet starts from the one made
@@ -189,10 +203,16 @@ export class ServerLayoutStore implements LayoutStore {
       ? undefined
       : mine.find((layout) => layout.current && layout.computerId === null);
     const current = own ?? seed;
-    const currentLayouts = current ? toLayoutDocument(current) : null;
+    let currentLayouts = current ? toLayoutDocument(current) : null;
     // An old single-snapshot payload is read as the Custom page. It is saved back in the new
     // format on the next change; until then what is on the server counts as "saved".
     this.#savedKey = own && currentLayouts ? documentKey(currentLayouts) : null;
+
+    const kept = this.#takeKept(userId);
+    if (kept && !this.#locked) {
+      currentLayouts = kept;
+      void this.saveCurrent(userId, kept);
+    }
 
     const named: Record<string, LayoutSnapshot> = {};
     for (const layout of mine) {
@@ -273,7 +293,7 @@ export class ServerLayoutStore implements LayoutStore {
   }
 
   /** Save the pending layout now, if it differs from what is saved. */
-  async #write(): Promise<void> {
+  async #write(keepalive = false): Promise<void> {
     clearTimeout(this.#timer);
     if (this.#saving) {
       await this.#saving;
@@ -289,7 +309,11 @@ export class ServerLayoutStore implements LayoutStore {
     this.#setState('saving');
     const run = (async () => {
       try {
-        const saved = await this.#client.saveCurrentLayout(payload(snapshot), this.#computerId);
+        const saved = await this.#client.saveCurrentLayout(
+          payload(snapshot),
+          this.#computerId,
+          keepalive ? { keepalive } : undefined,
+        );
         this.#savedKey = key;
         this.#failures = 0;
         if (this.#pending === snapshot) this.#pending = null;
@@ -337,6 +361,39 @@ export class ServerLayoutStore implements LayoutStore {
   async flush(): Promise<void> {
     if (this.#pending && !this.#locked) await this.#write();
     else if (this.#saving) await this.#saving;
+  }
+
+  /**
+   * The page is going away. The change goes to the server in a request that outlives the page (if
+   * it is small enough), and is kept in this tab for the page that a reload opens.
+   */
+  leave(): void {
+    const pending = this.#pending;
+    if (!pending || this.#locked || documentKey(pending) === this.#savedKey) return;
+    const kept = { userId: this.#userId, computerId: this.#ownId(), at: Date.now(), pending };
+    const text = JSON.stringify(kept);
+    try {
+      this.#leaving?.setItem(LEAVING_KEY, text);
+    } catch {
+      // Blocked or full: the request below is all there is.
+    }
+    const bytes = new TextEncoder().encode(text).length;
+    void this.#write(bytes < KEEPALIVE_MAX_BYTES);
+  }
+
+  /** The change this tab kept while it reloaded, once. */
+  #takeKept(userId: string): LayoutDocument | null {
+    try {
+      const text = this.#leaving?.getItem(LEAVING_KEY);
+      if (!text) return null;
+      this.#leaving?.removeItem(LEAVING_KEY);
+      const kept = JSON.parse(text) as Record<string, unknown>;
+      const age = Date.now() - Number(kept['at']);
+      const mine = kept['userId'] === userId && kept['computerId'] === this.#ownId();
+      return mine && age >= 0 && age < LEAVING_MAX_AGE_MS ? toDocument(kept['pending']) : null;
+    } catch {
+      return null;
+    }
   }
 
   // ---- named layouts -----------------------------------------------------------------------

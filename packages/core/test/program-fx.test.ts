@@ -792,6 +792,47 @@ describe('Overlap: the fixtures take turns', () => {
     expect(circle[3]).toBeCloseTo(0.3, 6);
   });
 
+  it('pan and tilt ease into and out of a turn; the middle of it is the full movement', () => {
+    const ctx = ctxFor(
+      [fixture(1, mover), fixture(2, mover, { patch: { universe: 1, address: 20 } })],
+      [mover],
+    );
+    const under = new Float32Array(ctx.slots.length).fill(0.3);
+    const compiled = (amount: number) =>
+      compileEffect(
+        {
+          ...wave(amount, 'cycle', {
+            kind: 'position-shape',
+            shape: 'circle',
+            attributes: 'Position',
+          }),
+          targets: { fixtureIds: ids(2) },
+        },
+        ctx,
+      )!;
+    const paths = (amount: number) => {
+      const out = compiled(amount);
+      return Array.from({ length: 401 }, (_, i) => {
+        const values = new Float32Array(under);
+        applyEffect(out, i / 400, 1, under, values);
+        return [...out.slots].map((s) => values[s]!);
+      });
+    };
+    const path = paths(0);
+    // No jump anywhere: 1/400 of the cycle is 1/200 of a turn. (A plain start would jump by 0.7.)
+    for (let i = 1; i < path.length; i++) {
+      path[i]!.forEach((v, k) => expect(Math.abs(v - path[i - 1]![k]!)).toBeLessThan(0.03));
+    }
+    // Only one moves at a time, and the turn's middle half is the plain circle.
+    for (const [pan1, tilt1, pan2, tilt2] of path) {
+      const still = (a: number, b: number) => Math.abs(a - 0.3) + Math.abs(b - 0.3) < 1e-6;
+      expect(still(pan1!, tilt1!) || still(pan2!, tilt2!)).toBe(true);
+    }
+    expect(path[60]![0]).toBeCloseTo(0.5 + 0.5 * Math.cos(2 * Math.PI * 0.3), 4);
+    // All together: the plain circle from the start.
+    expect(paths(1)[0]![0]).toBeCloseTo(1, 4);
+  });
+
   it('blocks, wings and direction decide who runs together; the spread is not used', () => {
     const lit = (extra: Partial<EffectInstance['grouping']>, at: number, n = 4) =>
       levels(

@@ -456,11 +456,10 @@ export function compileEffectWith(
       slots[e] = slot;
       phases[e] = fixturePhases[fi] as number;
       roles[e] = d.roles[si] as number;
-      // Waiting for its turn, an intensity swing stays at its low end (SPEC §6).
-      if (
-        (fx.kind === 'waveform' || fx.kind === 'spatial') &&
-        ctx.slots[slot]?.category === 'Intensity'
-      ) {
+      // Waiting for its turn, an intensity swing stays at its low end; a mover eases (SPEC §6).
+      const category = ctx.slots[slot]?.category;
+      if (category === 'Position') waitLow[e] = 2;
+      else if ((fx.kind === 'waveform' || fx.kind === 'spatial') && category === 'Intensity') {
         waitLow[e] = 1;
       }
       const row = d.rows?.[si];
