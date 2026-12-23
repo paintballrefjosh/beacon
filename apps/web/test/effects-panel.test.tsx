@@ -161,9 +161,14 @@ describe('Effects panel: editor', () => {
     await user.click(screen.getByRole('button', { name: 'Spread' }));
     await waitFor(() => expect(program.callsOf('programmer.setEffect')).toHaveLength(2));
     expect(lastSetEffect(program)).not.toHaveProperty('overlap');
-    // A spatial effect has neither.
+    // A spatial effect is a wave with a width, or takes turns.
     await user.click(within(screen.getByTestId('fx-kinds')).getByText('Spatial'));
-    expect(screen.queryByRole('button', { name: 'Overlap' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Wave' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('spinbutton', { name: 'Width of one cycle' })).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Overlap' }));
+    expect(screen.queryByRole('spinbutton', { name: 'Width of one cycle' })).toBeNull();
+    expect(screen.getByRole('spinbutton', { name: 'Overlap' })).toHaveValue(0);
+    expect(screen.getByRole('button', { name: 'Per cycle' })).toBeVisible();
   });
 
   it('shows only the list and a disabled Add effect with nothing selected', async () => {

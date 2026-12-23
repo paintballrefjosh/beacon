@@ -17,10 +17,20 @@ Work through these in order. Items that don't touch the same code can run in par
 
 - [x] **Vista import: more shows** (§4.1): closed 2026-12-22 without trying more shows or checking
       effect speed and direction and CMY color on the rig; problems are handled as they come up.
+- [ ] **Overlap: ease movers in** (§6): a mover eases into its turn instead of starting at once.
+- [ ] **Two browser tests that sometimes fail on a busy computer**: `zz-m4w1-service` (a click on
+      **Help** right after signing in opened **View**) and `zz-cue-sheet-ux` (after a reload the panel
+      tab picked just before it was not the open one). Find out whether the app or only the test is at
+      fault.
+- [ ] **Favorites on the phone remote's Presets tab** (§12.2).
+- [ ] **Ableton Link tempo** (§12.2): follow the tempo from Ableton Link.
+- [ ] **Update the GitHub Actions versions**: `actions/checkout`, `actions/setup-node` and
+      `pnpm/action-setup` are on v4, which GitHub warns uses an outdated Node.js. The checks still pass.
 
 ## Done, not released yet
 
-Nothing yet.
+- [x] **Overlap for spatial effects** (§6): choose **Overlap** instead of **Wave** and the fixtures
+      take turns in the order they stand on the plan. Fixtures at the same place go together.
 
 ## Released in 0.32
 

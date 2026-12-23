@@ -423,4 +423,26 @@ test('Overlap: the pars take turns, one at a time at 0% and all together at 100%
   expect(together.every((frame) => new Set(frame).size === 1)).toBe(true);
   expect(Math.max(...together.map((frame) => frame[0]!))).toBeGreaterThan(250);
   await client.rawCommand('programmer.clear', {});
+
+  // A spatial effect takes turns by place: per place one turn, all at that place together.
+  await expect(page.getByTestId('fx-list')).not.toContainText('Sine');
+  await client.rawCommand('selection.set', { fixtureIds: pars });
+  await page.getByRole('button', { name: 'Add effect' }).click();
+  await page.getByTestId('fx-kinds').getByText('Spatial').click();
+  await expect(page.getByRole('spinbutton', { name: 'Width of one cycle' })).toBeVisible();
+  await page.getByRole('button', { name: 'Overlap', exact: true }).click();
+  await expect(page.getByRole('spinbutton', { name: 'Width of one cycle' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Rate ½× of the beat' }).click();
+  await page.getByRole('button', { name: 'Apply to selection' }).click();
+  await page.waitForTimeout(500);
+  await shot(page, 'editor-overlap-spatial');
+  const rig = await client.request('GET', '/fixtures', {
+    schema: z.array(z.object({ position: z.object({ x: z.number() }) })),
+  });
+  const spots = rig.map((f) => f.position.x);
+  for (const frame of await dimmerFrames(page, 2500)) {
+    const places = spots.filter((_, i) => frame[i]! > 0);
+    if (places.length > 0) expect(Math.max(...places) - Math.min(...places)).toBeLessThan(0.11);
+  }
+  await client.rawCommand('programmer.clear', {});
 });

@@ -435,7 +435,7 @@ function EffectsPanel() {
     if (viewedId === null || !assignments.effectIds.has(viewedId)) return null;
     const base = newDraft(draft.kind);
     const rateSet =
-      (!spatial && draft.overlap?.per === 'fixture') ||
+      draft.overlap?.per === 'fixture' ||
       draft.rate.mode !== base.rate.mode ||
       (draft.rate.mode === 'hz'
         ? draft.rate.hz !== (base.rate as { hz?: number }).hz
@@ -447,12 +447,12 @@ function EffectsPanel() {
         (draft.size !== base.size || draft.offset !== base.offset || draft.mode !== base.mode));
     const phaseSet =
       draft.phase.start !== base.phase.start ||
+      draft.overlap !== undefined ||
       (spatial
         ? draft.spatial.axis !== base.spatial.axis ||
           draft.spatial.widthM !== base.spatial.widthM ||
           draft.grouping.direction !== base.grouping.direction
-        : draft.overlap !== undefined ||
-          draft.phase.spreadDeg !== base.phase.spreadDeg ||
+        : draft.phase.spreadDeg !== base.phase.spreadDeg ||
           draft.grouping.blocks !== base.grouping.blocks ||
           draft.grouping.wings !== base.grouping.wings ||
           draft.grouping.direction !== base.grouping.direction);
@@ -801,7 +801,7 @@ function EffectsPanel() {
                 onChange={(rate) => patch({ rate })}
                 error={errorOf('rate')}
               />
-              {!spatial && draft.overlap ? (
+              {draft.overlap ? (
                 <>
                   <div className={styles.segmented} role="group" aria-label={t('fx.rate.per')}>
                     {EFFECT_OVERLAP_RATES.map((per) => (
@@ -896,32 +896,30 @@ function EffectsPanel() {
             </FxCard>
 
             <FxCard title={t('fx.phase.title')} set={marked?.phase ?? false}>
-              {!spatial ? (
-                <div className={styles.segmented} role="group" aria-label={t('fx.phase.timing')}>
-                  <button
-                    type="button"
-                    className={styles.segment}
-                    aria-pressed={!draft.overlap}
-                    title={t('fx.tips.phase.useSpread')}
-                    disabled={!canEdit}
-                    onClick={() => patch({ overlap: undefined })}
-                  >
-                    {t('fx.phase.spread')}
-                  </button>
-                  <button
-                    type="button"
-                    className={styles.segment}
-                    aria-pressed={draft.overlap !== undefined}
-                    title={t('fx.tips.phase.useOverlap')}
-                    disabled={!canEdit}
-                    onClick={() => {
-                      if (!draft.overlap) patch({ overlap: { amount: 0, per: 'cycle' } });
-                    }}
-                  >
-                    {t('fx.phase.overlap')}
-                  </button>
-                </div>
-              ) : null}
+              <div className={styles.segmented} role="group" aria-label={t('fx.phase.timing')}>
+                <button
+                  type="button"
+                  className={styles.segment}
+                  aria-pressed={!draft.overlap}
+                  title={t(spatial ? 'fx.tips.spatial.useWave' : 'fx.tips.phase.useSpread')}
+                  disabled={!canEdit}
+                  onClick={() => patch({ overlap: undefined })}
+                >
+                  {t(spatial ? 'fx.spatial.wave' : 'fx.phase.spread')}
+                </button>
+                <button
+                  type="button"
+                  className={styles.segment}
+                  aria-pressed={draft.overlap !== undefined}
+                  title={t('fx.tips.phase.useOverlap')}
+                  disabled={!canEdit}
+                  onClick={() => {
+                    if (!draft.overlap) patch({ overlap: { amount: 0, per: 'cycle' } });
+                  }}
+                >
+                  {t('fx.phase.overlap')}
+                </button>
+              </div>
               <div className={styles.fields}>
                 <RangeNumber
                   label={t('fx.phase.start')}
@@ -935,7 +933,7 @@ function EffectsPanel() {
                   error={errorOf('phase')}
                   onChange={(start) => patch({ phase: { ...draft.phase, start } })}
                 />
-                {!spatial && draft.overlap ? (
+                {draft.overlap ? (
                   <RangeNumber
                     label={t('fx.phase.overlap')}
                     tip={t('fx.tips.phase.overlap')}
@@ -1062,19 +1060,21 @@ function EffectsPanel() {
                       ))}
                     </select>
                   </Field>
-                  <RangeNumber
-                    label={t('fx.spatial.width')}
-                    tip={t('fx.tips.spatial.width')}
-                    value={draft.spatial.widthM}
-                    min={0.5}
-                    max={40}
-                    step={0.5}
-                    unit="m"
-                    disabled={!canEdit}
-                    error={errorOf('spatial')}
-                    hint={t('fx.spatial.widthHint')}
-                    onChange={(widthM) => patch({ spatial: { ...draft.spatial, widthM } })}
-                  />
+                  {!draft.overlap ? (
+                    <RangeNumber
+                      label={t('fx.spatial.width')}
+                      tip={t('fx.tips.spatial.width')}
+                      value={draft.spatial.widthM}
+                      min={0.5}
+                      max={40}
+                      step={0.5}
+                      unit="m"
+                      disabled={!canEdit}
+                      error={errorOf('spatial')}
+                      hint={t('fx.spatial.widthHint')}
+                      onChange={(widthM) => patch({ spatial: { ...draft.spatial, widthM } })}
+                    />
+                  ) : null}
                   <label className={controls.checkbox} title={t('fx.tips.spatial.reverse')}>
                     <input
                       type="checkbox"

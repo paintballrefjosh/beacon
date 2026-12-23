@@ -58,12 +58,12 @@ import type { ProgramContext, Reporter } from './values.js';
  * So `spreadDeg = 360` with the defaults spreads `n` fixtures evenly over exactly one cycle
  * (`i / n`).
  *
- * With **overlap** set (and not spatial) `spreadDeg` is not used: the fixtures take turns, see
- * {@link bakeTurns}.
+ * With **overlap** set `spreadDeg` is not used: the fixtures take turns, see {@link bakeTurns}.
  *
  * **Spatial** effects ignore `spreadDeg`/`blocks`/`wings`: `phase = frac(start / 360 + d / widthM)`
  * where `d` is the fixture position along `spatial.axis` in metres (`x`, `y`, or `radial` =
- * `hypot(x, y)` from the venue origin); `direction: 'reverse'` negates `d`.
+ * `hypot(x, y)` from the venue origin); `direction: 'reverse'` negates `d`. With **overlap** they
+ * take turns in the order of `d` and `widthM` is not used either, see {@link bakeSpatialTurns}.
  *
  * ## Chase
  * `steps = colors.length`. Each color is resolved per fixture with {@link resolveColor}; one
@@ -180,6 +180,40 @@ export function bakeTurns(
         break;
     }
   }
+  return turnsOf(places, start, amount);
+}
+
+/** Lights closer together than this along the axis (metres) have the same turn. */
+const SAME_PLACE_M = 0.1;
+
+/**
+ * The turns of a spatial effect with Overlap: `distances` (metres along the axis, per fixture)
+ * give the order, lowest first. Fixtures within {@link SAME_PLACE_M} of the first one of a place
+ * share it. Only the order counts: a gap between two lights does not make a pause.
+ */
+export function bakeSpatialTurns(
+  distances: readonly number[],
+  start: number,
+  amount: number,
+): EffectTurns {
+  if (distances.length === 0) return { phases: [], window: 1, turns: 1 };
+  const order = distances.map((_, i) => i);
+  order.sort((a, b) => (distances[a] as number) - (distances[b] as number));
+  const places: number[] = [];
+  let place = -1;
+  let first = -Infinity;
+  for (const i of order) {
+    const d = distances[i] as number;
+    if (d - first > SAME_PLACE_M) {
+      place++;
+      first = d;
+    }
+    places[i] = place;
+  }
+  return turnsOf(places, start, amount);
+}
+
+function turnsOf(places: readonly number[], start: number, amount: number): EffectTurns {
   const m = Math.max(...places) + 1;
   const d = 1 - Math.min(1, Math.max(0, amount));
   const turns = 1 + (m - 1) * d;
@@ -386,10 +420,17 @@ export function compileEffectWith(
   }
 
   let fixturePhases: number[];
-  const overlap = fx.kind === 'spatial' ? undefined : fx.overlap;
+  const { overlap } = fx;
   let turns: EffectTurns | null = null;
   if (overlap) {
-    turns = bakeTurns(driven.length, fx.phase.start, fx.grouping, overlap.amount);
+    turns =
+      fx.kind === 'spatial'
+        ? bakeSpatialTurns(
+            driven.map((d) => spatialDistance(fx, d.fixtureId, ctx)),
+            fx.phase.start,
+            overlap.amount,
+          )
+        : bakeTurns(driven.length, fx.phase.start, fx.grouping, overlap.amount);
     fixturePhases = turns.phases;
   } else if (fx.kind === 'spatial') {
     const width = fx.spatial?.widthM ?? 1;
@@ -416,7 +457,12 @@ export function compileEffectWith(
       phases[e] = fixturePhases[fi] as number;
       roles[e] = d.roles[si] as number;
       // Waiting for its turn, an intensity swing stays at its low end (SPEC §6).
-      if (fx.kind === 'waveform' && ctx.slots[slot]?.category === 'Intensity') waitLow[e] = 1;
+      if (
+        (fx.kind === 'waveform' || fx.kind === 'spatial') &&
+        ctx.slots[slot]?.category === 'Intensity'
+      ) {
+        waitLow[e] = 1;
+      }
       const row = d.rows?.[si];
       if (row) for (let s = 0; s < steps; s++) stepValues[e * steps + s] = row[s] as number;
       e++;

@@ -71,7 +71,7 @@ const effectShape = {
       direction: z.enum(GROUPING_DIRECTIONS).default('forward'),
     })
     .default({ blocks: 1, wings: 1, direction: 'forward' }),
-  /** The fixtures take turns; replaces `phase.spreadDeg` while set. Ignored by spatial effects. */
+  /** The fixtures take turns; replaces `phase.spreadDeg` (and `spatial.widthM`) while set. */
   overlap: effectOverlapSchema.optional(),
   duty: z.number().min(0).max(1).optional(),
   fadeInSec: z.number().min(0).optional(),

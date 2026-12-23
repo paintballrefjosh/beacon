@@ -6,6 +6,7 @@ import {
   WAVEFORMS,
   attributeCategory,
   bakePhases,
+  bakeSpatialTurns,
   bakeTurns,
   effectEntryValue,
   effectInstanceSchema,
@@ -69,7 +70,7 @@ export interface EffectDraft {
   mode: 'relative' | 'absolute';
   phase: { start: number; spreadDeg: number };
   grouping: { blocks: number; wings: number; direction: GroupingDirection };
-  /** The fixtures take turns (instead of the spread); not for spatial effects. */
+  /** The fixtures take turns (instead of the spread, or the width of a spatial effect). */
   overlap: EffectOverlapSetting | undefined;
   /** Square/step duty, or a chase's hold (1 = solid steps). `undefined` = the server default. */
   duty: number | undefined;
@@ -221,7 +222,7 @@ function draftToRaw(draft: EffectDraft, targets: EffectTargets): Record<string, 
   if (draft.kind === 'position-shape') effect['shape'] = draft.shape;
   if (draft.kind === 'color-chase') effect['colors'] = draft.colors.map((c) => ({ ...c }));
   if (draft.kind === 'spatial') effect['spatial'] = { ...draft.spatial };
-  if (draft.overlap && draft.kind !== 'spatial') effect['overlap'] = { ...draft.overlap };
+  if (draft.overlap) effect['overlap'] = { ...draft.overlap };
   const usesDuty =
     draft.kind === 'color-chase' ||
     ((draft.kind === 'waveform' || draft.kind === 'spatial') &&
@@ -356,33 +357,44 @@ function wrap01(x: number): number {
   return w >= 1 || Number.isNaN(w) ? 0 : w;
 }
 
-/**
- * Phases of spatial effects (the compiler's formula): `start / 360 + d / widthM`, `d` the
- * distance along the axis in metres, negated for `direction: 'reverse'`.
- */
+/** Distance along the axis of a spatial effect in metres, negated for `direction: 'reverse'`. */
+function spatialDistance(
+  { position }: Pick<PreviewFixture, 'position'>,
+  draft: Pick<EffectDraft, 'spatial' | 'grouping'>,
+): number {
+  const p = position ?? { x: 0, y: 0, z: 0 };
+  const axis = draft.spatial.axis;
+  const d = axis === 'x' ? p.x : axis === 'y' ? p.y : Math.hypot(p.x, p.y);
+  return draft.grouping.direction === 'reverse' ? -d : d;
+}
+
+/** Phases of spatial effects (the compiler's formula): `start / 360 + d / widthM`. */
 export function spatialPhases(
   fixtures: readonly Pick<PreviewFixture, 'position'>[],
   draft: Pick<EffectDraft, 'phase' | 'spatial' | 'grouping'>,
 ): number[] {
   const start = draft.phase.start / 360;
-  return fixtures.map((fixture) => {
-    const p = fixture.position ?? { x: 0, y: 0, z: 0 };
-    const axis = draft.spatial.axis;
-    let d = axis === 'x' ? p.x : axis === 'y' ? p.y : Math.hypot(p.x, p.y);
-    if (draft.grouping.direction === 'reverse') d = -d;
-    return wrap01(start + d / draft.spatial.widthM);
-  });
+  return fixtures.map((fixture) =>
+    wrap01(start + spatialDistance(fixture, draft) / draft.spatial.widthM),
+  );
 }
 
 /** The turns of a draft with Overlap, as the compiler bakes them; else `null`. */
-function draftTurns(draft: EffectDraft, count: number) {
-  if (!draft.overlap || draft.kind === 'spatial') return null;
-  return bakeTurns(count, draft.phase.start, draft.grouping, draft.overlap.amount);
+function draftTurns(draft: EffectDraft, fixtures: readonly Pick<PreviewFixture, 'position'>[]) {
+  if (!draft.overlap) return null;
+  if (draft.kind === 'spatial') {
+    return bakeSpatialTurns(
+      fixtures.map((fixture) => spatialDistance(fixture, draft)),
+      draft.phase.start,
+      draft.overlap.amount,
+    );
+  }
+  return bakeTurns(fixtures.length, draft.phase.start, draft.grouping, draft.overlap.amount);
 }
 
 /** Does the draft swing the intensity only? Those fixtures wait at the low end. */
 function drivesIntensity(draft: EffectDraft): boolean {
-  if (draft.kind !== 'waveform') return false;
+  if (draft.kind !== 'waveform' && draft.kind !== 'spatial') return false;
   return Array.isArray(draft.attributes)
     ? draft.attributes.length > 0 &&
         draft.attributes.every((a) => attributeCategory(a) === 'Intensity')
@@ -394,7 +406,7 @@ export function draftPhases(
   draft: EffectDraft,
   fixtures: readonly Pick<PreviewFixture, 'position'>[],
 ): number[] {
-  const turns = draftTurns(draft, fixtures.length);
+  const turns = draftTurns(draft, fixtures);
   if (turns) return turns.phases;
   return draft.kind === 'spatial'
     ? spatialPhases(fixtures, draft)
@@ -431,7 +443,7 @@ export function buildPreviewModel(
   const dots = fixtures.length;
   const perDot = ENTRIES[draft.kind];
   const phases = draftPhases(draft, fixtures);
-  const turns = draftTurns(draft, dots);
+  const turns = draftTurns(draft, fixtures);
   const entries = dots * perDot;
   const chase = draft.kind === 'color-chase';
   const steps = chase ? draft.colors.length : 0;

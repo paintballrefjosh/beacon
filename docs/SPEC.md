@@ -209,8 +209,9 @@ A show references exactly one venue. Patch or focus changes in the venue apply t
 that uses it. **Export** produces a single portable `.beaconshow` file (zip) that contains
 the show, its venue and every embedded fixture profile. **Import** adds the show of such a file as a
 new show, never replacing one: its venue comes in as a new venue, or the show uses the venue it was
-exported with when that is still here. Importing selected parts (presets, groups, cuelists) of
-another show is not built yet.
+exported with when that is still here. **Import parts of a
+show** (File menu) adds only the cuelists, presets and groups you pick from another show or a show
+file, as new items, with the groups and presets they use.
 
 Each venue and show is its own SQLite file inside the Beacon data directory.
 
@@ -951,11 +952,15 @@ EffectInstance {
 - **Tempo:** a global tempo master with tap tempo, a BPM entry field, and MIDI clock input. Ableton Link comes in
   a later milestone. Effects in `tempo` mode run at its speed. The app calls the two rate modes
   **Follow tempo** and **Own BPM** (`hz` = BPM / 60).
-- **Overlap** (`overlap`, replaces the spread while it is set; spatial effects ignore it): the
+- **Overlap** (`overlap`, replaces the spread while it is set): the
   fixtures take turns, and each runs the effect once per pass. 0 %: one at a time, the next starts
   when the one before it has finished. 100 %: all start and run together. In between, each starts
   before the one before it has finished (50 %: halfway through it). The next pass starts when the
   last fixture has finished. Blocks, wings and direction decide who runs together and in what order.
+  - **Spatial effects** take turns in the order the fixtures stand along the axis (from the center
+    out for **radial**), or the other way with **Reverse direction**. Fixtures within 10 cm of each
+    other along the axis go together. Only the order counts, not how far apart they are, so the
+    width of one cycle is not used.
   - **Waiting** fixtures sit at the underlying value, except in an intensity waveform, where they sit
     at the low end of the swing (0 % for a swing from 0 % to 100 %).
   - **Speed** (`per`): **Per cycle** (default), one cycle of the rate is a whole pass over the

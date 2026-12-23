@@ -214,7 +214,7 @@ export function describeEffect(rig: RigModel, effect: EffectInstance, bpm: numbe
       what = `${effect.shape ?? 'circle'} movement (pan/tilt)`;
       break;
     case 'spatial':
-      what = `${effect.waveform ?? 'sine'} wave travelling along ${effect.spatial?.axis ?? 'x'} on ${attributes}`;
+      what = `${effect.waveform ?? 'sine'} wave ${effect.overlap ? '' : 'travelling '}along ${effect.spatial?.axis ?? 'x'} on ${attributes}`;
       break;
     default:
       what = `${effect.waveform ?? 'sine'} wave on ${attributes}`;
@@ -223,9 +223,9 @@ export function describeEffect(rig: RigModel, effect: EffectInstance, bpm: numbe
     effect.rate.mode === 'tempo'
       ? `locked to the tempo x${effect.rate.multiplier} (${Math.round(bpm * effect.rate.multiplier * 100) / 100} cycles a minute at ${bpm} BPM)`
       : `${effect.rate.hz} Hz`;
-  const overlap = effect.kind === 'spatial' ? undefined : effect.overlap;
+  const { overlap } = effect;
   const spread = overlap
-    ? `, fixtures take turns with ${Math.round(overlap.amount * 100)}% overlap (one cycle is ${overlap.per === 'fixture' ? "one fixture's turn" : 'a pass over all fixtures'})`
+    ? `, fixtures take turns${effect.kind === 'spatial' ? ' in order of position' : ''} with ${Math.round(overlap.amount * 100)}% overlap (one cycle is ${overlap.per === 'fixture' ? "one fixture's turn" : 'a pass over all fixtures'})`
     : effect.phase.spreadDeg > 0
       ? `, phase spread ${effect.phase.spreadDeg} degrees`
       : '';

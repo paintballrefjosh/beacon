@@ -41,7 +41,7 @@ describe('effect draft <-> EffectInstance', () => {
     }
   });
 
-  it('keeps Overlap, except in a spatial effect', () => {
+  it('keeps Overlap, also in a spatial effect', () => {
     const overlap = { amount: 0.25, per: 'fixture' as const };
     const draft = named({ ...newDraft('waveform'), overlap });
     const effect = draftToEffect(draft, targets);
@@ -49,7 +49,7 @@ describe('effect draft <-> EffectInstance', () => {
     expect(effectToDraft(effect).overlap).toEqual(overlap);
     expect(draftToEffect({ ...draft, overlap: undefined }, targets).overlap).toBeUndefined();
     const spatial = draftToEffect(named({ ...newDraft('spatial'), overlap }), targets);
-    expect(spatial.overlap).toBeUndefined();
+    expect(spatial.overlap).toEqual(overlap);
   });
 
   it('previews turns: one fixture runs, the others wait at the low end', () => {
@@ -61,6 +61,17 @@ describe('effect draft <-> EffectInstance', () => {
     expect(dots.map((d) => d.waiting ?? false)).toEqual([true, false, true, true]);
     expect(dots[1]?.x).toBeCloseTo(0.5, 5);
     expect(dots.map((d) => Math.round(d.value * 1000) / 1000)).toEqual([0, 1, 0, 0]);
+  });
+
+  it('previews the turns of a spatial effect in the order the fixtures stand', () => {
+    const draft = named({
+      ...newDraft('spatial'),
+      overlap: { amount: 0, per: 'cycle' as const },
+      grouping: { blocks: 1, wings: 1, direction: 'reverse' },
+    });
+    const dots = evaluatePreview(buildPreviewModel(draft, fixtures(4)), 0.5 / 4);
+    expect(dots.map((d) => Math.round(d.value * 1000) / 1000)).toEqual([0, 0, 0, 1]);
+    expect(dots.map((d) => d.waiting ?? false)).toEqual([true, true, true, false]);
   });
 
   it('writes only the fields of the kind', () => {

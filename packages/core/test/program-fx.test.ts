@@ -810,13 +810,46 @@ describe('Overlap: the fixtures take turns', () => {
     expect(lit({ direction: 'center-out' }, 5 / 6, 5)).toEqual([1, 0, 0, 0, 1]);
   });
 
-  it('spatial effects ignore it', () => {
-    const out = compileEffect(
-      wave(0, 'fixture', { kind: 'spatial', spatial: { axis: 'x', widthM: 4 } }),
-      ctxFor(dimmers(1), [dimmer]),
-    )!;
-    expect(out.window).toBeUndefined();
-    expect(out.rate).toEqual({ mode: 'hz', hz: 1 });
+  describe('spatial effects take turns in the order the fixtures stand', () => {
+    // Along x: 3, then 1 and 4 (5 cm apart), then 2 a long way off.
+    const spots = [
+      { x: 0, y: 0 },
+      { x: 9, y: 1 },
+      { x: -1, y: 5 },
+      { x: 0.05, y: 2 },
+    ];
+    const at = (
+      cycles: number,
+      extra: Partial<EffectInstance> = {},
+      axis: 'x' | 'y' | 'radial' = 'x',
+    ) => {
+      const fs = dimmers(4).map((f, i) => ({ ...f, position: { ...spots[i]!, z: 3 } }));
+      const ctx = ctxFor(fs, [dimmer]);
+      const effect = wave(0, 'cycle', { kind: 'spatial', spatial: { axis, widthM: 4 }, ...extra });
+      const out = compileEffect({ ...effect, targets: { fixtureIds: ids(4) } }, ctx)!;
+      const under = new Float32Array(ctx.slots.length).fill(0.8);
+      const values = new Float32Array(under);
+      applyEffect(out, cycles, 1, under, values);
+      return [...out.slots].map((s) => Math.round(values[s]! * 1000) / 1000);
+    };
+
+    it('one place at a time, evenly; the others wait at the low end', () => {
+      expect(at(1 / 6)).toEqual([0, 0, 1, 0]);
+      expect(at(3 / 6)).toEqual([1, 0, 0, 1]);
+      expect(at(5 / 6)).toEqual([0, 1, 0, 0]);
+    });
+
+    it('follows the axis and the reverse direction, not the width', () => {
+      expect(at(1 / 8, {}, 'y')).toEqual([1, 0, 0, 0]);
+      expect(at(7 / 8, {}, 'y')).toEqual([0, 0, 1, 0]);
+      expect(at(7 / 8, {}, 'radial')).toEqual([0, 1, 0, 0]);
+      expect(at(1 / 6, { grouping: grouping({ direction: 'reverse' }) })).toEqual([0, 1, 0, 0]);
+      expect(at(1 / 6, { spatial: { axis: 'x', widthM: 40 } })).toEqual(at(1 / 6));
+    });
+
+    it('100%: all together', () => {
+      expect(at(0.5, { overlap: { amount: 1, per: 'cycle' } })).toEqual([1, 1, 1, 1]);
+    });
   });
 
   it('survives serialization, also into another slot layout', () => {

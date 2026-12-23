@@ -2898,7 +2898,8 @@
       "spatial": {
         "axis": "The direction the wave travels across the plan",
         "width": "Metres covered by one cycle. Smaller gives more waves on stage",
-        "reverse": "Send the wave the other way"
+        "reverse": "Send it the other way",
+        "useWave": "The effect travels over the stage like a wave; every fixture runs all the time"
       },
       "fade": {
         "in": "Seconds for the effect to reach full strength when it starts",
@@ -3054,6 +3055,7 @@
         "radial": "Outward from the origin"
       },
       "width": "Width of one cycle",
+      "wave": "Wave",
       "widthHint": "The distance on the plan over which the effect goes through one cycle.",
       "reverse": "Reverse direction"
     },
