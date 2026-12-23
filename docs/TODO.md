@@ -29,6 +29,13 @@ Work through these in order. Items that don't touch the same code can run in par
     together. Spatial effects stay as they are at first.
 - [x] **Vista import: more shows** (§4.1): closed 2026-12-22 without trying more shows or checking
       effect speed and direction and CMY color on the rig; problems are handled as they come up.
+- [ ] **Three tests that fail on master**: find out for each if the app or the test is wrong.
+  - `zz-ui-fixes-12.spec.ts:365`: right-click on a preset tile with no fixtures selected. The tile
+    is greyed out, and the test tool does not click a disabled button. Check by hand that the menu
+    opens. The three tests after it in the file are skipped when it fails.
+  - `zz-stage-objects.spec.ts:587`: the chair's position on the plan, in the Edit layout test.
+  - `splash.test.tsx`: its tests pass, but an unhandled `client.createSocket is not a function` makes
+    the whole web unit test run report failure.
 
 ## Done, not released yet
 
@@ -39,6 +46,8 @@ Work through these in order. Items that don't touch the same code can run in par
       Live / Blind rows are gone from the Roles page. AI assistants keep their own private workspace.
       `programmer.live` stays a separate switch for API tokens. **Upgrade note for the release:** a
       role that could edit cues but not Live can now edit Live.
+- [x] **Pan/tilt pad size**: in a wide Fixture Controls panel the pad filled the whole width and ran
+      off the bottom. It stays at 280 px or smaller again.
 
 ## Released in 0.30
 

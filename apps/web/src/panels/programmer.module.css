@@ -311,11 +311,9 @@
   min-width: 0;
 }
 
-.positionLayout > * {
-  max-width: 100%;
-}
-
 .positionSide {
+  /* Only here: on the pad itself it would undo the pad's own maximum size. */
+  max-width: 100%;
   display: flex;
   flex-direction: column;
   align-items: flex-start;

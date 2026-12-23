@@ -264,6 +264,8 @@ test('programs two cues from the programmer, plays them back on the faders and c
   await expect(page.getByRole('region', { name: 'Position' })).toBeVisible();
   const pad = page.getByRole('application', { name: 'Pan and tilt pad' });
   const box = await pad.boundingBox();
+  // The pad keeps its own size in a wide panel, so all of it is in reach.
+  expect(box?.width).toBeLessThanOrEqual(280);
   if (box) await page.mouse.click(box.x + box.width * 0.75, box.y + box.height * 0.25);
   await expect(page.getByRole('status', { name: 'Pan and tilt' })).toHaveText('Pan 75%, tilt 75%');
   await page.getByRole('button', { name: 'Strobe slow to fast' }).click();
