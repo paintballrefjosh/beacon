@@ -17,10 +17,6 @@ Work through these in order. Items that don't touch the same code can run in par
 
 - [x] **Vista import: more shows** (§4.1): closed 2026-12-22 without trying more shows or checking
       effect speed and direction and CMY color on the rig; problems are handled as they come up.
-- [ ] **Favorites on the phone remote's Presets tab** (§12.2).
-- [ ] **Ableton Link tempo** (§12.2): follow the tempo from Ableton Link.
-- [ ] **Update the GitHub Actions versions**: `actions/checkout`, `actions/setup-node` and
-      `pnpm/action-setup` are on v4, which GitHub warns uses an outdated Node.js. The checks still pass.
 
 ## Done, not released yet
 
@@ -28,10 +24,14 @@ Work through these in order. Items that don't touch the same code can run in par
       take turns in the order they stand on the plan. Fixtures at the same place go together.
 - [x] **Overlap: movers ease** (§6): pan and tilt grow into the movement over the first quarter of a
       turn and settle back over the last quarter, instead of jumping. Not tried on real movers yet.
+- [x] **Favorites on the phone remote** (§12.2): in the Presets tab, **Choose favorites** and tap the
+      presets to star. They get a **Favorites** button that comes first. Kept on that phone, per user.
 - [x] **Layout changes survive a quick reload**: a panel moved or a tab picked in the last three
       seconds before reloading or closing the page could be lost.
 - [x] **Menus do not move after signing in**: for an Operator the **File** menu came in late and pushed
       **View** and **Help** aside, so a quick click opened the wrong one.
+- [x] **GitHub Actions versions**: `actions/checkout` and `actions/setup-node` v7, `pnpm/action-setup`
+      v6, which run on a current Node.js.
 
 ## Released in 0.32
 

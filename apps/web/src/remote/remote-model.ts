@@ -127,6 +127,15 @@ export function presetTabs(
   ].filter((tab) => tab.presets.length > 0);
 }
 
+/** The id of the Favorites tab; no category can have it. */
+export const FAVORITES_TAB = '*favorites*';
+
+/** The favorites this show has, in the order they were added. */
+export function favoritesOf(presets: readonly Preset[], favorites: readonly string[]): Preset[] {
+  const byId = new Map(presets.map((preset) => [preset.id as string, preset]));
+  return favorites.flatMap((id) => byId.get(id) ?? []);
+}
+
 /** The controls a selection offers on the remote. */
 export interface RemoteControls {
   intensity: boolean;

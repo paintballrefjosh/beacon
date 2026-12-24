@@ -503,6 +503,24 @@
   -webkit-line-clamp: 3;
 }
 
+/* Room for the star beside the name. */
+.preset[aria-pressed] {
+  padding-inline: 34px;
+}
+
+.presetStar {
+  position: absolute;
+  top: var(--space-1);
+  right: var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--text-xl);
+  line-height: 1.2;
+}
+
+.presetStar[data-on='true'] {
+  color: var(--accent);
+}
+
 .presetCheck {
   position: absolute;
   right: var(--space-2);

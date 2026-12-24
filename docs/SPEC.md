@@ -949,8 +949,8 @@ EffectInstance {
 }
 ```
 
-- **Tempo:** a global tempo master with tap tempo, a BPM entry field, and MIDI clock input. Ableton Link comes in
-  a later milestone. Effects in `tempo` mode run at its speed. The app calls the two rate modes
+- **Tempo:** a global tempo master with tap tempo, a BPM entry field, and MIDI clock input.
+  Ableton Link is not planned. Effects in `tempo` mode run at its speed. The app calls the two rate modes
   **Follow tempo** and **Own BPM** (`hz` = BPM / 60).
 - **Overlap** (`overlap`, replaces the spread while it is set): the
   fixtures take turns, and each runs the effect once per pass. 0 %: one at a time, the next starts
@@ -1672,13 +1672,16 @@ Binding {
 ### 12.2 Later Integrations
 - Planning Center Services (import an order of service → cuelist scaffold with cue names/notes).
 - ProPresenter (network API triggers on slide/presentation changes).
-- MTC timecode cues; Ableton Link tempo.
+- MTC timecode cues.
 - Phone/tablet remote (`/remote`), three tabs: **Focus** (select a fixture, identify/highlight, simple
   attribute control), **Presets** and **Playback** (GO, Back, Pause, release).
   - **Presets**: a big button per preset, by category. Pick the lights (a group, **All**, or what is
     selected on the Focus tab), then tap: the preset is applied to them in the user's Live, by
     reference, as in the Presets panel. A preset with nothing for those lights is dimmed, one they use
     is marked, **Clear** empties Live. Needs `program.edit`; recording is only in the full app.
+    **Favorites** is the first category once a preset has a star: **Choose favorites** turns a tap
+    into adding or removing one, and applies nothing until **Done**. They are kept on the phone, per
+    user, in the order they were added.
 
 ---
 

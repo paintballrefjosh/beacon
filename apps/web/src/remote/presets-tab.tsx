@@ -5,7 +5,7 @@ import {
   selectionSet,
 } from '@beacon/core';
 import type { Preset } from '@beacon/core';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { usePresetMarks } from '../api/limits.js';
 import { useLiveCommand } from '../api/live-command.js';
@@ -19,9 +19,17 @@ import { presetFits, presetPreview, splitSwatchBackground } from '../lib/preset-
 import type { PresetPreview } from '../lib/preset-preview.js';
 import { useOptimisticValue } from '../lib/use-live-value.js';
 import { PresetPreviewView } from '../panels/preset-preview.js';
+import { useFavoritePresets } from '../state/favorite-presets.js';
 import { Button } from '../ui/button.js';
 import { ApprovedMark, LimitMark } from '../ui/limit-mark.js';
-import { byNumber, presetTabs, sameFixtures, selectionLabel } from './remote-model.js';
+import {
+  FAVORITES_TAB,
+  byNumber,
+  favoritesOf,
+  presetTabs,
+  sameFixtures,
+  selectionLabel,
+} from './remote-model.js';
 import styles from './remote.module.css';
 
 const NO_SELECTION: readonly string[] = [];
@@ -37,7 +45,8 @@ export interface PresetsTabProps {
 /**
  * Presets as big buttons: pick lights (a group, all of them, or what the Focus tab selected), then
  * tap a preset to put it on them in Live. The rules are the Presets panel's: a preset with nothing
- * for the selected lights is dimmed, one they use is marked.
+ * for the selected lights is dimmed, one they use is marked. Favorites come first; they are chosen
+ * in a mode of their own, where a tap adds or removes a star and nothing reaches the lights.
  */
 export function PresetsTab({ connected, category, onCategory }: PresetsTabProps) {
   const { t } = useTranslation();
@@ -85,10 +94,19 @@ export function PresetsTab({ connected, category, onCategory }: PresetsTabProps)
     [selection, buffer?.values, presetSource],
   );
 
-  const tabs = useMemo(
-    () => presetTabs(presets.data ?? [], categories, t('presets.uncategorized')),
-    [presets.data, categories, t],
-  );
+  const { favorites, toggle } = useFavoritePresets();
+  const [choosing, setChoosing] = useState(false);
+  const starred = useMemo(() => new Set(favorites), [favorites]);
+  const tabs = useMemo(() => {
+    const all = presets.data ?? [];
+    const mine = favoritesOf(all, favorites);
+    return [
+      ...(mine.length > 0
+        ? [{ id: FAVORITES_TAB, name: t('remote.presets.favorites'), presets: mine }]
+        : []),
+      ...presetTabs(all, categories, t('presets.uncategorized')),
+    ];
+  }, [presets.data, favorites, categories, t]);
   const current = tabs.find((tab) => tab.id === category) ?? tabs[0];
 
   const selectAll = () => {
@@ -179,6 +197,7 @@ export function PresetsTab({ connected, category, onCategory }: PresetsTabProps)
               aria-pressed={tab.id === current?.id}
               onClick={() => onCategory(tab.id)}
             >
+              {tab.id === FAVORITES_TAB ? <span aria-hidden="true">★</span> : null}
               {tab.name}
             </button>
           ))}
@@ -195,7 +214,11 @@ export function PresetsTab({ connected, category, onCategory }: PresetsTabProps)
         <p className={styles.hint}>{t('remote.presets.empty')}</p>
       ) : (
         <>
-          {selection.length === 0 ? (
+          {choosing ? (
+            <p className={styles.hint} role="status">
+              {t('remote.presets.chooseHint')}
+            </p>
+          ) : selection.length === 0 ? (
             <p className={styles.hint}>{t('remote.presets.pickFirst')}</p>
           ) : null}
           <div className={styles.presetGrid} role="group" aria-label={current.name}>
@@ -206,15 +229,28 @@ export function PresetsTab({ connected, category, onCategory }: PresetsTabProps)
                 preview={previews.get(preset.id)}
                 used={used.has(preset.id)}
                 mark={marks.get(preset.id)}
+                starred={choosing ? starred.has(preset.id) : undefined}
                 disabled={
-                  !connected ||
-                  selection.length === 0 ||
-                  !presetFits(preset, selection, fixtureById)
+                  !choosing &&
+                  (!connected ||
+                    selection.length === 0 ||
+                    !presetFits(preset, selection, fixtureById))
                 }
-                onApply={() => apply(preset)}
+                onTap={() => (choosing ? toggle(preset.id) : apply(preset))}
               />
             ))}
           </div>
+          <Button
+            className={styles.big}
+            aria-pressed={choosing}
+            onClick={() => {
+              // The category on show stays, also when the first star adds a tab before it.
+              onCategory(current.id);
+              setChoosing(!choosing);
+            }}
+          >
+            {t(choosing ? 'remote.presets.chooseDone' : 'remote.presets.choose')}
+          </Button>
         </>
       )}
     </div>
@@ -227,19 +263,23 @@ function PresetButton(props: {
   used: boolean;
   /** The limits that would hold some of it back. */
   mark: string | undefined;
+  /** While favorites are chosen: whether this is one. */
+  starred: boolean | undefined;
   disabled: boolean;
-  onApply: () => void;
+  onTap: () => void;
 }) {
-  const { preset, preview } = props;
+  const { preset, preview, starred } = props;
+  const used = props.used && starred === undefined;
   const { t } = useTranslation();
   return (
     <button
       type="button"
       className={styles.preset}
-      aria-label={props.used ? t('remote.presets.inUse', { name: preset.name }) : preset.name}
-      data-used={props.used ? 'true' : undefined}
+      aria-label={used ? t('remote.presets.inUse', { name: preset.name }) : preset.name}
+      aria-pressed={starred}
+      data-used={used ? 'true' : undefined}
       disabled={props.disabled}
-      onClick={props.onApply}
+      onClick={props.onTap}
     >
       {preview && preview.colors.length > 0 ? (
         <span
@@ -254,9 +294,14 @@ function PresetButton(props: {
       ) : preset.approved ? (
         <ApprovedMark by={preset.approved.by} />
       ) : null}
-      {props.used ? (
+      {used ? (
         <span className={styles.presetCheck} aria-hidden="true">
           ✓
+        </span>
+      ) : null}
+      {starred !== undefined ? (
+        <span className={styles.presetStar} data-on={starred} aria-hidden="true">
+          {starred ? '★' : '☆'}
         </span>
       ) : null}
       {/* The band above already shows the colors. */}

@@ -216,6 +216,22 @@ test('presets from a phone: pick lights, tap a preset, clear', async ({ page }) 
   await page.getByRole('button', { name: 'Clear', exact: true }).click();
   await expect.poll(async () => (await dmx(client))[0]).toBe(0);
   await expect(full).toBeVisible();
+
+  // Favorites: a tap stars and applies nothing; after a reload the tab opens on them.
+  await page.getByRole('button', { name: 'Choose favorites' }).click();
+  await page.getByRole('button', { name: 'House half' }).click();
+  await full.click();
+  await shot(page, 'phone-presets-choose');
+  await page.getByRole('button', { name: 'Done' }).click();
+  expect((await dmx(client))[0]).toBe(0);
+  await page.reload();
+  await page.getByRole('tab', { name: 'Presets' }).click();
+  const favorites = page.getByRole('group', { name: 'Favorites' });
+  await expect(favorites.getByRole('button')).toHaveText([/House half/, /Full/]);
+  await shot(page, 'phone-presets-favorites');
+  await favorites.getByRole('button', { name: 'Full' }).click();
+  await expect.poll(async () => (await dmx(client))[0]).toBe(255);
+  await client.rawCommand('programmer.clear', {});
 });
 
 test('an Operator on the remote gets the "ask an admin" message on Focus', async ({ page }) => {

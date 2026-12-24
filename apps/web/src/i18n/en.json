@@ -3709,7 +3709,11 @@
       "allLights": "All fixtures",
       "pickFirst": "Pick a group above, or a fixture on the Focus tab, then tap a preset.",
       "empty": "This show has no presets yet. Record them in the full app.",
-      "inUse": "{{name}} (in use)"
+      "inUse": "{{name}} (in use)",
+      "favorites": "Favorites",
+      "choose": "Choose favorites",
+      "chooseDone": "Done",
+      "chooseHint": "Tap presets to add or remove a star. Nothing changes on stage."
     },
     "offline": {
       "title": "Connection lost",

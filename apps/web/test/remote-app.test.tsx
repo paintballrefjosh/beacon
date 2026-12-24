@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { RemoteBoundary } from '../src/remote/remote-boundary.js';
 import { RemoteShell } from '../src/remote/remote-shell.js';
+import { favoritePresets } from '../src/state/favorite-presets.js';
 import { PhoneRemoteDialog } from '../src/workspace/phone-remote-dialog.js';
 import { QrCode } from '../src/ui/qr-code.js';
 import {
@@ -393,6 +394,43 @@ describe('Remote: presets tab', () => {
     expect(await screen.findByRole('button', { name: 'Red (in use)' })).toBeEnabled();
     await user.click(screen.getByRole('button', { name: 'Clear' }));
     await waitFor(() => expect(rig.program.callsOf('programmer.clear')).toHaveLength(1));
+  });
+
+  it('stars favorites without touching the lights, and opens on them next time', async () => {
+    window.localStorage.clear();
+    favoritePresets.reset();
+    const user = userEvent.setup();
+    const rig = withPresets();
+    const view = renderProgram(<RemoteShell />, { program: rig.program });
+    await user.click(await screen.findByRole('tab', { name: 'Presets' }));
+    await user.click(await screen.findByRole('button', { name: 'Position' }));
+    expect(screen.queryByRole('button', { name: 'Favorites' })).toBeNull();
+    // Works with nothing selected.
+    await user.click(screen.getByRole('button', { name: 'Choose favorites' }));
+    await user.click(screen.getByRole('button', { name: 'Drums', pressed: false }));
+    expect(screen.getByRole('button', { name: 'Drums' })).toHaveAttribute('aria-pressed', 'true');
+    await user.click(screen.getByRole('button', { name: 'Color' }));
+    await user.click(screen.getByRole('button', { name: 'Red' }));
+    await user.click(screen.getByRole('button', { name: 'Red' })); // and off again
+    await user.click(screen.getByRole('button', { name: 'Done' }));
+    expect(rig.program.callsOf('programmer.applyPreset')).toHaveLength(0);
+    view.unmount();
+
+    // As after a reload: read from the phone's storage.
+    favoritePresets.reset();
+    renderProgram(<RemoteShell />, { program: rig.program });
+    await user.click(await screen.findByRole('tab', { name: 'Presets' }));
+    const favorites = await screen.findByRole('group', { name: 'Favorites' });
+    expect(within(favorites).getAllByRole('button')).toHaveLength(1);
+    await user.click(screen.getByRole('button', { name: 'All' }));
+    await user.click(within(favorites).getByRole('button', { name: 'Drums' }));
+    await waitFor(() => expect(rig.program.callsOf('programmer.applyPreset')).toHaveLength(1));
+    // The last star gone, so is the Favorites button.
+    await user.click(screen.getByRole('button', { name: 'Choose favorites' }));
+    await user.click(screen.getByRole('button', { name: 'Drums' }));
+    expect(screen.queryByRole('button', { name: 'Favorites' })).toBeNull();
+    window.localStorage.clear();
+    favoritePresets.reset();
   });
 
   it('is off without edit access and while disconnected', async () => {
