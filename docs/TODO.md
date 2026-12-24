@@ -18,7 +18,7 @@ Work through these in order. Items that don't touch the same code can run in par
 - [x] **Vista import: more shows** (§4.1): closed 2026-12-22 without trying more shows or checking
       effect speed and direction and CMY color on the rig; problems are handled as they come up.
 
-## Done, not released yet
+## Released in 0.34
 
 - [x] **Limits: filters and what admins did** (§4.8): Admin → **Compliance** can be filtered by
       cuelist, Live, presets or masters, and by fixture. A second tab, **Done by admins**, lists changes
