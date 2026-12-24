@@ -18,7 +18,7 @@ Work through these in order. Items that don't touch the same code can run in par
 - [x] **Vista import: more shows** (§4.1): closed 2026-12-22 without trying more shows or checking
       effect speed and direction and CMY color on the rig; problems are handled as they come up.
 
-## Done, not released yet
+## Released in 0.33
 
 - [x] **Overlap for spatial effects** (§6): choose **Overlap** instead of **Wave** and the fixtures
       take turns in the order they stand on the plan. Fixtures at the same place go together.

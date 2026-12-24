@@ -1,6 +1,6 @@
 {
   "name": "@beacon/surfaces",
-  "version": "0.32.0",
+  "version": "0.33.0",
   "private": true,
   "description": "Beacon control-surface logic: MIDI/MSC/OSC codecs, MIDI clock tempo, the binding engine, LED feedback and hardware templates. Pure TypeScript with no I/O; runs in Node and the browser.",
   "license": "GPL-3.0-only",
