@@ -285,6 +285,48 @@ export const complianceSchema = z.object({
 });
 
 /**
+ * What a limit did to one kind of value of some lights: the hits that differ only by light, with
+ * the furthest value asked for.
+ */
+export const limitAuditHitSchema = limitHitSchema.omit({ fixtureId: true, notes: true }).extend({
+  /** The first lights (not always all of them); none for a master. */
+  fixtureIds: z.array(z.string()),
+  /** How many lights there were. */
+  lights: z.number().int().min(0),
+});
+export type LimitAuditHit = z.infer<typeof limitAuditHitSchema>;
+
+/** The input of a `limit.hit` audit entry. */
+export const limitAuditSchema = z.object({
+  /** The command that met the limits. */
+  command: z.string(),
+  /** How many values met a limit. */
+  count: z.number().int().min(0),
+  hits: z.array(limitAuditHitSchema),
+});
+export type LimitAudit = z.infer<typeof limitAuditSchema>;
+
+/** `GET /compliance/activity`: one change an admin made past a limit. */
+export const limitActivitySchema = z.object({
+  id: z.string(),
+  at: z.string(),
+  by: z.string(),
+  via: z.string(),
+  /** The command that was run. */
+  command: z.string(),
+  hits: z.array(limitAuditHitSchema),
+});
+export type LimitActivity = z.infer<typeof limitActivitySchema>;
+
+/** `GET /compliance/activity`, newest first. */
+export const limitActivityPageSchema = z.object({
+  entries: z.array(limitActivitySchema),
+  /** Pass as `before` for older entries; `null` when there are none. */
+  nextCursor: z.string().nullable(),
+});
+export type LimitActivityPage = z.infer<typeof limitActivityPageSchema>;
+
+/**
  * A known exception (show table `compliance_accepted`): one line of the Compliance page an admin
  * accepted. It holds for what was found then; a value that goes further is listed again.
  */

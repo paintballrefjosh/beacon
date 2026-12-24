@@ -2695,7 +2695,22 @@
       "id": "Entry",
       "input": "Input",
       "noInput": "No input was recorded.",
-      "redacted": "PINs, passwords and token secrets are never recorded."
+      "redacted": "PINs, passwords and token secrets are never recorded.",
+      "limits": "Limits",
+      "limitsOff": "Any",
+      "limitsFilter": {
+        "any": "Everything limits did",
+        "held": "Held or not made",
+        "reported": "Listed only",
+        "override": "Past a limit by an admin"
+      },
+      "outcome": {
+        "clamped": "held",
+        "kept": "not changed",
+        "refused": "refused",
+        "reported": "listed",
+        "override": "allowed for an admin"
+      }
     }
   },
   "aiReview": {
@@ -5007,6 +5022,29 @@
     "effectNamed": "Effect {{effect}}",
     "presetsOnlyEffect": "{{attribute}} does not come from a preset",
     "openCount_one": "1 open entry",
-    "openCount_other": "{{count}} open entries"
+    "openCount_other": "{{count}} open entries",
+    "tab": {
+      "list": "Past a limit",
+      "activity": "Done by admins"
+    },
+    "activityIntro": "Changes to this show that went past a limit because an admin made them.",
+    "activityEmpty": "No admin has gone past a limit in this show.",
+    "activityVia": "{{by}} ({{via}})",
+    "blackoutOn": "Blackout was switched on",
+    "lights_one": "1 light",
+    "lights_other": "{{count}} lights",
+    "filterPlace": "Show place",
+    "allPlaces": "Everywhere",
+    "filterFixture": "Show fixture",
+    "allFixtures": "All fixtures",
+    "place": {
+      "live": "Live",
+      "preset": "Presets",
+      "master": "Masters",
+      "cuelist": "Cues in {{name}}"
+    },
+    "noMatch": "Nothing matches these filters.",
+    "printOnly": "Only: {{filters}}",
+    "fixAllOthers": "Other lights with the same entries are set right too."
   }
 }

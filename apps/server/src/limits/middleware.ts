@@ -1,14 +1,10 @@
-import { summarizeActor } from '@beacon/core';
+import { LIMIT_AUDIT_COMMAND, limitAuditOf, summarizeActor } from '@beacon/core';
 import type { CommandMiddleware, LimitHit } from '@beacon/core';
 import { recordAudit } from '../commands/audit.js';
 import type { ServerContext } from '../services.js';
 
-/** The audit log's name for "a limit had something to say about a change". */
-export const LIMIT_AUDIT_COMMAND = 'limit.hit';
 /** A fader held against a limit is one entry, not thirty a second. */
 const GESTURE_MS = 2000;
-/** One entry lists at most this many values. */
-const MAX_AUDITED_HITS = 50;
 
 /**
  * Tells the person (on the `limits` topic) and the audit log what limits did to a command. A
@@ -55,7 +51,7 @@ export function limitsMiddleware(): CommandMiddleware<ServerContext> {
             actor: summarizeActor(actor),
             command: LIMIT_AUDIT_COMMAND,
             showId: ctx.showId ?? null,
-            input: { command, count: all.length, hits: all.slice(0, MAX_AUDITED_HITS) },
+            input: limitAuditOf(command, all),
             ok: all.every((hit) => hit.outcome !== 'refused' && hit.outcome !== 'kept'),
           });
         }, GESTURE_MS);

@@ -26,6 +26,7 @@ export const queryKeys = {
   history: ['history'] as const,
   limits: ['limits'] as const,
   compliance: ['compliance'] as const,
+  limitActivity: ['limitActivity'] as const,
   groups: ['groups'] as const,
   presets: ['presets'] as const,
   /** The open show's preset categories (`GET /preset-categories`). */

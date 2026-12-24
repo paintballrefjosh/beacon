@@ -18,6 +18,16 @@ Work through these in order. Items that don't touch the same code can run in par
 - [x] **Vista import: more shows** (§4.1): closed 2026-12-22 without trying more shows or checking
       effect speed and direction and CMY color on the rig; problems are handled as they come up.
 
+## Done, not released yet
+
+- [x] **Limits: filters and what admins did** (§4.8): Admin → **Compliance** can be filtered by
+      cuelist, Live, presets or masters, and by fixture. A second tab, **Done by admins**, lists changes
+      admins made past a limit. The Audit Log has a **Limits** filter and says in words what a limit did.
+- [x] **Limits: a change to many lights keeps its details in the Audit Log**: they could be too long to
+      keep and were left out.
+- [x] **Compliance: Fix all leaves accepted exceptions alone**: one in the same cue or preset as an
+      open entry of another limit was fixed along with it.
+
 ## Released in 0.33
 
 - [x] **Overlap for spatial effects** (§6): choose **Overlap** instead of **Wave** and the fixtures
@@ -505,8 +515,7 @@ Small fixes:
 ## Guardrails and compliance (design approved: docs/design/limits.md)
 
 - [x] **Limits (guardrails)** and the **Compliance page**: all three phases are done.
-- [ ] Small things left from the design: a list of what admins did past a limit, filters by cuelist and
-      fixture on the Compliance page, and a "Limits" filter in the Audit Log.
+- [x] The last things from the design: see "Done, not released yet".
 - Decided (2026-11-24):
   - Each rule has an admin setting: **report** (flag it on the compliance page, allow it) or
     **restrict** (block or clamp the change).

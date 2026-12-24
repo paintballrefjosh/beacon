@@ -188,29 +188,59 @@ export function registerLimitHandlers(registry: CommandRegistry<ServerContext>):
     const { rules } = readLimits(s.venueDb);
     if (input.ruleId !== undefined) requireRule(rules, input.ruleId);
     // The chosen rules restrict, whatever their mode; the others still count where they restrict.
-    const fixing = rules.map((rule) =>
-      input.ruleId === undefined || rule.id === input.ruleId
-        ? { ...rule, mode: 'restrict' as const }
-        : { ...rule, enabled: rule.enabled && rule.mode === 'restrict' },
-    );
-    const set = limitSetOf(s.venueDb, fixing);
-    const check: LimitCheck = { ...limitCheckFor(ctx, s), set, exempt: false, fix: true };
+    const base = limitCheckFor(ctx, s);
+    const checks = new Map<string, LimitCheck>();
+    const checkFor = (ruleIds: ReadonlySet<string> | null): LimitCheck => {
+      const key = ruleIds ? [...ruleIds].sort().join() : '';
+      let check = checks.get(key);
+      if (!check) {
+        const fixing = rules.map((rule) =>
+          !ruleIds || ruleIds.has(rule.id)
+            ? { ...rule, mode: 'restrict' as const }
+            : { ...rule, enabled: rule.enabled && rule.mode === 'restrict' },
+        );
+        check = { ...base, set: limitSetOf(s.venueDb, fixing), exempt: false, fix: true };
+        checks.set(key, check);
+      }
+      return check;
+    };
+    const chosen = input.ruleId === undefined ? null : new Set<string>([input.ruleId]);
     const all = input.cueIds === undefined && input.presetIds === undefined;
-    const cueIds = new Set<string>(input.cueIds);
-    const presetIds = new Set<string>(input.presetIds);
+    const ids = new Set<string>([...(input.cueIds ?? []), ...(input.presetIds ?? [])]);
+    /** The limits to fix for in each cue or preset, when lines of the page were given. */
+    let lines: Map<string, Set<string>> | null = null;
+    if (input.itemIds) {
+      lines = new Map();
+      const wanted = new Set(input.itemIds);
+      for (const { id, where, ruleId } of currentCompliance(ctx.services)) {
+        const place =
+          where.kind === 'cue' ? where.cueId : where.kind === 'preset' ? where.presetId : null;
+        if (place === null || !wanted.has(id)) continue;
+        lines.set(place, (lines.get(place) ?? new Set()).add(ruleId));
+      }
+    }
+    const checkAt = (place: string): LimitCheck | null => {
+      if (lines) {
+        const own = lines.get(place);
+        return own ? checkFor(own) : null;
+      }
+      return all || ids.has(place) ? checkFor(chosen) : null;
+    };
     const quiet: ServerContext = { ...ctx, limitHits: [] };
     const fixtures = s.rig.fixtures();
     const out = { cues: 0, presets: 0, values: 0 };
     s.atomic(() => {
       for (const preset of s.program.presets()) {
-        if (!all && !presetIds.has(preset.id)) continue;
+        const check = checkAt(preset.id);
+        if (!check) continue;
         const fixed = holdPreset(quiet, check, preset, null, fixtures);
         if (fixed === preset) continue;
         writerFor(s, preset.scope).put('presets', fixed, preset);
         out.presets++;
       }
       for (const cue of s.program.allCues()) {
-        if (!all && !cueIds.has(cue.id)) continue;
+        const check = checkAt(cue.id);
+        if (!check) continue;
         // Effects of presets run as the preset says: they stay on the list.
         const { under } = checkForCue(ctx, s, cue);
         const forCue = { ...check, presets: () => new Map(), ...(under ? { under } : {}) };

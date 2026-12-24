@@ -2,6 +2,7 @@ import {
   ALL_COMMAND_DEFINITIONS,
   BeaconError,
   ACTOR_VIA,
+  AUDIT_LIMIT_FILTERS,
   auditEntrySchema,
   auditIdSchema,
   flattenArtnetNodes,
@@ -59,6 +60,8 @@ const auditQuerySchema = z.object({
     .enum(['true', 'false'])
     .transform((v) => v === 'true')
     .optional(),
+  /** Only what limits did: anything, held or not made, only listed, or done by an admin. */
+  limits: z.enum(AUDIT_LIMIT_FILTERS).optional(),
   limit: z.coerce.number().int().min(1).max(AUDIT_MAX_LIMIT).default(AUDIT_DEFAULT_LIMIT),
 });
 
@@ -494,7 +497,8 @@ export function resourceRoutes(deps: RouteDeps): RouteDef[] {
         'commands) and every login and output change, newest first. Needs `users.manage` ' +
         '(Admins; there is no separate audit permission). PINs, passwords and token secrets ' +
         'are never recorded. Filter with `since`/`until`, `actor` (id or name), `command`, ' +
-        '`category`, `via` (`ui`, `api`, `mcp`, `surface`) and `ok`. Page with `limit` and ' +
+        '`category`, `via` (`ui`, `api`, `mcp`, `surface`), `ok` and `limits` (what limits did: ' +
+        '`any`, `held`, `reported`, or `override` for an admin). Page with `limit` and ' +
         '`before`: when a page is full the `X-Next-Cursor` response header holds the value to ' +
         'pass as `before` for the next (older) page.',
       tags: ['Audit'],

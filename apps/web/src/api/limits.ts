@@ -8,6 +8,7 @@ import {
   effectsInCues,
   findBreaches,
   isForbidden,
+  limitActivityPageSchema,
   limitsSchema,
   trackedInCues,
 } from '@beacon/core';
@@ -23,7 +24,7 @@ import type {
   PresetSource,
   ResolvableCuelist,
 } from '@beacon/core';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { queryKeys } from '../lib/changes.js';
@@ -57,6 +58,24 @@ export function useCompliance() {
     queryFn: () => client.request('GET', '/compliance', { schema: complianceSchema }),
     // Live values and masters change without a change event.
     refetchInterval: 5000,
+    retry,
+  });
+}
+
+/** What admins did past a limit in the open show, newest first (`limits.manage`). */
+export function useLimitActivity() {
+  const client = useClient();
+  return useInfiniteQuery({
+    queryKey: queryKeys.limitActivity,
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ pageParam }) =>
+      client.request('GET', '/compliance/activity', {
+        query: { before: pageParam },
+        schema: limitActivityPageSchema,
+      }),
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+    // The log is searched for these entries: not on every visit to the window.
+    refetchOnWindowFocus: false,
     retry,
   });
 }

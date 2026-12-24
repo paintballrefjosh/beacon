@@ -5,6 +5,7 @@ import type {
   CueRecord,
   CuelistRecord,
   EffectInstance,
+  LimitActivityPage,
   LimitNotice,
   LimitRule,
   Limits,
@@ -208,9 +209,81 @@ describe('a limit that restricts', () => {
     const [entry] = await entries();
     expect(entry?.input).toMatchObject({ count: 1, hits: [{ asked: 1, allowed: 0.8 }] });
   }, 10_000);
+
+  it('filters the audit log by what limits did, and lists what admins did', async () => {
+    const { h, ids, prog, op } = await rig();
+    const set = (v: number, as?: { cookie: string }) =>
+      h.ok(
+        'programmer.setValues',
+        { values: { [ids[0]]: { Dimmer: raw(v) }, [ids[1]]: { Dimmer: raw(v) } } },
+        as,
+      );
+    await set(1, prog);
+    await set(0.95);
+    const log = async (limits: string) =>
+      (await h.get<AuditEntry[]>(`/audit?limits=${limits}`)).body.map((e) => e.actor.kind);
+    await vi.waitFor(async () => expect(await log('any')).toHaveLength(2), 6000);
+    expect(await log('held')).toHaveLength(1);
+    expect(await log('reported')).toEqual([]);
+    expect(await log('override')).toHaveLength(1);
+
+    const { body } = await h.get<LimitActivityPage>('/compliance/activity');
+    expect(body.nextCursor).toBeNull();
+    expect(body.entries).toHaveLength(1);
+    expect(body.entries[0]).toMatchObject({
+      command: 'programmer.setValues',
+      via: 'ui',
+      hits: [{ ruleName: 'House lights', asked: 0.95, allowed: 0.8, lights: 2 }],
+    });
+    const first = await h.get<LimitActivityPage>('/compliance/activity?limit=1');
+    const cursor = first.body.nextCursor;
+    expect(cursor).toBe(body.entries[0]?.id);
+    const older = await h.get<LimitActivityPage>(`/compliance/activity?before=${cursor}`);
+    expect(older.body).toEqual({ entries: [], nextCursor: null });
+    for (const as of [prog, op]) {
+      expect((await h.get('/compliance/activity', as.cookie)).status).toBe(403);
+    }
+    // Another show has its own list.
+    const show = await h.ok<{ id: string }>('show.create', {
+      name: 'Other',
+      venueId: (await h.get<{ id: string }[]>('/venues')).body[0]?.id,
+    });
+    await h.ok('show.open', { showId: show.id });
+    expect((await h.get<LimitActivityPage>('/compliance/activity')).body.entries).toEqual([]);
+  }, 10_000);
 });
 
 describe('what is past a limit', () => {
+  it('fixes only the given lines, each for its own limit', async () => {
+    const { h, draft, ids, cue, compliance } = await rig(null);
+    const both = {
+      [ids[0]]: { Dimmer: raw(1), ColorAdd_R: raw(1) },
+    };
+    const one = await cue({ name: 'One', values: both });
+    const two = await cue({ name: 'Two', values: both });
+    await h.ok('limit.create', { rule: draft });
+    const applyTo = { fixtureIds: [ids[0]] };
+    await h.ok('limit.create', {
+      rule: {
+        name: 'Never red',
+        mode: 'restrict',
+        applyTo,
+        attributes: 'Intensity',
+        constraint: { kind: 'range', max: 0.6 },
+      },
+    });
+    const items = await compliance();
+    const inOne = items.filter((i) => i.where.kind === 'cue' && i.where.cueId === one.id);
+    expect(inOne).toHaveLength(2);
+    expect(items).toHaveLength(4);
+    await h.ok('compliance.fix', { itemIds: [inOne[0]?.id, 'gone'] });
+    const cueOf = async (id: string) =>
+      (await compliance()).filter((i) => i.where.kind === 'cue' && i.where.cueId === id);
+    expect(await cueOf(one.id)).toEqual([]);
+    expect(await cueOf(two.id)).toHaveLength(2);
+    expect(await h.ok('compliance.fix', { itemIds: [] })).toMatchObject({ cues: 0, presets: 0 });
+  });
+
   it('lists it by place and fixes everything in one undo step', async () => {
     const { h, ids, list, cue, everyone, full, draft, compliance, prog } = await rig(null);
     const old = await cue({ name: 'Before', values: everyone(raw(1)) });

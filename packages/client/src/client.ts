@@ -61,6 +61,7 @@ import type {
   ActorSummary,
   AnyCommandDefinition,
   AuditEntry,
+  AuditLimitFilter,
   Layout,
   CommandName,
   CommandOutput,
@@ -263,6 +264,8 @@ export interface AuditQuery {
   category?: string;
   via?: ActorSummary['via'];
   ok?: boolean;
+  /** Only what limits did. */
+  limits?: AuditLimitFilter;
   limit?: number;
 }
 
@@ -598,6 +601,7 @@ export class BeaconClient implements RawCommandRunner {
         category: query.category,
         via: query.via,
         ok: query.ok,
+        limits: query.limits,
         limit: query.limit,
       },
       schema: z.array(auditEntrySchema),

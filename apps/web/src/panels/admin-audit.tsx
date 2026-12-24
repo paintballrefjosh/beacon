@@ -1,10 +1,18 @@
-import { ACTOR_VIA, ALL_COMMAND_DEFINITIONS } from '@beacon/core';
-import type { AuditEntry } from '@beacon/core';
+import {
+  ACTOR_VIA,
+  ALL_COMMAND_DEFINITIONS,
+  AUDIT_LIMIT_FILTERS,
+  LIMIT_AUDIT_COMMAND,
+  readLimitAudit,
+} from '@beacon/core';
+import type { AuditEntry, AuditLimitFilter, LimitAudit } from '@beacon/core';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAuditLog } from '../api/admin.js';
 import type { AuditFilters } from '../api/admin.js';
+import { useFixtures } from '../api/rig-queries.js';
 import { formatDateTime } from '../i18n/format.js';
+import { auditHitText, auditLightsText, commandTitle } from '../lib/limit-audit-text.js';
 import { useDebounced } from '../lib/use-debounced.js';
 import { Button } from '../ui/button.js';
 import { Field } from '../ui/field.js';
@@ -30,6 +38,7 @@ export interface AuditFormState {
   category: string;
   via: string;
   ok: '' | 'true' | 'false';
+  limits: '' | AuditLimitFilter;
 }
 
 export const EMPTY_AUDIT_FORM: AuditFormState = {
@@ -39,6 +48,7 @@ export const EMPTY_AUDIT_FORM: AuditFormState = {
   category: '',
   via: '',
   ok: '',
+  limits: '',
 };
 
 /** `datetime-local` text (local time) as an ISO timestamp, or `undefined` when empty/invalid. */
@@ -60,11 +70,38 @@ export function auditFiltersFrom(form: AuditFormState): AuditFilters {
     ...(form.category ? { category: form.category } : {}),
     ...(form.via ? { via: form.via as (typeof ACTOR_VIA)[number] } : {}),
     ...(form.ok ? { ok: form.ok === 'true' } : {}),
+    ...(form.limits ? { limits: form.limits } : {}),
   };
+}
+
+const limitAuditOf = (entry: AuditEntry): LimitAudit | null =>
+  entry.command === LIMIT_AUDIT_COMMAND ? readLimitAudit(entry.input) : null;
+
+/** What a limit did, in words, above the entry as it was recorded. */
+function LimitDetail({ audit }: { audit: LimitAudit }) {
+  const { t } = useTranslation();
+  const fixtures = useFixtures().data;
+  return (
+    <section data-testid="audit-limits">
+      <h3 className={panel.sectionTitle}>{commandTitle(audit.command)}</h3>
+      <ul className={admin.limitHits}>
+        {audit.hits.map((hit, index) => (
+          <li key={index}>
+            <strong>
+              {hit.ruleName}: {t(`admin.audit.outcome.${hit.outcome}`)}
+            </strong>
+            <span>{auditHitText(t, hit)}</span>
+            <span className={admin.mutedCell}>{auditLightsText(t, fixtures, hit)}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
 }
 
 function Detail({ entry, onClose }: { entry: AuditEntry; onClose: () => void }) {
   const { t } = useTranslation();
+  const limits = limitAuditOf(entry);
   return (
     <aside className={admin.drawer} aria-label={t('admin.audit.detail')} data-testid="audit-detail">
       <div className={admin.drawerHead}>
@@ -101,6 +138,7 @@ function Detail({ entry, onClose }: { entry: AuditEntry; onClose: () => void }) 
         <dt>{t('admin.audit.id')}</dt>
         <dd>{entry.id}</dd>
       </dl>
+      {limits ? <LimitDetail audit={limits} /> : null}
       <h3 className={panel.sectionTitle}>{t('admin.audit.input')}</h3>
       {entry.input === undefined ? (
         <p className={panel.muted}>{t('admin.audit.noInput')}</p>
@@ -114,16 +152,25 @@ function Detail({ entry, onClose }: { entry: AuditEntry; onClose: () => void }) 
   );
 }
 
+/** The limits an entry is about, and what they did, next to its command. */
+function LimitSummary({ entry }: { entry: AuditEntry }) {
+  const { t } = useTranslation();
+  const hits = limitAuditOf(entry)?.hits ?? [];
+  const texts = hits.map((hit) => `${hit.ruleName}: ${t(`admin.audit.outcome.${hit.outcome}`)}`);
+  if (texts.length === 0) return null;
+  return <span className={admin.mutedCell}> {[...new Set(texts)].join(', ')}</span>;
+}
+
 function AuditPanel() {
   const { t } = useTranslation();
   const [form, setForm] = useState<AuditFormState>(EMPTY_AUDIT_FORM);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   // Typing an actor name must not query on every key.
   const actor = useDebounced(form.actor, 300);
-  const { since, until, category, via, ok } = form;
+  const { since, until, category, via, ok, limits } = form;
   const filters = useMemo(
-    () => auditFiltersFrom({ since, until, category, via, ok, actor }),
-    [since, until, category, via, ok, actor],
+    () => auditFiltersFrom({ since, until, category, via, ok, limits, actor }),
+    [since, until, category, via, ok, limits, actor],
   );
   const log = useAuditLog(filters);
   const entries = useMemo(() => log.data?.pages.flatMap((page) => page.entries) ?? [], [log.data]);
@@ -217,6 +264,20 @@ function AuditPanel() {
             <option value="false">{t('admin.audit.failed')}</option>
           </select>
         </Field>
+        <Field label={t('admin.audit.limits')}>
+          <select
+            className={controls.select}
+            value={form.limits}
+            onChange={(event) => set('limits', event.target.value as AuditFormState['limits'])}
+          >
+            <option value="">{t('admin.audit.limitsOff')}</option>
+            {AUDIT_LIMIT_FILTERS.map((filter) => (
+              <option key={filter} value={filter}>
+                {t(`admin.audit.limitsFilter.${filter}`)}
+              </option>
+            ))}
+          </select>
+        </Field>
         <div className={admin.row}>
           <Button disabled={!filtered} onClick={() => setForm(EMPTY_AUDIT_FORM)}>
             {t('admin.audit.clearFilters')}
@@ -264,7 +325,10 @@ function AuditPanel() {
                     <td className={admin.nowrap}>{formatDateTime(entry.at)}</td>
                     <td>{entry.actor.displayName}</td>
                     <td className={admin.mutedCell}>{entry.actor.via}</td>
-                    <td className={panel.mono}>{entry.command}</td>
+                    <td>
+                      <span className={panel.mono}>{entry.command}</span>
+                      <LimitSummary entry={entry} />
+                    </td>
                     <td className={entry.ok ? admin.statusOk : admin.statusBad}>
                       {entry.ok
                         ? t('admin.audit.ok')

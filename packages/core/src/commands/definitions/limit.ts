@@ -85,13 +85,15 @@ export const complianceFix = defineCommand({
     'Set the values in cues and presets of the open show that are past a limit to the nearest ' +
     'allowed value or color, in one undo step. Fixtures that got the value from a preset are unlinked ' +
     'from it for that kind of value. Without `cueIds` and `presetIds` it covers all of them; ' +
-    '`ruleId` fixes for one limit only. Live values, functions that are ' +
+    '`ruleId` fixes for one limit only. `itemIds` fixes lines of the Compliance page instead: ' +
+    'each in its own place and for its own limit. Live values, functions that are ' +
     'not allowed, values that must come from a preset and effects that cannot be worked out ' +
     'are left alone.',
   input: z.object({
     ruleId: limitRuleIdSchema.optional(),
     cueIds: z.array(cueIdSchema).max(10_000).optional(),
     presetIds: z.array(presetIdSchema).max(10_000).optional(),
+    itemIds: z.array(z.string().min(1).max(500)).max(20_000).optional(),
   }),
   output: z.object({
     cues: z.number().int().min(0),

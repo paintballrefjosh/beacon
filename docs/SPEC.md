@@ -617,10 +617,13 @@ is in [design/limits.md](design/limits.md); all three phases are built.
   a color (also in a chase) the nearest allowed one; a function, or a value that must come from a preset, is changed by
   hand. **Accept** marks an entry as a known exception with a note (`complianceAccepted`, show
   data): it is listed apart until its values go further past the limit. Presets whose approval ended
-  are listed too. **Print** puts the list on paper. The Compliance item in the Admin menu shows how
+  are listed too. The list can be filtered by limit, place (a cuelist, Live, presets, masters) and
+  fixture; Fix all, the CSV file and the printed list follow the filters. A second tab, **Done by
+  admins**, lists the changes admins made past a limit. **Print** puts the list on paper. The Compliance item in the Admin menu shows how
   many entries are open.
 - **Audit:** `limit.hit` entries hold who, what was asked and what was allowed. Hits within 2 seconds
-  of each other from the same person and command are one entry, with the furthest value.
+  of each other from the same person and command are one entry, with the furthest value. The Audit
+  Log has a **Limits** filter: everything, held or not made, listed only, or past a limit by an admin.
 
 ---
 
@@ -1259,8 +1262,8 @@ description (used for OpenAPI, MCP and surface binding).
 - **RDM:** `rdm.discover`, `rdm.identify`, `rdm.setAddress`, `rdm.setPersonality`, `rdm.setLabel`
 - **Limits:** `limit.create`, `limit.update`, `limit.delete`, `limit.reorder`, `masterLimit.set`,
   `compliance.fix`, `compliance.accept`, `compliance.unaccept`, `preset.approve`,
-  `preset.unapprove` (`limits.manage`; not offered to MCP clients). `GET /limits`, `GET /compliance` and
-  `POST /limits/preview` read them (§4.8)
+  `preset.unapprove` (`limits.manage`; not offered to MCP clients). `GET /limits`, `GET /compliance`,
+  `GET /compliance/activity` and `POST /limits/preview` read them (§4.8)
 - **System:** `undo`, `redo`, `show.lock`, `show.unlock`, `snapshot.create`, `show.open`
 - **Administration:** `user.create`, `user.update`, `user.delete`, `user.setPin` and
   `role.setPermissions` (`users.manage`), `token.create` and `token.revoke` (`integrations.manage`),

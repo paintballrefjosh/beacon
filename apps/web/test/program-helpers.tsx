@@ -5,6 +5,7 @@ import { DEFAULT_PRESET_CATEGORIES, newId } from '@beacon/core';
 import type {
   Compliance,
   ComplianceItem,
+  LimitActivity,
   CueId,
   CueRecord,
   CuelistId,
@@ -127,6 +128,8 @@ export class FakeProgram {
   /** `GET /limits`, `GET /compliance` and `POST /limits/preview`. */
   limits: Limits = { rules: [], masters: [] };
   compliance: ComplianceItem[] = [];
+  /** `GET /compliance/activity`, all on one page. */
+  limitActivity: LimitActivity[] = [];
   approvalsLost: Compliance['approvalsLost'] = [];
   limitPreview = { stored: 0, live: 0, unchecked: 0, fixable: 0 };
   readonly calls: RecordedCall[] = [];
@@ -373,6 +376,12 @@ export class FakeProgram {
             );
           }
           if (path === '/limits') return Promise.resolve(structuredClone(this.limits));
+          if (path === '/compliance/activity') {
+            return Promise.resolve({
+              entries: structuredClone(this.limitActivity),
+              nextCursor: null,
+            });
+          }
           if (path === '/compliance') {
             return Promise.resolve({
               items: structuredClone(this.compliance),

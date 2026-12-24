@@ -1,10 +1,13 @@
 import {
+  auditIdSchema,
   complianceSchema,
+  limitActivityPageSchema,
   limitRuleDraftSchema,
   limitRuleIdSchema,
   limitRuleSchema,
   limitsSchema,
   newId,
+  readLimitAudit,
 } from '@beacon/core';
 import type { LimitRuleId } from '@beacon/core';
 import { z } from 'zod';
@@ -51,6 +54,36 @@ export function limitRoutes(deps: RouteDeps): RouteDef[] {
             approvalLost ? [{ presetId: id, name, ...approvalLost }] : [],
           ),
       }),
+    }),
+    defineRoute({
+      method: 'GET',
+      path: '/compliance/activity',
+      summary: 'List what admins did past a limit',
+      description:
+        'The changes to the open show that went past a limit because an admin made them, newest ' +
+        'first, from the audit log. Page with `limit` and `before` (the `nextCursor` of the last ' +
+        'page).',
+      tags: ['Limits'],
+      auth: { permission: 'limits.manage' },
+      query: z.object({
+        before: auditIdSchema.optional(),
+        limit: z.coerce.number().int().min(1).max(200).default(50),
+      }),
+      response: limitActivityPageSchema,
+      handler: ({ query }) => {
+        const { showId } = openProgramReader(services);
+        const rows = services.system.audit.query({ ...query, showId, limits: 'override' });
+        return {
+          entries: rows.flatMap(({ id, at, actor, input }) => {
+            const audit = readLimitAudit(input);
+            const hits = audit?.hits.filter((hit) => hit.outcome === 'override') ?? [];
+            return audit && hits.length > 0
+              ? [{ id, at, by: actor.displayName, via: actor.via, command: audit.command, hits }]
+              : [];
+          }),
+          nextCursor: rows.length === query.limit ? (rows.at(-1)?.id ?? null) : null,
+        };
+      },
     }),
     defineRoute({
       method: 'POST',

@@ -1,5 +1,14 @@
-import { newId } from '@beacon/core';
-import type { ActorSummary, AuditEntry, AuditId, ErrorCode, JsonValue, ShowId } from '@beacon/core';
+import { LIMIT_AUDIT_COMMAND, newId } from '@beacon/core';
+import type {
+  ActorSummary,
+  AuditEntry,
+  AuditId,
+  AuditLimitFilter,
+  LimitHit,
+  ErrorCode,
+  JsonValue,
+  ShowId,
+} from '@beacon/core';
 import type { Database as Db, Statement } from 'better-sqlite3';
 
 const MAX_INPUT_BYTES = 8 * 1024;
@@ -59,8 +68,17 @@ export interface AuditQuery {
   via?: ActorSummary['via'] | undefined;
   /** `true`: only successful calls; `false`: only failed or rejected ones. */
   ok?: boolean | undefined;
+  /** Only what limits did, and of that only this. */
+  limits?: AuditLimitFilter | undefined;
+  showId?: ShowId | undefined;
   limit?: number | undefined;
 }
+
+const LIMIT_OUTCOMES_OF: Record<Exclude<AuditLimitFilter, 'any'>, LimitHit['outcome'][]> = {
+  held: ['clamped', 'kept', 'refused'],
+  reported: ['reported'],
+  override: ['override'],
+};
 
 interface AuditRow {
   id: string;
@@ -270,6 +288,20 @@ export class AuditStore {
     if (query.ok !== undefined) {
       where.push('ok = ?');
       params.push(query.ok ? 1 : 0);
+    }
+    if (query.showId) {
+      where.push('show_id = ?');
+      params.push(query.showId);
+    }
+    if (query.limits) {
+      where.push('command = ?');
+      params.push(LIMIT_AUDIT_COMMAND);
+      if (query.limits !== 'any') {
+        // Quotes inside a name are escaped in JSON, so a name can never look like this.
+        const outcomes = LIMIT_OUTCOMES_OF[query.limits];
+        where.push(`(${outcomes.map(() => 'input LIKE ?').join(' OR ')})`);
+        params.push(...outcomes.map((outcome) => `%"outcome":"${outcome}"%`));
+      }
     }
     const limit = Math.min(Math.max(query.limit ?? AUDIT_DEFAULT_LIMIT, 1), AUDIT_MAX_LIMIT);
     const sql = `SELECT * FROM audit_log ${where.length ? `WHERE ${where.join(' AND ')}` : ''}

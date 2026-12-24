@@ -112,6 +112,30 @@ test('limit two lights, fix what is past it, and hold an editor at it', async ({
   });
   await expect.poll(async () => (await dmx(client))[0]).toBe(255);
   await client.rawCommand('programmer.clear', {});
+
+  // It is listed for other admins, and in the Audit Log.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await list.getByLabel('Show fixture').selectOption({ label: '1 Dim 1' });
+  await expect(list.getByRole('listitem').first()).toBeVisible();
+  await shot(page, 'compliance-filtered');
+  await expect(async () => {
+    await list.getByRole('tab', { name: 'Past a limit' }).click();
+    await list.getByRole('tab', { name: 'Done by admins' }).click();
+    await expect(
+      list.getByRole('listitem').filter({ hasText: 'House lights: Dimmer at 100%, allowed 80%' }),
+    ).not.toHaveCount(0, { timeout: 1500 });
+  }).toPass({ timeout: 15_000 });
+  await shot(page, 'compliance-activity');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await shot(page, 'compliance-activity-phone');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openSettings(page, 'Admin', 'Audit log');
+  await page.getByLabel('Limits', { exact: true }).selectOption('held');
+  const row = page.getByTestId('audit-row').filter({ hasText: 'House lights: held' }).first();
+  await row.click();
+  await expect(page.getByTestId('audit-limits')).toContainText('Dimmer at 100%, allowed 80%');
+  await shot(page, 'audit');
+  await closeSettings(page);
 });
 
 test('presets only, approved presets and an accepted exception', async ({ page, browser }) => {

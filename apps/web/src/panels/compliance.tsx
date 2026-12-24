@@ -28,6 +28,7 @@ import panel from '../ui/panel.module.css';
 import { useToast } from '../ui/toast.js';
 import { pageRequests } from '../workspace/page-request.js';
 import styles from './compliance.module.css';
+import { ComplianceActivity } from './compliance-activity.js';
 import { definePanel } from './panel-definition.js';
 
 /** Where a value is, in words. */
@@ -146,12 +147,14 @@ function namesOf(t: T, fixtures: readonly Fixture[] | undefined, ids: readonly s
  * It is on the page only while the browser prints, and then it is all there is.
  */
 function CompliancePrint(props: {
+  /** The filters in use, in words: the list may leave things out. */
+  filters: string;
   items: readonly ComplianceItem[];
   approvalsLost: Compliance['approvalsLost'];
   fixtures: readonly Fixture[] | undefined;
   onDone: () => void;
 }) {
-  const { items, approvalsLost, fixtures, onDone } = props;
+  const { filters, items, approvalsLost, fixtures, onDone } = props;
   const { t } = useTranslation();
   const showId = useStatus().data?.currentShowId;
   const show = useShows().data?.find((s) => s.id === showId);
@@ -208,7 +211,10 @@ function CompliancePrint(props: {
     <div className={styles.print} data-testid="compliance-print">
       <h1>{t('compliance.title')}</h1>
       <p>{[show?.name, new Date().toLocaleString()].filter(Boolean).join(' · ')}</p>
-      {items.length === 0 && approvalsLost.length === 0 ? <p>{t('compliance.empty')}</p> : null}
+      {filters ? <p>{t('compliance.printOnly', { filters })}</p> : null}
+      {items.length === 0 && approvalsLost.length === 0 ? (
+        <p>{t(filters ? 'compliance.noMatch' : 'compliance.empty')}</p>
+      ) : null}
       {groups.map((rows) => rows[0] && table(nameOf(rows[0]), rows, false))}
       {approvalsLost.length > 0 ? (
         <section>
@@ -241,13 +247,82 @@ function open(item: ComplianceItem): void {
   else pageRequests.request({ page: '2d', panel: 'programmer' });
 }
 
-/** Compliance (docs/design/limits.md §7): everything in the open show that is past a limit. */
+/** One choice of a filter. It keeps its name, also when nothing on the list has it any more. */
+interface Choice {
+  id: string;
+  name: string;
+}
+
+function FilterSelect(props: {
+  label: string;
+  all: string;
+  options: readonly Choice[];
+  value: Choice | null;
+  onChange: (value: Choice | null) => void;
+}) {
+  const { label, all, value, onChange } = props;
+  const options =
+    value && !props.options.some((option) => option.id === value.id)
+      ? [...props.options, value]
+      : props.options;
+  return (
+    <select
+      className={`${controls.select} ${styles.filter}`}
+      aria-label={label}
+      value={value?.id ?? ''}
+      onChange={(event) =>
+        onChange(options.find((option) => option.id === event.target.value) ?? null)
+      }
+    >
+      <option value="">{all}</option>
+      {options.map(({ id, name }) => (
+        <option key={id} value={id}>
+          {name}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+const PLACE_KINDS = ['live', 'preset', 'master'] as const;
+
+/** Which choice of the place filter an entry belongs to: its cuelist, or its kind of place. */
+const placeOf = ({ where }: ComplianceItem): string =>
+  where.kind === 'cue' ? where.cuelistId : where.kind;
+
+/** Compliance (docs/design/limits.md §7): what is past a limit, and what admins did past one. */
 function CompliancePanel() {
+  const { t } = useTranslation();
+  const [tab, setTab] = useState<'list' | 'activity'>('list');
+  return (
+    <div className={panel.root} data-testid="compliance">
+      <div role="tablist" aria-label={t('compliance.title')} className={styles.tabs}>
+        {(['list', 'activity'] as const).map((id) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            className={styles.tab}
+            onClick={() => setTab(id)}
+          >
+            {t(`compliance.tab.${id}`)}
+          </button>
+        ))}
+      </div>
+      {tab === 'list' ? <ComplianceList /> : <ComplianceActivity />}
+    </div>
+  );
+}
+
+function ComplianceList() {
   const { t } = useTranslation();
   const toast = useToast();
   const list = useCompliance();
   const fixtures = useFixtures().data;
-  const [ruleId, setRuleId] = useState('');
+  const [rule, setRule] = useState<Choice | null>(null);
+  const [place, setPlace] = useState<Choice | null>(null);
+  const [fixture, setFixture] = useState<Choice | null>(null);
   const [confirmAll, setConfirmAll] = useState(false);
   const [accepting, setAccepting] = useState<ComplianceItem | null>(null);
   const [note, setNote] = useState('');
@@ -279,10 +354,40 @@ function CompliancePanel() {
       ),
     [items, t],
   );
-  const shown = rules.has(ruleId) ? items.filter((item) => item.ruleId === ruleId) : items;
+  const places = useMemo<Choice[]>(() => {
+    const found = new Set(items.map(placeOf));
+    const lists = new Map(
+      items.flatMap(({ where }) =>
+        where.kind === 'cue' ? [[where.cuelistId, where.cuelistName] as const] : [],
+      ),
+    );
+    return [
+      ...PLACE_KINDS.filter((kind) => found.has(kind)).map((kind) => ({
+        id: kind,
+        name: t(`compliance.place.${kind}`),
+      })),
+      ...[...lists].map(([id, name]) => ({ id, name: t('compliance.place.cuelist', { name }) })),
+    ];
+  }, [items, t]);
+  const lights = useMemo<Choice[]>(() => {
+    const found = new Set(items.flatMap((item) => item.fixtureIds));
+    return (fixtures ?? [])
+      .filter((f) => found.has(f.id))
+      .sort((a, b) => a.number - b.number)
+      .map((f) => ({ id: f.id, name: `${f.number} ${f.name}` }));
+  }, [items, fixtures]);
+  const chosen = [rule, place, fixture].filter((choice) => choice !== null);
+  const shown = items.filter(
+    (item) =>
+      (!rule || item.ruleId === rule.id) &&
+      (!place || placeOf(item) === place.id) &&
+      (!fixture || item.fixtureIds.includes(fixture.id)),
+  );
   const listed = shown.filter((item) => !item.accepted);
   const accepted = shown.filter((item) => item.accepted);
-  const lost = list.data?.approvalsLost ?? [];
+  // These are presets, and no limit or light.
+  const lost =
+    !rule && !fixture && (!place || place.id === 'preset') ? (list.data?.approvalsLost ?? []) : [];
   const byRule = [...rules].filter(([id]) => listed.some((item) => item.ruleId === id));
   const fixable = listed.filter((item) => item.fixable);
 
@@ -308,29 +413,46 @@ function CompliancePanel() {
 
   if (!list.data) {
     return (
-      <div className={panel.root}>
-        <p role={list.isError ? 'alert' : undefined}>
-          {list.isError ? t('limits.needsShow') : t('common.loading')}
-        </p>
-      </div>
+      <p role={list.isError ? 'alert' : undefined}>
+        {list.isError ? t('limits.needsShow') : t('common.loading')}
+      </p>
     );
   }
   return (
-    <div className={panel.root} data-testid="compliance">
+    <>
       <div className={panel.toolbar}>
-        <select
-          className={`${controls.select} ${styles.filter}`}
-          aria-label={t('compliance.filter')}
-          value={rules.has(ruleId) ? ruleId : ''}
-          onChange={(event) => setRuleId(event.target.value)}
-        >
-          <option value="">{t('compliance.allLimits')}</option>
-          {[...rules].map(([id, name]) => (
-            <option key={id} value={id}>
-              {name}
-            </option>
-          ))}
-        </select>
+        <FilterSelect
+          label={t('compliance.filter')}
+          all={t('compliance.allLimits')}
+          options={[...rules].map(([id, name]) => ({ id, name }))}
+          value={rule}
+          onChange={setRule}
+        />
+        <FilterSelect
+          label={t('compliance.filterPlace')}
+          all={t('compliance.allPlaces')}
+          options={places}
+          value={place}
+          onChange={setPlace}
+        />
+        <FilterSelect
+          label={t('compliance.filterFixture')}
+          all={t('compliance.allFixtures')}
+          options={lights}
+          value={fixture}
+          onChange={setFixture}
+        />
+        {chosen.length > 0 ? (
+          <Button
+            onClick={() => {
+              setRule(null);
+              setPlace(null);
+              setFixture(null);
+            }}
+          >
+            {t('admin.audit.clearFilters')}
+          </Button>
+        ) : null}
         <Button
           disabled={fixable.length === 0 || fix.isPending}
           onClick={() => setConfirmAll(true)}
@@ -342,9 +464,9 @@ function CompliancePanel() {
         </Button>
         <Button onClick={() => setPrinting(true)}>{t('compliance.print')}</Button>
       </div>
-      {items.length === 0 && lost.length === 0 ? (
+      {shown.length === 0 && lost.length === 0 ? (
         <div className={panel.empty} data-testid="compliance-empty">
-          <p>{t('compliance.empty')}</p>
+          <p>{t(chosen.length > 0 ? 'compliance.noMatch' : 'compliance.empty')}</p>
         </div>
       ) : null}
       {byRule.map(([id, name]) => {
@@ -478,6 +600,7 @@ function CompliancePanel() {
       ) : null}
       {printing ? (
         <CompliancePrint
+          filters={chosen.map(({ name }) => name).join(', ')}
           items={shown}
           approvalsLost={lost}
           fixtures={fixtures}
@@ -520,25 +643,15 @@ function CompliancePanel() {
         open={confirmAll}
         onOpenChange={setConfirmAll}
         title={t('compliance.fixAllTitle')}
-        message={t('compliance.fixAllMessage', { count: fixable.length })}
+        message={[
+          t('compliance.fixAllMessage', { count: fixable.length }),
+          ...(fixture ? [t('compliance.fixAllOthers')] : []),
+        ].join(' ')}
         confirmLabel={t('compliance.fixAll')}
         busy={fix.isPending}
-        onConfirm={() => {
-          const ids = <K extends 'cue' | 'preset'>(kind: K) => [
-            ...new Set(
-              fixable.flatMap(({ where }) =>
-                where.kind !== kind ? [] : [where.kind === 'cue' ? where.cueId : where.presetId],
-              ),
-            ),
-          ];
-          fix.mutate({
-            ...(rules.has(ruleId) ? { ruleId: ruleId } : {}),
-            cueIds: ids('cue'),
-            presetIds: ids('preset'),
-          });
-        }}
+        onConfirm={() => fix.mutate({ itemIds: fixable.map((item) => item.id) })}
       />
-    </div>
+    </>
   );
 }
 

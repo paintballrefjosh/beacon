@@ -266,6 +266,91 @@ describe('other kinds of limit', () => {
 });
 
 describe('the Compliance page', () => {
+  it('filters by cuelist, kind of place and fixture, and fixes only what is shown', async () => {
+    const user = userEvent.setup();
+    const program = new FakeProgram();
+    const par = makeProfile();
+    const fixtures = [
+      makeFixture(par, { number: 1, name: 'Left' }),
+      makeFixture(par, { number: 2, name: 'Right' }),
+    ] as const;
+    program.rig.profiles = [par];
+    program.rig.fixtures = [...fixtures];
+    const christmas = cueItem({ id: 'c', fixtureIds: [fixtures[0].id] });
+    christmas.where = { ...christmas.where, cuelistName: 'Christmas' } as never;
+    program.compliance = [
+      cueItem({ id: 'a', fixtureIds: [fixtures[0].id, fixtures[1].id] }),
+      cueItem({ id: 'b', fixtureIds: [fixtures[1].id] }),
+      christmas,
+      cueItem({
+        id: 'p',
+        where: { kind: 'preset', presetId: 'p1', name: 'Full', category: 'Intensity' },
+        fixtureIds: [fixtures[0].id],
+      }),
+    ];
+    program.handlers.set('compliance.fix', () => ({ cues: 1, presets: 0, values: 1 }));
+    renderProgram(<Compliance />, { program });
+    const rows = () => screen.queryAllByRole('listitem').length;
+    await waitFor(() => expect(rows()).toBe(4));
+    await user.selectOptions(screen.getByLabelText('Show place'), 'Cues in Christmas');
+    expect(rows()).toBe(1);
+    await user.selectOptions(screen.getByLabelText('Show place'), 'Presets');
+    expect(rows()).toBe(1);
+    await user.selectOptions(screen.getByLabelText('Show fixture'), `2 ${fixtures[1].name}`);
+    expect(screen.getByText('Nothing matches these filters.')).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Show place'), 'Everywhere');
+    expect(rows()).toBe(2);
+    await user.click(screen.getByRole('button', { name: 'Fix all' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.getByText(/2 entries.*Other lights/)).toBeInTheDocument();
+    await user.click(dialog.getByRole('button', { name: 'Fix all' }));
+    await waitFor(() =>
+      expect(program.callsOf('compliance.fix')[0]?.input).toEqual({ itemIds: ['a', 'b'] }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(rows()).toBe(4);
+  });
+
+  it('lists what admins did past a limit', async () => {
+    const user = userEvent.setup();
+    const program = new FakeProgram();
+    program.limitActivity = [
+      {
+        id: 'e1',
+        at: '2026-12-24T10:00:00.000Z',
+        by: 'Kim',
+        via: 'ui',
+        command: 'master.blackout.toggle',
+        hits: [
+          {
+            ruleId: 'grand',
+            ruleName: 'Grand master',
+            outcome: 'override',
+            attribute: 'Blackout',
+            fixtureIds: [],
+            lights: 0,
+          },
+          {
+            ruleId: 'r1',
+            ruleName: 'House lights',
+            outcome: 'override',
+            attribute: 'Dimmer',
+            asked: 1,
+            allowed: 0.8,
+            fixtureIds: ['gone'],
+            lights: 3,
+          },
+        ],
+      },
+    ];
+    renderProgram(<Compliance />, { program });
+    await user.click(await screen.findByRole('tab', { name: 'Done by admins' }));
+    const row = await screen.findByRole('listitem');
+    expect(row).toHaveTextContent('Kim: ');
+    expect(row).toHaveTextContent('Grand master: Blackout was switched on');
+    expect(row).toHaveTextContent('House lights: Dimmer at 100%, allowed 80% · 3 lights');
+  });
+
   it('prints the list, with effects in words, and tidies up after', async () => {
     const user = userEvent.setup();
     const print = vi.fn();

@@ -215,6 +215,7 @@ describe('OpenAPI document', () => {
       'category',
       'command',
       'limit',
+      'limits',
       'ok',
       'since',
       'until',

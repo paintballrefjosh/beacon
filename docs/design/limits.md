@@ -281,5 +281,10 @@ As built in phase 3:
 - **Effects are checked one at a time.** Two effects that add up past a limit are not found.
 - **"Never these colors"** looks at what the light shows, not at what was asked for: a light that
   cannot make red may be asked for it. Fix has no color to go to, so such an entry is changed by hand.
-- **Not built** from §7 and §8: the "admin activity" tab, filters by cuelist and fixture, and a
-  "Limits" filter in the Audit Log.
+- **Compliance page:** filters by limit, by place (Live, Presets, Masters or one cuelist) and by
+  fixture, and a second tab, **Done by admins**, read from the audit log for the open show. Fix all
+  works per limit in each cue or preset shown: everything there that is past that limit is set right,
+  for all lights.
+- **Audit log:** lights that met a limit in the same way are one hit, so that a change to many lights
+  stays small enough to keep. Entries of 0.32 and 0.33 with very many lights lost their details, so
+  those are not on the "Done by admins" tab.
