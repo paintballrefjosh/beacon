@@ -45,6 +45,7 @@ import { ProgrammerService } from './playback/programmer-service.js';
 import { credentialsFromRequest, registerAuthHook } from './http/auth-hook.js';
 import type { RouteDeps } from './http/deps.js';
 import { registerErrorHandling } from './http/errors.js';
+import { cuelistActionRoutes } from './http/routes-cuelist-actions.js';
 import { adminRoutes } from './http/routes-admin.js';
 import { layoutRoutes } from './http/routes-layouts.js';
 import { authRoutes } from './http/routes-auth.js';
@@ -615,6 +616,7 @@ export function createServer(options: ServerOptions): BeaconServer {
     ...vistaRoutes(deps),
     ...rigRoutes(deps),
     ...programRoutes(deps),
+    ...cuelistActionRoutes(deps),
     ...playbackRoutes(deps),
     ...limitRoutes(deps),
     ...surfaceRoutes(deps),

@@ -9,8 +9,9 @@ import type { CommandDefinition } from './define.js';
  *  3. the actor is not exempt. Exempt actors are:
  *     - the web UI (`via === 'ui'`; the user's permissions still apply),
  *     - the server itself (`kind === 'system'`),
- *     - trusted control surfaces (`via === 'surface'`) running **playback** commands only
- *       ("Playback from trusted surfaces still works").
+ *     - control surfaces (`via === 'surface'`) and API tokens (`via === 'api'`, including
+ *       Companion) running **playback** commands only: the lock protects the show, it does not
+ *       stop the service from being played. AI assistants (`via === 'mcp'`) stay blocked.
  *
  * Commands that are neither `liveOutput` nor `showEdit` (reads, `show.lock`, `show.unlock`,
  * `snapshot.create`, `system.ping`, the `layout.*` UI-preference commands) are never blocked, so
@@ -21,8 +22,8 @@ import type { CommandDefinition } from './define.js';
  * while the lock is on they are UI-only, so a token (or an AI) cannot create tokens or users
  * mid-service. (Show Lock is enforced for the commands; reading data is never blocked.)
  *
- * Everything else — REST/WS clients with API tokens (including Companion), MCP, and surfaces
- * running non-playback commands — is blocked with `SHOW_LOCKED`.
+ * Everything else — MCP, and API tokens and surfaces running non-playback commands — is blocked
+ * with `SHOW_LOCKED`.
  */
 export function isBlockedByShowLock(
   def: Pick<CommandDefinition, 'liveOutput' | 'showEdit' | 'showLockExempt' | 'category'>,
@@ -34,6 +35,5 @@ export function isBlockedByShowLock(
   if (!def.liveOutput && !def.showEdit) return false;
   if (actor.kind === 'system') return false;
   if (actor.via === 'ui') return false;
-  if (actor.via === 'surface' && def.category === 'playback') return false;
-  return true;
+  return actor.via === 'mcp' || def.category !== 'playback';
 }

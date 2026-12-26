@@ -5,7 +5,7 @@ import { timecodeRateSchema, timecodeSourceStatusSchema } from '../../schemas/ti
 // The internal timecode generator (M8-A1): a software timecode source for rehearsal, tests and
 // shows without MTC hardware. Cuelists with timecode enabled and `source: 'internal'` follow it.
 // Run by Operators like other playback commands: never undoable, blocked by Show Lock for
-// API/MCP callers (the cues it fires are live playback).
+// MCP callers only (the cues it fires are live playback).
 
 const timecodeCommand = {
   category: 'playback',

@@ -4,7 +4,7 @@ import { cuelistIdSchema, cueIdSchema } from '../../ids.js';
 import { cueNumberSchema } from '../../schemas/cuelist.js';
 import { normalizedSchema } from '../../schemas/common.js';
 
-/** Playback commands: run by Operators, never undoable, blocked by Show Lock for API/MCP. */
+/** Playback commands: run by Operators, never undoable, blocked by Show Lock for MCP only. */
 const playback = {
   category: 'playback',
   permission: 'playback.run',

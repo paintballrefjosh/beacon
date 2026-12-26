@@ -25,10 +25,10 @@ describe('isBlockedByShowLock', () => {
   });
 
   describe('live-output commands', () => {
-    it('are blocked for api and mcp actors', () => {
+    it('are blocked for api and mcp actors, but tokens may run playback', () => {
       expect(isBlockedByShowLock(outputSetChannelTest, actor('token', 'api'), true)).toBe(true);
       expect(isBlockedByShowLock(outputSetChannelTest, actor('token', 'mcp'), true)).toBe(true);
-      expect(isBlockedByShowLock(cuelistGo, actor('token', 'api'), true)).toBe(true);
+      expect(isBlockedByShowLock(cuelistGo, actor('token', 'api'), true)).toBe(false);
       expect(isBlockedByShowLock(cuelistGo, actor('token', 'mcp'), true)).toBe(true);
     });
 

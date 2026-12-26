@@ -900,7 +900,7 @@ describe('permission matrix', () => {
 });
 
 describe('Show Lock over the API', () => {
-  it('blocks token callers with 423 but not UI sessions', async () => {
+  it('blocks token callers with 423 except for playback, and not UI sessions', async () => {
     const engine = new FakeEngine();
     const server = await makeServer({ engine });
     const admin = await createUserAndLogin(server, 'admin');
@@ -925,10 +925,8 @@ describe('Show Lock over the API', () => {
         .status,
     ).toBe(200);
 
-    // Locked: token callers are blocked from live output and show edits...
+    // Locked: token callers are blocked from output tests and show edits...
     for (const [name, body] of [
-      ['master.grand.set', { level: 0.1 }],
-      ['master.blackout.toggle', {}],
       ['output.setChannelTest', { universe: 1, channel: 1, value: 255 }],
       ['show.create', { name: 'Sneaky', venueId: venue.id }],
       ['show.rename', { showId: show.id, name: 'Sneaky' }],
@@ -940,13 +938,12 @@ describe('Show Lock over the API', () => {
       expect(res.status, name).toBe(423);
       expect(res.body.error.code).toBe('SHOW_LOCKED');
     }
-    expect(engine.stats()['grandMaster']).toBe(0.9);
-    expect(engine.stats()['blackout']).toBe(false);
     // ...but not from commands that touch neither (reads, snapshots, ping, unlock).
     expect((await tokenCall('system.ping', {})).status).toBe(200);
     expect((await tokenCall('snapshot.create', {})).status).toBe(200);
-    // Operator-role tokens hold playback.run, and are still blocked by the lock.
-    expect((await tokenCall('master.grand.set', { level: 0.2 }, opToken.secret)).status).toBe(423);
+    // Playback goes on under the lock.
+    expect((await tokenCall('master.grand.set', { level: 0.2 }, opToken.secret)).status).toBe(200);
+    expect(engine.stats()['grandMaster']).toBe(0.2);
 
     // The UI is exempt (its permissions still apply).
     expect(
@@ -995,7 +992,7 @@ describe('audit log', () => {
       { cookie: admin.cookie },
     ); // VALIDATION
     await call('show.lock', {}, { cookie: operator.cookie });
-    await call('master.grand.set', { level: 0.5 }, { token: token.secret }); // SHOW_LOCKED
+    await call('undo', {}, { token: token.secret }); // SHOW_LOCKED
     await call(
       'show.create',
       { name: 'x', venueId: '018f0000-0000-7000-8000-000000000000' },
@@ -1039,7 +1036,7 @@ describe('audit log', () => {
       ok: false,
       errorCode: 'VALIDATION',
     });
-    expect(byCommand('master.grand.set')[0]).toMatchObject({ ok: false, errorCode: 'SHOW_LOCKED' });
+    expect(byCommand('undo')[0]).toMatchObject({ ok: false, errorCode: 'SHOW_LOCKED' });
     expect(byCommand('system.ping')[0]).toMatchObject({ ok: true });
 
     // Filters.

@@ -1,7 +1,5 @@
 import {
   BeaconError,
-  cueIdSchema,
-  cuelistIdSchema,
   fixtureValuesSchema,
   playbackStateSchema,
   previewMergeSchema,
@@ -16,11 +14,12 @@ import type { Actor } from '@beacon/core';
 import { z } from 'zod';
 import { listReviews } from '../commands/handlers-review.js';
 import { computeCueState, computeProgrammerPreview } from '../playback/cue-state.js';
+import { openProgramReader } from '../commands/program-support.js';
+import { cueOf, cueParams } from './cuelist-refs.js';
 import type { RouteDeps } from './deps.js';
 import { defineRoute } from './route.js';
 import type { RouteDef } from './route.js';
 
-const cueStateParams = z.object({ id: cuelistIdSchema, cueId: cueIdSchema });
 const previewQuery = z.object({ merged: previewMergeSchema.default('none') });
 
 const MERGED_DOC =
@@ -120,11 +119,13 @@ export function playbackRoutes(deps: RouteDeps): RouteDef[] {
         `the engine's effects, evaluable with fx-eval). ${MERGED_DOC}`,
       tags: ['Cuelists'],
       auth: { permission: 'show.view' },
-      params: cueStateParams,
+      params: cueParams,
       query: previewQuery,
       response: statePreviewSchema,
-      handler: ({ params, query }) =>
-        computeCueState(services, params.id, params.cueId, query.merged),
+      handler: ({ params, query }) => {
+        const cue = cueOf(openProgramReader(services).program, params);
+        return computeCueState(services, cue.cuelistId, cue.id, query.merged);
+      },
     }),
     defineRoute({
       method: 'GET',

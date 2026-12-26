@@ -287,7 +287,7 @@ describe('commands and validation', () => {
     expect(sources[0]?.lastAt).toEqual(expect.any(String));
   });
 
-  it('is playback: Operators may run it, tokens may not under Show Lock, timecode still fires', async () => {
+  it('is playback: Operators may run it, tokens too under Show Lock, and timecode still fires', async () => {
     const h = await tcHarness();
     await showWith(h, ['00:00:01:00']);
     const token = await createToken(h.server, h.admin.cookie, { role: 'operator' });
@@ -298,8 +298,8 @@ describe('commands and validation', () => {
       200,
     );
     await h.ok('show.lock');
-    expect((await viaToken('timecode.internal.start', {})).status).toBe(423);
-    // the Operator in the UI can still run it, and the cue it reaches fires under Show Lock
+    expect((await viaToken('timecode.internal.stop', {})).status).toBe(200);
+    // the Operator in the UI can run it, and the cue it reaches fires under Show Lock
     await h.ok(
       'timecode.internal.start',
       { frame: '00:00:00:00', rate: 30 },

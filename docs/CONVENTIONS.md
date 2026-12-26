@@ -95,7 +95,7 @@ source directly, with no build step:
 - Every definition sets `permission` (a key from SPEC §2.1), `undoable` (data edits only;
   playback is never undoable), and, where relevant, `liveOutput` (affects output/playback) and
   `showEdit` (edits show/venue data; defaults to `undoable`). Both are blocked by Show Lock for
-  non-UI actors; see `isBlockedByShowLock`.
+  non-UI actors, except playback commands from API tokens and surfaces; see `isBlockedByShowLock`.
 - Add the definition to its category file and to `ALL_COMMAND_DEFINITIONS`; add a test if it has
   non-trivial input rules.
 - Execution order is fixed: lookup, permission, Show Lock, input validation, middleware

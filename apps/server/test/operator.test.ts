@@ -97,15 +97,7 @@ describe('playback.restoreHouseLook', () => {
   it('is allowed for every actor while Show Lock is on', async () => {
     const h = await harness();
     await h.ok('show.lock');
-    // Another playback command is blocked for a token, this one is not.
     const token = await createToken(h.server, h.admin.cookie, { role: 'operator' });
-    const { list } = { list: (await h.get<{ id: string }[]>('/cuelists')).body[0] };
-    const go = await h.run<ErrorBody>(
-      'cuelist.go',
-      { cuelistId: list?.id },
-      { token: token.secret },
-    );
-    expect(go.status).toBe(423);
     expect((await h.run('playback.restoreHouseLook', {}, { token: token.secret })).status).toBe(
       200,
     );

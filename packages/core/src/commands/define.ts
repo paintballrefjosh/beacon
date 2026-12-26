@@ -39,7 +39,8 @@ export interface CommandDefinitionInit<N extends string, I extends z.ZodType, O 
   output: O;
   /**
    * Affects live DMX output or playback state (GO, masters, programmer-live, channel tests).
-   * Blocked by Show Lock for non-UI actors (see {@link isBlockedByShowLock}).
+   * Blocked by Show Lock for non-UI actors, except playback commands from API tokens and control
+   * surfaces (see {@link isBlockedByShowLock}).
    * Default `false`.
    */
   liveOutput?: boolean;

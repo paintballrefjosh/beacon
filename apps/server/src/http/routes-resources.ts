@@ -136,8 +136,8 @@ export function resourceRoutes(deps: RouteDeps): RouteDef[] {
       description:
         'Whether Show Lock is on, who turned it on and when. Change it with the `show.lock` and ' +
         '`show.unlock` commands; changes are pushed as `show.changes` events (entity `settings`, ' +
-        'ids `showLock` and `showLockedBy`). While locked, non-UI callers cannot change live ' +
-        'output or edit the show (SPEC §11.4).',
+        'ids `showLock` and `showLockedBy`). While locked, API tokens can play ' +
+        'cuelists but not edit the show (SPEC §11.4).',
       tags: ['System'],
       auth: { permission: 'show.view' },
       response: showLockStateSchema,

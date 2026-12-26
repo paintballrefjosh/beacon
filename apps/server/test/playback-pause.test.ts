@@ -90,7 +90,7 @@ describe('cuelist.pause', () => {
     const token = await createToken(h.server, h.admin.cookie, { role: 'operator' });
     expect(
       (await h.run('cuelist.pause', { cuelistId: list.id }, { token: token.secret })).status,
-    ).toBe(423);
+    ).toBe(200);
   });
 
   it('answers NOT_FOUND for a cuelist that does not exist', async () => {

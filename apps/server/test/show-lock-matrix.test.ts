@@ -13,8 +13,8 @@ afterEach(disposeAll);
  * - Never blocked, for anyone: reads and lock control (`show.lock`, `show.unlock`,
  *   `snapshot.create`, `system.ping`), the panic action `playback.restoreHouseLook` and the
  *   per-user `layout.*` preferences.
- * - Playback (GO, release, masters): blocked for `api` and `mcp`, allowed from the UI and from
- *   trusted control surfaces.
+ * - Playback (GO, release, masters): blocked for `mcp` only; allowed from the UI, API tokens and
+ *   control surfaces.
  * - Everything else (data edits, programmer, administration, output tests, show management,
  *   undo/redo): UI only. Blocked for `api`, `mcp` and `surface`.
  * - The server itself (`kind: 'system'`) is never blocked.
@@ -53,7 +53,7 @@ function expectedBlocked(name: string, via: Via, kind: Actor['kind']): boolean {
   if (NEVER_BLOCKED.has(name)) return false;
   if (kind === 'system') return false;
   if (via === 'ui') return false;
-  if (via === 'surface' && PLAYBACK.has(name)) return false;
+  if (via !== 'mcp' && PLAYBACK.has(name)) return false;
   return true;
 }
 

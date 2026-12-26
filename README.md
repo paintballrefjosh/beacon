@@ -54,6 +54,7 @@ that address is the app.
 ### Try the API
 
 Everything the UI does goes through the command API, so you can drive it from a script.
+[docs/API.md](docs/API.md) shows how to list, edit and play cuelists and cues.
 
 1. Open <http://127.0.0.1:8080/api/docs> for the interactive API reference. The raw OpenAPI
    document is at `/api/v1/openapi.json`.

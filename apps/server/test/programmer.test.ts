@@ -446,14 +446,14 @@ describe('playback commands', () => {
     expect((await h.run('cuelist.go', { cuelistId: empty.id })).status).toBe(409);
   });
 
-  it('is blocked for API tokens by Show Lock, but not for operators in the UI', async () => {
+  it('works under Show Lock for API tokens and for operators in the UI', async () => {
     const r = await rig();
     const { h } = r;
     const { list } = await twoCues(r);
     const token = await createToken(h.server, h.admin.cookie, { role: 'operator' });
     await h.ok('show.lock');
-    const blocked = await h.run('cuelist.go', { cuelistId: list.id }, { token: token.secret });
-    expect(blocked.status).toBe(423);
+    const go = await h.run('cuelist.go', { cuelistId: list.id }, { token: token.secret });
+    expect(go.status).toBe(200);
     expect(
       (await h.run('cuelist.go', { cuelistId: list.id }, { cookie: h.operator.cookie })).status,
     ).toBe(200);

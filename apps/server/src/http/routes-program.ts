@@ -1,12 +1,10 @@
 import {
   BeaconError,
   cueCreateBodySchema,
-  cueIdSchema,
   cueRecordSchema,
   cueUpdateBodySchema,
   cuelistCreate,
   cuelistDuplicate,
-  cuelistIdSchema,
   cuelistRecordSchema,
   cuelistUpdate,
   cuelistWithCuesSchema,
@@ -30,6 +28,7 @@ import {
 import type { Actor } from '@beacon/core';
 import { z } from 'zod';
 import { openProgramReader } from '../commands/program-support.js';
+import { cueOf, cueParams, cuelistIdOf, cuelistParams } from './cuelist-refs.js';
 import { executeCommand } from './deps.js';
 import type { RouteDeps } from './deps.js';
 import { defineRoute } from './route.js';
@@ -38,8 +37,6 @@ import type { RouteDef } from './route.js';
 const effectIdParam = z.object({ id: effectIdSchema });
 const groupIdParam = z.object({ id: groupIdSchema });
 const presetIdParam = z.object({ id: presetIdSchema });
-const cuelistIdParam = z.object({ id: cuelistIdSchema });
-const cueParams = z.object({ id: cuelistIdSchema, cueId: cueIdSchema });
 
 /** A cuelist in a listing: its settings and how many cues it has (cues on request). */
 const cuelistListItemSchema = cuelistRecordSchema.extend({
@@ -57,13 +54,7 @@ export function programRoutes(deps: RouteDeps): RouteDef[] {
   const run = (actor: Actor | null, name: string, input: unknown, requestId: string) =>
     executeCommand(deps, actor as Actor, name, input, requestId);
 
-  const requireCue = (cuelistId: string, cueId: string) => {
-    const cue = openProgramReader(services).program.cue(cueId);
-    if (!cue || cue.cuelistId !== cuelistId) {
-      throw BeaconError.notFound('Cue not found in this cuelist', { cuelistId, cueId });
-    }
-    return cue;
-  };
+  const cuelistId = (ref: string) => cuelistIdOf(openProgramReader(services).program, ref);
 
   return [
     // ---- groups ---------------------------------------------------------------------------
@@ -311,12 +302,11 @@ export function programRoutes(deps: RouteDeps): RouteDef[] {
       description: 'The cuelist and its cues ordered by cue number.',
       tags: ['Cuelists'],
       auth: { permission: 'show.view' },
-      params: cuelistIdParam,
+      params: cuelistParams,
       response: cuelistWithCuesSchema,
       handler: ({ params }) => {
-        const list = openProgramReader(services).program.cuelistWithCues(params.id);
-        if (!list) throw BeaconError.notFound('Cuelist not found', { cuelistId: params.id });
-        return list;
+        const { program } = openProgramReader(services);
+        return program.cuelistWithCues(cuelistIdOf(program, params.id));
       },
     }),
     defineRoute({
@@ -338,11 +328,11 @@ export function programRoutes(deps: RouteDeps): RouteDef[] {
       description: 'Runs the `cuelist.update` command.',
       tags: ['Cuelists'],
       auth: 'authenticated',
-      params: cuelistIdParam,
+      params: cuelistParams,
       body: cuelistUpdate.input.omit({ cuelistId: true }),
       response: cuelistRecordSchema,
       handler: ({ actor, params, body, request }) =>
-        run(actor, 'cuelist.update', { cuelistId: params.id, ...body }, request.id),
+        run(actor, 'cuelist.update', { cuelistId: cuelistId(params.id), ...body }, request.id),
     }),
     defineRoute({
       method: 'DELETE',
@@ -351,9 +341,9 @@ export function programRoutes(deps: RouteDeps): RouteDef[] {
       description: 'Runs the `cuelist.delete` command. Its cues are deleted with it.',
       tags: ['Cuelists'],
       auth: 'authenticated',
-      params: cuelistIdParam,
+      params: cuelistParams,
       handler: ({ actor, params, request }) =>
-        run(actor, 'cuelist.delete', { cuelistId: params.id }, request.id),
+        run(actor, 'cuelist.delete', { cuelistId: cuelistId(params.id) }, request.id),
     }),
     defineRoute({
       method: 'POST',
@@ -362,12 +352,12 @@ export function programRoutes(deps: RouteDeps): RouteDef[] {
       description: 'Runs the `cuelist.duplicate` command.',
       tags: ['Cuelists'],
       auth: 'authenticated',
-      params: cuelistIdParam,
+      params: cuelistParams,
       body: cuelistDuplicate.input.omit({ cuelistId: true }),
       response: cuelistWithCuesSchema,
       status: 201,
       handler: ({ actor, params, body, request }) =>
-        run(actor, 'cuelist.duplicate', { cuelistId: params.id, ...body }, request.id),
+        run(actor, 'cuelist.duplicate', { cuelistId: cuelistId(params.id), ...body }, request.id),
     }),
 
     // ---- cues -----------------------------------------------------------------------------
@@ -378,14 +368,11 @@ export function programRoutes(deps: RouteDeps): RouteDef[] {
       description: 'Ordered by cue number.',
       tags: ['Cues'],
       auth: { permission: 'show.view' },
-      params: cuelistIdParam,
+      params: cuelistParams,
       response: z.array(cueRecordSchema),
       handler: ({ params }) => {
         const { program } = openProgramReader(services);
-        if (!program.cuelist(params.id)) {
-          throw BeaconError.notFound('Cuelist not found', { cuelistId: params.id });
-        }
-        return program.cues(params.id);
+        return program.cues(cuelistIdOf(program, params.id));
       },
     }),
     defineRoute({
@@ -395,12 +382,12 @@ export function programRoutes(deps: RouteDeps): RouteDef[] {
       description: 'Runs the `cue.create` command.',
       tags: ['Cues'],
       auth: 'authenticated',
-      params: cuelistIdParam,
+      params: cuelistParams,
       body: cueCreateBodySchema,
       response: cueRecordSchema,
       status: 201,
       handler: ({ actor, params, body, request }) =>
-        run(actor, 'cue.create', { cuelistId: params.id, ...body }, request.id),
+        run(actor, 'cue.create', { cuelistId: cuelistId(params.id), ...body }, request.id),
     }),
     defineRoute({
       method: 'GET',
@@ -410,7 +397,7 @@ export function programRoutes(deps: RouteDeps): RouteDef[] {
       auth: { permission: 'show.view' },
       params: cueParams,
       response: cueRecordSchema,
-      handler: ({ params }) => requireCue(params.id, params.cueId),
+      handler: ({ params }) => cueOf(openProgramReader(services).program, params),
     }),
     defineRoute({
       method: 'PATCH',
@@ -423,8 +410,8 @@ export function programRoutes(deps: RouteDeps): RouteDef[] {
       body: cueUpdateBodySchema,
       response: cueRecordSchema,
       handler: ({ actor, params, body, request }) => {
-        requireCue(params.id, params.cueId);
-        return run(actor, 'cue.update', { cueId: params.cueId, ...body }, request.id);
+        const { id: cueId } = cueOf(openProgramReader(services).program, params);
+        return run(actor, 'cue.update', { cueId, ...body }, request.id);
       },
     }),
     defineRoute({
@@ -436,8 +423,8 @@ export function programRoutes(deps: RouteDeps): RouteDef[] {
       auth: 'authenticated',
       params: cueParams,
       handler: ({ actor, params, request }) => {
-        requireCue(params.id, params.cueId);
-        return run(actor, 'cue.delete', { cueIds: [params.cueId] }, request.id);
+        const { id: cueId } = cueOf(openProgramReader(services).program, params);
+        return run(actor, 'cue.delete', { cueIds: [cueId] }, request.id);
       },
     }),
   ];

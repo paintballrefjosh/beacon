@@ -28,12 +28,15 @@ Work through these in order. Items that don't touch the same code can run in par
   - **Back on the air after a crash** (§3.4): the Windows tray starts the server again and the
     running cues, masters and blackout come back.
 
-- [ ] **API: discuss, then build out** (§9): asked for on 2026-12-25. What exists today, under `/api/v1`
-      with an API token and documentation at `/api/docs`: list, add, edit and delete cuelists and cues,
-      and every command, including play (`cuelist.go`), previous (`cuelist.back`), pause and release,
-      through `POST /commands/{name}`. To discuss: plain
-      addresses for the cuelist actions (such as `POST /cuelists/{id}/go`; there are none today), what
-      else is missing, what will use the API, and a guide with examples.
+- [x] **API: playing cuelists** (§9.2), not released yet: plain addresses to play (`go`), go back, pause,
+      resume and release a cuelist, play a cue, set a master and release everything. Every cuelist and
+      cue address takes the number as well as the id. Guide with examples: [API.md](API.md).
+- [x] **Show Lock lets API tokens play** (§9.3, §11.4), not released yet: tokens and Companion can run playback
+      commands while the show is locked, as control surfaces already could. AI assistants still cannot.
+- [ ] **Two-way link with the custom slides app** (§9): the church's own app that will replace ProPresenter
+      (C#, .NET 10, Avalonia, Skia); Companion maybe later. Triggers and macros go both ways: a slide can
+      play a cue, and a cue can trigger a slide or macro. The user chooses per connection: send, receive
+      or both. Must not loop when each side triggers the other.
 
 ### Found in the review of 2026-12-25
 

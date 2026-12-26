@@ -230,9 +230,11 @@ export function buildOpenApiDocument({ routes, commands, version }: OpenApiInput
         (def.undoable ? ' Undoable.' : '') +
         (def.showLockExempt
           ? ' Never blocked by Show Lock.'
-          : def.liveOutput || def.showEdit
-            ? ' Blocked with SHOW_LOCKED for non-UI callers while Show Lock is on.'
-            : ''),
+          : def.category === 'playback'
+            ? ' Works for API tokens while Show Lock is on; blocked with SHOW_LOCKED for AI assistants.'
+            : def.liveOutput || def.showEdit
+              ? ' Blocked with SHOW_LOCKED for non-UI callers while Show Lock is on.'
+              : ''),
       tags: ['Commands'],
       requestBody: {
         required: true,

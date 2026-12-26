@@ -279,10 +279,18 @@ describe('WebSocket protocol', () => {
       await viaToken.request({
         type: 'command',
         id: 'a',
-        name: 'master.grand.set',
-        input: { level: 0.5 },
+        name: 'undo',
+        input: {},
       }),
     ).toMatchObject({ ok: false, error: { code: 'SHOW_LOCKED' } });
+    expect(
+      await viaToken.request({
+        type: 'command',
+        id: 'b',
+        name: 'master.grand.set',
+        input: { level: 0.4 },
+      }),
+    ).toMatchObject({ ok: true });
 
     const viaUi = await TestSocket.connect(url, { cookie: admin.cookie });
     expect(

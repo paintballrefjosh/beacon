@@ -529,7 +529,7 @@
   "lock": {
     "locked": "Show locked",
     "unlocked": "Show unlocked",
-    "lockHint": "Turn Show Lock on: blocks changes from the API and integrations",
+    "lockHint": "Turn Show Lock on: the API and integrations can still play cues but not change the show",
     "unlockHint": "Turn Show Lock off",
     "lockedBy": "Locked by {{name}} at {{time}}",
     "lockedByName": "Locked by {{name}}"

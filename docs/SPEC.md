@@ -1242,7 +1242,8 @@ interactive docs at `/api/docs`.
 | Groups | `GET/POST /groups`, `GET/PATCH/DELETE /groups/{id}` |
 | Presets | `GET/POST /presets`, `GET/PATCH/DELETE /presets/{id}` |
 | Preset categories | `GET /preset-categories` (changes through the `presetCategory.*` commands) |
-| Cuelists | `GET/POST /cuelists`, `GET/PATCH/DELETE /cuelists/{id}` |
+| Cuelists | `GET/POST /cuelists`, `GET/PATCH/DELETE /cuelists/{id}`, `POST …/duplicate`. In every cuelist and cue address `{id}` and `{cueId}` are the id or the number (`/cuelists/1/cues/2.5`) |
+| Playing cuelists | `GET /cuelists/{id}/playback`, `POST /cuelists/{id}/go`, `/back`, `/pause`, `/resume`, `/release`, `POST /cuelists/{id}/cues/{cueId}/go`, `PUT /cuelists/{id}/master`, `POST /playback/release-all` (`playback.run`; examples in `docs/API.md`) |
 | Cues | `GET/POST /cuelists/{id}/cues`, `GET/PATCH/DELETE /cuelists/{id}/cues/{cueId}`, `GET …/state` |
 | Effects | `GET/POST /effects`, `GET/PATCH/DELETE /effects/{id}` |
 | Outputs | `GET/PUT /outputs`, `GET /outputs/nodes` (discovered) |
@@ -1293,8 +1294,8 @@ description (used for OpenAPI, MCP and surface binding).
   closes it first (releases playback, unloads the program).
 
 **Show Lock policy.** While locked, a command is refused with `SHOW_LOCKED` when it affects live
-output or edits the show and the caller is not the UI (`via: 'ui'`). Control surfaces may still run
-playback commands. Administration commands count as show edits, so they are UI-only while locked.
+output or edits the show and the caller is not the UI (`via: 'ui'`). Control surfaces and API tokens
+(such as Companion) may still run playback commands; AI assistants (MCP) may not. Administration commands count as show edits, so they are UI-only while locked.
 Never blocked: reads, `show.lock`, `show.unlock`, `snapshot.create`, `layout.*` (personal workspace
 preferences) and `playback.restoreHouseLook` (the operator's "get the house lights back" action).
 MCP clients can lock but cannot unlock. `GET /show-lock` (also `/status`) tells who locked it and
@@ -1614,7 +1615,7 @@ Generated from the command registry (§9.3), plus higher-level read tools design
 - **Blind-first:** MCP edits default to blind. Affecting live output requires a token
   with `programmer.live`, and **Show Lock** must be off.
 - **Show Lock:** a one-tap toggle in the top bar that reads **Show unlocked** and **Show locked** (Operator-accessible) that blocks all non-UI changes to live output
-  and all show edits from integrations/MCP during a service. Playback from trusted surfaces still works.
+  and all show edits from integrations/MCP during a service. Playing cues from control surfaces and API tokens still works; AI assistants cannot.
 - **Audit log:** every MCP/API action records actor, token, command, input and result, and can be undone.
   Entries are written in batches (within a quarter of a second) and kept for 365 days, at most
   500,000 of them; older ones are deleted.
