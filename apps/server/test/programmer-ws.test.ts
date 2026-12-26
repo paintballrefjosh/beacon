@@ -1,7 +1,13 @@
-import type { CueRecord, CuelistRecord, FixtureStateEvent, PlaybackEvent } from '@beacon/core';
+import type {
+  CueEvent,
+  CueRecord,
+  CuelistRecord,
+  FixtureStateEvent,
+  PlaybackEvent,
+} from '@beacon/core';
 import { afterEach, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
-import { disposeAll } from './helpers.js';
+import { api, createToken, disposeAll, v1 } from './helpers.js';
 import { addFixtures, harness, movingHead, rgbwPar } from './rig-helpers.js';
 import type { Harness } from './rig-helpers.js';
 
@@ -112,6 +118,22 @@ describe('playback WebSocket topics', () => {
       kind: 'started',
       cueNumber: '1',
       cueName: 'Opening',
+      by: { kind: 'user', id: h.admin.userId, via: 'ui' },
+    });
+
+    // An API token finds its own id in the cues it plays, so it can tell them from the others.
+    const { secret } = await createToken(h.server, h.admin.cookie, { role: 'operator' });
+    const me = await api<{ actor: { id: string } }>(h.server, 'GET', v1('/auth/me'), {
+      token: secret,
+    });
+    const path = v1(`/cuelists/${list.id}/release`);
+    expect((await api(h.server, 'POST', path, { token: secret })).status).toBe(200);
+    const released = (m: { topic?: string; data?: unknown }) =>
+      m.topic === 'cue.events' && (m.data as CueEvent).kind === 'released';
+    await c.until(released);
+    expect(c.events<CueEvent>('cue.events').at(-1)?.by).toMatchObject({
+      id: me.body.actor.id,
+      via: 'api',
     });
   });
 });

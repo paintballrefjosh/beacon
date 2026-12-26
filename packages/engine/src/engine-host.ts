@@ -1,6 +1,12 @@
 import type { PreMasterValues } from './playback.js';
 import { Worker } from 'node:worker_threads';
-import type { CuelistRuntimeState, PlaybackProgram, ProgramEffect, SlotValues } from '@beacon/core';
+import type {
+  ActorSummary,
+  CuelistRuntimeState,
+  PlaybackProgram,
+  ProgramEffect,
+  SlotValues,
+} from '@beacon/core';
 import { remapEffect, validateEffect } from './effects.js';
 import { assertInputOptions, resolveInputConfig } from './input.js';
 import type { InputOptions, ResolvedInputConfig } from './input.js';
@@ -426,14 +432,17 @@ export class EngineHost extends TypedEmitter<EngineEvents> {
     this.cuelistStates = [...states];
   }
 
-  /** Fire the next cue (the first when the list is idle or released). */
-  go(cuelistId: string): void {
-    this.send({ type: 'go', cuelistId });
+  /**
+   * Fire the next cue (the first when the list is idle or released). `by`, here and below, is who
+   * asked: it comes back in the cue events this causes.
+   */
+  go(cuelistId: string, by?: ActorSummary): void {
+    this.send({ type: 'go', cuelistId, by });
   }
 
   /** Go to the previous cue (its own timing, or `settings.backTimeSec`). */
-  back(cuelistId: string): void {
-    this.send({ type: 'back', cuelistId });
+  back(cuelistId: string, by?: ActorSummary): void {
+    this.send({ type: 'back', cuelistId, by });
   }
 
   /** Pause, resume (`false`) or toggle (omitted) the transition of a cuelist. */
@@ -444,11 +453,11 @@ export class EngineHost extends TypedEmitter<EngineEvents> {
   }
 
   /** Go directly to cue `cueIndex` (0-based index into the cuelist's cues). */
-  jump(cuelistId: string, cueIndex: number): void {
+  jump(cuelistId: string, cueIndex: number, by?: ActorSummary): void {
     if (!Number.isInteger(cueIndex) || cueIndex < 0) {
       throw new RangeError('cueIndex must be a non-negative integer');
     }
-    this.send({ type: 'jump', cuelistId, cueIndex });
+    this.send({ type: 'jump', cuelistId, cueIndex, by });
   }
 
   /** Put a cuelist on a cue at once, without its fade (picking up after a server restart). */
@@ -457,23 +466,23 @@ export class EngineHost extends TypedEmitter<EngineEvents> {
   }
 
   /** Fade the cuelist out over `timeSec` (default: its `releaseTimeSec`) and deactivate it. */
-  release(cuelistId: string, timeSec?: number): void {
+  release(cuelistId: string, timeSec?: number, by?: ActorSummary): void {
     if (timeSec === undefined) {
-      this.send({ type: 'release', cuelistId });
+      this.send({ type: 'release', cuelistId, by });
       return;
     }
     assertSeconds(timeSec, 'timeSec');
-    this.send({ type: 'release', cuelistId, timeSec });
+    this.send({ type: 'release', cuelistId, timeSec, by });
   }
 
   /** Release every cuelist. */
-  releaseAll(timeSec?: number): void {
+  releaseAll(timeSec?: number, by?: ActorSummary): void {
     if (timeSec === undefined) {
-      this.send({ type: 'releaseAll' });
+      this.send({ type: 'releaseAll', by });
       return;
     }
     assertSeconds(timeSec, 'timeSec');
-    this.send({ type: 'releaseAll', timeSec });
+    this.send({ type: 'releaseAll', timeSec, by });
   }
 
   /** Cuelist master, 0..1: scales that cuelist's intensity contribution before merging. */
@@ -835,6 +844,7 @@ export class EngineHost extends TypedEmitter<EngineEvents> {
           cuelistId: message.cuelistId,
           cueId: message.cueId,
           at: message.at,
+          by: message.by,
         });
         break;
       case 'slotBuffer':

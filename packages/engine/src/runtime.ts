@@ -161,16 +161,16 @@ export class EngineRuntime {
         s.playback.loadProgram(message.program);
         break;
       case 'go':
-        s.playback.go(message.cuelistId);
+        s.playback.go(message.cuelistId, message.by);
         break;
       case 'back':
-        s.playback.back(message.cuelistId);
+        s.playback.back(message.cuelistId, message.by);
         break;
       case 'pause':
         s.playback.pause(message.cuelistId, message.paused);
         break;
       case 'jump':
-        s.playback.jump(message.cuelistId, message.cueIndex);
+        s.playback.jump(message.cuelistId, message.cueIndex, message.by);
         break;
       case 'restoreCuelist':
         s.playback.restoreCuelist({
@@ -180,10 +180,10 @@ export class EngineRuntime {
         });
         break;
       case 'release':
-        s.playback.release(message.cuelistId, message.timeSec);
+        s.playback.release(message.cuelistId, message.timeSec, message.by);
         break;
       case 'releaseAll':
-        s.playback.releaseAll(message.timeSec);
+        s.playback.releaseAll(message.timeSec, message.by);
         break;
       case 'setCuelistMaster':
         s.playback.setCuelistMaster(message.cuelistId, message.level);

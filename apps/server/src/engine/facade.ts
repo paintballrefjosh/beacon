@@ -1,5 +1,6 @@
 import type { ArtnetRouteTable } from './output-plan.js';
 import type {
+  ActorSummary,
   CuelistRuntimeState,
   EngineEvent,
   EnttecOutputStatus,
@@ -47,6 +48,8 @@ export interface EngineCueEvent {
   cueId: string;
   /** Epoch milliseconds. */
   at: number;
+  /** Whose command caused it; null when it happened by itself (a follow, a link). */
+  by: ActorSummary | null;
 }
 
 /** The live merged per-slot values (see `EngineHost.getSlotValues`) of one program version. */
@@ -109,16 +112,17 @@ export interface EngineFacade {
 
   /** Load a compiled program. Active cuelists stay on the same cue id (snapping). */
   loadProgram(program: PlaybackProgram): void;
-  go(cuelistId: string): void;
-  back(cuelistId: string): void;
+  /** `by`, here and below, is who asked: it comes back in the cue events this causes. */
+  go(cuelistId: string, by?: ActorSummary): void;
+  back(cuelistId: string, by?: ActorSummary): void;
   /** Pause (`true`), resume (`false`) or toggle (omitted) a cuelist's transition. */
   pause(cuelistId: string, paused?: boolean): void;
   /** Go to cue `cueIndex` (0-based index into the cuelist's cues). */
-  jump(cuelistId: string, cueIndex: number): void;
+  jump(cuelistId: string, cueIndex: number, by?: ActorSummary): void;
   /** Put a cuelist on a cue at once, without its fade (picking up after a server restart). */
   restoreCuelist(cuelistId: string, cueId: string, cueIndex: number): void;
-  release(cuelistId: string, timeSec?: number): void;
-  releaseAll(timeSec?: number): void;
+  release(cuelistId: string, timeSec?: number, by?: ActorSummary): void;
+  releaseAll(timeSec?: number, by?: ActorSummary): void;
   setCuelistMaster(cuelistId: string, level: number): void;
   /** Merge sparse programmer values (slot indexes of the loaded program); fades in. */
   setProgrammer(values: SlotValues, fadeSec?: number): void;

@@ -28,7 +28,32 @@ const slots = () => [
   slot({ key: 'f2/Dimmer', universe: 2, address: 10 }),
 ];
 
+const who = (id: string) => ({ kind: 'token', id, displayName: id, via: 'api' }) as const;
+
 describe('EngineHost playback integration (worker + MemorySink)', () => {
+  it('says who started and released each cue, and nobody for a follow', async () => {
+    const { host, cueEvents } = setup();
+    await host.start();
+    const follow = cue('c3', { 0: 0.5 }, { trigger: { kind: 'follow', waitSec: 0 } });
+    const cues = [cue('c1', { 0: 1 }), cue('c2', { 0: 0 }), follow];
+    host.loadProgram(program(slots(), [cuelist('L', cues, { releaseTimeSec: 0.1 })]));
+    host.go('L', who('ann'));
+    host.go('L', who('bob')); // in the same frame
+    const heard = () => cueEvents.map((e) => `${e.kind} ${e.cueId} ${e.by?.id ?? '-'}`);
+    await waitFor(() => heard().includes('completed c3 -'), 5000, 'the follow');
+    expect(heard().filter((e) => e.startsWith('started'))).toEqual([
+      'started c1 ann',
+      'started c2 bob',
+      'started c3 -',
+    ]);
+    expect(heard()).toContain('completed c2 bob');
+    host.release('L', undefined, who('ann'));
+    await waitFor(() => heard().includes('released c3 ann'), 5000, 'the release');
+    host.jump('L', 0, who('bob'));
+    host.releaseAll(0);
+    await waitFor(() => heard().includes('released c1 -'), 5000, 'the second release');
+  });
+
   it('GO changes the DMX output within 1-2 frames and streams state and events', async () => {
     const { host, messages, playback, cueEvents, slotBuffers } = setup();
     await host.start();

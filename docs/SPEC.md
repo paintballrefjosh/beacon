@@ -1324,6 +1324,9 @@ when; the change is pushed as `settings` events (`showLock`, `showLockedBy`).
   unless Art-Net output is in use (§8.1.1).
 - `limits` tells a person what a limit did to their own changes (§4.8), and whoever runs playback what
   it did to those of a console.
+- `cue.events` tells when a cue started, completed its fade or was released, with `by`: whose command
+  caused it, or null for a follow, a link or auto play. A program that also plays cues skips its own.
+  `integrations/dotnet-client` is a client for C# apps.
 - The `playback` topic also carries `{ "type": "masters", "grandMaster": 1, "blackout": false }`
   events (the current values arrive right after subscribing).
 

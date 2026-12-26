@@ -1,8 +1,8 @@
 import { applyEffectArgs } from '@beacon/core/fx-eval';
 import type {
+  ActorSummary,
   CuelistRuntimeState,
   PlaybackProgram,
-  ProgramCue,
   ProgramCuelist,
   ProgramEffect,
   ProgramTiming,
@@ -145,12 +145,17 @@ export interface RestoredCuelist {
 
 type Command =
   | { kind: 'load'; prepared: PreparedProgram }
-  | { kind: 'go'; cuelistId: string }
-  | { kind: 'back'; cuelistId: string }
+  | { kind: 'go'; cuelistId: string; by: ActorSummary | undefined }
+  | { kind: 'back'; cuelistId: string; by: ActorSummary | undefined }
   | { kind: 'pause'; cuelistId: string; paused: boolean | undefined }
-  | { kind: 'jump'; cuelistId: string; cueIndex: number }
-  | { kind: 'release'; cuelistId: string; timeSec: number | undefined }
-  | { kind: 'releaseAll'; timeSec: number | undefined }
+  | { kind: 'jump'; cuelistId: string; cueIndex: number; by: ActorSummary | undefined }
+  | {
+      kind: 'release';
+      cuelistId: string;
+      timeSec: number | undefined;
+      by: ActorSummary | undefined;
+    }
+  | { kind: 'releaseAll'; timeSec: number | undefined; by: ActorSummary | undefined }
   | { kind: 'master'; cuelistId: string; level: number }
   | { kind: 'programmer'; values: SlotValues; fadeSec: number }
   | { kind: 'clearProgrammer'; fadeSec: number }
@@ -250,6 +255,9 @@ class CuelistRt {
   releaseStartMs = 0;
   releaseAt = 0;
   releaseCueId: string | null = null;
+  /** Who started the active cue and who released the list; null when it happened by itself. */
+  startedBy: ActorSummary | null = null;
+  releasedBy: ActorSummary | null = null;
   /** How full (0..1) the released cue's fill was when the release started (for the GUI). */
   releaseFrom = 1;
   /**
@@ -584,6 +592,8 @@ export class PlaybackEngine {
   private readonly universeCount: number;
   private readonly onPlayback: PlaybackOptions['onPlayback'];
   private readonly onCueEvent: PlaybackOptions['onCueEvent'];
+  /** Who sent the command being executed; null outside commands (follows, links). */
+  private commandBy: ActorSummary | null = null;
   private readonly onNotice: PlaybackOptions['onNotice'];
   private readonly createSlotBuffer: NonNullable<PlaybackOptions['createSlotBuffer']>;
   private readonly fastRebase: boolean;
@@ -713,11 +723,12 @@ export class PlaybackEngine {
     // The heavy part runs now (between frames); the frame only swaps the result in.
     this.queue.push({ kind: 'load', prepared: prepareProgram(program, this.universeCount) });
   }
-  go(cuelistId: string): void {
-    this.queue.push({ kind: 'go', cuelistId });
+  /** `by`, here and below, is who asked: it comes back in the cue events this causes. */
+  go(cuelistId: string, by?: ActorSummary): void {
+    this.queue.push({ kind: 'go', cuelistId, by });
   }
-  back(cuelistId: string): void {
-    this.queue.push({ kind: 'back', cuelistId });
+  back(cuelistId: string, by?: ActorSummary): void {
+    this.queue.push({ kind: 'back', cuelistId, by });
   }
   /**
    * Pause (`true`), resume (`false`) or toggle (omitted) a cuelist's transition: its fades, its
@@ -727,14 +738,14 @@ export class PlaybackEngine {
   pause(cuelistId: string, paused?: boolean): void {
     this.queue.push({ kind: 'pause', cuelistId, paused });
   }
-  jump(cuelistId: string, cueIndex: number): void {
-    this.queue.push({ kind: 'jump', cuelistId, cueIndex });
+  jump(cuelistId: string, cueIndex: number, by?: ActorSummary): void {
+    this.queue.push({ kind: 'jump', cuelistId, cueIndex, by });
   }
-  release(cuelistId: string, timeSec?: number): void {
-    this.queue.push({ kind: 'release', cuelistId, timeSec });
+  release(cuelistId: string, timeSec?: number, by?: ActorSummary): void {
+    this.queue.push({ kind: 'release', cuelistId, timeSec, by });
   }
-  releaseAll(timeSec?: number): void {
-    this.queue.push({ kind: 'releaseAll', timeSec });
+  releaseAll(timeSec?: number, by?: ActorSummary): void {
+    this.queue.push({ kind: 'releaseAll', timeSec, by });
   }
   setCuelistMaster(cuelistId: string, level: number): void {
     this.queue.push({ kind: 'master', cuelistId, level });
@@ -1374,11 +1385,13 @@ export class PlaybackEngine {
     const queue = this.queue;
     this.queue = [];
     for (const command of queue) {
+      this.commandBy = ('by' in command ? command.by : null) ?? null;
       try {
         this.execute(command, t);
       } catch (error) {
         this.notice(`playback command ${command.kind} failed: ${errorMessage(error)}`);
       }
+      this.commandBy = null;
     }
     this.forceCompute = true;
   }
@@ -1748,7 +1761,8 @@ export class PlaybackEngine {
     rt.triggerAt = Infinity;
     this.scheduleTrigger(rt);
     this.stateDirty = true;
-    this.emitCue('started', rt, cue, t);
+    rt.startedBy = this.commandBy;
+    this.emitCue('started', rt, cue.id, t, rt.startedBy);
   }
 
   /** How full (0..1) the running cue's fill is at `t`: its progress, or 1 once reached. */
@@ -1980,7 +1994,7 @@ export class PlaybackEngine {
     this.stateDirty = true;
     const idx = rt.cueIndex;
     const cue = rt.def.cues[idx]!;
-    this.emitCue('completed', rt, cue, at);
+    this.emitCue('completed', rt, cue.id, at, rt.startedBy);
 
     let target = -1;
     if (cue.link && cue.link.cueIndex >= 0 && cue.link.cueIndex < rt.def.cues.length) {
@@ -2076,6 +2090,7 @@ export class PlaybackEngine {
     this.resumeList(rt, t);
     const sec = Math.max(0, timeSec ?? rt.def.releaseTimeSec);
     rt.releaseCueId = rt.def.cues[rt.cueIndex]?.id ?? null;
+    rt.releasedBy = this.commandBy;
     rt.releaseFrom = this.cueFill(rt, t);
     rt.backing = false;
     rt.leavingIdx = -1;
@@ -2108,14 +2123,7 @@ export class PlaybackEngine {
     const at = rt.releaseAt;
     this.deactivate(rt);
     this.stateDirty = true;
-    if (cueId !== null) {
-      this.onCueEvent?.({
-        kind: 'released',
-        cuelistId: rt.def.id,
-        cueId,
-        at: this.wallOffsetMs + at,
-      });
-    }
+    if (cueId !== null) this.emitCue('released', rt, cueId, at, rt.releasedBy);
   }
 
   /** Drop every claim and leave the cuelist idle. */
@@ -2671,8 +2679,14 @@ export class PlaybackEngine {
     }
   }
 
-  private emitCue(kind: CueEvent['kind'], rt: CuelistRt, cue: ProgramCue, at: number): void {
-    this.onCueEvent?.({ kind, cuelistId: rt.def.id, cueId: cue.id, at: this.wallOffsetMs + at });
+  private emitCue(
+    kind: CueEvent['kind'],
+    rt: CuelistRt,
+    cueId: string,
+    at: number,
+    by: ActorSummary | null,
+  ): void {
+    this.onCueEvent?.({ kind, cuelistId: rt.def.id, cueId, at: this.wallOffsetMs + at, by });
   }
 
   private notice(message: string): void {

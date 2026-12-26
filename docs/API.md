@@ -109,6 +109,42 @@ curl -X PATCH -H "$AUTH" -H "Content-Type: application/json" \
 
 Changes show up at once for everyone who has Beacon open, and are listed in the Audit Log.
 
+## Hearing about cues
+
+To react when a cue plays, keep a WebSocket open to `/api/v1/ws` (`ws://`, or `wss://` with HTTPS). Sign
+in with the same `Authorization` header, or with `?token=` where a header is not possible, and subscribe:
+
+```json
+{ "type": "subscribe", "id": "1", "topics": ["cue.events"] }
+```
+
+Beacon then sends a message each time a cue starts, completes its fade or is released:
+
+```json
+{
+  "type": "event",
+  "topic": "cue.events",
+  "data": {
+    "kind": "started",
+    "cuelistId": "01a2…",
+    "cueId": "01a2…",
+    "cueNumber": "2.5",
+    "cueName": "Verse",
+    "at": 1798243200000,
+    "by": { "kind": "token", "id": "01a2…", "displayName": "Slides", "via": "api" }
+  }
+}
+```
+
+- `kind` is `started`, `completed` or `released`.
+- `by` is who caused it, and `null` when Beacon went on by itself, such as a follow. **A program that also
+  plays cues should skip the ones where `by.id` is its own**, or two programs can trigger each other
+  forever. `GET /auth/me` gives a token's own id as `actor.id`.
+- Nothing is repeated after a lost connection. `GET /playback` tells what is playing now.
+- The `playback` topic has fade progress, masters and tempo, many times a second while something moves.
+
+For C# there is a ready client: [integrations/dotnet-client](../integrations/dotnet-client/README.md).
+
 ## When something goes wrong
 
 Errors come as `{"error": {"code": "…", "message": "…"}}`.
@@ -126,5 +162,4 @@ Errors come as `{"error": {"code": "…", "message": "…"}}`.
 ## Everything else
 
 Groups, presets, fixtures, masters and the rest are in `/api/docs`. Every action in Beacon is also a
-command: `POST /commands/{name}`, with `GET /commands` for the list. For live updates, connect a
-WebSocket to `/api/v1/ws` and subscribe to `playback`.
+command: `POST /commands/{name}`, with `GET /commands` for the list.

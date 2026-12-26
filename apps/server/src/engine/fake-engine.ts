@@ -1,6 +1,7 @@
 import { flattenOutputStatus } from '@beacon/core';
 import type { ArtnetRouteTable } from './output-plan.js';
 import type {
+  ActorSummary,
   CuelistRuntimeState,
   EnttecOutputStatus,
   OutputConfig,
@@ -387,7 +388,7 @@ export class FakeEngine implements EngineFacade {
     this.#finish();
   }
 
-  go(cuelistId: string): void {
+  go(cuelistId: string, by?: ActorSummary): void {
     this.playbackCalls.push(`go:${cuelistId}`);
     const list = this.#lists.get(cuelistId);
     if (!list) return;
@@ -399,26 +400,26 @@ export class FakeEngine implements EngineFacade {
     const next = list.index < 0 ? 0 : list.index + 1;
     if (next >= list.def.cues.length) {
       if (!list.def.wrap || list.def.cues.length === 0) return;
-      this.#enter(list, 0);
-    } else this.#enter(list, next);
+      this.#enter(list, 0, by);
+    } else this.#enter(list, next, by);
     this.#finish();
   }
 
-  back(cuelistId: string): void {
+  back(cuelistId: string, by?: ActorSummary): void {
     this.playbackCalls.push(`back:${cuelistId}`);
     const list = this.#lists.get(cuelistId);
     if (!list || list.def.cues.length === 0) return;
     let target = list.index - 1;
     if (target < 0) {
       if (list.def.backFromFirst === 'release') {
-        this.#releaseList(list);
+        this.#releaseList(list, by);
         this.#finish();
         return;
       }
       if (list.def.backFromFirst !== 'last' && !list.def.wrap) return;
       target = list.def.cues.length - 1;
     }
-    this.#enter(list, target);
+    this.#enter(list, target, by);
     this.#finish();
   }
 
@@ -433,11 +434,11 @@ export class FakeEngine implements EngineFacade {
     this.#finish();
   }
 
-  jump(cuelistId: string, cueIndex: number): void {
+  jump(cuelistId: string, cueIndex: number, by?: ActorSummary): void {
     this.playbackCalls.push(`jump:${cuelistId}:${cueIndex}`);
     const list = this.#lists.get(cuelistId);
     if (!list || cueIndex < 0 || cueIndex >= list.def.cues.length) return;
-    this.#enter(list, cueIndex);
+    this.#enter(list, cueIndex, by);
     this.#finish();
   }
 
@@ -450,16 +451,16 @@ export class FakeEngine implements EngineFacade {
     this.#finish();
   }
 
-  release(cuelistId: string, _timeSec?: number): void {
+  release(cuelistId: string, _timeSec?: number, by?: ActorSummary): void {
     this.playbackCalls.push(`release:${cuelistId}`);
     const list = this.#lists.get(cuelistId);
-    if (list) this.#releaseList(list);
+    if (list) this.#releaseList(list, by);
     this.#finish();
   }
 
-  releaseAll(_timeSec?: number): void {
+  releaseAll(_timeSec?: number, by?: ActorSummary): void {
     this.playbackCalls.push('releaseAll');
-    for (const list of this.#lists.values()) this.#releaseList(list);
+    for (const list of this.#lists.values()) this.#releaseList(list, by);
     this.#finish();
   }
 
@@ -578,12 +579,12 @@ export class FakeEngine implements EngineFacade {
     return list.index >= 0 ? (list.def.cues[list.index]?.id ?? null) : null;
   }
 
-  #releaseList(list: FakeList): void {
+  #releaseList(list: FakeList, by?: ActorSummary): void {
     if (list.index < 0) return;
     const cue = list.def.cues[list.index];
     list.index = -1;
     list.paused = false;
-    if (cue) this.#pendingCueEvents.push(this.#cueEvent('released', list, cue));
+    if (cue) this.#pendingCueEvents.push(this.#cueEvent('released', list, cue, by ?? null));
   }
 
   #state(list: FakeList): CuelistRuntimeState {
@@ -606,21 +607,28 @@ export class FakeEngine implements EngineFacade {
     };
   }
 
-  #cueEvent(kind: EngineCueEvent['kind'], list: FakeList, cue: ProgramCue): EngineCueEvent {
-    return { kind, cuelistId: list.def.id, cueId: cue.id, at: Date.now() };
+  #cueEvent(
+    kind: EngineCueEvent['kind'],
+    list: FakeList,
+    cue: ProgramCue,
+    by: ActorSummary | null,
+  ): EngineCueEvent {
+    return { kind, cuelistId: list.def.id, cueId: cue.id, at: Date.now(), by };
   }
 
   /** Put a list on a cue, then run follow/wait chains and links instantly. */
-  #enter(list: FakeList, start: number): void {
+  #enter(list: FakeList, start: number, startedBy?: ActorSummary): void {
     let index = start;
+    let by = startedBy ?? null;
     list.paused = false;
     for (let step = 0; step < MAX_CASCADE; step++) {
       list.index = index;
       list.seq = ++this.#seq;
       const cue = list.def.cues[index];
       if (!cue) return;
-      this.#pendingCueEvents.push(this.#cueEvent('started', list, cue));
-      this.#pendingCueEvents.push(this.#cueEvent('completed', list, cue));
+      this.#pendingCueEvents.push(this.#cueEvent('started', list, cue, by));
+      this.#pendingCueEvents.push(this.#cueEvent('completed', list, cue, by));
+      by = null; // what follows starts by itself
       if (cue.link) {
         const taken = list.loops.get(index) ?? 0;
         if (cue.link.loopCount === null || taken < cue.link.loopCount) {

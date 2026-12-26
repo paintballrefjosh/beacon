@@ -487,7 +487,7 @@ describe('release', () => {
     near(rig.value(1), 0); // claim dropped: back to the slot default
     expect(rig.state('L')).toMatchObject({ releasing: false, activeCueIndex: -1, nextCueIndex: 0 });
     expect(rig.events.filter((e) => e.kind === 'released')).toEqual([
-      { kind: 'released', cuelistId: 'L', cueId: 'c1', at: 1_001_100 },
+      { kind: 'released', cuelistId: 'L', cueId: 'c1', at: 1_001_100, by: null },
     ]);
   });
 
@@ -1113,8 +1113,8 @@ describe('reporting', () => {
     rig.step(0);
     rig.run(1500);
     expect(rig.events).toEqual([
-      { kind: 'started', cuelistId: 'L', cueId: 'c1', at: 1_000_000 },
-      { kind: 'completed', cuelistId: 'L', cueId: 'c1', at: 1_001_000 },
+      { kind: 'started', cuelistId: 'L', cueId: 'c1', at: 1_000_000, by: null },
+      { kind: 'completed', cuelistId: 'L', cueId: 'c1', at: 1_001_000, by: null },
     ]);
   });
 

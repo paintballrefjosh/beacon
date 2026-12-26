@@ -1,4 +1,10 @@
-import type { CuelistRuntimeState, PlaybackProgram, ProgramEffect, SlotValues } from '@beacon/core';
+import type {
+  ActorSummary,
+  CuelistRuntimeState,
+  PlaybackProgram,
+  ProgramEffect,
+  SlotValues,
+} from '@beacon/core';
 import type { InputLayerConfig, InputOptions } from './input.js';
 import type { WorkerStats } from './stats.js';
 import type { SyntheticLoadConfig } from './synthetic-load.js';
@@ -95,15 +101,15 @@ export type HostToWorker =
    * message order**; values already held are remapped by slot key when a new program loads.
    */
   | { type: 'loadProgram'; program: PlaybackProgram }
-  | { type: 'go'; cuelistId: string }
-  | { type: 'back'; cuelistId: string }
+  | { type: 'go'; cuelistId: string; by?: ActorSummary | undefined }
+  | { type: 'back'; cuelistId: string; by?: ActorSummary | undefined }
   /** `paused` omitted toggles. */
   | { type: 'pause'; cuelistId: string; paused?: boolean }
-  | { type: 'jump'; cuelistId: string; cueIndex: number }
+  | { type: 'jump'; cuelistId: string; cueIndex: number; by?: ActorSummary | undefined }
   /** Put the cuelist on a cue at once, without its fade. */
   | { type: 'restoreCuelist'; cuelistId: string; cueId: string; cueIndex: number }
-  | { type: 'release'; cuelistId: string; timeSec?: number }
-  | { type: 'releaseAll'; timeSec?: number }
+  | { type: 'release'; cuelistId: string; timeSec?: number; by?: ActorSummary | undefined }
+  | { type: 'releaseAll'; timeSec?: number; by?: ActorSummary | undefined }
   | { type: 'setCuelistMaster'; cuelistId: string; level: number }
   | { type: 'setProgrammer'; values: SlotValues; fadeSec: number }
   | { type: 'clearProgrammer'; fadeSec: number }

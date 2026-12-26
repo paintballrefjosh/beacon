@@ -33,6 +33,7 @@ import {
   selectionNext,
   selectionPrev,
   selectionSet,
+  summarizeActor,
   tempoSet,
   tempoTap,
   plainValues,
@@ -485,22 +486,22 @@ export function registerPlaybackHandlers(registry: CommandRegistry<ServerContext
 
   // ---- playback ----------------------------------------------------------------------------
 
-  registry.register(cuelistGo, async (input, { services }) => {
+  registry.register(cuelistGo, async (input, { actor, services }) => {
     const { def } = services.playback.require(input.cuelistId);
     if (def.cues.length === 0) throw BeaconError.conflict('The cuelist has no cues');
     services.restorePoints.noteGo(def);
     return services.playback.transport(
       def,
-      () => services.engine.go(def.id),
+      () => services.engine.go(def.id, summarizeActor(actor)),
       services.playback.predictGo(def),
     );
   });
 
-  registry.register(cuelistBack, async (input, { services }) => {
+  registry.register(cuelistBack, async (input, { actor, services }) => {
     const { def } = services.playback.require(input.cuelistId);
     return services.playback.transport(
       def,
-      () => services.engine.back(def.id),
+      () => services.engine.back(def.id, summarizeActor(actor)),
       services.playback.predictBack(def),
     );
   });
@@ -522,7 +523,7 @@ export function registerPlaybackHandlers(registry: CommandRegistry<ServerContext
     };
   });
 
-  registry.register(cuelistJump, async (input, { services }) => {
+  registry.register(cuelistJump, async (input, { actor, services }) => {
     const { def } = services.playback.require(input.cuelistId);
     const index = PlaybackService.cueIndexOf(def, input);
     const cue = def.cues[index];
@@ -533,23 +534,27 @@ export function registerPlaybackHandlers(registry: CommandRegistry<ServerContext
       });
     }
     services.restorePoints.noteGo(def);
-    return services.playback.transport(def, () => services.engine.jump(def.id, index), {
-      cueId: cue.id,
-    });
+    return services.playback.transport(
+      def,
+      () => services.engine.jump(def.id, index, summarizeActor(actor)),
+      {
+        cueId: cue.id,
+      },
+    );
   });
 
-  registry.register(cuelistRelease, async (input, { services }) => {
+  registry.register(cuelistRelease, async (input, { actor, services }) => {
     const { def } = services.playback.require(input.cuelistId);
     return services.playback.transport(
       def,
-      () => services.engine.release(def.id, input.releaseTimeSec),
+      () => services.engine.release(def.id, input.releaseTimeSec, summarizeActor(actor)),
       { cueId: null },
     );
   });
 
-  registry.register(cuelistReleaseAll, (_input, { services }) => {
+  registry.register(cuelistReleaseAll, (_input, { actor, services }) => {
     const released = services.playback.activeCount();
-    services.engine.releaseAll();
+    services.engine.releaseAll(undefined, summarizeActor(actor));
     return { released };
   });
 
@@ -596,7 +601,7 @@ export function registerPlaybackHandlers(registry: CommandRegistry<ServerContext
     bpm: await services.playback.tap(),
   }));
 
-  registry.register(playbackRestoreHouseLook, async (_input, { services }) => {
+  registry.register(playbackRestoreHouseLook, async (_input, { actor, services }) => {
     const compiled = services.program.ensureFresh();
     if (!compiled?.showId || !compiled.venueId) {
       throw BeaconError.conflict('No show is open, so there is no house look to restore');
@@ -631,13 +636,14 @@ export function registerPlaybackHandlers(registry: CommandRegistry<ServerContext
       );
     }
     const releaseSec = services.system.settings.get('playback.restoreHouseReleaseSec');
+    const by = summarizeActor(actor);
     // The engine runs its commands in order: everything is released, then the house cue is
     // jumped to (a jump into the cuelist that was just released starts it again).
     await services.playback.transport(
       def,
       () => {
-        services.engine.releaseAll(releaseSec);
-        services.engine.jump(def.id, index);
+        services.engine.releaseAll(releaseSec, by);
+        services.engine.jump(def.id, index, by);
       },
       { cueId: cue.id },
     );

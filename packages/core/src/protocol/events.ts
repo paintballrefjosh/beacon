@@ -205,7 +205,9 @@ export type EngineEvent = z.infer<typeof engineEventSchema>;
 
 /**
  * Payload of a `cue.events` event: a cue started, finished its transition, or was released
- * (SPEC §9.4). Carries the cue's number and name; `at` is epoch milliseconds.
+ * (SPEC §9.4). Carries the cue's number and name; `at` is epoch milliseconds. `by` is whose
+ * command caused it (a program that also plays cues skips its own), null when it happened by
+ * itself: a follow, a link, auto play.
  */
 export const cueEventSchema = z.object({
   kind: z.enum(['started', 'completed', 'released']),
@@ -214,6 +216,7 @@ export const cueEventSchema = z.object({
   cueNumber: z.string().nullable(),
   cueName: z.string().nullable(),
   at: z.number(),
+  by: actorSummarySchema.nullable(),
 });
 export type CueEvent = z.infer<typeof cueEventSchema>;
 

@@ -37,6 +37,9 @@ Work through these in order. Items that don't touch the same code can run in par
       (C#, .NET 10, Avalonia, Skia); Companion maybe later. Triggers and macros go both ways: a slide can
       play a cue, and a cue can trigger a slide or macro. The user chooses per connection: send, receive
       or both. Must not loop when each side triggers the other.
+  - [x] Not released yet: `cue.events` says who started or released a cue (`by`), and a C# client with an
+        example (`integrations/dotnet-client`): plays cues, hears about cues, send/receive/both, reconnects.
+  - [ ] Triggers on cues: a cue sends a named macro to a connected app, with send/receive/both in Beacon.
 
 ### Found in the review of 2026-12-25
 

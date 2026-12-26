@@ -1,5 +1,6 @@
 import { BeaconError, flattenOutputStatus } from '@beacon/core';
 import type {
+  ActorSummary,
   CuelistRuntimeState,
   EnttecOutputStatus,
   OutputConfig,
@@ -351,32 +352,32 @@ export class RealEngine implements EngineFacade {
     this.#running?.host.loadProgram(program);
   }
 
-  go(cuelistId: string): void {
-    this.#running?.host.go(cuelistId);
+  go(cuelistId: string, by?: ActorSummary): void {
+    this.#running?.host.go(cuelistId, by);
   }
 
-  back(cuelistId: string): void {
-    this.#running?.host.back(cuelistId);
+  back(cuelistId: string, by?: ActorSummary): void {
+    this.#running?.host.back(cuelistId, by);
   }
 
   pause(cuelistId: string, paused?: boolean): void {
     this.#running?.host.pause(cuelistId, paused);
   }
 
-  jump(cuelistId: string, cueIndex: number): void {
-    this.#running?.host.jump(cuelistId, cueIndex);
+  jump(cuelistId: string, cueIndex: number, by?: ActorSummary): void {
+    this.#running?.host.jump(cuelistId, cueIndex, by);
   }
 
   restoreCuelist(cuelistId: string, cueId: string, cueIndex: number): void {
     this.#running?.host.restoreCuelist(cuelistId, cueId, cueIndex);
   }
 
-  release(cuelistId: string, timeSec?: number): void {
-    this.#running?.host.release(cuelistId, timeSec);
+  release(cuelistId: string, timeSec?: number, by?: ActorSummary): void {
+    this.#running?.host.release(cuelistId, timeSec, by);
   }
 
-  releaseAll(timeSec?: number): void {
-    this.#running?.host.releaseAll(timeSec);
+  releaseAll(timeSec?: number, by?: ActorSummary): void {
+    this.#running?.host.releaseAll(timeSec, by);
   }
 
   setCuelistMaster(cuelistId: string, level: number): void {

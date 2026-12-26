@@ -1,4 +1,4 @@
-import type { CuelistRuntimeState } from '@beacon/core';
+import type { ActorSummary, CuelistRuntimeState } from '@beacon/core';
 import type { InputEvent, InputLayerConfig } from './input.js';
 import type { ReadonlyUint8Array } from './shared.js';
 import type { SyntheticLoadConfig } from './synthetic-load.js';
@@ -94,6 +94,8 @@ export interface CueEvent {
   cueId: string;
   /** Wall-clock epoch milliseconds. */
   at: number;
+  /** Whose command caused it; null when it happened by itself (a follow, a link). */
+  by: ActorSummary | null;
 }
 
 /** Cuelist runtime states and tempo, on every transition and at most 10 Hz while anything moves. */
