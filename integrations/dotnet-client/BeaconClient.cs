@@ -47,6 +47,13 @@ public sealed record BeaconCuelist(
 
 public sealed record BeaconCue(string Id, string Number, string? Name);
 
+/// <summary>Something your app can do for a cue. Keep the id when you rename it.</summary>
+public sealed record BeaconMacro(string Id, string Name);
+
+/// <summary>A cue asks your app to run one of its macros.</summary>
+public sealed record BeaconMacroRun(
+    string Id, string Name, string CuelistId, string CueId, string CueNumber, string CueName, double At);
+
 /// <summary>Beacon refused a request. <c>Code</c> is for example NOT_FOUND or SHOW_LOCKED.</summary>
 public sealed class BeaconException(string code, string message) : Exception(message)
 {
@@ -68,6 +75,7 @@ public sealed class BeaconClient : IAsyncDisposable
     private readonly string _token;
     private readonly CancellationTokenSource _stop = new();
     private Task? _listening;
+    private volatile BeaconMacro[]? _macros;
 
     /// <param name="server">Beacon's address, such as http://192.168.1.20:8080</param>
     /// <param name="token">An API token made for this app only (Admin, API Tokens).</param>
@@ -97,12 +105,20 @@ public sealed class BeaconClient : IAsyncDisposable
     public event Action<BeaconCueEvent>? CueChanged;
 
     /// <summary>
+    /// A cue asks for one of the macros you offered with <see cref="SetMacrosAsync"/>. A cue this app
+    /// played itself does not.
+    /// </summary>
+    public event Action<BeaconMacroRun>? MacroRequested;
+
+    /// <summary>
     /// The connection came up (true), or was lost or could not be made (false, with the reason).
     /// Beacon does not repeat what happened in between.
     /// </summary>
     public event Action<bool, string?>? ConnectionChanged;
 
-    /// <summary>One of your own handlers of <see cref="CueChanged"/> failed.</summary>
+    /// <summary>
+    /// One of your own handlers of <see cref="CueChanged"/> or <see cref="MacroRequested"/> failed.
+    /// </summary>
     public event Action<Exception>? HandlerFailed;
 
     // ---- playing ---------------------------------------------------------------------------------
@@ -139,6 +155,27 @@ public sealed class BeaconClient : IAsyncDisposable
     {
         using var response = await _http.GetAsync("cuelists?include=cues", cancel).ConfigureAwait(false);
         return await ReadAsync(response, BeaconJson.Default.BeaconCuelistArray, cancel).ConfigureAwait(false);
+    }
+
+    // ---- macros ------------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Offer your macros, to choose from in Beacon's Edit cue dialog. Call it before
+    /// <see cref="Start"/> and again when they change; the client repeats it after reconnecting.
+    /// </summary>
+    public async Task SetMacrosAsync(IEnumerable<BeaconMacro> macros, CancellationToken cancel = default)
+    {
+        _macros = [.. macros];
+        if (Connected) await AnnounceAsync(cancel).ConfigureAwait(false);
+    }
+
+    private async Task AnnounceAsync(CancellationToken cancel)
+    {
+        if (_macros is not { } macros) return;
+        using var response = await _http.PostAsJsonAsync(
+            "commands/app.announce", new Announcement(macros), BeaconJson.Default.Announcement, cancel)
+            .ConfigureAwait(false);
+        await ReadAsync(response, BeaconJson.Default.AnnounceResult, cancel).ConfigureAwait(false);
     }
 
     // ---- hearing about cues ------------------------------------------------------------------------
@@ -204,6 +241,7 @@ public sealed class BeaconClient : IAsyncDisposable
 
         using var response = await _http.GetAsync("auth/me", limit.Token).ConfigureAwait(false);
         var me = await ReadAsync(response, BeaconJson.Default.Me, limit.Token).ConfigureAwait(false);
+        await AnnounceAsync(limit.Token).ConfigureAwait(false);
 
         socket.Options.SetRequestHeader("Authorization", $"Bearer {_token}");
         // Notice a cable that was pulled, or a computer that went to sleep.
@@ -211,7 +249,7 @@ public sealed class BeaconClient : IAsyncDisposable
         socket.Options.KeepAliveTimeout = TimeSpan.FromSeconds(10);
         await socket.ConnectAsync(_socketUri, limit.Token).ConfigureAwait(false);
         await socket.SendAsync(
-            """{"type":"subscribe","id":"cues","topics":["cue.events"]}"""u8.ToArray(),
+            """{"type":"subscribe","id":"cues","topics":["cue.events","macros"]}"""u8.ToArray(),
             WebSocketMessageType.Text, true, limit.Token).ConfigureAwait(false);
         return me.Actor.Id;
     }
@@ -244,13 +282,20 @@ public sealed class BeaconClient : IAsyncDisposable
             var error = message.GetProperty("error").Deserialize(BeaconJson.Default.ErrorDetail);
             throw new BeaconException(error?.Code ?? "INTERNAL", error?.Message ?? "Beacon refused the connection");
         }
-        if (type != "event" || message.GetProperty("topic").GetString() != "cue.events") return;
-        if (!Direction.HasFlag(BeaconDirection.Receive)) return;
-        var cue = message.GetProperty("data").Deserialize(BeaconJson.Default.BeaconCueEvent);
-        if (cue is null || cue.By?.Id == me) return;
+        if (type != "event" || !Direction.HasFlag(BeaconDirection.Receive)) return;
+        var topic = message.GetProperty("topic").GetString();
+        var data = message.GetProperty("data");
         try
         {
-            CueChanged?.Invoke(cue);
+            if (topic == "macros")
+            {
+                if (data.Deserialize(BeaconJson.Default.BeaconMacroRun) is { } run) MacroRequested?.Invoke(run);
+            }
+            else if (topic == "cue.events")
+            {
+                var cue = data.Deserialize(BeaconJson.Default.BeaconCueEvent);
+                if (cue is not null && cue.By?.Id != me) CueChanged?.Invoke(cue);
+            }
         }
         catch (Exception error)
         {
@@ -300,6 +345,8 @@ public sealed class BeaconClient : IAsyncDisposable
 }
 
 internal sealed record Me(BeaconActor Actor);
+internal sealed record Announcement(BeaconMacro[] Macros);
+internal sealed record AnnounceResult(string Id);
 internal sealed record ErrorDetail(string Code, string Message);
 internal sealed record ErrorBody(ErrorDetail? Error);
 
@@ -308,6 +355,9 @@ internal sealed record ErrorBody(ErrorDetail? Error);
 [JsonSerializable(typeof(BeaconCuelist[]))]
 [JsonSerializable(typeof(BeaconCuelistState))]
 [JsonSerializable(typeof(BeaconCueEvent))]
+[JsonSerializable(typeof(BeaconMacroRun))]
+[JsonSerializable(typeof(Announcement))]
+[JsonSerializable(typeof(AnnounceResult))]
 [JsonSerializable(typeof(Me))]
 [JsonSerializable(typeof(ErrorBody))]
 internal sealed partial class BeaconJson : JsonSerializerContext;

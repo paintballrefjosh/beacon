@@ -41,6 +41,8 @@ export const queryKeys = {
   reviews: ['reviews'] as const,
   /** ProPresenter connections (with live status) and the open show's trigger rules. */
   proPresenter: ['propresenter'] as const,
+  /** Connected apps, their macros and direction. */
+  apps: ['apps'] as const,
   proPresenterConnections: ['propresenter', 'connections'] as const,
   proPresenterTriggers: ['propresenter', 'triggers'] as const,
 };

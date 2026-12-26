@@ -24,6 +24,7 @@ interface FormState {
   releaseTime: string;
   wrap: boolean;
   autoPlay: boolean;
+  macrosOnDirect: boolean;
   effectSync: 'cuelist' | 'tempo';
   backFromFirst: BackFromFirstChoice;
   master: string;
@@ -38,6 +39,7 @@ const NEW_FORM: FormState = {
   releaseTime: '2',
   wrap: false,
   autoPlay: false,
+  macrosOnDirect: false,
   effectSync: 'cuelist',
   backFromFirst: 'default',
   master: '100',
@@ -54,6 +56,7 @@ function formFor(cuelist: CuelistListItem | null): FormState {
     releaseTime: formatSeconds(cuelist.releaseTimeSec),
     wrap: cuelist.wrap,
     autoPlay: cuelist.autoPlay,
+    macrosOnDirect: cuelist.macrosOnDirect,
     effectSync: cuelist.effectSync,
     backFromFirst: cuelist.backFromFirst,
     master: String(Math.round(cuelist.masterLevel * 1000) / 10),
@@ -111,6 +114,7 @@ export function CuelistDialog(props: {
         releaseTimeSec: release,
         wrap: form.wrap,
         autoPlay: form.autoPlay,
+        macrosOnDirect: form.macrosOnDirect,
         effectSync: form.effectSync,
         backFromFirst: form.backFromFirst,
         masterLevel: Math.round(master * 10) / 1000,
@@ -257,6 +261,17 @@ export function CuelistDialog(props: {
             {t('cuelists.field.autoPlay')}
           </label>
           <div className={controls.hint}>{t('cuelists.autoPlayHint')}</div>
+        </div>
+        <div>
+          <label className={controls.checkbox}>
+            <input
+              type="checkbox"
+              checked={form.macrosOnDirect}
+              onChange={(event) => set('macrosOnDirect', event.target.checked)}
+            />
+            {t('cuelists.field.macrosOnDirect')}
+          </label>
+          <div className={controls.hint}>{t('cuelists.macrosOnDirectHint')}</div>
         </div>
         <Field label={t('cuelists.field.effectSync')} hint={t('cuelists.effectSyncHint')}>
           <select

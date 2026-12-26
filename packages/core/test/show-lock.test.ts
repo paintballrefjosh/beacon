@@ -75,6 +75,7 @@ describe('isBlockedByShowLock', () => {
       'show.unlock',
       'snapshot.create',
       'system.ping',
+      'app.announce',
       'playback.restoreHouseLook',
       'layout.save',
       'layout.delete',

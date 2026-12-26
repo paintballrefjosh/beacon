@@ -452,12 +452,15 @@ export class EngineHost extends TypedEmitter<EngineEvents> {
     );
   }
 
-  /** Go directly to cue `cueIndex` (0-based index into the cuelist's cues). */
-  jump(cuelistId: string, cueIndex: number, by?: ActorSummary): void {
+  /**
+   * Go directly to cue `cueIndex` (0-based index into the cuelist's cues). `direct: false` when it
+   * is normal playback all the same (timecode reaching a cue).
+   */
+  jump(cuelistId: string, cueIndex: number, by?: ActorSummary, direct?: boolean): void {
     if (!Number.isInteger(cueIndex) || cueIndex < 0) {
       throw new RangeError('cueIndex must be a non-negative integer');
     }
-    this.send({ type: 'jump', cuelistId, cueIndex, by });
+    this.send({ type: 'jump', cuelistId, cueIndex, by, direct });
   }
 
   /** Put a cuelist on a cue at once, without its fade (picking up after a server restart). */
@@ -845,6 +848,7 @@ export class EngineHost extends TypedEmitter<EngineEvents> {
           cueId: message.cueId,
           at: message.at,
           by: message.by,
+          direct: message.direct,
         });
         break;
       case 'slotBuffer':

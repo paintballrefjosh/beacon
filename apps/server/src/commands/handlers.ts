@@ -42,6 +42,7 @@ import { registerRigHandlers } from './handlers-rig.js';
 import { registerUndoHandlers } from './handlers-undo.js';
 import { registerSurfaceHandlers } from './handlers-surface.js';
 import { registerPcoHandlers } from '../integrations/pco/handlers.js';
+import { registerAppHandlers } from '../integrations/apps/apps-commands.js';
 import { registerProPresenterHandlers } from '../integrations/propresenter/handlers.js';
 import { registerTimecodeHandlers } from './handlers-timecode.js';
 
@@ -72,6 +73,7 @@ export function registerHandlers(registry: CommandRegistry<ServerContext>): void
   registerSurfaceHandlers(registry);
   registerPcoHandlers(registry);
   registerProPresenterHandlers(registry);
+  registerAppHandlers(registry);
   registerTimecodeHandlers(registry);
 
   // ---- venues ------------------------------------------------------------------------------

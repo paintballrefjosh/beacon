@@ -170,6 +170,8 @@ const REGISTERED = [
   'binding.delete',
   'binding.applyTemplate',
   'artnet.setOverride',
+  'app.announce',
+  'app.setDirection',
   'artnet.clearOverride',
   'artnet.mapNode',
   'artnet.unmapNode',

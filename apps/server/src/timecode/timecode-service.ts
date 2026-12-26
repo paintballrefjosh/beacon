@@ -25,6 +25,11 @@ import { CueTriggerEngine } from './cue-trigger.js';
 import type { TimecodeAction, TimecodeUpdate } from './cue-trigger.js';
 
 /** The WebSocket topic of timecode source status. */
+const TIMECODE_ACTOR = 'timecode:';
+/** Whether a cue was fired by timecode reaching it. */
+export const isTimecodeActor = (actor: Pick<Actor, 'kind' | 'id'>): boolean =>
+  actor.kind === 'surface' && actor.id.startsWith(TIMECODE_ACTOR);
+
 export const TIMECODE_TOPIC = 'timecode';
 
 export interface TimecodeServiceOptions {
@@ -384,7 +389,7 @@ export class TimecodeService {
   #actor(sourceId: string, displayName: string): Actor {
     return {
       kind: 'surface',
-      id: `timecode:${sourceId}`,
+      id: `${TIMECODE_ACTOR}${sourceId}`,
       displayName,
       role: null,
       permissions: ['show.view', 'playback.run'],

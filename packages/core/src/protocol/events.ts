@@ -148,10 +148,11 @@ export type PlaybackTopicEvent = z.infer<typeof playbackTopicEventSchema>;
  * slide changes and fired triggers; see `proPresenterEventPayloadSchema`), `timecode` (timecode
  * source status; see `timecodeEventSchema`), `artnet` (the Art-Net device list, a full
  * `artnetSnapshotSchema` each time), `limits` (what a limit did to the subscriber's own changes;
- * see `limitNoticeSchema`) and `output:N[-M]` (raw DMX).
+ * see `limitNoticeSchema`), `apps` (connected apps; see `appsEventSchema`), `macros` (macros the
+ * subscribing app has to run; see `macroRunSchema`) and `output:N[-M]` (raw DMX).
  */
 export const TOPIC_PATTERN =
-  /^(?:playback|show\.changes|state:fixtures|programmer|rdm|audit|engine\.stats|engine\.events|cue\.events|surfaces|propresenter|timecode|artnet|limits|output:[1-9]\d*(?:-[1-9]\d*)?)$/;
+  /^(?:playback|show\.changes|state:fixtures|programmer|rdm|audit|engine\.stats|engine\.events|cue\.events|surfaces|propresenter|timecode|artnet|limits|apps|macros|output:[1-9]\d*(?:-[1-9]\d*)?)$/;
 
 export const topicSchema = z.string().regex(TOPIC_PATTERN, 'unknown topic');
 export type Topic = z.infer<typeof topicSchema>;
@@ -172,7 +173,9 @@ export type ParsedTopic =
         | 'propresenter'
         | 'timecode'
         | 'artnet'
-        | 'limits';
+        | 'limits'
+        | 'apps'
+        | 'macros';
     }
   | { kind: 'output'; from: number; to: number };
 
@@ -217,6 +220,8 @@ export const cueEventSchema = z.object({
   cueName: z.string().nullable(),
   at: z.number(),
   by: actorSummarySchema.nullable(),
+  /** The cue was started by Back or by going straight to it, not by GO, a follow or timecode. */
+  direct: z.boolean(),
 });
 export type CueEvent = z.infer<typeof cueEventSchema>;
 

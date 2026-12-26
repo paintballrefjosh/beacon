@@ -1,5 +1,11 @@
 import { cueUpdate } from '@beacon/core';
-import type { CommandRawInput, CueRecord, CueTrigger, CuelistTimecode } from '@beacon/core';
+import type {
+  CommandRawInput,
+  CueMacro,
+  CueRecord,
+  CueTrigger,
+  CuelistTimecode,
+} from '@beacon/core';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -26,18 +32,19 @@ import { ConfirmDialog, Modal } from '../ui/dialog.js';
 import { Field } from '../ui/field.js';
 import { useToast } from '../ui/toast.js';
 import { CueEffects } from './cue-effects.js';
+import { CueMacros } from './cue-macros.js';
 import { CueValuesEditor } from './cue-values-editor.js';
 import styles from './cue-edit-dialog.module.css';
 import { TimecodeInput } from './timecode-input.js';
 import tcStyles from './timecode.module.css';
 
-type Tab = 'general' | 'timing' | 'contents' | 'effects';
-const TABS: readonly Tab[] = ['general', 'timing', 'contents', 'effects'];
+type Tab = 'general' | 'timing' | 'contents' | 'effects' | 'macros';
+const TABS: readonly Tab[] = ['general', 'timing', 'contents', 'effects', 'macros'];
 
 type TriggerKind = CueTrigger['kind'];
 type Curve = 'linear' | 'ease' | 'snap';
 
-/** The General and Timing fields of a cue, as typed. */
+/** The General and Timing fields and the macros of a cue, as typed. */
 interface Draft {
   number: string;
   name: string;
@@ -52,7 +59,12 @@ interface Draft {
   frame: string;
   link: string;
   loop: string;
+  /** The list as JSON, so a change back to what is saved compares equal. */
+  macros: string;
 }
+
+const macrosJson = (macros: readonly CueMacro[]): string =>
+  JSON.stringify(macros.map(({ app, id, name }) => ({ app, id, name })));
 
 function draftOf(cue: CueRecord): Draft {
   return {
@@ -69,6 +81,7 @@ function draftOf(cue: CueRecord): Draft {
     frame: cue.trigger.kind === 'timecode' ? cue.trigger.frame : '',
     link: cue.link?.cueId ?? '',
     loop: cue.link?.loopCount === undefined ? '' : String(cue.link.loopCount),
+    macros: macrosJson(cue.macros ?? []),
   };
 }
 
@@ -181,6 +194,7 @@ function changesOf(base: Draft, draft: Draft, checked: Checked, cueId: string): 
   if (draft.mode !== base.mode) set('mode', draft.mode);
   if (draft.markEnabled !== base.markEnabled) set('markEnabled', draft.markEnabled);
   if (draft.restartEffects !== base.restartEffects) set('restartEffects', draft.restartEffects);
+  if (draft.macros !== base.macros) set('macros', JSON.parse(draft.macros));
 
   const timing: Record<string, unknown> = {};
   if (draft.fade !== base.fade && checked.fade !== null) timing['fadeSec'] = checked.fade;
@@ -234,7 +248,7 @@ export interface CueEditDialogProps {
 /**
  * Edit a cue: every property in one dialog. General (number, name, notes, mode, move in black),
  * Timing (fade time and curve, trigger, wait, timecode, link and loop count), Contents (the
- * fixture values) and Effects. Every tab is staged: nothing changes the cue (or the stage) until
+ * fixture values), Effects and Macros (what connected apps do when it starts). Every tab is staged: nothing changes the cue (or the stage) until
  * Apply or OK writes all of it as one `cue.update` (one undo step); Cancel throws it away, and
  * Esc or a click outside asks first. Only what the user touched is written, on top of the cue as
  * it is by then. Read only roles see it all but cannot change anything.
@@ -265,6 +279,7 @@ function CueEditModal(props: CueEditDialogProps & { target: CueEditTarget }) {
     () => (saved ? { ...saved, ...edits.values } : null),
     [saved, edits.values],
   );
+  const macros = useMemo(() => (draft ? (JSON.parse(draft.macros) as CueMacro[]) : []), [draft]);
   const timecode = cuelist.data?.timecode;
   const checked = useMemo(() => (draft ? check(draft, timecode) : null), [draft, timecode]);
 
@@ -393,6 +408,9 @@ function CueEditModal(props: CueEditDialogProps & { target: CueEditTarget }) {
           {t(`cueEdit.tab.${id}`)}
           {id === 'effects' && effectCount > 0 ? (
             <span className={styles.count}> {effectCount}</span>
+          ) : null}
+          {id === 'macros' && macros.length > 0 ? (
+            <span className={styles.count}> {macros.length}</span>
           ) : null}
         </button>
       ))}
@@ -635,6 +653,15 @@ function CueEditModal(props: CueEditDialogProps & { target: CueEditTarget }) {
           />
         </div>
       </>
+    );
+  } else if (tab === 'macros') {
+    content = (
+      <CueMacros
+        macros={macros}
+        canEdit={editable}
+        onDirect={cuelist.data?.macrosOnDirect ?? false}
+        onChange={(next) => set('macros', macrosJson(next))}
+      />
     );
   } else if (stagedCue) {
     content = (

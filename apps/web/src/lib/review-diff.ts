@@ -12,7 +12,16 @@ export interface ValueChange {
 }
 
 export type FieldName =
-  'name' | 'notes' | 'mode' | 'fade' | 'trigger' | 'link' | 'mark' | 'restart' | 'effects';
+  | 'name'
+  | 'notes'
+  | 'mode'
+  | 'fade'
+  | 'trigger'
+  | 'link'
+  | 'mark'
+  | 'restart'
+  | 'macros'
+  | 'effects';
 
 /** A non-value setting of the cue that changed (timing, name, trigger, ...). */
 export interface FieldChange {
@@ -52,6 +61,9 @@ const triggerText = (cue: Pick<Cue, 'trigger'>): string => {
   return wait === null ? cue.trigger.kind : `${cue.trigger.kind} ${formatSeconds(wait)}`;
 };
 
+const macrosText = (cue: Pick<Cue, 'macros'>): string =>
+  (cue.macros ?? []).map((macro) => `${macro.app}: ${macro.name}`).join(', ');
+
 /** The settings (everything but the fixture values) compared between two cues. */
 function fieldChanges(before: Cue, after: Cue): FieldChange[] {
   const candidates: [FieldName, string, string][] = [
@@ -63,6 +75,7 @@ function fieldChanges(before: Cue, after: Cue): FieldChange[] {
     ['link', before.link?.cueId ?? '', after.link?.cueId ?? ''],
     ['mark', String(before.markEnabled), String(after.markEnabled)],
     ['restart', String(before.restartEffects ?? false), String(after.restartEffects ?? false)],
+    ['macros', macrosText(before), macrosText(after)],
     ['effects', canonical(before.effects), canonical(after.effects)],
   ];
   return candidates

@@ -52,6 +52,16 @@ describe('EngineHost playback integration (worker + MemorySink)', () => {
     host.jump('L', 0, who('bob'));
     host.releaseAll(0);
     await waitFor(() => heard().includes('released c1 -'), 5000, 'the second release');
+
+    // GO and follows are normal play; Back and jumps are direct, unless it is timecode.
+    const from = cueEvents.length;
+    host.go('L');
+    host.jump('L', 1);
+    host.back('L');
+    host.jump('L', 0, undefined, false);
+    const started = () => cueEvents.slice(from).filter((e) => e.kind === 'started');
+    await waitFor(() => started().length === 4, 5000, 'four starts');
+    expect(started().map((e) => e.direct)).toEqual([false, true, true, false]);
   });
 
   it('GO changes the DMX output within 1-2 frames and streams state and events', async () => {

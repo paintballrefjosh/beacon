@@ -96,6 +96,8 @@ export interface CueEvent {
   at: number;
   /** Whose command caused it; null when it happened by itself (a follow, a link). */
   by: ActorSummary | null;
+  /** The cue was started by Back or by going straight to it, not by GO, a follow or timecode. */
+  direct: boolean;
 }
 
 /** Cuelist runtime states and tempo, on every transition and at most 10 Hz while anything moves. */

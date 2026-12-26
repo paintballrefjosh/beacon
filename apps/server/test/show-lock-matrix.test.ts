@@ -11,7 +11,8 @@ afterEach(disposeAll);
  * re-derive it from the command flags it is meant to check.
  *
  * - Never blocked, for anyone: reads and lock control (`show.lock`, `show.unlock`,
- *   `snapshot.create`, `system.ping`), the panic action `playback.restoreHouseLook` and the
+ *   `snapshot.create`, `system.ping`), an app offering its macros when it (re)connects
+ *   (`app.announce`), the panic action `playback.restoreHouseLook` and the
  *   per-user `layout.*` preferences.
  * - Playback (GO, release, masters): blocked for `mcp` only; allowed from the UI, API tokens and
  *   control surfaces.
@@ -24,6 +25,7 @@ const NEVER_BLOCKED = new Set([
   'show.unlock',
   'snapshot.create',
   'system.ping',
+  'app.announce',
   'playback.restoreHouseLook',
   'layout.save',
   'layout.delete',

@@ -173,10 +173,16 @@ test('Cue Edit dialog: every property, Apply / OK / Cancel, undo, contents and r
   const tab = (name: string) => dialog.getByRole('tab', { name });
   await expect(row('3')).toBeVisible();
 
-  // ---- Edit… opens the dialog on the cue under the pointer, with all four tabs ------------------
+  // ---- Edit… opens the dialog on the cue under the pointer, with all five tabs ------------------
   await edit(row('2').locator('[data-col="name"]'));
   await expect(dialog).toContainText('Edit cue 2 · Song');
-  await expect(dialog.getByRole('tab')).toHaveText(['General', 'Timing', 'Contents', 'Effects']);
+  await expect(dialog.getByRole('tab')).toHaveText([
+    'General',
+    'Timing',
+    'Contents',
+    'Effects',
+    'Macros',
+  ]);
   await expect(dialog.getByLabel('Cue', { exact: true })).toHaveValue('2');
   await expect(dialog.getByLabel('Name', { exact: true })).toHaveValue('Song');
   await expect(dialog.getByLabel('Mode', { exact: true })).toHaveValue('blocked');

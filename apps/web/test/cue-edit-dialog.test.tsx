@@ -54,7 +54,7 @@ describe('Cue Edit dialog', () => {
       within(dialog)
         .getAllByRole('tab')
         .map((t) => t.textContent),
-    ).toEqual(['General', 'Timing', 'Contents', 'Effects']);
+    ).toEqual(['General', 'Timing', 'Contents', 'Effects', 'Macros']);
     expect(within(dialog).getByLabelText('Cue', { exact: true })).toHaveValue('2');
     expect(within(dialog).getByLabelText('Name', { exact: true })).toHaveValue('Song');
   });

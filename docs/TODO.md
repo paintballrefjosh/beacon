@@ -39,7 +39,9 @@ Work through these in order. Items that don't touch the same code can run in par
       or both. Must not loop when each side triggers the other.
   - [x] Not released yet: `cue.events` says who started or released a cue (`by`), and a C# client with an
         example (`integrations/dotnet-client`): plays cues, hears about cues, send/receive/both, reconnects.
-  - [ ] Triggers on cues: a cue sends a named macro to a connected app, with send/receive/both in Beacon.
+  - [x] Macros on cues (§12.2), not released yet: an app offers its macros, a cue runs them when it starts,
+        and Setup > Integrations > Apps sets send/receive/both. Cuelist setting to also run them on Back and
+        direct starts (default off).
 
 ### Found in the review of 2026-12-25
 

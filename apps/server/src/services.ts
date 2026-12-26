@@ -15,6 +15,7 @@ import type { LimitsService } from './limits/limits-service.js';
 import type { LibraryService } from './library/library-service.js';
 import type { ChangeEmitter, EventBus } from './events/bus.js';
 import type { PlaybackService } from './playback/playback-service.js';
+import type { AppsService } from './integrations/apps/apps-service.js';
 import type { ProPresenterManager } from './integrations/propresenter/manager.js';
 import type { SurfaceManager } from './surfaces/surface-manager.js';
 import type { TimecodeService } from './timecode/timecode-service.js';
@@ -82,6 +83,8 @@ export interface Services {
   pco: PcoService;
   /** ProPresenter connections and slide triggers (SPEC §12.2). */
   propresenter: ProPresenterManager;
+  /** Programs with an API token that offer macros, such as the slides app (SPEC §12.2). */
+  apps: AppsService;
   /** Timecode sources (MTC, internal generator) and timecode-triggered cues (M8). */
   timecode: TimecodeService;
   /** Files uploaded ahead of the command that uses them (MVR files, GDTF pictures). */

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { cuelistIdSchema, cueIdSchema, effectIdSchema } from '../ids.js';
 import { fixtureValuesSchema } from './attribute-value.js';
 import { ACTOR_KINDS } from '../commands/actor.js';
+import { cueMacrosSchema } from './app.js';
 import { nameSchema, normalizedSchema, timestampSchema } from './common.js';
 import { effectInstanceSchema } from './effect.js';
 import { cueExternalRefSchema, cuelistExternalRefSchema } from './external-ref.js';
@@ -153,6 +154,8 @@ export const cueBaseSchema = z.object({
    * (SPEC §6). Absent = false.
    */
   restartEffects: z.boolean().optional(),
+  /** Macros of connected apps that run when this cue starts (SPEC §12.2). */
+  macros: cueMacrosSchema.optional(),
   /** The outside item this cue was made from (Planning Center plan item), if any. */
   externalRef: cueExternalRefSchema.optional(),
 });
@@ -231,6 +234,8 @@ export const cuelistRecordSchema = z.object({
   effectSync: effectSyncSchema.default('cuelist'),
   /** Run GO on this cuelist by itself each time a show has opened. */
   autoPlay: z.boolean().default(false),
+  /** Also run a cue's macros when Back or going straight to it starts it, not only on GO. */
+  macrosOnDirect: z.boolean().default(false),
   /** The outside plan this cuelist was imported from (Planning Center), if any. */
   externalRef: cuelistExternalRefSchema.optional(),
   /** Timecode-triggered cues: source, rate, offset and follow mode (M8). Absent = off. */

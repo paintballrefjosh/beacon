@@ -267,7 +267,7 @@ function TokensPanel() {
   const [revoking, setRevoking] = useState<ApiToken | null>(null);
   const toast = useToast();
   const revoke = useCommand(tokenRevoke, {
-    invalidate: [queryKeys.tokens],
+    invalidate: [queryKeys.tokens, queryKeys.apps],
     onSuccess: (revoked) => {
       setRevoking(null);
       toast.push({ kind: 'success', message: t('admin.tokens.revoked', { name: revoked.name }) });

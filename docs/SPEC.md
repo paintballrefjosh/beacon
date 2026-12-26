@@ -1253,6 +1253,7 @@ interactive docs at `/api/docs`.
 | Layouts | `GET/POST /layouts`, `GET/PATCH/DELETE /layouts/{id}` |
 | Users/Tokens | `GET/POST /users`, `…/{id}`, `GET/POST /tokens`, `DELETE /tokens/{id}` |
 | Audit | `GET /audit?since=&actor=` |
+| Connected apps | `GET /apps`; the `app.announce` and `app.setDirection` commands (§12.2) |
 | Commands | `POST /commands/{name}` (see §9.3), `GET /commands` (registry listing) |
 
 All mutating requests are commands under the hood and are undoable where applicable.
@@ -1296,7 +1297,7 @@ description (used for OpenAPI, MCP and surface binding).
 **Show Lock policy.** While locked, a command is refused with `SHOW_LOCKED` when it affects live
 output or edits the show and the caller is not the UI (`via: 'ui'`). Control surfaces and API tokens
 (such as Companion) may still run playback commands; AI assistants (MCP) may not. Administration commands count as show edits, so they are UI-only while locked.
-Never blocked: reads, `show.lock`, `show.unlock`, `snapshot.create`, `layout.*` (personal workspace
+Never blocked: reads, `app.announce`, `show.lock`, `show.unlock`, `snapshot.create`, `layout.*` (personal workspace
 preferences) and `playback.restoreHouseLook` (the operator's "get the house lights back" action).
 MCP clients can lock but cannot unlock. `GET /show-lock` (also `/status`) tells who locked it and
 when; the change is pushed as `settings` events (`showLock`, `showLockedBy`).
@@ -1325,7 +1326,8 @@ when; the change is pushed as `settings` events (`showLock`, `showLockedBy`).
 - `limits` tells a person what a limit did to their own changes (§4.8), and whoever runs playback what
   it did to those of a console.
 - `cue.events` tells when a cue started, completed its fade or was released, with `by`: whose command
-  caused it, or null for a follow, a link or auto play. A program that also plays cues skips its own.
+  caused it, or null for a follow, a link or auto play. `direct` says it was started by Back or by
+  going straight to it. A program that also plays cues skips its own.
   `integrations/dotnet-client` is a client for C# apps.
 - The `playback` topic also carries `{ "type": "masters", "grandMaster": 1, "blackout": false }`
   events (the current values arrive right after subscribing).
@@ -1690,6 +1692,16 @@ Binding {
 ### 12.2 Later Integrations
 - Planning Center Services (import an order of service → cuelist scaffold with cue names/notes).
 - ProPresenter (network API triggers on slide/presentation changes).
+- **Connected apps** (the slides app): a program with an API token offers macros with `app.announce` each
+  time it connects, and listens on the `macros` topic. The app's name is its token's. A cue lists the
+  macros it runs when it starts (`macros`: app name, macro id and name; at most 20; Edit cue, Macros), so
+  a new token or a second computer with the same name takes over. They run when GO, a follow, a link or
+  timecode starts the cue. Back and going straight to a cue skip them unless the cuelist's
+  `macrosOnDirect` is on (default off). The app that started a cue is not asked to run its macros. When no
+  such app is connected the cue plays all the same and everybody gets a message naming what did not
+  run (`apps` topic, `missed`). Setup > Integrations > Apps lists the apps and sets the direction of
+  each: **send** (cue events and macros go to it), **receive** (it may run playback commands), both
+  (default) or off.
 - MTC timecode cues.
 - Phone/tablet remote (`/remote`), three tabs: **Focus** (select a fixture, identify/highlight, simple
   attribute control), **Presets** and **Playback** (GO, Back, Pause, release).

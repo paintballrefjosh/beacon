@@ -50,6 +50,8 @@ export interface EngineCueEvent {
   at: number;
   /** Whose command caused it; null when it happened by itself (a follow, a link). */
   by: ActorSummary | null;
+  /** The cue was started by Back or by going straight to it, not by GO, a follow or timecode. */
+  direct: boolean;
 }
 
 /** The live merged per-slot values (see `EngineHost.getSlotValues`) of one program version. */
@@ -117,8 +119,8 @@ export interface EngineFacade {
   back(cuelistId: string, by?: ActorSummary): void;
   /** Pause (`true`), resume (`false`) or toggle (omitted) a cuelist's transition. */
   pause(cuelistId: string, paused?: boolean): void;
-  /** Go to cue `cueIndex` (0-based index into the cuelist's cues). */
-  jump(cuelistId: string, cueIndex: number, by?: ActorSummary): void;
+  /** Go to cue `cueIndex` (0-based). `direct: false` when it is normal playback (timecode). */
+  jump(cuelistId: string, cueIndex: number, by?: ActorSummary, direct?: boolean): void;
   /** Put a cuelist on a cue at once, without its fade (picking up after a server restart). */
   restoreCuelist(cuelistId: string, cueId: string, cueIndex: number): void;
   release(cuelistId: string, timeSec?: number, by?: ActorSummary): void;

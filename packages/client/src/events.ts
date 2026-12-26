@@ -7,6 +7,8 @@ import {
   playbackEventSchema,
   programmerEventSchema,
   proPresenterEventPayloadSchema,
+  appsEventSchema,
+  macroRunSchema,
   rdmEventSchema,
   showChangeEventSchema,
   surfaceEventSchema,
@@ -23,6 +25,8 @@ import type {
   PlaybackEvent,
   ProgrammerBuffer,
   ProPresenterEventPayload,
+  AppsEvent,
+  MacroRun,
   RdmEvent,
   ShowChangeEvent,
   SurfaceEvent,
@@ -107,6 +111,10 @@ export interface TopicEventMap {
   artnet: ArtnetSnapshot;
   /** What limits did to the subscriber's own changes, and to those of consoles. */
   limits: LimitNotice;
+  /** Connected apps: the list changed, or a cue's macros did not run (`show.view`). */
+  apps: AppsEvent;
+  /** Macros this app has to run (API tokens only, see `app.announce`). */
+  macros: MacroRun;
 }
 
 export type KnownTopic = keyof TopicEventMap;
@@ -135,6 +143,8 @@ const TOPIC_SCHEMAS: Readonly<Record<string, z.ZodType>> = {
   timecode: timecodeEventSchema,
   artnet: artnetSnapshotSchema,
   limits: limitNoticeSchema,
+  apps: appsEventSchema,
+  macros: macroRunSchema,
 };
 
 /** The schema that validates events of `topic`, if the topic has a fixed payload. */

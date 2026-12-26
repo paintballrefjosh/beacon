@@ -122,6 +122,7 @@ export class PlaybackService {
             cueName: cue?.name ?? null,
             at: event.at,
             by: event.by,
+            direct: event.direct,
           },
         });
       }),

@@ -1478,7 +1478,8 @@
       "wrap": "Wrap: after the last cue, GO returns to the first",
       "autoPlay": "Auto play when a show opens",
       "effectSync": "Effects count from",
-      "backFromFirst": "Back on the first cue"
+      "backFromFirst": "Back on the first cue",
+      "macrosOnDirect": "Run macros on Back and when a cue is started directly"
     },
     "autoPlayHint": "Runs GO on this cuelist by itself each time the show has opened (when Beacon starts, or when this show is opened).",
     "effectSyncHint": "Cuelist start: every effect counts from the GO that starts the cuelist, so they stay together. Shared beat: effects that follow the tempo stay on the global beat, and others start when first run.",
@@ -1514,7 +1515,8 @@
     "pauseOf": "Pause {{name}}",
     "resumeOf": "Resume {{name}}",
     "pauseTitle": "Freeze the fade and the follow and wait timers. Press again to carry on from where it stopped. GO also resumes.",
-    "backFromFirstHint": "What the Back button does on the first cue."
+    "backFromFirstHint": "What the Back button does on the first cue.",
+    "macrosOnDirectHint": "Off: the macros of a cue run only when GO, a follow or timecode reaches it."
   },
   "editTarget": {
     "label": "What your edits change",
@@ -1755,14 +1757,15 @@
   "cueEdit": {
     "title": "Edit cue {{number}}",
     "titleNamed": "Edit cue {{number}} · {{name}}",
-    "description": "Number, name, timing, trigger, link, notes, values and effects of this cue. Apply or OK saves everything you changed, on all tabs, as one change you can undo. Cancel discards it.",
+    "description": "Number, name, timing, trigger, link, notes, values, effects and macros of this cue. Apply or OK saves everything you changed, on all tabs, as one change you can undo. Cancel discards it.",
     "readOnly": "You can look at everything in this cue, but you cannot change it.",
     "tabs": "Cue settings",
     "tab": {
       "general": "General",
       "timing": "Timing",
       "contents": "Contents",
-      "effects": "Effects"
+      "effects": "Effects",
+      "macros": "Macros"
     },
     "mark": "Mark (move in black)",
     "restartEffects": "Restart effects",
@@ -2777,7 +2780,8 @@
       "link": "Link",
       "mark": "Mark",
       "restart": "Restart effects",
-      "effects": "Effects"
+      "effects": "Effects",
+      "macros": "Macros"
     },
     "on": "On",
     "off": "Off",
@@ -3828,11 +3832,12 @@
   },
   "integrations": {
     "panelTitle": "Integrations",
-    "panelDescription": "Connect other software: Planning Center and ProPresenter",
+    "panelDescription": "Connect other software: Planning Center, ProPresenter and your own apps",
     "sections": {
       "label": "Integrations",
       "pco": "Planning Center",
-      "propresenter": "ProPresenter"
+      "propresenter": "ProPresenter",
+      "apps": "Apps"
     }
   },
   "propresenter": {
@@ -5048,5 +5053,36 @@
     "noMatch": "Nothing matches these filters.",
     "printOnly": "Only: {{filters}}",
     "fixAllOthers": "Other lights with the same entries are set right too."
+  },
+  "cueMacros": {
+    "intro": "These run in connected apps when this cue starts. Back and starting the cue directly skip them; the cuelist's settings can change that.",
+    "introAlways": "These run in connected apps each time this cue starts, also on Back and when it is started directly.",
+    "none": "This cue runs no macros.",
+    "add": "Add a macro",
+    "choose": "Choose a macro…",
+    "remove": "Remove",
+    "removeNamed": "Remove {{name}}",
+    "gone": "The app no longer offers this macro",
+    "noApps": "No app has offered macros yet. An app appears under Setup, Integrations, Apps once it has connected."
+  },
+  "apps": {
+    "title": "Connected apps",
+    "intro": "Programs that connect with an API token and offer macros, such as your slides app. A cue can run their macros (Edit cue, Macros), and they can play cues.",
+    "empty": "No app has connected yet. Make an API token for it in Admin, API tokens, and enter the token in the app.",
+    "name": "App",
+    "status": "Status",
+    "macros": "Macros",
+    "direction": "Direction",
+    "directionFor": "Direction for {{name}}",
+    "online": "Connected",
+    "offline": "Not connected",
+    "offlineSince": "Not connected, last seen {{time}}",
+    "directions": {
+      "both": "Send and receive",
+      "send": "Send only: Beacon runs its macros",
+      "receive": "Receive only: it plays cues in Beacon",
+      "off": "Off"
+    },
+    "missed": "Cue {{cue}}: {{app}} is not connected, so this did not run: {{macros}}"
   }
 }

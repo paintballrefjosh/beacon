@@ -131,7 +131,8 @@ Beacon then sends a message each time a cue starts, completes its fade or is rel
     "cueNumber": "2.5",
     "cueName": "Verse",
     "at": 1798243200000,
-    "by": { "kind": "token", "id": "01a2…", "displayName": "Slides", "via": "api" }
+    "by": { "kind": "token", "id": "01a2…", "displayName": "Slides", "via": "api" },
+    "direct": false
   }
 }
 ```
@@ -140,8 +141,34 @@ Beacon then sends a message each time a cue starts, completes its fade or is rel
 - `by` is who caused it, and `null` when Beacon went on by itself, such as a follow. **A program that also
   plays cues should skip the ones where `by.id` is its own**, or two programs can trigger each other
   forever. `GET /auth/me` gives a token's own id as `actor.id`.
+- `direct` is true when Back or going straight to the cue started it.
 - Nothing is repeated after a lost connection. `GET /playback` tells what is playing now.
 - The `playback` topic has fade progress, masters and tempo, many times a second while something moves.
+
+## Offering macros
+
+Your program can offer macros, such as "Next slide", for people to put on cues in Beacon:
+
+1. Each time it connects, it sends its list. Beacon remembers it while the program is away.
+
+   ```sh
+   curl -X POST -H "$AUTH" -H "Content-Type: application/json" \
+     -d '{"macros": [{"id": "next", "name": "Next slide"}]}' $BEACON/commands/app.announce
+   ```
+
+2. On the WebSocket it also subscribes to `macros`.
+3. In Beacon, somebody opens a cue's **Edit…**, then **Macros**, and picks one.
+4. When the cue starts, the program gets the macro's `id` and `name` with the cue's `cuelistId`, `cueId`,
+   `cueNumber` and `cueName`, on the topic `macros`.
+
+Macros run when GO, a follow or timecode starts the cue. A setting of the cuelist also runs them on Back
+and when a cue is started directly. A program is not asked to run the macros of a cue it started itself.
+
+Cues remember a program by the **name of its token**. **Setup → Integrations → Apps** shows whether it is
+connected, and sets whether Beacon sends to it, receives from it, or both. When receiving is off, its
+playback requests get 403.
+
+## A client for C#
 
 For C# there is a ready client: [integrations/dotnet-client](../integrations/dotnet-client/README.md).
 

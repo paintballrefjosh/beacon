@@ -1,4 +1,4 @@
-// Prints the cues that play in Beacon, and plays cues you type.
+// Offers two macros, prints the cues that play and the macros they ask for, and plays cues you type.
 //   BEACON_TOKEN=... dotnet run -- http://127.0.0.1:8080
 
 using Beacon;
@@ -14,6 +14,8 @@ await using var beacon = new BeaconClient(new Uri(args[0]), token);
 beacon.ConnectionChanged += (up, reason) => Console.WriteLine(up ? "Connected" : $"Not connected: {reason}");
 beacon.CueChanged += cue =>
     Console.WriteLine($"Cue {cue.CueNumber} {cue.CueName} {cue.Kind} by {cue.By?.DisplayName ?? "Beacon itself"}");
+beacon.MacroRequested += run => Console.WriteLine($"Macro {run.Name}, for cue {run.CueNumber} {run.CueName}");
+await beacon.SetMacrosAsync([new("next", "Next slide"), new("logo", "Show logo")]);
 beacon.Start();
 
 Console.WriteLine("Commands: list | go 1 | go 1 2.5 | back 1 | pause 1 | resume 1 | release 1 | quit");

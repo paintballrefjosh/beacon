@@ -148,7 +148,13 @@ type Command =
   | { kind: 'go'; cuelistId: string; by: ActorSummary | undefined }
   | { kind: 'back'; cuelistId: string; by: ActorSummary | undefined }
   | { kind: 'pause'; cuelistId: string; paused: boolean | undefined }
-  | { kind: 'jump'; cuelistId: string; cueIndex: number; by: ActorSummary | undefined }
+  | {
+      kind: 'jump';
+      cuelistId: string;
+      cueIndex: number;
+      by: ActorSummary | undefined;
+      direct: boolean;
+    }
   | {
       kind: 'release';
       cuelistId: string;
@@ -258,6 +264,8 @@ class CuelistRt {
   /** Who started the active cue and who released the list; null when it happened by itself. */
   startedBy: ActorSummary | null = null;
   releasedBy: ActorSummary | null = null;
+  /** The active cue was started by Back or by going straight to it. */
+  direct = false;
   /** How full (0..1) the released cue's fill was when the release started (for the GUI). */
   releaseFrom = 1;
   /**
@@ -594,6 +602,8 @@ export class PlaybackEngine {
   private readonly onCueEvent: PlaybackOptions['onCueEvent'];
   /** Who sent the command being executed; null outside commands (follows, links). */
   private commandBy: ActorSummary | null = null;
+  /** The command being executed is Back or a jump somebody asked for. */
+  private commandDirect = false;
   private readonly onNotice: PlaybackOptions['onNotice'];
   private readonly createSlotBuffer: NonNullable<PlaybackOptions['createSlotBuffer']>;
   private readonly fastRebase: boolean;
@@ -738,8 +748,8 @@ export class PlaybackEngine {
   pause(cuelistId: string, paused?: boolean): void {
     this.queue.push({ kind: 'pause', cuelistId, paused });
   }
-  jump(cuelistId: string, cueIndex: number, by?: ActorSummary): void {
-    this.queue.push({ kind: 'jump', cuelistId, cueIndex, by });
+  jump(cuelistId: string, cueIndex: number, by?: ActorSummary, direct = true): void {
+    this.queue.push({ kind: 'jump', cuelistId, cueIndex, by, direct });
   }
   release(cuelistId: string, timeSec?: number, by?: ActorSummary): void {
     this.queue.push({ kind: 'release', cuelistId, timeSec, by });
@@ -1386,12 +1396,14 @@ export class PlaybackEngine {
     this.queue = [];
     for (const command of queue) {
       this.commandBy = ('by' in command ? command.by : null) ?? null;
+      this.commandDirect = command.kind === 'back' || (command.kind === 'jump' && command.direct);
       try {
         this.execute(command, t);
       } catch (error) {
         this.notice(`playback command ${command.kind} failed: ${errorMessage(error)}`);
       }
       this.commandBy = null;
+      this.commandDirect = false;
     }
     this.forceCompute = true;
   }
@@ -1762,6 +1774,7 @@ export class PlaybackEngine {
     this.scheduleTrigger(rt);
     this.stateDirty = true;
     rt.startedBy = this.commandBy;
+    rt.direct = this.commandDirect;
     this.emitCue('started', rt, cue.id, t, rt.startedBy);
   }
 
@@ -2686,7 +2699,14 @@ export class PlaybackEngine {
     at: number,
     by: ActorSummary | null,
   ): void {
-    this.onCueEvent?.({ kind, cuelistId: rt.def.id, cueId, at: this.wallOffsetMs + at, by });
+    this.onCueEvent?.({
+      kind,
+      cuelistId: rt.def.id,
+      cueId,
+      at: this.wallOffsetMs + at,
+      by,
+      direct: rt.direct,
+    });
   }
 
   private notice(message: string): void {

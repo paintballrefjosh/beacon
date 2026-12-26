@@ -14,7 +14,7 @@ import type { CommandDefinition } from './define.js';
  *       stop the service from being played. AI assistants (`via === 'mcp'`) stay blocked.
  *
  * Commands that are neither `liveOutput` nor `showEdit` (reads, `show.lock`, `show.unlock`,
- * `snapshot.create`, `system.ping`, the `layout.*` UI-preference commands) are never blocked, so
+ * `snapshot.create`, `system.ping`, `app.announce` (an app reconnecting mid-service), the `layout.*` UI-preference commands) are never blocked, so
  * the lock can always be released. Commands flagged `showLockExempt` are never blocked either:
  * `playback.restoreHouseLook`, the Operator's panic action, works for every actor.
  *

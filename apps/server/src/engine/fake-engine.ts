@@ -39,6 +39,7 @@ interface FakeList {
   master: number;
   /** Pause was pressed on a running cuelist (nothing fades here, so it only holds the flag). */
   paused: boolean;
+  direct: boolean;
   /** Link loops taken per cue index. */
   loops: Map<number, number>;
 }
@@ -378,6 +379,7 @@ export class FakeEngine implements EngineFacade {
         seq: before?.seq ?? 0,
         master: before?.master ?? def.masterLevel,
         paused: false,
+        direct: false,
         loops: new Map(),
       });
     }
@@ -419,7 +421,7 @@ export class FakeEngine implements EngineFacade {
       if (list.def.backFromFirst !== 'last' && !list.def.wrap) return;
       target = list.def.cues.length - 1;
     }
-    this.#enter(list, target, by);
+    this.#enter(list, target, by, true);
     this.#finish();
   }
 
@@ -434,11 +436,11 @@ export class FakeEngine implements EngineFacade {
     this.#finish();
   }
 
-  jump(cuelistId: string, cueIndex: number, by?: ActorSummary): void {
+  jump(cuelistId: string, cueIndex: number, by?: ActorSummary, direct = true): void {
     this.playbackCalls.push(`jump:${cuelistId}:${cueIndex}`);
     const list = this.#lists.get(cuelistId);
     if (!list || cueIndex < 0 || cueIndex >= list.def.cues.length) return;
-    this.#enter(list, cueIndex, by);
+    this.#enter(list, cueIndex, by, direct);
     this.#finish();
   }
 
@@ -613,13 +615,14 @@ export class FakeEngine implements EngineFacade {
     cue: ProgramCue,
     by: ActorSummary | null,
   ): EngineCueEvent {
-    return { kind, cuelistId: list.def.id, cueId: cue.id, at: Date.now(), by };
+    return { kind, cuelistId: list.def.id, cueId: cue.id, at: Date.now(), by, direct: list.direct };
   }
 
   /** Put a list on a cue, then run follow/wait chains and links instantly. */
-  #enter(list: FakeList, start: number, startedBy?: ActorSummary): void {
+  #enter(list: FakeList, start: number, startedBy?: ActorSummary, direct = false): void {
     let index = start;
     let by = startedBy ?? null;
+    list.direct = direct;
     list.paused = false;
     for (let step = 0; step < MAX_CASCADE; step++) {
       list.index = index;
@@ -629,6 +632,7 @@ export class FakeEngine implements EngineFacade {
       this.#pendingCueEvents.push(this.#cueEvent('started', list, cue, by));
       this.#pendingCueEvents.push(this.#cueEvent('completed', list, cue, by));
       by = null; // what follows starts by itself
+      list.direct = false;
       if (cue.link) {
         const taken = list.loops.get(index) ?? 0;
         if (cue.link.loopCount === null || taken < cue.link.loopCount) {

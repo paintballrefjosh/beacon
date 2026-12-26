@@ -32,6 +32,7 @@ const settingsShape = {
   backFromFirst: backFromFirstChoiceSchema,
   masterLevel: normalizedSchema,
   autoPlay: z.boolean(),
+  macrosOnDirect: z.boolean(),
   effectSync: effectSyncSchema,
 } as const;
 
@@ -55,6 +56,7 @@ export const cuelistCreate = defineCommand({
     backFromFirst: settingsShape.backFromFirst.default('default'),
     masterLevel: settingsShape.masterLevel.default(1),
     autoPlay: settingsShape.autoPlay.default(false),
+    macrosOnDirect: settingsShape.macrosOnDirect.default(false),
     effectSync: settingsShape.effectSync.default('cuelist'),
   }),
   output: cuelistRecordSchema,
@@ -70,7 +72,7 @@ export const cuelistUpdate = defineCommand({
     'fixtures a cue does not record (release/hold), release time, wrap, what Back does on the ' +
     'first cue (`backFromFirst`: default = the general setting, stay = stay on cue 1 (a wrapping ' +
     'list goes to its last cue), release = release the cuelist, last = go to the last cue), ' +
-    'master level, auto play (`autoPlay`: run GO on the cuelist by itself each time a show has opened), where its effects count from (`effectSync`: cuelist = the GO that started the cuelist, tempo = the shared tempo beat) and timecode settings. Only the given fields change (`timecode: null` turns timecode off). ' +
+    'master level, auto play (`autoPlay`: run GO on the cuelist by itself each time a show has opened), whether Back and going straight to a cue also run its macros (`macrosOnDirect`), where its effects count from (`effectSync`: cuelist = the GO that started the cuelist, tempo = the shared tempo beat) and timecode settings. Only the given fields change (`timecode: null` turns timecode off). ' +
     '`timecode` is { enabled, source (a MIDI surface id with mtcIn, or "internal"), rate? (24, ' +
     '25, 29.97 drop-frame or 30; default: the source rate), offsetFrames? (added to incoming ' +
     'timecode), followMode (chase | trigger) }; cues with a timecode trigger then fire from ' +
@@ -87,6 +89,7 @@ export const cuelistUpdate = defineCommand({
     backFromFirst: settingsShape.backFromFirst.optional(),
     masterLevel: settingsShape.masterLevel.optional(),
     autoPlay: settingsShape.autoPlay.optional(),
+    macrosOnDirect: settingsShape.macrosOnDirect.optional(),
     effectSync: settingsShape.effectSync.optional(),
     timecode: cuelistTimecodeSchema.nullable().optional(),
   }),

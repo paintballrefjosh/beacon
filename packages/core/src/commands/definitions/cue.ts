@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { defineCommand } from '../define.js';
+import { cueMacrosSchema } from '../../schemas/app.js';
 import { cuelistIdSchema, cueIdSchema, effectIdSchema, fixtureIdSchema } from '../../ids.js';
 import { attributeKeySchema } from '../../attributes.js';
 import { attributeValueSchema, fixtureValuesSchema } from '../../schemas/attribute-value.js';
@@ -81,6 +82,7 @@ export const cueCreateShape = {
   link: cueLinkSchema.optional(),
   markEnabled: z.boolean().default(true),
   restartEffects: z.boolean().optional(),
+  macros: cueMacrosSchema.optional(),
   externalRef: cueExternalRefSchema.optional(),
 };
 
@@ -134,6 +136,7 @@ export const cueUpdateShape = {
   link: cueLinkSchema.nullable().optional(),
   markEnabled: z.boolean().optional(),
   restartEffects: z.boolean().optional(),
+  macros: cueMacrosSchema.optional(),
   externalRef: cueExternalRefSchema.nullable().optional(),
 };
 
@@ -176,7 +179,8 @@ export const cueUpdate = defineCommand({
     '(tracking cues) lists inherited effect ids to stop. `effectsPatch.remove` and ' +
     '`stopEffectsPatch.add` / `.remove` change only the effects they name (give a list or ' +
     'its patch, not both). `notes: null`, `link: null` and ' +
-    '`stopEffects: null` clear them. Renumbering is ' +
+    '`stopEffects: null` clear them. `macros` replaces the list of macros of connected apps (see ' +
+    '`GET /apps`) that run when the cue starts. Renumbering is ' +
     '`number` (CONFLICT when taken; see also `cue.move`).',
   input: z
     .object({ cueId: cueIdSchema, ...cueUpdateShape })

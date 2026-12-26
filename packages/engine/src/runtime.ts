@@ -170,7 +170,7 @@ export class EngineRuntime {
         s.playback.pause(message.cuelistId, message.paused);
         break;
       case 'jump':
-        s.playback.jump(message.cuelistId, message.cueIndex, message.by);
+        s.playback.jump(message.cuelistId, message.cueIndex, message.by, message.direct);
         break;
       case 'restoreCuelist':
         s.playback.restoreCuelist({

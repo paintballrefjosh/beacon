@@ -288,6 +288,18 @@ export const SYSTEM_MIGRATIONS: readonly Migration[] = [
       db.exec(`CREATE TABLE artnet_aliases (id TEXT PRIMARY KEY, data TEXT NOT NULL);`);
     },
   },
+  {
+    version: 12,
+    name: 'connected apps',
+    up(db) {
+      // What a program with an API token offered (`app.announce`) and which way Beacon works with
+      // it, one JSON document per token (SPEC §12.2).
+      db.exec(`CREATE TABLE apps (
+        token_id TEXT PRIMARY KEY REFERENCES api_tokens(id) ON DELETE CASCADE,
+        data     TEXT NOT NULL
+      );`);
+    },
+  },
 ];
 
 /**

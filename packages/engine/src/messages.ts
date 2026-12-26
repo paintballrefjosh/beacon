@@ -105,7 +105,14 @@ export type HostToWorker =
   | { type: 'back'; cuelistId: string; by?: ActorSummary | undefined }
   /** `paused` omitted toggles. */
   | { type: 'pause'; cuelistId: string; paused?: boolean }
-  | { type: 'jump'; cuelistId: string; cueIndex: number; by?: ActorSummary | undefined }
+  /** `direct: false` for a jump that is normal playback (timecode reaching a cue). */
+  | {
+      type: 'jump';
+      cuelistId: string;
+      cueIndex: number;
+      by?: ActorSummary | undefined;
+      direct?: boolean | undefined;
+    }
   /** Put the cuelist on a cue at once, without its fade. */
   | { type: 'restoreCuelist'; cuelistId: string; cueId: string; cueIndex: number }
   | { type: 'release'; cuelistId: string; timeSec?: number; by?: ActorSummary | undefined }

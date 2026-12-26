@@ -15,6 +15,7 @@ import { ARTNET_TOPIC } from '../hardware/artnet-devices.js';
 import type { BusEvent } from '../events/bus.js';
 import type { RouteDeps } from '../http/deps.js';
 import { FixtureStateSource } from '../playback/state-stream.js';
+import { MACROS_TOPIC } from '../integrations/apps/apps-service.js';
 import { PROPRESENTER_TOPIC } from '../integrations/propresenter/manager.js';
 import { TIMECODE_TOPIC } from '../timecode/timecode-service.js';
 import { createContext } from '../services.js';
@@ -406,6 +407,8 @@ export class WsHub {
       if (!session.topics.has(event.topic)) continue;
       if (event.requires && !hasPermission(session.actor, event.requires)) continue;
       if (event.audience && !event.audience(session.actor)) continue;
+      if (event.topic === 'cue.events' && !this.#deps.services.apps.mayHear(session.actor))
+        continue;
       if (
         event.actor &&
         (event.actor.kind !== session.actor.kind || event.actor.id !== session.actor.id)
@@ -425,6 +428,13 @@ export class WsHub {
     // Art-Net devices are only polled for while somebody watches the list.
     this.#deps.services.artnetDevices.setWatching(
       [...this.#sessions].some((s) => s.topics.has(ARTNET_TOPIC)),
+    );
+    this.#deps.services.apps.setListening(
+      new Set(
+        [...this.#sessions]
+          .filter((s) => s.topics.has(MACROS_TOPIC) && s.actor.kind === 'token')
+          .map((s) => s.actor.id),
+      ),
     );
     if (wantsFixtures && !this.#fixtureTimer) {
       this.#fixtureTimer = setInterval(

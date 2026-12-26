@@ -63,6 +63,9 @@ import { registerShowBodies, resourceRoutes } from './http/routes-resources.js';
 import { registerVistaBodies, vistaRoutes } from './http/routes-vista.js';
 import { rigRoutes } from './http/routes-rig.js';
 import { surfaceRoutes } from './http/routes-surfaces.js';
+import { openProgramReader } from './commands/program-support.js';
+import { appRoutes, appsMiddleware } from './integrations/apps/apps-commands.js';
+import { AppsService } from './integrations/apps/apps-service.js';
 import { ProPresenterManager } from './integrations/propresenter/manager.js';
 import type { ProPresenterManagerOptions } from './integrations/propresenter/manager.js';
 import { propresenterRoutes } from './integrations/propresenter/routes.js';
@@ -532,6 +535,18 @@ export function createServer(options: ServerOptions): BeaconServer {
     surfaces,
     pco: new PcoService({ db: system.db, logger: app.log, now, ...options.pco }),
     propresenter,
+    apps: new AppsService({
+      db: system.db,
+      tokens: system.tokens,
+      bus,
+      now,
+      cue: (cueId) => {
+        const { program: reader } = openProgramReader(services);
+        const cue = reader.cue(cueId);
+        const list = cue && reader.cuelist(cue.cuelistId);
+        return cue && { cue, macrosOnDirect: list?.macrosOnDirect ?? false };
+      },
+    }),
     timecode,
     uploads: createUploads(now),
     importer: new ImportWorker(),
@@ -582,6 +597,7 @@ export function createServer(options: ServerOptions): BeaconServer {
   registry
     .use(auditMiddleware())
     .use(rateLimitMiddleware(options.rateLimit ?? { capacity: 100, refillPerSec: 50 }))
+    .use(appsMiddleware())
     .use(limitsMiddleware())
     .use(undoMiddleware())
     .use(changesMiddleware())
@@ -595,6 +611,7 @@ export function createServer(options: ServerOptions): BeaconServer {
     registry.execute(name, input, createContext(services, actor)),
   );
   const hub = new WsHub(deps, options.ws);
+  services.apps.start();
 
   decorateRequests(app);
   registerErrorHandling(app);
@@ -622,6 +639,7 @@ export function createServer(options: ServerOptions): BeaconServer {
     ...surfaceRoutes(deps),
     ...pcoRoutes(deps),
     ...propresenterRoutes(deps),
+    ...appRoutes(deps),
     ...timecodeRoutes(deps),
     ...outputRoutes(deps),
     ...planRoutes(deps),
@@ -752,6 +770,7 @@ export function createServer(options: ServerOptions): BeaconServer {
 
   app.addHook('onClose', async () => {
     clearInterval(renewTls);
+    services.apps.stop();
     try {
       await propresenter.stop();
     } catch (error) {

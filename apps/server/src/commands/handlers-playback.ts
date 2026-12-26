@@ -57,6 +57,7 @@ import type {
 import type { CompiledShow } from '../playback/program-service.js';
 import type { RelativeChange } from '../playback/programmer-service.js';
 import { presetRefKey } from '../playback/values.js';
+import { isTimecodeActor } from '../timecode/timecode-service.js';
 import { PlaybackService } from '../playback/playback-service.js';
 import type { ServerContext } from '../services.js';
 import { assertNoOverlap, editEffect, targetFixtures } from '../playback/effect-edit.js';
@@ -536,7 +537,7 @@ export function registerPlaybackHandlers(registry: CommandRegistry<ServerContext
     services.restorePoints.noteGo(def);
     return services.playback.transport(
       def,
-      () => services.engine.jump(def.id, index, summarizeActor(actor)),
+      () => services.engine.jump(def.id, index, summarizeActor(actor), !isTimecodeActor(actor)),
       {
         cueId: cue.id,
       },

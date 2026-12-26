@@ -105,6 +105,7 @@ export function makeCuelist(
     backFromFirst: 'default',
     masterLevel: 1,
     autoPlay: false,
+    macrosOnDirect: false,
     effectSync: 'cuelist',
     ...fields,
     cues: cues(id),

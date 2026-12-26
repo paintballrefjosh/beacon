@@ -1,6 +1,7 @@
 import type { Permission } from '@beacon/core';
 import type { ComponentType } from 'react';
 import type { TranslationKey } from '../../i18n/index.js';
+import { ConnectedApps } from './connected-apps.js';
 import { PcoConnection } from './pco-connection.js';
 import { ProPresenterConnections } from './propresenter-connections.js';
 
@@ -26,5 +27,11 @@ export const INTEGRATION_SECTIONS: readonly IntegrationSection[] = [
     titleKey: 'integrations.sections.propresenter',
     permission: 'surfaces.configure',
     component: ProPresenterConnections,
+  },
+  {
+    id: 'apps',
+    titleKey: 'integrations.sections.apps',
+    permission: 'surfaces.configure',
+    component: ConnectedApps,
   },
 ];
