@@ -18,6 +18,39 @@ Work through these in order. Items that don't touch the same code can run in par
 - [x] **Vista import: more shows** (§4.1): closed 2026-12-22 without trying more shows or checking
       effect speed and direction and CMY color on the rig; problems are handled as they come up.
 
+- [x] **Review fixes, first four**, not released yet:
+  - **API tokens follow their creator** (§9.1): deleting a user revokes the tokens they made,
+    disabling stops them, and a lower role lowers them too. **Upgrade note for the release:** tokens
+    made by accounts that are already deleted stop working; make new ones.
+  - **Uploads need a sign-in first** (§9.1): anyone on the network could fill the server's memory.
+  - **ProPresenter: a lost connection is noticed**: within about 15 to 20 seconds, with a message,
+    and Beacon reconnects by itself.
+  - **Back on the air after a crash** (§3.4): the Windows tray starts the server again and the
+    running cues, masters and blackout come back.
+
+- [ ] **API: discuss, then build out** (§9): asked for on 2026-12-25. What exists today, under `/api/v1`
+      with an API token and documentation at `/api/docs`: list, add, edit and delete cuelists and cues,
+      and every command, including play (`cuelist.go`), previous (`cuelist.back`), pause and release,
+      through `POST /commands/{name}`. To discuss: plain
+      addresses for the cuelist actions (such as `POST /cuelists/{id}/go`; there are none today), what
+      else is missing, what will use the API, and a guide with examples.
+
+### Found in the review of 2026-12-25
+
+- [ ] OSC: a list of allowed senders, like Network MIDI has.
+- [ ] Scheduled backup to another drive or network folder.
+- [ ] Run the Playwright browser tests on GitHub.
+- [ ] Clean up or delete manual snapshots and the upgrade backups.
+- [ ] Protect the Planning Center secret and the data folder's permissions.
+- [ ] Reset a forgotten PIN from the command line.
+- [ ] Smaller: browser security headers, 6-digit PINs for admins, a time limit on Planning Center
+      replies, audit entries from the last two seconds before a shutdown, dependency updates, leftover
+      code and comments in playback.
+- [ ] Performance, only if shows get much bigger: recompile only what changed, import shows off the main
+      thread, serialize live updates once for all screens.
+- [ ] Ideas: a pre-service check, a backup server that takes over, undo that survives a restart,
+      GDTF-Share downloads, seeing who else edits a cue.
+
 ## Released in 0.34
 
 - [x] **Limits: filters and what admins did** (§4.8): Admin → **Compliance** can be filtered by
