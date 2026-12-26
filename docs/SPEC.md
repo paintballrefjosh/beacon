@@ -185,6 +185,13 @@ beacon/
 - Opening the GUI starts the server if it isn't running, then opens the UI in the default supported
   browser (or the installed PWA window).
 - Closing browser windows **never** stops DMX output. Only an explicit Stop/Quit does.
+- **After an unexpected stop** (a crash, a kill, a power cut) the Windows tray starts the server
+  again, at most 5 times in 10 minutes. The server then puts back what was running: every cuelist
+  straight on its cue without a fade, cuelist masters, Grand Master, blackout and a held Pause;
+  auto-play cuelists are not started on top. Values set in Live are not kept. It does this only
+  within 15 minutes of the stop, for the show that was open, and not when it stopped again within a
+  minute of doing so. It keeps the state in `<data>/playback.resume.json`; a clean Stop, Quit or
+  Restart removes the file, and the show then starts as usual.
 - macOS signing/notarization needs an Apple Developer account. Early builds may be unsigned, with
   install instructions (see §17).
 
@@ -1204,7 +1211,11 @@ interactive docs at `/api/docs`.
 ### 9.1 Authentication
 - **UI sessions:** user + PIN/password login creates an HTTP-only session cookie.
 - **API tokens:** created by an Admin, each bound to a role (or custom permission set), sent as
-  `Authorization: Bearer …`. Used by integrations, Companion and MCP clients.
+  `Authorization: Bearer …`. Used by integrations, Companion and MCP clients. A token never has more
+  than its creator has now: it follows a role change, does not work while that account is disabled,
+  and is revoked when the account is deleted.
+- **Uploads** are refused before the body is read when the caller is not signed in or lacks the
+  permission; only upload routes accept more than 1 MB.
 - **Network binding:** `localhost` only by default. The Admin enables LAN access explicitly (needed for
   phones/tablets and other machines).
 - **HTTPS (optional):** the `network.https` setting (default off, applied on restart). HTTP and HTTPS

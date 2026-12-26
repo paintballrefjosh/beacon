@@ -38,6 +38,9 @@ $RunValue = 'Beacon'
 $MaxLogBytes = 5MB
 $StopTimeoutSeconds = 20
 $StartTimeoutSeconds = 60
+# A server that stops by itself is started again, at most this often.
+$MaxRecoveries = 5
+$RecoveryWindowMinutes = 10
 
 $OpenEventName = 'Local\Beacon.Tray.Open'
 $QuitEventName = 'Local\Beacon.Tray.Quit'
@@ -94,6 +97,8 @@ $script:lastState = ''
 $script:busy = $false
 $script:userStopped = $true     # false while we expect the server to be up
 $script:tick = 0
+$script:recovering = $false     # starting the server again after it stopped by itself
+$script:recoveries = @()        # when it was started again
 $script:initialAction = 'open'
 if ($Startup) { $script:initialAction = 'start' }
 
@@ -351,10 +356,7 @@ function Update-Status {
     if ($state.State -eq 'running') {
         $script:launching = $false
         $script:userStopped = $false
-    }
-    if ($state.State -eq 'stopped' -and $script:lastState -eq 'running' -and -not $script:userStopped) {
-        $script:userStopped = $true
-        Show-Balloon 'The Beacon server stopped unexpectedly and DMX output is off. Choose "View logs" from the tray menu.' 'error'
+        $script:recovering = $false
     }
     if ($state.State -ne $script:lastState) { Set-TrayState $state.State }
     Update-Menu $state.State
@@ -371,9 +373,37 @@ function Update-Status {
     if ($script:launching -and $null -ne $script:proc -and $script:proc.HasExited -and $state.State -ne 'running') {
         # The wrapper exited before the server came up (port in use, missing file, crash).
         $script:launching = $false
-        $script:pendingOpen = $false
-        Show-Balloon 'Beacon stopped right after starting. Choose "View logs" from the tray menu.' 'error'
+        if (-not $script:recovering) {
+            $script:userStopped = $true
+            $script:pendingOpen = $false
+            Show-Balloon 'Beacon stopped right after starting. Choose "View logs" from the tray menu.' 'error'
+        }
+        return
     }
+    if ($state.State -eq 'stopped' -and -not $script:launching -and -not $script:userStopped) {
+        Invoke-Recovery
+    }
+}
+
+function Invoke-Recovery {
+    # The server stopped by itself (a crash): start it again, but not forever.
+    $since = (Get-Date).AddMinutes(-$RecoveryWindowMinutes)
+    $script:recoveries = @($script:recoveries | Where-Object { $_ -gt $since })
+    if ($script:recoveries.Count -ge $MaxRecoveries) {
+        $script:userStopped = $true
+        $script:recovering = $false
+        $script:pendingOpen = $false
+        Write-TrayLog 'the server keeps stopping; not starting it again'
+        Show-Balloon 'The Beacon server keeps stopping and DMX output is off. Choose "View logs" from the tray menu.' 'error'
+        return
+    }
+    $script:recoveries += Get-Date
+    Write-TrayLog 'the server stopped unexpectedly; starting it again'
+    if (-not $script:recovering) {
+        Show-Balloon 'The Beacon server stopped unexpectedly. Starting it again...' 'error'
+    }
+    $script:recovering = $true
+    Start-BeaconServer
 }
 
 function Invoke-Safe([scriptblock]$Block) {

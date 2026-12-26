@@ -205,12 +205,27 @@ export function defineRoute<
   };
 }
 
+/** Largest body of a route that takes no upload and names no limit of its own. */
+const DEFAULT_BODY_BYTES = 1024 * 1024;
+
 export function mountRoutes(app: FastifyInstance, routes: readonly RouteDef[]): void {
   for (const route of routes) {
     app.route({
       method: route.method,
       url: route.url,
-      ...(route.bodyLimit === undefined ? {} : { bodyLimit: route.bodyLimit }),
+      // Only upload routes may use the (large) limits of the content-type parsers.
+      ...(route.bodyLimit === undefined && route.rawBody
+        ? {}
+        : { bodyLimit: route.bodyLimit ?? DEFAULT_BODY_BYTES }),
+      // Turn a caller away before their body is read into memory.
+      preParsing: (request, _reply, payload, done) => {
+        try {
+          authorize(request, route.auth);
+          done(null, payload);
+        } catch (error) {
+          done(error as Error);
+        }
+      },
       handler: (request, reply) => route.run(request, reply),
     });
   }

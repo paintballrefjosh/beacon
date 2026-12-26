@@ -82,7 +82,8 @@ the `.cmd` to `%LOCALAPPDATA%\Programs\Beacon`). Scripts are converted to CRLF a
 - **State**: the server writes `<data dir>/server.run.json` (`pid`, `host`, `port`, `url`) once it
   listens and deletes it on a clean exit. The tray treats the server as running when that file
   exists, the pid is a live `node` process, and `GET <url>/api/v1/health` answers 200. A stale file
-  (crash) is ignored and removed. This also gives the real port, so the tray needs no knowledge
+  (crash) is ignored and removed, and the server is started again, at most 5 times in 10 minutes
+  (`Invoke-Recovery`; the server then puts the running cues back, SPEC §3.4). This also gives the real port, so the tray needs no knowledge
   of the `network.port` setting. The tray adopts a server it did not start.
 - **Stop**: Windows has no SIGTERM for another process, so the server (all platforms) watches for
   `<data dir>/server.stop` (every 500 ms; `apps/server/src/system/run-control.ts`). The tray

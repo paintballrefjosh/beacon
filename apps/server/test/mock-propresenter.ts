@@ -44,6 +44,8 @@ export class MockProPresenter {
   readonly #sockets = new Set<Socket>();
   /** While true, every request is answered 500 (simulates a machine that is up but unwell). */
   failing = false;
+  /** While true, nothing is answered or closed, like a machine that went to sleep. */
+  asleep = false;
   port = 0;
 
   constructor(options: MockOptions = {}) {
@@ -179,6 +181,7 @@ export class MockProPresenter {
   #handle(req: IncomingMessage, res: ServerResponse): void {
     const url = req.url ?? '';
     this.requests.push(`${req.method} ${url}`);
+    if (this.asleep) return;
     if (this.failing) {
       res.writeHead(500).end();
       return;

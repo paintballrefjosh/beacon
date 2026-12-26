@@ -59,6 +59,8 @@ function songs(options: MockOptions = {}): MockProPresenter {
 }
 
 const FAST = { pollIntervalMs: 15, backoffInitialMs: 25, backoffMaxMs: 100, requestTimeoutMs: 800 };
+/** `FAST`, and quick to notice a machine that went silent. */
+const WATCHFUL = { ...FAST, requestTimeoutMs: 100, checkIntervalMs: 50 };
 
 interface PpHarness extends Harness {
   mock: MockProPresenter;
@@ -67,14 +69,14 @@ interface PpHarness extends Harness {
 }
 
 async function ppHarness(
-  options: { mock?: MockProPresenter; openShow?: boolean } = {},
+  options: { mock?: MockProPresenter; openShow?: boolean; timing?: typeof FAST } = {},
 ): Promise<PpHarness> {
   const mock = options.mock ?? songs();
   if (mock.port === 0) await mock.listen();
   onDispose(() => mock.close());
   const h = await harness({
     openShow: options.openShow ?? true,
-    server: { port: 0, propresenter: { timing: FAST } },
+    server: { port: 0, propresenter: { timing: options.timing ?? FAST } },
   });
   const events2: ProPresenterEventPayload[] = [];
   h.server.services.bus.subscribe((e) => {
@@ -322,6 +324,36 @@ describe('connection runtime', () => {
     await until(async () => (await statusOf(h, c.id))?.state === 'connected', 'connected again');
     await mock.setSlide(AMAZING, 5);
     await until(async () => (await statusOf(h, c.id))?.slideIndex === 5, 'slide 5');
+  });
+
+  it('notices a machine that goes silent without closing the stream', async () => {
+    const mock = songs();
+    mock.select(AMAZING, 0);
+    const h = await ppHarness({ mock, timing: WATCHFUL });
+    const c = await connect(h);
+    await connected(h, c.id);
+    await until(() => mock.streamCount === 1, 'stream open');
+    mock.asleep = true;
+    await until(async () => (await statusOf(h, c.id))?.state === 'error', 'noticed');
+    expect(
+      h.events2.some((e) => e.type === 'status' && e.error === '127.0.0.1 stopped answering'),
+    ).toBe(true);
+    mock.asleep = false;
+    await until(async () => (await statusOf(h, c.id))?.mode === 'stream', 'stream again');
+    await mock.setSlide(AMAZING, 4);
+    await until(async () => (await statusOf(h, c.id))?.slideIndex === 4, 'slide 4');
+  });
+
+  it('keeps a quiet stream open while the machine answers, even with errors', async () => {
+    const mock = songs();
+    const h = await ppHarness({ mock, timing: WATCHFUL });
+    const c = await connect(h);
+    await until(async () => (await statusOf(h, c.id))?.mode === 'stream', 'stream');
+    mock.failing = true;
+    const asked = mock.requests.length;
+    await until(() => mock.requests.length > asked + 4, 'checks');
+    expect((await statusOf(h, c.id))?.state).toBe('connected');
+    expect(mock.streamCount).toBe(1);
   });
 
   it('a server that answers 500 is an error with the reason', async () => {

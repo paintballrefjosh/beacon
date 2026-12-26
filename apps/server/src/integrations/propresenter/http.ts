@@ -90,7 +90,7 @@ export interface StreamHandlers {
 
 /**
  * `POST /v1/status/updates`: the chunked update stream. No timeouts here (it is quiet while
- * nothing changes). Returns a function that aborts it silently.
+ * nothing changes; the link checks that the machine still answers). Returns a function that aborts it silently.
  */
 export function openUpdateStream(
   endpoint: Endpoint,
@@ -136,6 +136,7 @@ export function openUpdateStream(
   );
   req.on('error', (error) => finish(error));
   req.setNoDelay(true);
+  req.setSocketKeepAlive(true, 10_000);
   req.end(body);
   return () => {
     aborted = true;

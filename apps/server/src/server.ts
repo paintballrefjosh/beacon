@@ -37,6 +37,7 @@ import { ChangeEmitter, EventBus } from './events/bus.js';
 import { registerMcp } from './mcp/gateway.js';
 import type { McpGateway, McpGatewayOptions } from './mcp/gateway.js';
 import { PlaybackService } from './playback/playback-service.js';
+import { ResumeStore } from './playback/resume-store.js';
 import { ProgramService } from './playback/program-service.js';
 import { LimitsService } from './limits/limits-service.js';
 import { limitsMiddleware } from './limits/middleware.js';
@@ -397,7 +398,19 @@ export function createServer(options: ServerOptions): BeaconServer {
   const auth = new AuthService(system, { now, ...options.auth });
   const limits = new LimitsService({ catalog, settings: system.settings, bus });
   const programmer = new ProgrammerService({ engine: engineFacade, program, bus, limits });
-  const playback = new PlaybackService({ engine: engineFacade, program, bus, live, catalog, now });
+  const playback = new PlaybackService({
+    engine: engineFacade,
+    program,
+    bus,
+    live,
+    catalog,
+    resume: new ResumeStore({
+      dataDir: options.dataDir,
+      now,
+      log: (message, error) => app.log.warn({ err: error }, message),
+    }),
+    now,
+  });
   // Network MIDI (RTP-MIDI) peers join the machine's MIDI ports (SPEC §12.1).
   const networkMidi = new NetworkMidiService();
   const midiDriver = withNetworkMidi(

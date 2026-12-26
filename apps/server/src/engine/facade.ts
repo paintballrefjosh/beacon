@@ -115,6 +115,8 @@ export interface EngineFacade {
   pause(cuelistId: string, paused?: boolean): void;
   /** Go to cue `cueIndex` (0-based index into the cuelist's cues). */
   jump(cuelistId: string, cueIndex: number): void;
+  /** Put a cuelist on a cue at once, without its fade (picking up after a server restart). */
+  restoreCuelist(cuelistId: string, cueId: string, cueIndex: number): void;
   release(cuelistId: string, timeSec?: number): void;
   releaseAll(timeSec?: number): void;
   setCuelistMaster(cuelistId: string, level: number): void;

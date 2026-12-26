@@ -16,6 +16,7 @@ import type { EngineFacade } from '../engine/facade.js';
 import type { EventBus } from '../events/bus.js';
 import type { LiveState } from '../services.js';
 import type { CompiledShow, ProgramService } from './program-service.js';
+import type { ResumeState, ResumeStore } from './resume-store.js';
 
 /** How long a transport command waits for the engine to report the new state. */
 export const TRANSPORT_WAIT_MS = 60;
@@ -60,6 +61,7 @@ export class PlaybackService {
   readonly #bus: EventBus;
   readonly #live: LiveState;
   readonly #catalog: Catalog | undefined;
+  readonly #resume: ResumeStore | undefined;
   readonly #now: () => number;
   /** The tempo as last reported by the engine. */
   #tempo: TempoState = { bpm: 120, beatPhase: 0 };
@@ -83,6 +85,8 @@ export class PlaybackService {
     live: LiveState;
     /** Where the tempo is saved; without it the tempo is not persisted (unit tests). */
     catalog?: Catalog;
+    /** Where the running cues are kept in case the server stops unexpectedly. */
+    resume?: ResumeStore;
     now?: () => number;
   }) {
     this.#engine = options.engine;
@@ -90,6 +94,7 @@ export class PlaybackService {
     this.#bus = options.bus;
     this.#live = options.live;
     this.#catalog = options.catalog;
+    this.#resume = options.resume;
     this.#now = options.now ?? Date.now;
   }
 
@@ -102,6 +107,7 @@ export class PlaybackService {
         this.#publish();
         this.#publishTempo(false);
         for (const wake of [...this.#waiters]) wake();
+        this.#resume?.changed();
       }),
       this.#engine.onCueEvent((event) => {
         const def = this.#def(event.cuelistId);
@@ -120,29 +126,38 @@ export class PlaybackService {
       }),
       this.#program.onLoaded((compiled) => {
         this.#restoreTempo(compiled);
-        this.#autoPlay(compiled);
+        this.#startShow(compiled);
         // Lists that no longer exist drop out; the new program's names/numbers go out.
         const ids = new Set(this.#program.current()?.program.cuelists.map((l) => l.id));
         for (const id of [...this.#states.keys()]) if (!ids.has(id)) this.#states.delete(id);
         for (const id of [...this.#published.keys()]) if (!ids.has(id)) this.#published.delete(id);
         this.#publish();
+        this.#resume?.changed();
       }),
     );
+    this.#resume?.start(() => this.#resumeState());
   }
 
   /**
    * Each time a show has opened (at start-up or when another show is opened), run GO on every
-   * cuelist set to auto play. Later recompiles of the same show do nothing, and a compile that
+   * cuelist set to auto play. When the server stopped unexpectedly a moment ago, put everything
+   * back as it was instead. Later recompiles of the same show do nothing, and a compile that
    * failed does not count as opened.
    */
-  #autoPlay(compiled: CompiledShow): void {
+  #startShow(compiled: CompiledShow): void {
     if (compiled.error !== null) return;
     if (compiled.showId === null) {
       this.#autoPlayShowId = null;
+      this.#resume?.take(null);
       return;
     }
     if (compiled.showId === this.#autoPlayShowId) return;
     this.#autoPlayShowId = compiled.showId;
+    const last = this.#resume?.take(compiled.showId);
+    if (last) {
+      this.#restore(last, compiled);
+      return;
+    }
     for (const def of compiled.program.cuelists) {
       if (def.autoPlay && def.cues.length > 0) this.#engine.go(def.id);
     }
@@ -151,6 +166,39 @@ export class PlaybackService {
   stop(): void {
     for (const off of this.#unsubscribers) off();
     this.#unsubscribers = [];
+    this.#resume?.stop();
+  }
+
+  /** The running cues and masters as they are now; null when no show is open. */
+  #resumeState(): ResumeState | null {
+    const compiled = this.#program.current();
+    if (!compiled?.showId) return null;
+    return {
+      showId: compiled.showId,
+      grandMaster: this.#live.grandMaster,
+      blackout: this.#live.blackout,
+      cuelists: compiled.program.cuelists.flatMap((def) => {
+        const state = this.#states.get(def.id);
+        if (!state) return [];
+        const { activeCueId: cueId, activeCueIndex: cueIndex, master, paused } = state;
+        return [{ cuelistId: def.id, cueId, cueIndex, master, paused }];
+      }),
+    };
+  }
+
+  /** Back to `last`: the masters first, then each cuelist straight on its cue, without fades. */
+  #restore(last: ResumeState, compiled: CompiledShow): void {
+    this.setGrandMaster(last.grandMaster);
+    this.setBlackout(last.blackout);
+    for (const { cuelistId, cueId, cueIndex, master, paused } of last.cuelists) {
+      const def = compiled.program.cuelists.find((list) => list.id === cuelistId);
+      if (!def) continue;
+      this.#engine.setCuelistMaster(cuelistId, master);
+      if (cueId === null || !def.cues.some((cue) => cue.id === cueId)) continue;
+      this.#engine.restoreCuelist(cuelistId, cueId, cueIndex);
+      // A follow or wait that was held must not run off by itself.
+      if (paused) this.#engine.pause(cuelistId, true);
+    }
   }
 
   #def(cuelistId: string): ProgramCuelist | undefined {
@@ -320,6 +368,7 @@ export class PlaybackService {
 
   #publishMasters(): void {
     this.#bus.publish({ topic: 'playback', data: this.mastersEvent() });
+    this.#resume?.changed();
   }
 
   /** Current `playback` events for every cuelist (sent to a client that just subscribed). */

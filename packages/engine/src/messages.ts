@@ -100,6 +100,8 @@ export type HostToWorker =
   /** `paused` omitted toggles. */
   | { type: 'pause'; cuelistId: string; paused?: boolean }
   | { type: 'jump'; cuelistId: string; cueIndex: number }
+  /** Put the cuelist on a cue at once, without its fade. */
+  | { type: 'restoreCuelist'; cuelistId: string; cueId: string; cueIndex: number }
   | { type: 'release'; cuelistId: string; timeSec?: number }
   | { type: 'releaseAll'; timeSec?: number }
   | { type: 'setCuelistMaster'; cuelistId: string; level: number }

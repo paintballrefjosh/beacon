@@ -2463,7 +2463,7 @@
       "pinChanged": "New PIN set for {{name}}.",
       "delete": "Delete",
       "deleteTitle": "Delete user?",
-      "deleteMessage": "{{name}} and their saved layouts are removed. This cannot be undone.",
+      "deleteMessage": "{{name}} and their saved layouts are removed, and API tokens they created stop working. This cannot be undone.",
       "deleted": "User {{name}} deleted.",
       "cannotDeleteSelf": "You cannot delete your own account.",
       "cannotDemoteSelf": "You cannot change your own role."
@@ -3843,6 +3843,8 @@
       "connecting": "Connecting…",
       "error": "Cannot connect",
       "disabled": "Turned off",
+      "lost": "Lost the connection to {{name}}. Slides do not run cues until it is back.",
+      "back": "{{name}} is connected again.",
       "mode": {
         "stream": "Live updates",
         "poll": "Polling"

@@ -17,11 +17,13 @@ import type {
   ProPresenterStatus,
 } from '@beacon/core';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useSyncExternalStore } from 'react';
+import { useRef, useSyncExternalStore } from 'react';
+import { useTranslation } from 'react-i18next';
 import { z } from 'zod';
 import { queryKeys } from '../lib/changes.js';
 import { proPresenterFeed } from '../state/propresenter-feed.js';
 import type { ProPresenterFeedState } from '../state/propresenter-feed.js';
+import { useToast } from '../ui/toast.js';
 import { useClient, useTopic } from './session.js';
 
 export {
@@ -146,4 +148,36 @@ export function useProPresenterFeed(): ProPresenterFeedState {
 export function useProPresenterRecorder(): void {
   const apply = useApplyEvent();
   useTopic('propresenter', apply);
+  useConnectionAlerts();
+}
+
+/**
+ * Say so when a connection that worked is lost, and when it is back: the triggers do nothing in
+ * between. A connection that never worked is not news.
+ */
+function useConnectionAlerts(): void {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const queryClient = useQueryClient();
+  const state = useRef(new Map<string, 'connected' | 'lost'>());
+  useTopic('propresenter', (data) => {
+    const event = parseProPresenterEvent(data);
+    if (event?.type !== 'status') return;
+    const was = state.current.get(event.connectionId);
+    const name =
+      queryClient
+        .getQueryData<ProPresenterConnectionView[]>(proPresenterKeys.connections)
+        ?.find((connection) => connection.id === event.connectionId)?.name ?? 'ProPresenter';
+    if (event.state === 'connected') {
+      state.current.set(event.connectionId, 'connected');
+      if (was === 'lost') {
+        toast.push({ kind: 'success', message: t('propresenter.status.back', { name }) });
+      }
+    } else if (event.state === 'error' && was === 'connected') {
+      state.current.set(event.connectionId, 'lost');
+      toast.push({ kind: 'error', message: t('propresenter.status.lost', { name }) });
+    } else if (event.state === 'disabled') {
+      state.current.delete(event.connectionId);
+    }
+  });
 }

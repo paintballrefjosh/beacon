@@ -451,6 +451,11 @@ export class EngineHost extends TypedEmitter<EngineEvents> {
     this.send({ type: 'jump', cuelistId, cueIndex });
   }
 
+  /** Put a cuelist on a cue at once, without its fade (picking up after a server restart). */
+  restoreCuelist(cuelistId: string, cueId: string, cueIndex: number): void {
+    this.send({ type: 'restoreCuelist', cuelistId, cueId, cueIndex });
+  }
+
   /** Fade the cuelist out over `timeSec` (default: its `releaseTimeSec`) and deactivate it. */
   release(cuelistId: string, timeSec?: number): void {
     if (timeSec === undefined) {

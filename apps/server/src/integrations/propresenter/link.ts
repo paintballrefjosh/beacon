@@ -17,6 +17,8 @@ export interface LinkTiming {
   backoffMaxMs: number;
   /** Timeout of the plain GETs. */
   requestTimeoutMs: number;
+  /** How often the machine is asked for a sign of life while the (often silent) stream is open. */
+  checkIntervalMs: number;
 }
 
 export const DEFAULT_LINK_TIMING: LinkTiming = {
@@ -24,6 +26,7 @@ export const DEFAULT_LINK_TIMING: LinkTiming = {
   backoffInitialMs: 1000,
   backoffMaxMs: 15_000,
   requestTimeoutMs: 4000,
+  checkIntervalMs: 5000,
 };
 
 export interface LinkStatus {
@@ -64,13 +67,17 @@ function describe(error: unknown, host: string, port: number): string {
   return errorText(error);
 }
 
+/** Checks in a row that must fail before a machine with an open stream counts as gone. */
+const MAX_FAILED_CHECKS = 2;
+
 /** Thrown inside the link when the stream cannot be used (as opposed to dropping). */
 class StreamUnavailable extends Error {}
 
 /**
  * One connection to one ProPresenter machine. It checks `GET /version`, reads the current slide
  * (the baseline), then follows changes through the chunked update stream, or by polling when the
- * stream is unavailable and `pollFallback` is on. Any failure ends the session; the link waits
+ * stream is unavailable and `pollFallback` is on. A machine that vanishes (sleep, a pulled cable)
+ * does not close its stream, so it is also asked for a sign of life regularly. Any failure ends the session; the link waits
  * (exponential backoff) and starts a new one, until stopped.
  */
 export class ProPresenterLink {
@@ -167,10 +174,12 @@ export class ProPresenterLink {
   #stream(signal: AbortSignal): Promise<void> {
     return new Promise<void>((resolve, reject) => {
       let established = false;
+      const checks = new AbortController();
       const splitter = new JsonStreamSplitter();
       const done = (error?: Error): void => {
         this.#abortStream = undefined;
         signal.removeEventListener('abort', onAbort);
+        checks.abort();
         if (error) reject(error);
         else resolve();
       };
@@ -187,6 +196,10 @@ export class ProPresenterLink {
             if (status >= 200 && status < 300) {
               established = true;
               this.#o.handlers.onStatus({ state: 'connected', mode: 'stream' });
+              void this.#watch(checks.signal, (error) => {
+                this.#abortStream?.();
+                done(error);
+              });
             }
           },
           onData: (chunk) => {
@@ -212,6 +225,26 @@ export class ProPresenterLink {
         },
       );
     });
+  }
+
+  /** Ask for a sign of life until `signal` aborts; calls `gone` when it stops answering. */
+  async #watch(signal: AbortSignal, gone: (error: Error) => void): Promise<void> {
+    let failed = 0;
+    while (!signal.aborted) {
+      await sleep(this.#o.timing.checkIntervalMs, signal);
+      if (signal.aborted) return;
+      try {
+        await this.#http.getJson('/version');
+        failed = 0;
+      } catch (error) {
+        // An error status is an answer too: the machine is there.
+        failed = error instanceof HttpStatusError ? 0 : failed + 1;
+        if (failed >= MAX_FAILED_CHECKS && !signal.aborted) {
+          gone(new Error(`${this.#o.host} stopped answering`));
+          return;
+        }
+      }
+    }
   }
 
   /** Poll `slide_index`; reports a change whenever the answer differs from the last one. */

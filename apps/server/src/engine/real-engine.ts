@@ -367,6 +367,10 @@ export class RealEngine implements EngineFacade {
     this.#running?.host.jump(cuelistId, cueIndex);
   }
 
+  restoreCuelist(cuelistId: string, cueId: string, cueIndex: number): void {
+    this.#running?.host.restoreCuelist(cuelistId, cueId, cueIndex);
+  }
+
   release(cuelistId: string, timeSec?: number): void {
     this.#running?.host.release(cuelistId, timeSec);
   }

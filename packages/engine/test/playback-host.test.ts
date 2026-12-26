@@ -167,6 +167,24 @@ describe('EngineHost playback integration (worker + MemorySink)', () => {
     await waitFor(() => playback.at(-1)?.programVersion === 2, 5000, 'state for v2');
   });
 
+  it('restores a cuelist straight onto a cue, without its fade', async () => {
+    const { host, messages, playback } = setup();
+    await host.start();
+    const slow = { timing: { fadeSec: 30 } };
+    host.loadProgram(
+      program(slots(), [cuelist('L', [cue('c1', { 0: 0.2 }), cue('c2', { 0: 1 }, slow)])]),
+    );
+    host.restoreCuelist('L', 'c2', 1);
+    await waitFor(() => host.getUniverse(1)[0] === 255, 5000, 'full at once');
+    const levels = messages.flatMap((m) =>
+      m.kind === 'memory-frame'
+        ? m.universes.filter((u) => u.universe === 1).map((u) => u.data[0])
+        : [],
+    );
+    expect(levels.every((level) => level === 0 || level === 255)).toBe(true);
+    await waitFor(() => playback.at(-1)?.states[0]?.activeCueId === 'c2', 5000, 'state');
+  });
+
   it('validates arguments and reports unknown cuelists without stopping', async () => {
     const { host, errors } = setup();
     await host.start();

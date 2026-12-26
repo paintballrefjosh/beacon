@@ -254,4 +254,13 @@ test('ProPresenter slides fire cues through a follow-the-slides rule', async ({ 
     'How Great Is Our God · slide 2',
   );
   await shot(page, 'fired');
+
+  // ---- the machine goes away and comes back ------------------------------------------------------
+  await closeSettings(page);
+  const { port } = mock;
+  await mock.close();
+  await expect(page.getByText(/^Lost the connection to Sanctuary/)).toBeVisible();
+  await shot(page, 'lost');
+  await mock.listen(port);
+  await expect(page.getByText('Sanctuary is connected again.')).toBeVisible();
 });

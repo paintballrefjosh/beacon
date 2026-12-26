@@ -393,6 +393,16 @@ export class TokenStore {
     );
   }
 
+  /** Revoke every token whose creator no longer has an account. */
+  revokeOrphans(): void {
+    this.#db
+      .prepare(
+        `UPDATE api_tokens SET revoked_at = ?
+         WHERE revoked_at IS NULL AND created_by NOT IN (SELECT id FROM users)`,
+      )
+      .run(nowIso(this.#now));
+  }
+
   touchLastUsed(id: string): void {
     this.#db
       .prepare('UPDATE api_tokens SET last_used_at = ? WHERE id = ?')

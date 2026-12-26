@@ -441,6 +441,15 @@ export class FakeEngine implements EngineFacade {
     this.#finish();
   }
 
+  restoreCuelist(cuelistId: string, cueId: string, cueIndex: number): void {
+    this.playbackCalls.push(`restore:${cuelistId}:${cueId}`);
+    const list = this.#lists.get(cuelistId);
+    if (!list) return;
+    const found = list.def.cues.findIndex((cue) => cue.id === cueId);
+    this.#enter(list, found >= 0 ? found : cueIndex);
+    this.#finish();
+  }
+
   release(cuelistId: string, _timeSec?: number): void {
     this.playbackCalls.push(`release:${cuelistId}`);
     const list = this.#lists.get(cuelistId);

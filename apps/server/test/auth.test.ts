@@ -1,6 +1,14 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { ApiToken, User } from '@beacon/core';
-import { api, createToken, createUserAndLogin, disposeAll, makeServer, v1 } from './helpers.js';
+import {
+  api,
+  createToken,
+  createUserAndLogin,
+  disposeAll,
+  makeServer,
+  makeTempDir,
+  v1,
+} from './helpers.js';
 import type { TestServer } from './helpers.js';
 
 afterEach(disposeAll);
@@ -330,6 +338,67 @@ describe('API tokens', () => {
       .prepare('UPDATE api_tokens SET permissions = ? WHERE id = ?')
       .run(JSON.stringify(['program.edit', 'programmer.blind']), old.id);
     expect(await permissionsOf(old.secret)).toEqual(['program.edit']);
+  });
+
+  it('a token has no more than its creator has now', async () => {
+    const server = await makeServer();
+    const admin = await createUserAndLogin(server, 'admin');
+    const helper = await createUserAndLogin(server, 'admin', 'helper');
+    const byRole = await createToken(server, helper.cookie, { role: 'admin' });
+    const custom = await createToken(server, helper.cookie, {
+      permissions: ['users.manage', 'playback.run'],
+    });
+    const me = (token: string) =>
+      api<{ actor: { role: string | null; permissions: string[] } }>(
+        server,
+        'GET',
+        v1('/auth/me'),
+        { token },
+      );
+    const change = (body: object) =>
+      api(server, 'POST', v1('/commands/user.update'), {
+        cookie: admin.cookie,
+        body: { userId: helper.userId, ...body },
+      });
+    expect((await me(byRole.secret)).body.actor.role).toBe('admin');
+
+    expect((await change({ role: 'operator' })).status).toBe(200);
+    const demoted = (await me(byRole.secret)).body.actor;
+    expect(demoted.role).toBe('operator');
+    expect(demoted.permissions).toContain('playback.run');
+    expect(demoted.permissions).not.toContain('users.manage');
+    expect((await me(custom.secret)).body.actor.permissions).toEqual(['playback.run']);
+
+    await change({ disabled: true });
+    expect((await me(byRole.secret)).status).toBe(401);
+    await change({ disabled: false, role: 'admin' });
+    expect((await me(byRole.secret)).body.actor.role).toBe('admin');
+  });
+
+  it('deleting a user revokes the tokens they made, also those of earlier deletions', async () => {
+    const dataDir = makeTempDir();
+    const server = await makeServer({ dataDir });
+    const admin = await createUserAndLogin(server, 'admin');
+    const helper = await createUserAndLogin(server, 'admin', 'helper');
+    const own = await createToken(server, admin.cookie, { role: 'admin' });
+    const theirs = await createToken(server, helper.cookie, { role: 'admin' });
+    const status = async (from: typeof server, token: string) =>
+      (await api(from, 'GET', v1('/users'), { token })).status;
+    expect(await status(server, theirs.secret)).toBe(200);
+
+    server.services.auth.deleteUser(helper.userId);
+    expect(await status(server, theirs.secret)).toBe(401);
+    expect(await status(server, own.secret)).toBe(200);
+    const revoked = (s: typeof server) =>
+      s.services.auth.listTokens().find((token) => token.id === theirs.id)?.revokedAt;
+    expect(revoked(server)).toBeTruthy();
+
+    // An older version left the token in place.
+    server.services.system.db.prepare('UPDATE api_tokens SET revoked_at = NULL').run();
+    await server.dispose();
+    const next = await makeServer({ dataDir });
+    expect(revoked(next)).toBeTruthy();
+    expect(await status(next, own.secret)).toBe(200);
   });
 
   it('creates a token whose secret is shown once and works as a bearer credential', async () => {

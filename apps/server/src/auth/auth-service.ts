@@ -60,6 +60,8 @@ export interface Authenticated {
 
 const DAY = 24 * 60 * 60 * 1000;
 
+const ROLE_RANK: Record<Role, number> = { operator: 0, programmer: 1, admin: 2 };
+
 /** Authentication, sessions, API tokens and account administration. */
 export class AuthService {
   readonly #sys: SystemDb;
@@ -72,6 +74,8 @@ export class AuthService {
 
   constructor(sys: SystemDb, options: AuthOptions = {}) {
     this.#sys = sys;
+    // Tokens of accounts deleted before deleting an account revoked them.
+    sys.tokens.revokeOrphans();
     this.#now = options.now ?? Date.now;
     this.#sessionTtlMs = options.sessionTtlMs ?? 14 * DAY;
     this.#touchIntervalMs = options.touchIntervalMs ?? 60_000;
@@ -203,6 +207,7 @@ export class AuthService {
       throw BeaconError.conflict('There must always be at least one enabled Admin');
     }
     this.#sys.users.delete(id);
+    this.#sys.tokens.revokeOrphans();
   }
 
   setRoleOverrides(overrides: RolePermissionOverrides): RolePermissionOverrides {
@@ -394,8 +399,12 @@ export class AuthService {
     if (record.expiresAt && Date.parse(record.expiresAt) <= this.#now()) {
       throw BeaconError.unauthorized('API token has expired');
     }
+    const creator = this.#sys.users.get(record.createdBy);
+    if (!creator || creator.disabled) {
+      throw BeaconError.unauthorized('The account that created this API token is not active');
+    }
     this.#touchToken(record);
-    return { actor: this.#tokenActor(record), token: publicToken(record) };
+    return { actor: this.#tokenActor(record, creator), token: publicToken(record) };
   }
 
   #touchToken(record: TokenRecord): void {
@@ -406,14 +415,24 @@ export class AuthService {
     this.#sys.tokens.touchLastUsed(record.id);
   }
 
-  #tokenActor(record: TokenRecord): Actor {
+  /**
+   * A token never has more than its creator has now, so changing someone's role also changes what
+   * their tokens may do.
+   */
+  #tokenActor(record: TokenRecord, creator: UserRecord): Actor {
+    const role =
+      record.role && ROLE_RANK[record.role] > ROLE_RANK[creator.role] ? creator.role : record.role;
+    const granted = record.permissions ?? (role ? this.#tokenRolePermissions(role) : []);
+    const held = new Set([
+      ...this.permissionsForRole(creator.role),
+      ...this.#tokenRolePermissions(creator.role),
+    ]);
     return {
       kind: 'token',
       id: record.id,
       displayName: record.name,
-      role: record.role,
-      permissions:
-        record.permissions ?? (record.role ? this.#tokenRolePermissions(record.role) : []),
+      role,
+      permissions: granted.filter((permission) => held.has(permission)),
       via: 'api',
     };
   }

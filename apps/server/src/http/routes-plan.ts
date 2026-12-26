@@ -65,6 +65,7 @@ export function planRoutes(deps: RouteDeps): RouteDef[] {
       tags: ['Plan'],
       auth: { permission: 'patch.edit' },
       query: z.object({ aspect: z.coerce.number().positive().max(1000).optional() }),
+      rawBody: ['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml'],
       response: venuePlanSchema,
       status: 201,
       responses: { 400: 'Not a supported image, or the type does not match the content' },
