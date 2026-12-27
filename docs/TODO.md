@@ -48,7 +48,7 @@ Work through these in order. Items that don't touch the same code can run in par
 - [ ] OSC: a list of allowed senders, like Network MIDI has. Low priority: OSC is not used here (2026-12-26).
 - [x] **Daily backup** to another drive or network folder (§13), not released yet: Setup > Backups, Back up now,
       a message when one fails, and `restore-backup` to put everything back.
-- [ ] Run the Playwright browser tests on GitHub.
+- [x] **Browser tests on GitHub**, in four parts beside the other checks; screenshots of failures are kept 7 days.
 - [x] **Cleaning up** (§13), not released yet: delete snapshots in the Shows panel; the three newest upgrade copies
       of each file are kept.
 - [x] **Planning Center secret and data folder** (§14), not released yet: the secret is encrypted, and other

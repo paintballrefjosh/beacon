@@ -207,7 +207,11 @@ test('the Settings window: open at a section, switch, unsaved guard, close', asy
 
   // A dialog a section opens stacks above the window and closes on its own with Escape.
   await win.getByRole('button', { name: 'New user' }).click();
-  await expect(page.getByRole('dialog', { name: 'New user' })).toBeVisible();
+  const newUser = page.getByRole('dialog', { name: 'New user' });
+  await expect(newUser).toBeVisible();
+  // Until it has the keyboard, Escape still belongs to the window behind it.
+  await newUser.getByLabel('Name').fill('Someone');
+  await expect(newUser.getByLabel('Name')).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog', { name: 'New user' })).toHaveCount(0);
   await expect(win).toBeVisible();
