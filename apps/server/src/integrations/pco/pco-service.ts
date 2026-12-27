@@ -9,21 +9,26 @@ import type {
 import type { FastifyBaseLogger } from 'fastify';
 import type { Database as Db } from 'better-sqlite3';
 import { z } from 'zod';
+import type { SecretBox } from '../../system/secret-box.js';
 import { PCO_DEFAULT_BASE_URL, PcoClient, PcoError } from './pco-client.js';
 import type { PcoClientOptions, PcoFetch } from './pco-client.js';
 
 /** Settings-table key of the stored connection. Not part of `settingsSchema`: never listed by `GET /settings`. */
 export const PCO_SETTINGS_KEY = 'integrations.pco';
 
-const storedSchema = z.object({
+const connection = {
   appId: pcoAppIdSchema,
-  secret: pcoSecretSchema,
   lastTest: pcoTestResultSchema.nullable().default(null),
-});
-type Stored = z.infer<typeof storedSchema>;
+};
+const storedSchema = z.object({ ...connection, sealedSecret: z.string() });
+/** How it was stored up to 0.34: the secret as it is. */
+const plainSchema = z.object({ ...connection, secret: pcoSecretSchema });
+type Stored = z.infer<typeof plainSchema>;
 
 export interface PcoServiceOptions {
   db: Db;
+  /** Encrypts the secret in the database. */
+  secrets: SecretBox;
   logger: FastifyBaseLogger;
   now: () => number;
   /** Default `BEACON_PCO_BASE_URL`, else the real Planning Center API. */
@@ -54,6 +59,7 @@ function checkBaseUrl(raw: string): string {
 /** The Planning Center connection of this Beacon: stored token, status and the read API. */
 export class PcoService {
   readonly #db: Db;
+  readonly #secrets: SecretBox;
   readonly #logger: FastifyBaseLogger;
   readonly #now: () => number;
   readonly #baseUrl: string;
@@ -64,6 +70,7 @@ export class PcoService {
 
   constructor(options: PcoServiceOptions) {
     this.#db = options.db;
+    this.#secrets = options.secrets;
     this.#logger = options.logger;
     this.#now = options.now;
     this.#baseUrl = checkBaseUrl(
@@ -78,20 +85,49 @@ export class PcoService {
         : {}),
       ...(options.sleep ? { sleep: options.sleep } : {}),
     };
+    this.#sealOldSecret();
+    if (this.#row() !== undefined && !this.#load()) {
+      this.#logger.warn(
+        'The Planning Center secret cannot be read. Connect Planning Center again.',
+      );
+    }
   }
 
   // ---- storage --------------------------------------------------------------------------------
 
-  #load(): Stored | null {
+  #row(): unknown {
     const row = this.#db
       .prepare('SELECT value FROM settings WHERE key = ?')
       .get(PCO_SETTINGS_KEY) as { value: string } | undefined;
-    if (!row) return null;
-    const parsed = storedSchema.safeParse(JSON.parse(row.value));
-    return parsed.success ? parsed.data : null;
+    return row && (JSON.parse(row.value) as unknown);
   }
 
-  #save(value: Stored): void {
+  #load(): Stored | null {
+    const parsed = storedSchema.safeParse(this.#row());
+    if (!parsed.success) return null;
+    const { sealedSecret, ...rest } = parsed.data;
+    const secret = this.#secrets.open(sealedSecret, PCO_SETTINGS_KEY);
+    return secret === undefined ? null : { ...rest, secret };
+  }
+
+  /** Encrypt a secret stored by an older Beacon, and wipe what is left of it in the file. */
+  #sealOldSecret(): void {
+    const old = plainSchema.safeParse(this.#row());
+    if (!old.success) return;
+    try {
+      this.#save(old.data);
+      this.#db.exec('VACUUM');
+      this.#db.pragma('wal_checkpoint(TRUNCATE)');
+    } catch (error) {
+      this.#logger.warn({ err: error }, 'could not encrypt the stored Planning Center secret');
+    }
+  }
+
+  #save({ secret, ...rest }: Stored): void {
+    const value: z.infer<typeof storedSchema> = {
+      ...rest,
+      sealedSecret: this.#secrets.seal(secret, PCO_SETTINGS_KEY),
+    };
     this.#db
       .prepare(
         `INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)

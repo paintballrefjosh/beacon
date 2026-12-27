@@ -1,5 +1,4 @@
 import { join } from 'node:path';
-import { mkdirSync } from 'node:fs';
 import { BeaconError, summarizeActor } from '@beacon/core';
 import type { CommandRegistry, JsonValue } from '@beacon/core';
 import fastifyCookie from '@fastify/cookie';
@@ -79,6 +78,7 @@ import { API_PREFIX, decorateRequests, isSameOrigin, mountRoutes } from './http/
 import type { RouteDef } from './http/route.js';
 import { createContext } from './services.js';
 import type { NetworkServices, ServerContext, Services } from './services.js';
+import { SecretBox } from './system/secret-box.js';
 import { SystemDb } from './system/system-db.js';
 import { registerHttpsOnly, tlsRoutes } from './http/routes-tls.js';
 import { SharedPort } from './tls/shared-port.js';
@@ -287,7 +287,6 @@ function startTls(options: ServerOptions, wanted: boolean, network: NetworkServi
  */
 export function createServer(options: ServerOptions): BeaconServer {
   const now = options.now ?? Date.now;
-  mkdirSync(options.dataDir, { recursive: true });
   const system = new SystemDb(options.dataDir, now);
   const network = options.network ?? { listInterfaces: listIPv4Interfaces, discoverArtNetNodes };
   const tls = startTls(options, system.settings.get('network.https'), network);
@@ -319,6 +318,12 @@ export function createServer(options: ServerOptions): BeaconServer {
     trustProxy: false,
     ...(serverFactory ? { serverFactory } : {}),
   });
+  if (system.unprotected.length > 0) {
+    app.log.warn(
+      `Other accounts on this computer may be able to open Beacon's data: ${system.unprotected.join(', ')}. ` +
+        'Use a folder that belongs to the account Beacon runs as.',
+    );
+  }
   if (tls.error) app.log.error(`HTTPS is off: ${tls.error}`);
   if (tls.port) registerHttpsOnly(app);
 
@@ -544,7 +549,13 @@ export function createServer(options: ServerOptions): BeaconServer {
     artnetDevices,
     serial: hardware.serial ?? (() => listSerialDevices()),
     surfaces,
-    pco: new PcoService({ db: system.db, logger: app.log, now, ...options.pco }),
+    pco: new PcoService({
+      db: system.db,
+      secrets: new SecretBox(options.dataDir),
+      logger: app.log,
+      now,
+      ...options.pco,
+    }),
     propresenter,
     apps: new AppsService({
       db: system.db,

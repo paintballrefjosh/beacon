@@ -9,15 +9,19 @@ import { ArtnetMappedStore } from './artnet-mapped-store.js';
 import { ArtnetOverrideStore } from './artnet-override-store.js';
 import { AuditStore } from './audit-store.js';
 import { LayoutStore } from './layout-store.js';
+import { protectDataDir } from './protect-data-dir.js';
 import { SettingsStore } from './settings-store.js';
 import { SurfaceStore } from './surface-store.js';
 
 export const SYSTEM_DB_FILE = 'system.sqlite';
+const PRIVATE_FILES = ['', '-wal', '-shm'].map((end) => `${SYSTEM_DB_FILE}${end}`);
 
 /** `<dataDir>/system.sqlite` with its stores. */
 export class SystemDb {
   readonly db: Db;
   readonly migration: MigrationResult;
+  /** What other accounts on this computer can still open (see `protectDataDir`). */
+  readonly unprotected: readonly string[];
   readonly users: UserStore;
   readonly sessions: SessionStore;
   readonly tokens: TokenStore;
@@ -31,6 +35,8 @@ export class SystemDb {
   readonly artnetAliases: ArtnetAliasStore;
 
   constructor(dataDir: string, now: () => number = Date.now) {
+    // Before opening, so SQLite's side files get the same mode; again after, for a new database.
+    protectDataDir(dataDir, PRIVATE_FILES);
     const { db, migration } = openDatabase(join(dataDir, SYSTEM_DB_FILE), {
       kind: 'system',
       migrations: SYSTEM_MIGRATIONS,
@@ -39,6 +45,7 @@ export class SystemDb {
     });
     this.db = db;
     this.migration = migration;
+    this.unprotected = protectDataDir(dataDir, PRIVATE_FILES);
     this.users = new UserStore(db, now);
     this.sessions = new SessionStore(db, now);
     this.tokens = new TokenStore(db, now);

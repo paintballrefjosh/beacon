@@ -51,7 +51,8 @@ Work through these in order. Items that don't touch the same code can run in par
 - [ ] Run the Playwright browser tests on GitHub.
 - [x] **Cleaning up** (§13), not released yet: delete snapshots in the Shows panel; the three newest upgrade copies
       of each file are kept.
-- [ ] Protect the Planning Center secret and the data folder's permissions.
+- [x] **Planning Center secret and data folder** (§14), not released yet: the secret is encrypted, and other
+      accounts on the computer cannot open the data folder (Linux, macOS).
 - [x] **Reset a forgotten PIN** from the command line (§14), not released yet: `reset-pin --name <name>`.
 - [ ] Smaller: browser security headers, 6-digit PINs for admins, a time limit on Planning Center
       replies, audit entries from the last two seconds before a shutdown, dependency updates, leftover

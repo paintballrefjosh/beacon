@@ -1727,7 +1727,7 @@ Binding {
   `backup.time` (03:00), and the newest `backup.keep` (14) are kept.
   - A backup is a folder `Beacon <date> <time>` with `data/` (the system database, venues, shows, and the
     user's fixture library), `Shows/` (a `.beaconshow` per show for File > Import) and `backup.json`.
-    Left out: the Planning Center secret, sign-ins, the HTTPS key, snapshots, logs.
+    Left out: the Planning Center secret and its key, sign-ins, the HTTPS key, snapshots, logs.
   - The copies are made and checked (`quick_check`) in the data folder, copied to `<name>.partial`, and
     renamed when complete, so a folder with a backup's name is a whole backup.
   - The folder is never created. If it had backups and its `How to restore Beacon.txt` is gone, the drive
@@ -1834,6 +1834,12 @@ Binding {
 - Forgotten PIN: `reset-pin --name <name>` on the server machine, also while the server runs. It asks for
   the new PIN without showing it, signs the account out everywhere and is written to the audit log.
   Disabled accounts are refused.
+- The data folder is readable only by the account Beacon runs as (Linux and macOS: mode 700, checked at
+  every start; Windows: the folder in the user's profile is private already, a folder chosen with
+  `BEACON_DATA_DIR` keeps its own permissions). If that is not possible the log says so.
+- The Planning Center secret is encrypted in the database (AES-256-GCM) with a key in
+  `<data>/secret.key`, so a copy of the database alone does not give it away. Without that file Planning
+  Center has to be connected again.
 - Tokens are shown once, stored hashed, and revocable. They can optionally expire.
 - CORS restricted to the server's own origin unless an Admin adds origins.
 - All input validated with zod at the command boundary.

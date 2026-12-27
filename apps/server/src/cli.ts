@@ -1,5 +1,5 @@
 import { parseArgs } from 'node:util';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { Writable } from 'node:stream';
@@ -96,7 +96,6 @@ export async function createAdminCommand(
         : {}),
     });
     if (!credential) throw BeaconError.validation(CREDENTIAL_MESSAGE);
-    mkdirSync(options.dataDir, { recursive: true });
     const system = new SystemDb(options.dataDir);
     try {
       const auth = new AuthService(system);
