@@ -56,7 +56,8 @@ Work through these in order. Items that don't touch the same code can run in par
 - [x] **Reset a forgotten PIN** from the command line (§14), not released yet: `reset-pin --name <name>`.
 - [x] **Smaller fixes** (§14), not released yet: browser security headers, a setting for the shortest PIN of Admins,
       a time limit on whole Planning Center replies, limit entries from the last two seconds before a shutdown.
-- [ ] Dependency updates, and leftover code and comments in playback.
+- [x] **Dependency updates and leftover code** (playback), not released yet. Left for later: TypeScript 7, until
+      typescript-eslint supports it.
 - [ ] Performance, only if shows get much bigger: recompile only what changed, import shows off the main
       thread, serialize live updates once for all screens.
 - [ ] Ideas: a pre-service check, a backup server that takes over, undo that survives a restart,

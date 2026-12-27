@@ -1,6 +1,5 @@
 import {
   attributeCategory,
-  attributeFamily,
   parseAttributeKey,
   presetRefValues,
   resolveColorChannels,
@@ -12,7 +11,6 @@ import type {
   FixtureValues,
   Preset,
   PresetCategoryId,
-  PresetFamily,
   PresetSource,
 } from '@beacon/core';
 
@@ -34,15 +32,6 @@ export type PresetLookup = (presetId: string) => Preset | undefined;
 export const presetRefKey = (category: PresetCategoryId): string => `Preset_${category}`;
 
 const attributeOf = (key: string): string => parseAttributeKey(key).attribute;
-
-/** Whether an attribute key belongs to one of the value families (color intents: Color). */
-export function inFamilies(
-  key: string,
-  value: AttributeValue,
-  families: ReadonlySet<PresetFamily>,
-): boolean {
-  return families.has(value.kind === 'color' ? 'Color' : attributeFamily(attributeOf(key)));
-}
 
 /** A {@link PresetSource} for one fixture whose profile is known. */
 const sourceFor = (profileId: string | undefined, lookup: PresetLookup): PresetSource => ({
@@ -157,21 +146,6 @@ export function expandPresetRefs(
     Object.assign(expanded, presetRefValues(value, fixtureId, sourceFor(profileId, lookup)));
   }
   return { ...expanded, ...explicit };
-}
-
-/** {@link expandPresetRefs} for a whole `FixtureValues`. */
-export function expandFixtureValues(
-  values: Readonly<FixtureValues>,
-  profileOf: (fixtureId: string) => string | undefined,
-  lookup: PresetLookup,
-): FixtureValues {
-  const out: Record<string, AttributeValues> = {};
-  for (const fixtureId in values) {
-    const own = (values as Record<string, AttributeValues>)[fixtureId] as AttributeValues;
-    const expanded = expandPresetRefs(own, fixtureId, profileOf(fixtureId), lookup);
-    if (Object.keys(expanded).length > 0) out[fixtureId] = expanded;
-  }
-  return out;
 }
 
 /** Whether a fixture-values object holds no attribute at all. */

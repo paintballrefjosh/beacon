@@ -71,7 +71,12 @@ function setup(
   return { updateScene, removeRoomModel, onOpenChange };
 }
 
-const dialog = () => screen.findByTestId('scene-dialog');
+/** The dialog, once the scene is in it. */
+const dialog = async () => {
+  const found = await screen.findByTestId('scene-dialog');
+  await waitFor(() => expect(found).not.toHaveTextContent('Loading…'));
+  return found;
+};
 const sent = (fn: ReturnType<typeof vi.fn>, n = 0) => fn.mock.calls[n]?.[0] as SceneChanges;
 
 beforeEach(() => FakeXhr.install());

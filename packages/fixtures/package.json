@@ -30,11 +30,11 @@
   },
   "dependencies": {
     "@beacon/core": "workspace:*",
-    "fast-xml-parser": "^5.2.5",
-    "fflate": "^0.8.2",
+    "fast-xml-parser": "^5.12.2",
+    "fflate": "^0.8.4",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "tsx": "^4.23.15"
+    "tsx": "^4.23.16"
   }
 }

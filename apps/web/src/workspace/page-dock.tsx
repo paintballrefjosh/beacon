@@ -99,7 +99,7 @@ export interface PageDockProps {
  * The page opens with the user's saved layout of this page (else the published one, else the
  * built-in default), makes sure the main panel is there and the Cuelists header rule holds, then
  * saves later changes through `layouts`. A page is mounted the first time it is shown and then
- * stays mounted, hidden with `display: none` while another page is shown: dockview 8.9 ignores a
+ * stays mounted, hidden with `display: none` while another page is shown: dockview ignores a
  * hidden container instead of collapsing the grid, so sizes, scroll positions and selections are
  * all still there when the user comes back.
  */

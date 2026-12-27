@@ -65,8 +65,8 @@ export function playbackRoutes(deps: RouteDeps): RouteDef[] {
       path: '/preview/programmer',
       summary: 'Preview the programmer',
       description:
-        "The visual result of the caller's programmer without touching the output: applied over " +
-        `the look of the blind target cue when one is set. ${MERGED_DOC} The \`look\` marks the ` +
+        "The visual result of the caller's programmer without touching the output. " +
+        `${MERGED_DOC} The \`look\` marks the ` +
         "programmer's values with source `programmer`. `effects` / `programEffects` include the " +
         "programmer's effects (source `programmer`), whatever its mode.",
       tags: ['Programmer'],

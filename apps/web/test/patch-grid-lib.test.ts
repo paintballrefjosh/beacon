@@ -169,15 +169,15 @@ describe('patch drag and drop payloads', () => {
       choice: { kind: 'library', key: 'ofl/a/b' },
       modeIndex: 2,
     });
-    expect(hasPatchDrag(t as unknown as DataTransfer)).toBe(true);
-    expect(readPatchDrag(t as unknown as DataTransfer)).toEqual({
+    expect(hasPatchDrag(t)).toBe(true);
+    expect(readPatchDrag(t)).toEqual({
       kind: 'profile',
       choice: { kind: 'library', key: 'ofl/a/b' },
       modeIndex: 2,
     });
     const f = transfer();
     writePatchDrag(f as unknown as DataTransfer, { kind: 'fixture', id: 'abc' });
-    expect(readPatchDrag(f as unknown as DataTransfer)).toEqual({ kind: 'fixture', id: 'abc' });
+    expect(readPatchDrag(f)).toEqual({ kind: 'fixture', id: 'abc' });
   });
 
   it('ignores other drags and garbage', () => {

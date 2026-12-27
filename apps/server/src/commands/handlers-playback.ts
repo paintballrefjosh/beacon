@@ -336,11 +336,7 @@ export function registerPlaybackHandlers(registry: CommandRegistry<ServerContext
         next[f] = { ...next[f], [key]: { kind: 'preset', presetId: preset.id } };
       }
       const fixtures = presetRefFixtures(next);
-      const mine = expandPresetEffects(
-        new Map([[preset.id as string, true]]),
-        compiled.ctx,
-        fixtures,
-      );
+      const mine = expandPresetEffects(new Map([[preset.id, true]]), compiled.ctx, fixtures);
       assertNoEffectOverlap(
         compiled,
         mine.map((p) => p.effect),

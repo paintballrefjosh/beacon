@@ -171,7 +171,7 @@ function labelClusters(
     for (const id of ids) covered.add(id);
     out.push({ label: `${g.name} (${rangeText(numbers)})`, group: g.name, numbers });
   }
-  const rest = members.filter((m) => !covered.has(m.fixture.id as string));
+  const rest = members.filter((m) => !covered.has(m.fixture.id));
   if (rest.length > 0) {
     const numbers = rest.map((m) => m.fixture.number);
     const names = rest.length === 1 ? ` "${rest[0]?.fixture.name}"` : '';
@@ -194,7 +194,7 @@ export function describeEffect(rig: RigModel, effect: EffectInstance, bpm: numbe
   const groupId = effect.targets.groupId as string | undefined;
   const group = groupId === undefined ? undefined : rig.groups.find((g) => g.id === groupId);
   const numbers = (effect.targets.fixtureIds ?? [])
-    .map((id) => byId.get(id as string))
+    .map((id) => byId.get(id))
     .filter((n): n is number => n !== undefined);
   const where = [
     group ? group.name : null,

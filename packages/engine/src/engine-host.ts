@@ -642,11 +642,6 @@ export class EngineHost extends TypedEmitter<EngineEvents> {
     return Atomics.load(this.header, HEADER.FRAME_COUNTER);
   }
 
-  /** Universes that changed in the most recent frame (cheap; reads the shared header). */
-  get lastDirtyCount(): number {
-    return Atomics.load(this.header, HEADER.LAST_DIRTY_COUNT);
-  }
-
   get isRunning(): boolean {
     return this.hostState === 'running' && this.workerReady;
   }

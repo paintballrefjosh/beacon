@@ -66,6 +66,7 @@ const settled = async () => {
 };
 
 const hold = async (button: HTMLElement, ms = 1100) => {
+  await waitFor(() => expect(button).toBeEnabled()); // connected
   fireEvent.pointerDown(button, { button: 0 });
   await act(() => new Promise((resolve) => setTimeout(resolve, ms)));
 };
@@ -264,6 +265,7 @@ describe('Service panel', () => {
       const { program } = setup();
       renderProgram(<ServicePanel {...panelProps} />, { program, role: 'operator' });
       const button = await screen.findByRole('button', { name: /Restore House Look/ });
+      await waitFor(() => expect(button).toBeEnabled()); // connected
       fireEvent.pointerDown(button, { button: 0 });
       fireEvent.pointerUp(button);
       expect(await screen.findByText('Press and hold for 1 second')).toHaveAttribute(
@@ -279,6 +281,7 @@ describe('Service panel', () => {
       program.on('playback.restoreHouseLook', () => ({ cuelistId: 'c', cueId: 'q' }));
       renderProgram(<ServicePanel {...panelProps} />, { program, role: 'operator' });
       const button = await screen.findByRole('button', { name: /Restore House Look/ });
+      await waitFor(() => expect(button).toBeEnabled()); // connected
       fireEvent.pointerDown(button, { button: 0 });
       await act(() => new Promise((resolve) => setTimeout(resolve, 500)));
       expect(program.callsOf('playback.restoreHouseLook')).toHaveLength(0);

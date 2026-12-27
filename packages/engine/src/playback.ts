@@ -829,20 +829,6 @@ export class PlaybackEngine {
     return this.cuelistById.get(cuelistId)?.lastMarked ?? 0;
   }
 
-  /** The cuelist's own current value for a slot (pre-master), or null when it does not claim it. */
-  cuelistValue(cuelistId: string, slot: number): number | null {
-    const rt = this.cuelistById.get(cuelistId);
-    if (!rt) return null;
-    const l = rt.localOf[slot] ?? -1;
-    if (l < 0 || rt.claim[l] === 0) return null;
-    this.refreshP(rt, this.timeOf(rt));
-    return this.valueOf(rt, l);
-  }
-
-  get currentProgram(): PlaybackProgram | null {
-    return this.program;
-  }
-
   /** The tempo as of the last frame. */
   getTempo(): TempoState {
     return { bpm: this.tempo.bpm, beatPhase: this.tempo.beatPhase };
@@ -1128,70 +1114,30 @@ export class PlaybackEngine {
     const prio = rt.def.priority;
     const htp = rt.htp;
     const master = rt.master;
-    if (rt.claimCount === localSlots.length) {
-      // Dense (every local slot claimed): walk the locals in order, as the plain merge does.
-      for (let l = 0; l < intCount; l++) {
-        const s = localSlots[l]!;
-        let v: number;
-        if (fxStamp[s] === stamp) {
-          v = fxVal[s]!;
-        } else {
-          const g = grp[l]!;
-          const f = from[l]!;
-          v = g === 0 ? f : f + (to[l]! - f) * gP[g]!;
-        }
+    for (let i = rt.claimCount - 1; i >= 0; i--) {
+      const l = claimList[i]!;
+      const s = localSlots[l]!;
+      let v: number;
+      if (fxStamp[s] === stamp) {
+        v = fxVal[s]!;
+      } else {
+        const g = grp[l]!;
+        const f = from[l]!;
+        v = g === 0 ? f : f + (to[l]! - f) * gP[g]!;
+      }
+      if (l < intCount) {
         v *= master;
-        if (first) {
+        const p = mergePrio[s]!;
+        if (p === NO_PRIORITY || prio > p) {
           layer[s] = v;
           mergePrio[s] = prio;
-        } else {
-          const p = mergePrio[s]!;
-          if (p === NO_PRIORITY || prio > p) {
-            layer[s] = v;
-            mergePrio[s] = prio;
-          } else if (htp) {
-            if (v > layer[s]!) layer[s] = v;
-          } else {
-            layer[s] = v;
-          }
-        }
-      }
-      for (let l = intCount, n = localSlots.length; l < n; l++) {
-        const s = localSlots[l]!;
-        if (fxStamp[s] === stamp) {
-          layer[s] = fxVal[s]!;
-        } else {
-          const g = grp[l]!;
-          const f = from[l]!;
-          layer[s] = g === 0 ? f : f + (to[l]! - f) * gP[g]!;
-        }
-      }
-    } else {
-      for (let i = rt.claimCount - 1; i >= 0; i--) {
-        const l = claimList[i]!;
-        const s = localSlots[l]!;
-        let v: number;
-        if (fxStamp[s] === stamp) {
-          v = fxVal[s]!;
-        } else {
-          const g = grp[l]!;
-          const f = from[l]!;
-          v = g === 0 ? f : f + (to[l]! - f) * gP[g]!;
-        }
-        if (l < intCount) {
-          v *= master;
-          const p = mergePrio[s]!;
-          if (p === NO_PRIORITY || prio > p) {
-            layer[s] = v;
-            mergePrio[s] = prio;
-          } else if (htp) {
-            if (v > layer[s]!) layer[s] = v;
-          } else {
-            layer[s] = v;
-          }
+        } else if (htp) {
+          if (v > layer[s]!) layer[s] = v;
         } else {
           layer[s] = v;
         }
+      } else {
+        layer[s] = v;
       }
     }
     // Slots an effect drives that the list does not claim.

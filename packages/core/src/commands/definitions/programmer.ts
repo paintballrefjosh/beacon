@@ -150,8 +150,8 @@ export const programmerSetAttribute = defineCommand({
     "Set one attribute on fixtures in the caller's programmer. `attribute` is an attribute key " +
     '(`Dimmer`, `Pan`, `ColorAdd_R.3` for cell 3, ...). `value` is a raw value (0..1), a ' +
     'capability, a color intent, a preset reference, or `{kind: "relative", delta}` which adds ' +
-    'to the current raw value (the programmer value, else the blind target or live value, else ' +
-    'the default) and clamps to 0..1. Fixtures that do not have the attribute are skipped. In ' +
+    'to the current raw value (the programmer value, else the live value, else the ' +
+    'default) and clamps to 0..1. Fixtures that do not have the attribute are skipped. In ' +
     'live mode the value goes to the output; in blind mode it is only staged (see ' +
     '`programmer.setMode`).',
   input: z.object({

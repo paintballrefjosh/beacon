@@ -9,9 +9,7 @@ import type {
 import { describe, expect, it } from 'vitest';
 import { affectsProgram } from '../src/playback/program-service.js';
 import {
-  expandFixtureValues,
   expandPresetRefs,
-  inFamilies,
   isEmptyValues,
   mergeFixtureValues,
   mergeOver,
@@ -50,11 +48,6 @@ describe('preset values', () => {
     expect(given('F1', 'PROFILE')).toEqual({ ColorAdd_R: raw(1) });
     expect(given('F2', 'PROFILE')).toEqual({ ColorAdd_R: raw(0.8) });
     expect(given('F3', 'OTHER')).toEqual({});
-    const intensity = new Set(['Intensity'] as const);
-    expect(inFamilies('Dimmer', raw(1), intensity)).toBe(true);
-    expect(inFamilies('ColorAdd_R', raw(1), intensity)).toBe(false);
-    expect(inFamilies('Color', color(1, 0, 0), new Set(['Color'] as const))).toBe(true);
-    expect(inFamilies('Reset', raw(1), new Set(['Other'] as const))).toBe(true);
     expect(presetRefKey('Color')).toBe('Preset_Color');
   });
 });
@@ -106,9 +99,6 @@ describe('expanding references', () => {
       ColorAdd_R: raw(1),
     });
     expect(expandPresetRefs({ Preset_Color: ref('GONE') }, 'F1', 'PROFILE', lookup)).toEqual({});
-    expect(
-      expandFixtureValues(fv({ F1: { Preset_Color: ref('GONE') } }), () => undefined, lookup),
-    ).toEqual({});
   });
 
   it('knows when values are empty', () => {

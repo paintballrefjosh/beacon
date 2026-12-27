@@ -11,7 +11,7 @@ import { API_PREFIX, defineRoute } from './route.js';
 import type { RouteDef } from './route.js';
 
 /** Keep equal to the `@scalar/api-reference` version in apps/web/package.json. */
-export const SCALAR_VERSION = '1.76.2';
+export const SCALAR_VERSION = '1.89.0';
 /** Where the web build puts the viewer, so the page works without internet access. */
 export const LOCAL_SCALAR = `/assets/api-reference-${SCALAR_VERSION}.js`;
 const CDN_SCALAR = `https://cdn.jsdelivr.net/npm/@scalar/api-reference@${SCALAR_VERSION}`;

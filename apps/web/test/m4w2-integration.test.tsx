@@ -147,6 +147,7 @@ describe('Show Lock shows who and when', () => {
       { program, role: 'operator' },
     );
     await screen.findByRole('button', { name: 'Show unlocked' });
+    await waitFor(() => expect(socket.handlers.has('show.changes')).toBe(true));
     program.showLocked = true;
     program.lockedBy = lockedBy;
     act(() =>

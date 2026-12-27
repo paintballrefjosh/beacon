@@ -31,7 +31,7 @@ binaries. Downloads go to `packaging/.cache/` (gitignored) and are verified:
    | -------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------ |
    | `better-sqlite3` 13.2.0    | `prebuilds/win32-x64.node`                          | `lib/win32-x64.js` requires `../prebuilds/win32-x64.node`                      |
    | `@serialport/bindings-cpp` | `prebuilds/win32-x64/@serialport+bindings-cpp.node` | `node-gyp-build` scans `prebuilds/<platform>-<arch>/`                          |
-   | `@julusian/midi` 3.8.1     | `prebuilds/midi-win32-x64/node-napi-v7.node`        | `pkg-prebuilds` looks for `prebuilds/midi-<platform>-<arch>/node-napi-v7.node` |
+   | `@julusian/midi` 3.9.0     | `prebuilds/midi-win32-x64/node-napi-v7.node`        | `pkg-prebuilds` looks for `prebuilds/midi-<platform>-<arch>/node-napi-v7.node` |
    | `@node-rs/argon2` 2.2.2    | `@node-rs/argon2-win32-x64-msvc` (npm package)      | `index.js` requires that package on win32/x64                                  |
 
    C sources, other platforms' prebuilds, `.bin`, `.pnpm`, tests, docs, source maps, `.d.ts` and
