@@ -433,6 +433,23 @@ test('a layout that cannot be loaded at first is asked for again, and never over
   expect(writes).toEqual([]);
 });
 
+test('a panel added while the page still settles is saved', async ({ page }) => {
+  // A slow computer: the 300 ms in which a new layout settles last 5 seconds.
+  await page.addInitScript(() => {
+    const real = window.setTimeout.bind(window);
+    window.setTimeout = ((run: () => void, ms?: number, ...args: unknown[]) =>
+      real(run, ms === 300 ? 5000 : ms, ...args)) as typeof window.setTimeout;
+  });
+  await signIn(page, 'Admin', '1234', '#/3d');
+  const monitor = pageRoot(page, '3d').locator('.dv-tab').filter({ hasText: 'Output Monitor' });
+  await expect(monitor).toHaveCount(0);
+  await page.getByRole('button', { name: 'Add panel' }).click();
+  await page.getByRole('menuitem', { name: /Output Monitor/ }).click();
+  await expect(monitor).toHaveCount(1);
+  await page.reload();
+  await expect(monitor).toHaveCount(1);
+});
+
 test('layout undo works per page', async ({ page }) => {
   await signIn(page, 'Admin', '1234', '#/2d');
   const undo = page.getByTestId('layout-undo');

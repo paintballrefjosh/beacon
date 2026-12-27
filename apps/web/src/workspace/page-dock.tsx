@@ -138,6 +138,12 @@ export function PageDock(props: PageDockProps) {
     [],
   );
 
+  const settledNow = useCallback(() => {
+    clearTimeout(settleTimer.current);
+    settleTimer.current = undefined;
+    restoringRef.current = false;
+  }, []);
+
   /** After any layout was put on screen: drop what is not allowed, keep the page's rules. */
   const finishLoad = useCallback(
     (dockview: DockviewApi) => {
@@ -155,10 +161,8 @@ export function PageDock(props: PageDockProps) {
 
   const settle = useCallback(() => {
     clearTimeout(settleTimer.current);
-    settleTimer.current = setTimeout(() => {
-      restoringRef.current = false;
-    }, RESTORE_SETTLE_MS);
-  }, []);
+    settleTimer.current = setTimeout(settledNow, RESTORE_SETTLE_MS);
+  }, [settledNow]);
 
   /** The built-in layout, with the page's rules applied. */
   const applyDefault = useCallback(
@@ -176,21 +180,34 @@ export function PageDock(props: PageDockProps) {
     let timer: ReturnType<typeof setTimeout> | undefined;
     /** A change that was not handed over yet (the timer runs, or the capture does). */
     let changed = false;
+    /** Counts the changes: one made during a capture is not in it, and still waits. */
+    let revision = 0;
     let guard: ReturnType<typeof setTimeout> | undefined;
 
     const save = () => {
       // A locked layout is the administrator's: never overwrite it with local changes.
       if (lockedRef.current) return;
+      const captured = revision;
       void captureSnapshot(api).then((snapshot) => {
-        changed = false;
+        if (captured === revision) changed = false;
         if (!cancelled && !restoringRef.current) return layouts.record(page.id, snapshot);
       });
     };
     const schedule = () => {
       if (restoringRef.current) return;
       changed = true;
+      revision++;
       clearTimeout(timer);
       timer = setTimeout(save, CAPTURE_DELAY_MS);
+    };
+    // While a new layout settles only its sizes still change. A panel that comes, goes or moves then
+    // is the user's doing already, and has to be saved.
+    const panelsChanged = () => {
+      if (settleTimer.current !== undefined) {
+        settledNow();
+        schedule();
+      }
+      enforce();
     };
     // The page may be going away: hand over a change that is still waiting. This listener is
     // there before any pop-out opens, so it runs before dockview closes the pop-outs.
@@ -236,9 +253,9 @@ export function PageDock(props: PageDockProps) {
         schedule();
         enforce();
       }),
-      api.onDidAddPanel(enforce),
-      api.onDidRemovePanel(enforce),
-      api.onDidMovePanel(enforce),
+      api.onDidAddPanel(panelsChanged),
+      api.onDidRemovePanel(panelsChanged),
+      api.onDidMovePanel(panelsChanged),
       api.onDidPopoutGroupPositionChange(schedule),
       api.onDidPopoutGroupSizeChange(schedule),
       api.onDidAddPopoutGroup((popout) => applyTheme(popout.window.document, themeRef.current)),
@@ -254,7 +271,7 @@ export function PageDock(props: PageDockProps) {
       clearTimeout(settleTimer.current);
       for (const subscription of subscriptions) subscription.dispose();
     };
-  }, [api, layouts, page, titleOf, toast, finishLoad, applyDefault, settle]);
+  }, [api, layouts, page, titleOf, toast, finishLoad, applyDefault, settle, settledNow]);
 
   // What the workspace can do to this page.
   useEffect(() => {
@@ -274,6 +291,8 @@ export function PageDock(props: PageDockProps) {
       reset: async () => {
         const dockview = apiRef.current;
         if (!dockview) return;
+        clearTimeout(settleTimer.current);
+        settleTimer.current = undefined;
         restoringRef.current = true;
         try {
           await layouts.clear(page.id);
