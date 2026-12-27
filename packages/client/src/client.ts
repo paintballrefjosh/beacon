@@ -36,6 +36,7 @@ import {
   uiSettingsSchema,
   showPartsSchema,
   presetUnlinkModeSchema,
+  backupStateSchema,
   tlsStatusSchema,
   showSchema,
   vistaFileSchema,
@@ -151,6 +152,11 @@ export const settingsSchema = z.looseObject({
   'restorePoints.service.enabled': z.boolean(),
   'restorePoints.service.idleHours': z.number().int(),
   'restorePoints.pco.enabled': z.boolean(),
+  /** Daily backups: defaults for a server older than the settings. */
+  'backup.enabled': z.boolean().default(false),
+  'backup.folder': z.string().default(''),
+  'backup.time': z.string().default('03:00'),
+  'backup.keep': z.number().int().default(14),
   /** Network MIDI (RTP-MIDI): defaults for a server older than the setting. */
   'midi.network.enabled': z.boolean().default(false),
   'midi.network.port': z.number().int().default(5004),
@@ -164,6 +170,7 @@ export const settingsSchema = z.looseObject({
   inputs: z.array(inputSourceSchema).default([]),
   /** MIDI devices dismissed from the "console waiting to be set up" alert. */
   'surfaces.ignoredPorts': z.array(ignoredConsoleSchema).default([]),
+  backupState: backupStateSchema.nullable().default(null),
 });
 export type ServerSettings = z.infer<typeof settingsSchema>;
 export type SettingsPatch = Partial<
@@ -197,6 +204,10 @@ export type SettingsPatch = Partial<
     | 'restorePoints.service.enabled'
     | 'restorePoints.service.idleHours'
     | 'restorePoints.pco.enabled'
+    | 'backup.enabled'
+    | 'backup.folder'
+    | 'backup.time'
+    | 'backup.keep'
     | 'midi.network.enabled'
     | 'midi.network.port'
     | 'midi.network.name'

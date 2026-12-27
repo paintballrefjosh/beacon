@@ -133,6 +133,22 @@ export const snapshotRestore = defineCommand({
   }),
 });
 
+export const snapshotDelete = defineCommand({
+  name: 'snapshot.delete',
+  mcp: false,
+  destructive: true,
+  title: 'Delete snapshots',
+  description:
+    'Delete snapshots for good, of any kind. The shows themselves are not changed. Ids that are ' +
+    'already gone are skipped.',
+  category: 'show',
+  permission: 'show.manage',
+  undoable: false,
+  showEdit: true,
+  input: z.object({ snapshotIds: z.array(snapshotIdSchema).min(1).max(1000) }),
+  output: z.object({ snapshotIds: z.array(snapshotIdSchema) }),
+});
+
 export const showImportParts = defineCommand({
   name: 'show.importParts',
   mcp: false,
@@ -169,5 +185,6 @@ export const showCommands = [
   showDelete,
   snapshotCreate,
   snapshotRestore,
+  snapshotDelete,
   showImportParts,
 ] as const;

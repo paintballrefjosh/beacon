@@ -3,6 +3,7 @@ import { mkdirSync } from 'node:fs';
 import { BeaconError, nameSchema } from '@beacon/core';
 import { AuthService } from './auth/auth-service.js';
 import { CREDENTIAL_MESSAGE, passwordSchema, pickCredential, pinSchema } from './auth/passwords.js';
+import { restoreBackup } from './backup/restore-backup.js';
 import { configFromEnv } from './config.js';
 import { RealEngine } from './engine/real-engine.js';
 import { createServer } from './server.js';
@@ -12,11 +13,14 @@ import { SystemDb } from './system/system-db.js';
 
 const USAGE = `Usage: beacon-server [serve] [options]
        beacon-server create-admin --name <name> (--pin <pin> | --password <password>) [options]
+       beacon-server restore-backup --from <folder> [options]
 
 Commands:
   serve          Start the server (default).
   create-admin   Create an Admin account directly in the data directory. Use it for headless
                  setups or to regain access. Run it while the server is stopped or running.
+  restore-backup Put a backup back while the server is stopped. <folder> is one backup, or the
+                 folder with all of them (the newest is used). The present data is kept aside.
 
 Options:
   --data-dir <path>   Data directory (env BEACON_DATA_DIR; default per OS)
@@ -104,6 +108,7 @@ export async function runCli(
         name: { type: 'string' },
         pin: { type: 'string' },
         password: { type: 'string' },
+        from: { type: 'string' },
         help: { type: 'boolean', short: 'h' },
       },
     });
@@ -146,6 +151,23 @@ export async function runCli(
       },
       io,
     );
+  }
+
+  if (command === 'restore-backup') {
+    if (!values.from) {
+      io.err(`--from is required\n\n${USAGE}`);
+      return 2;
+    }
+    try {
+      const done = await restoreBackup({ dataDir: config.dataDir, from: values.from });
+      io.out(`Restored ${done.backup} (${done.shows.length} shows) to ${config.dataDir}.`);
+      if (done.replaced) io.out(`The data that was there before is in ${done.replaced}.`);
+      io.out('Start Beacon and sign in. If you use Planning Center, connect it again.');
+      return 0;
+    } catch (error) {
+      io.err(`Error: ${error instanceof Error ? error.message : String(error)}`);
+      return 1;
+    }
   }
 
   if (command !== 'serve') {

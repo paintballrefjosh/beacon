@@ -178,6 +178,13 @@ export const InfoIcon = makeIcon(
   </>,
 );
 
+/** A disk: backups. */
+export const SaveIcon = makeIcon(
+  <>
+    <path d="M5 4h11l4 4v12H4V5z" />
+    <path d="M8 4v5h7V4M8 20v-6h8v6" />
+  </>,
+);
 export const BellIcon = makeIcon(
   <>
     <path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9z" />

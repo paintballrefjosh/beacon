@@ -1720,11 +1720,30 @@ Binding {
 - Data directory per OS (`%APPDATA%\Beacon`, `~/Library/Application Support/Beacon`), configurable.
 - SQLite in WAL mode. Each schema version has a migration. Migrations never run without first taking an
   automatic backup.
+  The three newest of these copies are kept per file (`<dataDir>/backups`); older ones are deleted when
+  the server starts.
+- **Daily backups** (**Settings > Backups**, `system.settings`; off by default): everything is copied to a
+  folder on another drive or a network folder (`backup.folder`, a full path on the server's computer), at
+  `backup.time` (03:00), and the newest `backup.keep` (14) are kept.
+  - A backup is a folder `Beacon <date> <time>` with `data/` (the system database, venues, shows, and the
+    user's fixture library), `Shows/` (a `.beaconshow` per show for File > Import) and `backup.json`.
+    Left out: the Planning Center secret, sign-ins, the HTTPS key, snapshots, logs.
+  - The copies are made and checked (`quick_check`) in the data folder, copied to `<name>.partial`, and
+    renamed when complete, so a folder with a backup's name is a whole backup.
+  - The folder is never created. If it had backups and its `How to restore Beacon.txt` is gone, the drive
+    is taken to be unplugged and nothing is written; **Back up now** starts afresh there.
+  - A backup missed while the server was off is made 10 minutes after it starts. A failed one is tried
+    again every hour, and Admins get a message. A folder on the same drive as the data gives a warning.
+  - Only backups with this server's id are ever deleted, so servers can share a folder.
+  - Restoring everything: `restore-backup --from <folder>` with the server stopped. The present data is
+    moved to `replaced-<time>` in the data folder.
+  - `GET /backups` gives the state; `backup.run` makes one now.
 - **Snapshots:** named manual snapshots and automatic ones. A snapshot copies the show file and its
   venue (made with SQLite's online backup, safe while the show is open) and is kept under
   `<dataDir>/snapshots/<id>/`. An automatic snapshot has a `reason`: `service`, `import`, `restore` or `auto`
   (manual ones have none). Listing and creating them needs `show.view` and `program.edit`;
-  **restoring one needs `show.manage` (Admin by default)**. (A snapshot on show open is not built.)
+  **restoring one needs `show.manage` (Admin by default)**. `snapshot.delete` (`show.manage`)
+  deletes the ones ticked in the **Shows** panel, of any kind. (A snapshot on show open is not built.)
 - **Auto-save (automatic snapshots).** Beacon writes every edit at once, so nothing is ever
   "unsaved"; Auto-save keeps older versions of the open show and its venue to go back to. An Admin
   (`system.settings`) sets it up in **Settings > General settings > Auto-save**; the values are

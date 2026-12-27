@@ -25,6 +25,7 @@ export * from './hardware.js';
 export * from './layout.js';
 export * from './surface.js';
 export * from './app.js';
+export * from './backup.js';
 export * from './propresenter.js';
 export * from './settings.js';
 export * from './show-parts.js';

@@ -3,6 +3,7 @@ import { defineCommand } from '../define.js';
 import { tokenIdSchema, userIdSchema } from '../../ids.js';
 import { permissionSchema, roleSchema, rolePermissionOverridesSchema } from '../../permissions.js';
 import { nameSchema, timestampSchema } from '../../schemas/common.js';
+import { backupStatusSchema } from '../../schemas/backup.js';
 import { settingsPatchSchema, settingsSchema } from '../../schemas/settings.js';
 import { apiTokenSchema, passwordSchema, pinSchema, userSchema } from '../../schemas/user.js';
 
@@ -170,6 +171,18 @@ export const settingsUpdate = defineCommand({
   output: settingsSchema,
 });
 
+export const backupRun = defineCommand({
+  ...admin,
+  name: 'backup.run',
+  title: 'Back up now',
+  description:
+    'Start a backup of everything to the `backup.folder` setting. It is made in the background: ' +
+    '`GET /backups` tells when it is done.',
+  permission: 'system.settings',
+  input: z.object({}),
+  output: backupStatusSchema,
+});
+
 export const adminCommands = [
   userCreate,
   userUpdate,
@@ -179,4 +192,5 @@ export const adminCommands = [
   tokenCreate,
   tokenRevoke,
   settingsUpdate,
+  backupRun,
 ] as const;

@@ -1,3 +1,4 @@
+import { join } from 'node:path';
 import { mkdirSync } from 'node:fs';
 import { BeaconError, summarizeActor } from '@beacon/core';
 import type { CommandRegistry, JsonValue } from '@beacon/core';
@@ -64,6 +65,9 @@ import { registerVistaBodies, vistaRoutes } from './http/routes-vista.js';
 import { rigRoutes } from './http/routes-rig.js';
 import { surfaceRoutes } from './http/routes-surfaces.js';
 import { openProgramReader } from './commands/program-support.js';
+import { BackupService } from './backup/backup-service.js';
+import { pruneUpgradeCopies } from './db/prune-upgrade-copies.js';
+import { backupRoutes } from './http/routes-backup.js';
 import { appRoutes, appsMiddleware } from './integrations/apps/apps-commands.js';
 import { AppsService } from './integrations/apps/apps-service.js';
 import { ProPresenterManager } from './integrations/propresenter/manager.js';
@@ -508,6 +512,13 @@ export function createServer(options: ServerOptions): BeaconServer {
       now,
       logger: app.log,
     }),
+    backups: new BackupService({
+      dataDir: options.dataDir,
+      system,
+      catalog,
+      now,
+      logger: app.log,
+    }),
     auth,
     engine: engineFacade,
     network,
@@ -628,6 +639,7 @@ export function createServer(options: ServerOptions): BeaconServer {
     ...authRoutes(deps),
     ...adminRoutes(deps),
     ...tlsRoutes(deps),
+    ...backupRoutes(deps),
     ...layoutRoutes(deps),
     ...resourceRoutes(deps),
     ...vistaRoutes(deps),
@@ -727,6 +739,10 @@ export function createServer(options: ServerOptions): BeaconServer {
     services.program.start();
     services.timecode.start();
     services.autoSave.start();
+    services.backups.start();
+    void pruneUpgradeCopies(join(options.dataDir, 'backups')).catch((error: unknown) => {
+      app.log.warn({ err: error }, 'old upgrade copies could not be deleted');
+    });
     system.audit.start((error) => app.log.error({ err: error }, 'audit log write failed'));
     // External input starts listening once the engine is up (a failure is the input's status).
     await inputs.start();
@@ -784,6 +800,7 @@ export function createServer(options: ServerOptions): BeaconServer {
     }
     services.timecode.stop();
     services.autoSave.stop();
+    await services.backups.stop();
     await services.importer.close();
     hub.close();
     await artnetDevices.close();

@@ -13,6 +13,7 @@ export const queryKeys = {
   settings: ['settings'] as const,
   uiSettings: ['settings', 'ui'] as const,
   tls: ['tls'] as const,
+  backups: ['backups'] as const,
   adminSettings: ['settings', 'admin'] as const,
   users: ['admin', 'users'] as const,
   tokens: ['admin', 'tokens'] as const,

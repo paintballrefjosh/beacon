@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { actorSummarySchema } from '../commands/actor.js';
 import { showIdSchema } from '../ids.js';
+import { backupStateSchema } from './backup.js';
 import { timestampSchema } from './common.js';
 import { backFromFirstSchema } from './cuelist.js';
 import { presetUnlinkModeSchema } from './preset-family.js';
@@ -87,6 +88,14 @@ const writableShape = {
   'restorePoints.service.idleHours': z.number().int().min(1).max(24),
   /** SPEC §13: a restore point before a Planning Center plan load or sync. */
   'restorePoints.pco.enabled': z.boolean(),
+  /** SPEC §13: a daily backup of everything to `backup.folder`. */
+  'backup.enabled': z.boolean(),
+  /** A folder on another drive or a network folder, as a full path on the server's computer. */
+  'backup.folder': z.string().trim().max(1000),
+  /** The time of day, `HH:MM` on the server's clock. */
+  'backup.time': z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'expected HH:MM'),
+  /** How many backups are kept in the folder (older ones are deleted). */
+  'backup.keep': z.number().int().min(1).max(365),
   /**
    * SPEC §12.1: Network MIDI (RTP-MIDI / AppleMIDI). Other computers (ProPresenter, macOS Network
    * MIDI, rtpMIDI on Windows) connect to this session and appear as MIDI ports. Like OSC it is
@@ -140,6 +149,10 @@ export const writableSettingsSchema = z.object({
   'restorePoints.service.enabled': writableShape['restorePoints.service.enabled'].default(true),
   'restorePoints.service.idleHours': writableShape['restorePoints.service.idleHours'].default(2),
   'restorePoints.pco.enabled': writableShape['restorePoints.pco.enabled'].default(true),
+  'backup.enabled': writableShape['backup.enabled'].default(false),
+  'backup.folder': writableShape['backup.folder'].default(''),
+  'backup.time': writableShape['backup.time'].default('03:00'),
+  'backup.keep': writableShape['backup.keep'].default(14),
   'midi.network.enabled': writableShape['midi.network.enabled'].default(false),
   'midi.network.port': writableShape['midi.network.port'].default(5004),
   'midi.network.name': writableShape['midi.network.name'].default('Beacon'),
@@ -178,6 +191,10 @@ export const settingsPatchSchema = z
     'restorePoints.service.enabled': writableShape['restorePoints.service.enabled'].optional(),
     'restorePoints.service.idleHours': writableShape['restorePoints.service.idleHours'].optional(),
     'restorePoints.pco.enabled': writableShape['restorePoints.pco.enabled'].optional(),
+    'backup.enabled': writableShape['backup.enabled'].optional(),
+    'backup.folder': writableShape['backup.folder'].optional(),
+    'backup.time': writableShape['backup.time'].optional(),
+    'backup.keep': writableShape['backup.keep'].optional(),
     'midi.network.enabled': writableShape['midi.network.enabled'].optional(),
     'midi.network.port': writableShape['midi.network.port'].optional(),
     'midi.network.name': writableShape['midi.network.name'].optional(),
@@ -226,6 +243,8 @@ const managedSettingsSchema = z.object({
   inputs: z.array(inputSourceSchema).default([]),
   /** MIDI devices the user dismissed from the "console waiting to be set up" alert (by port name). */
   'surfaces.ignoredPorts': z.array(ignoredConsoleSchema).default([]),
+  /** The last scheduled backup; null before the first. */
+  backupState: backupStateSchema.nullable().default(null),
 });
 
 export const settingsSchema = writableSettingsSchema.extend(managedSettingsSchema.shape);

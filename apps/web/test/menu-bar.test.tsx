@@ -50,6 +50,7 @@ describe('menu model: what each role is offered', () => {
       'networkMidi',
       'integrations',
       'adminSettings',
+      'backups',
     ]);
     expect(menus[2]?.entries).toEqual([
       'adminUsers',
@@ -166,6 +167,7 @@ describe('menu bar', () => {
       'Network MIDI',
       'Integrations',
       'General settings',
+      'Backups',
     ]);
   });
 

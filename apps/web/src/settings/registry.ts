@@ -5,6 +5,7 @@ import { adminRolesSection } from '../panels/admin-roles.js';
 import { adminSettingsSection } from '../panels/admin-settings.js';
 import { adminTokensSection } from '../panels/admin-tokens.js';
 import { adminUsersSection } from '../panels/admin-users.js';
+import { backupsSection } from '../panels/backups.js';
 import { integrationsSection } from '../panels/integrations/integrations-panel.js';
 import { outputSettingsSection } from '../panels/output-settings.js';
 import { networkMidiSection } from '../panels/network-midi.js';
@@ -22,6 +23,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
   networkMidiSection,
   integrationsSection,
   adminSettingsSection,
+  backupsSection,
   adminUsersSection,
   adminRolesSection,
   adminTokensSection,

@@ -1,4 +1,4 @@
-import { snapshotRestore } from '@beacon/core';
+import { snapshotDelete, snapshotRestore } from '@beacon/core';
 import type { Snapshot } from '@beacon/core';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -7,6 +7,7 @@ import type { TFunction } from 'i18next';
 import { useCan } from '../api/session.js';
 import { useCommand } from '../api/use-command.js';
 import { formatDateTime, formatWeekdayTime } from '../i18n/format.js';
+import { queryKeys } from '../lib/changes.js';
 import { headlineKind, latestServicePoint } from '../lib/restore-points.js';
 import { Button } from '../ui/button.js';
 import { ConfirmDialog } from '../ui/dialog.js';
@@ -132,12 +133,37 @@ export function SnapshotList({
 }) {
   const { t } = useTranslation();
   const canRestore = useCan()('show.manage');
+  const toast = useToast();
+  const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
+  const [confirming, setConfirming] = useState(false);
+  const remove = useCommand(snapshotDelete, {
+    invalidate: [queryKeys.snapshots],
+    onSuccess: ({ snapshotIds }) => {
+      setConfirming(false);
+      setTicked(new Set());
+      toast.push({
+        kind: 'success',
+        message: t('restorePoints.deleted', { count: snapshotIds.length }),
+      });
+    },
+  });
   const mine = snapshots.filter((snapshot) => snapshot.showId === showId);
   const autoSaves = mine.filter((snapshot) => snapshot.reason === 'auto').length;
   // A long run of Auto-saves starts collapsed so the other snapshots stay easy to find.
   const [showAutoChoice, setShowAutoChoice] = useState<boolean | null>(null);
   const showAuto = showAutoChoice ?? autoSaves <= COLLAPSE_AUTO_SAVES_ABOVE;
   const visible = showAuto ? mine : mine.filter((snapshot) => snapshot.reason !== 'auto');
+  // Only what is on screen: a hidden snapshot is never deleted unseen.
+  const chosen = visible.filter((snapshot) => ticked.has(snapshot.id));
+  const tick = (ids: readonly string[], on: boolean) =>
+    setTicked((now) => {
+      const next = new Set(now);
+      for (const id of ids) {
+        if (on) next.add(id);
+        else next.delete(id);
+      }
+      return next;
+    });
   return (
     <section className={panel.section} aria-labelledby="snapshots-title">
       <h2 id="snapshots-title" className={panel.sectionTitle}>
@@ -159,6 +185,21 @@ export function SnapshotList({
         <table className={panel.table} data-testid="snapshot-list">
           <thead>
             <tr>
+              {canRestore ? (
+                <th scope="col">
+                  <input
+                    type="checkbox"
+                    aria-label={t('restorePoints.selectAll')}
+                    checked={chosen.length > 0 && chosen.length === visible.length}
+                    onChange={(event) =>
+                      tick(
+                        visible.map((snapshot) => snapshot.id),
+                        event.target.checked,
+                      )
+                    }
+                  />
+                </th>
+              ) : null}
               <th scope="col">{t('shows.snapshotColName')}</th>
               <th scope="col">{t('shows.snapshotTaken')}</th>
               <th scope="col">{t('shows.snapshotKind')}</th>
@@ -170,6 +211,18 @@ export function SnapshotList({
           <tbody>
             {visible.map((snapshot) => (
               <tr key={snapshot.id}>
+                {canRestore ? (
+                  <td>
+                    <input
+                      type="checkbox"
+                      aria-label={t('restorePoints.selectLabel', {
+                        name: snapshotLabel(t, snapshot),
+                      })}
+                      checked={ticked.has(snapshot.id)}
+                      onChange={(event) => tick([snapshot.id], event.target.checked)}
+                    />
+                  </td>
+                ) : null}
                 <td>
                   <strong>{snapshotLabel(t, snapshot)}</strong>
                 </td>
@@ -202,6 +255,23 @@ export function SnapshotList({
           </tbody>
         </table>
       )}
+      {chosen.length > 0 ? (
+        <div className={panel.actions}>
+          <Button variant="danger" onClick={() => setConfirming(true)}>
+            {t('restorePoints.deleteSelected', { count: chosen.length })}
+          </Button>
+        </div>
+      ) : null}
+      <ConfirmDialog
+        open={confirming}
+        onOpenChange={setConfirming}
+        title={t('restorePoints.deleteTitle', { count: chosen.length })}
+        message={t('restorePoints.deleteMessage')}
+        confirmLabel={t('restorePoints.deleteConfirm')}
+        danger
+        busy={remove.isPending}
+        onConfirm={() => remove.mutate({ snapshotIds: chosen.map((snapshot) => snapshot.id) })}
+      />
     </section>
   );
 }

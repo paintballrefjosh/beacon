@@ -112,6 +112,7 @@ test('the menu bar offers Setup, Admin, View and Help to an Admin', async ({ pag
     'Network MIDI',
     'Integrations',
     'General settings',
+    'Backups',
   ]);
   await shot(page, 'menu-setup-dark');
   // Hovering another title switches menus while one is open, as in a desktop app.

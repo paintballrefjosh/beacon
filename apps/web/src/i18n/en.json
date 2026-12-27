@@ -640,7 +640,17 @@
     "confirmTitle": "Restore the show to {{name}}?",
     "confirmMessage": "The show goes back to the way it was at {{when}}. Everything changed in it since then is replaced by that older version: cues, cuelists, presets, groups and effects you edited or added, anything imported from Planning Center, and the undo history. The rig and patch belong to the venue and are not changed. Beacon first saves the show as it is now (\"Before restoring…\"), so you can undo this by restoring that copy. Best done between services, not while the lights are in use.",
     "confirm": "Restore the show",
-    "restored": "Show restored to {{name}}. The version before is saved as “{{saved}}”."
+    "restored": "Show restored to {{name}}. The version before is saved as “{{saved}}”.",
+    "selectAll": "Select all snapshots",
+    "selectLabel": "Select {{name}}",
+    "deleteSelected_one": "Delete {{count}} snapshot…",
+    "deleteSelected_other": "Delete {{count}} snapshots…",
+    "deleteTitle_one": "Delete {{count}} snapshot?",
+    "deleteTitle_other": "Delete {{count}} snapshots?",
+    "deleteMessage": "You can no longer go back to these versions. The show itself does not change. This cannot be undone.",
+    "deleteConfirm": "Delete",
+    "deleted_one": "{{count}} snapshot deleted",
+    "deleted_other": "{{count}} snapshots deleted"
   },
   "status": {
     "connection": {
@@ -5084,5 +5094,46 @@
       "off": "Off"
     },
     "missed": "Cue {{cue}}: {{app}} is not connected, so this did not run: {{macros}}"
+  },
+  "backups": {
+    "sectionTitle": "Backups",
+    "panelDescription": "A daily copy of everything on another drive or network folder",
+    "title": "Daily backup",
+    "note": "Beacon copies all shows, venues, users, settings and your own fixture profiles to a folder, so that a broken drive does not take them with it.",
+    "enabled": "Make a backup every day",
+    "folder": "Folder",
+    "folderHint": "A full path on the computer that runs Beacon, on a USB drive or a network folder. For example E:\\Beacon backups, \\\\nas\\beacon or /mnt/nas/beacon. The folder must exist.",
+    "folderNeeded": "Enter the folder first",
+    "time": "Time",
+    "timeNeeded": "Enter a time",
+    "keep": "Backups to keep",
+    "keepError": "A whole number from {{min}} to {{max}}",
+    "privacy": "Keep the folder private. A backup has your users in it, and a short PIN can be guessed by somebody who has the file. The Planning Center secret is left out.",
+    "statusTitle": "Backups in this folder",
+    "last": "Last backup: {{when}} ({{size}} MB).",
+    "never": "No backup has been made in this folder yet.",
+    "next": "Next: {{when}}.",
+    "runNow": "Back up now",
+    "running": "Backing up…",
+    "saveFirst": "Save your changes first",
+    "colName": "Name",
+    "colMade": "Made",
+    "colSize": "Size",
+    "size": "{{size}} MB",
+    "sameDrive": "This folder is on the same drive as Beacon. If that drive fails, the backups are lost too.",
+    "restoreNote": "To get one show back, use File, Import show, and pick it from the Shows folder of a backup. To put everything back, follow the file “How to restore Beacon” in the backup folder.",
+    "failed": "The backup of {{when}} failed. {{problem}}",
+    "failedToast": "The backup of {{when}} failed. {{problem}} See Setup, Backups.",
+    "problem": {
+      "unset": "No folder is set.",
+      "notAbsolute": "This is not a full path. Start with the drive or the first folder, such as E:\\Beacon or /mnt/nas/beacon.",
+      "insideData": "This folder is inside Beacon's own data folder. Choose one on another drive.",
+      "missing": "The folder was not found. Check that the drive is plugged in or the network folder is connected.",
+      "empty": "The earlier backups are not in this folder, so the drive is probably not connected. If you emptied it yourself, choose Back up now.",
+      "notWritable": "Beacon may not write in this folder. Check its permissions.",
+      "full": "The drive is full.",
+      "timeout": "The folder does not answer. Check the drive or the network connection.",
+      "other": "Something went wrong while copying."
+    }
   }
 }

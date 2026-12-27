@@ -80,7 +80,13 @@ server logs warnings and errors only. For troubleshooting, set the environment v
 `BEACON_LOG_LEVEL` to `info` or `debug` (Windows Settings > search "environment variables") and
 restart Beacon from the tray.
 
-Back up your shows by copying `%APPDATA%\Beacon` while Beacon is stopped.
+## Backups
+
+In Beacon, open **Setup > Backups**, enter a folder on a USB drive or a network folder (for example
+`E:\Beacon backups` or `\\nas\beacon`), turn on **Make a backup every day** and choose **Save settings**. **Back up
+now** makes one right away. To restore, follow **How to restore Beacon.txt** in that folder.
+
+You can also copy `%APPDATA%\Beacon` yourself while Beacon is stopped.
 
 ## Uninstall
 

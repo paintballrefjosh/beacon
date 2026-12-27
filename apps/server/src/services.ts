@@ -15,6 +15,7 @@ import type { LimitsService } from './limits/limits-service.js';
 import type { LibraryService } from './library/library-service.js';
 import type { ChangeEmitter, EventBus } from './events/bus.js';
 import type { PlaybackService } from './playback/playback-service.js';
+import type { BackupService } from './backup/backup-service.js';
 import type { AppsService } from './integrations/apps/apps-service.js';
 import type { ProPresenterManager } from './integrations/propresenter/manager.js';
 import type { SurfaceManager } from './surfaces/surface-manager.js';
@@ -51,6 +52,8 @@ export interface Services {
   restorePoints: RestorePointService;
   /** Auto-save: timed and change-counted snapshots of the open show (SPEC §13). */
   autoSave: AutoSaveService;
+  /** Daily backups to another drive or network folder (SPEC §13). */
+  backups: BackupService;
   auth: AuthService;
   engine: EngineFacade;
   network: NetworkServices;

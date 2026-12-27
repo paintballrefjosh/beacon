@@ -22,6 +22,7 @@ import { useToast } from '../ui/toast.js';
 import type { CuelistListItem, CuelistListWithCues } from './program.js';
 import { useLimitNotices } from './limits.js';
 import { useAppNotices } from './apps.js';
+import { useBackupNotices } from './backups.js';
 import { useProPresenterRecorder } from './propresenter.js';
 import { useAuth, useCan, useMe, useTopic } from './session.js';
 
@@ -89,6 +90,7 @@ export function LiveSync() {
   const { socket, refreshMe } = useAuth();
   useProPresenterRecorder();
   useAppNotices();
+  useBackupNotices();
   useLimitNotices();
   useTopic('show.changes', (event) => {
     // An Admin changed this account (role, layout lock) or the role permissions: follow at once.

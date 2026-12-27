@@ -3,6 +3,7 @@ import {
   DEFAULT_ROLE_PERMISSIONS,
   ROLES,
   roleSetPermissions,
+  backupRun,
   settingsUpdate,
   tokenCreate,
   tokenRevoke,
@@ -105,4 +106,6 @@ export function registerAdminHandlers(registry: CommandRegistry<ServerContext>):
     }
     return settings.all();
   });
+
+  registry.register(backupRun, (_input, { services }) => services.backups.runNow());
 }

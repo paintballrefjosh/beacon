@@ -12,6 +12,7 @@ import {
   showRename,
   showUnlock,
   snapshotCreate,
+  snapshotDelete,
   snapshotRestore,
   summarizeActor,
   systemPing,
@@ -194,6 +195,13 @@ export function registerHandlers(registry: CommandRegistry<ServerContext>): void
     // Histories hold documents of the replaced data; they cannot be applied to the restored show.
     services.undo.clearShow(show.id);
     return { show: restored, snapshot, safetySnapshot };
+  });
+
+  registry.register(snapshotDelete, (input, { services }) => {
+    const { snapshots } = services.catalog;
+    const snapshotIds = [...new Set(input.snapshotIds)].filter((id) => snapshots.get(id));
+    for (const id of snapshotIds) snapshots.delete(id);
+    return { snapshotIds };
   });
 
   // ---- Show Lock ---------------------------------------------------------------------------

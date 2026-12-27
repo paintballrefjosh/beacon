@@ -4,6 +4,7 @@ import {
   jsonValueSchema,
   settingsPatchSchema,
   showSchema,
+  snapshotDelete,
   snapshotRestore,
   snapshotSchema,
   summarizeActor,
@@ -198,6 +199,12 @@ const CHANGE_MAPPERS: Readonly<Record<string, Mapper>> = {
     const snapshot = snapshotSchema.parse(output);
     return { ...created('snapshot', snapshot.id, snapshot), showId: snapshot.showId };
   },
+  'snapshot.delete': (output) => ({
+    entity: 'snapshot',
+    op: 'delete',
+    ids: snapshotDelete.output.parse(output).snapshotIds,
+    patch: [],
+  }),
   'snapshot.restore': (output) => {
     const { show, safetySnapshot } = snapshotRestore.output.parse(output);
     return [
