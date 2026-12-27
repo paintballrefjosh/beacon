@@ -1,7 +1,9 @@
 import type { AuditQuery } from '@beacon/client';
+import { PIN_MIN_LENGTH } from '@beacon/core';
+import type { Role } from '@beacon/core';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { queryKeys } from '../lib/changes.js';
-import { useClient } from './session.js';
+import { useCan, useClient } from './session.js';
 
 /** Every user (`users.manage`). */
 export function useUsers() {
@@ -32,6 +34,18 @@ export function useAdminSettings(enabled = true) {
     queryFn: () => client.getSettings(),
     enabled,
   });
+}
+
+/**
+ * The shortest PIN an account with `role` may be given, as far as this user can know it. Looked up
+ * only while `enabled` (the dialog that asks is open).
+ */
+export function usePinLength(role: Role | null, enabled: boolean): number {
+  const can = useCan();
+  const settings = useAdminSettings(enabled && role === 'admin' && can('system.settings'));
+  return role === 'admin'
+    ? (settings.data?.['security.adminPinLength'] ?? PIN_MIN_LENGTH)
+    : PIN_MIN_LENGTH;
 }
 
 /** Rows per audit page. */

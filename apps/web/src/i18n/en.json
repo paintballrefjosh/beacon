@@ -446,6 +446,7 @@
     "loadFailed": "Could not load this data."
   },
   "auth": {
+    "shortPin": "Admins now need a PIN of at least {{count}} digits. Please change yours: open the user menu and choose Change PIN or password.",
     "loginPrompt": "Sign in to continue.",
     "name": "Name",
     "pin": "PIN",
@@ -2611,6 +2612,9 @@
       "restoreServiceHint": "The first GO or jump of a cuelist after a quiet spell with no playback.",
       "restoreServiceIdleHours": "Quiet spell before a service starts (hours)",
       "restorePco": "Before a Planning Center import",
+      "signIn": "Sign-in",
+      "adminPinLength": "Shortest PIN for Admins (digits)",
+      "adminPinLengthHint": "4 to 12. For new PINs: PINs that are shorter keep working, and their owner is reminded at sign-in.",
       "server": "Server",
       "serverNote": "Change these only if you know what they do. A wrong address can make the server unreachable.",
       "host": "Listen address",
@@ -2631,6 +2635,11 @@
       "autoPlayNone": "This show has no cuelists yet.",
       "autoPlayCues": "{{count}} cues",
       "error": {
+        "adminPinLength": {
+          "required": "Enter a number of digits.",
+          "range": "Use a whole number from 4 to 12.",
+          "format": "Not a valid number."
+        },
         "backTime": {
           "required": "Enter a time.",
           "range": "Use 0 to 3600 seconds.",

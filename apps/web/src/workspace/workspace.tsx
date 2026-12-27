@@ -176,6 +176,13 @@ function WorkspaceShell({ layoutStore: provided }: WorkspaceProps) {
     [toast],
   );
 
+  const shortPin = auth.state.status === 'authenticated' ? auth.state.shortPin : undefined;
+  useEffect(() => {
+    if (shortPin) {
+      toast.push({ kind: 'info', message: tRef.current('auth.shortPin', { count: shortPin }) });
+    }
+  }, [shortPin, toast]);
+
   // The arrangement changed: redraw the "unsaved changes" mark.
   useEffect(() => layouts.onChange(redraw), [layouts]);
 

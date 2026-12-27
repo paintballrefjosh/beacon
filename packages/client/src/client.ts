@@ -127,6 +127,7 @@ export const settingsSchema = z.looseObject({
   'network.host': z.string(),
   'network.port': z.number().int(),
   'network.https': z.boolean().default(false),
+  'security.adminPinLength': z.number().int().default(4),
   'startup.mode': z.enum(['onOpen', 'onBoot']),
   'venue.createHouseLook': z.boolean(),
   'playback.backTimeSec': z.number().nullable(),
@@ -179,6 +180,7 @@ export type SettingsPatch = Partial<
     | 'network.host'
     | 'network.port'
     | 'network.https'
+    | 'security.adminPinLength'
     | 'startup.mode'
     | 'venue.createHouseLook'
     | 'playback.backTimeSec'
@@ -495,11 +497,18 @@ export class BeaconClient implements RawCommandRunner {
     return user;
   }
 
-  async login(input: LoginInput) {
-    const { user } = await this.request('POST', '/auth/login', {
+  async login(
+    input: LoginInput,
+    options: {
+      /** The PIN works, but it is shorter than the server now asks of Admins (`min`). */
+      onShortPin?: (min: number) => void;
+    } = {},
+  ) {
+    const { user, adminPinLength } = await this.request('POST', '/auth/login', {
       body: input,
-      schema: z.object({ user: userSchema }),
+      schema: z.object({ user: userSchema, adminPinLength: z.number().optional() }),
     });
+    if (adminPinLength !== undefined) options.onShortPin?.(adminPinLength);
     return user;
   }
 

@@ -6,6 +6,8 @@ import { nameSchema, timestampSchema } from './common.js';
 /** PINs are short by nature (volunteers type them on a tablet), so only a floor is enforced. */
 export const PIN_MIN_LENGTH = 4;
 export const PASSWORD_MIN_LENGTH = 8;
+/** The most the `security.adminPinLength` setting can ask for. */
+export const ADMIN_PIN_LENGTH_MAX = 12;
 
 export const pinSchema = z.string().min(PIN_MIN_LENGTH).max(64);
 export const passwordSchema = z.string().min(PASSWORD_MIN_LENGTH).max(256);

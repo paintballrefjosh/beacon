@@ -1,3 +1,5 @@
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 import { PcoClient, PcoError } from '../src/integrations/pco/pco-client.js';
 import { cueNameFor, cueNotesFor, mapPlanItems } from '../src/integrations/pco/plan-mapping.js';
@@ -122,6 +124,26 @@ describe('PCO client', () => {
         }),
     });
     await expect(slow.test()).rejects.toMatchObject({ kind: 'timeout' });
+  });
+
+  it('gives up on an answer that stalls or breaks off half way', async () => {
+    let half = 0;
+    const server = createServer((_request, response) => {
+      response.writeHead(200, { 'content-type': 'application/json' });
+      response.write('{"data":');
+      if (half++ > 0) setTimeout(() => response.destroy(), 20);
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address() as AddressInfo;
+    const client = (timeoutMs: number) =>
+      new PcoClient({ appId: 'a', secret: 'b', baseUrl: `http://127.0.0.1:${port}`, timeoutMs });
+    try {
+      await expect(client(200).test()).rejects.toMatchObject({ kind: 'timeout' });
+      await expect(client(5000).test()).rejects.toMatchObject({ kind: 'network' });
+    } finally {
+      server.closeAllConnections();
+      server.close();
+    }
   });
 
   it('rejects responses that are not JSON:API', async () => {

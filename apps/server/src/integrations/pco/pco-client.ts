@@ -57,7 +57,7 @@ export interface PcoClientOptions {
   /** Default {@link PCO_DEFAULT_BASE_URL}. Overridden by tests and `BEACON_PCO_BASE_URL`. */
   baseUrl?: string;
   fetch?: PcoFetch;
-  /** Per request. Default 15 s. */
+  /** Per request, from asking to the last byte of the answer. Default 15 s. */
   timeoutMs?: number;
   /** Retries after a 429 or a 502/503/504 (per request). Default 3. */
   maxRetries?: number;
@@ -244,6 +244,7 @@ export function normalizeItems(
 
 const MAX_PAGES = 50;
 const PER_PAGE = 100;
+const TOO_SLOW = 'Planning Center did not answer in time';
 const RETRYABLE_STATUS = new Set([502, 503, 504]);
 
 function parseRetryAfter(header: string | null, now: number): number | undefined {
@@ -282,8 +283,8 @@ export class PcoClient {
       );
     }
     for (let attempt = 0; ; attempt++) {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), this.#timeoutMs);
+      // Not cleared once the headers are in: the rest of the answer may stall as well.
+      const signal = AbortSignal.timeout(this.#timeoutMs);
       let response: Response;
       try {
         response = await this.#fetch(target.toString(), {
@@ -294,16 +295,12 @@ export class PcoClient {
             'user-agent': 'Beacon-Lighting',
           },
           redirect: 'manual',
-          signal: controller.signal,
+          signal,
         });
-      } catch (error) {
-        if (controller.signal.aborted) {
-          throw new PcoError('timeout', 'Planning Center did not answer in time');
-        }
-        void error;
-        throw new PcoError('network', 'Cannot reach Planning Center');
-      } finally {
-        clearTimeout(timer);
+      } catch {
+        throw signal.aborted
+          ? new PcoError('timeout', TOO_SLOW)
+          : new PcoError('network', 'Cannot reach Planning Center');
       }
 
       const { status } = response;
@@ -348,7 +345,12 @@ export class PcoClient {
       let body: unknown;
       try {
         body = await response.json();
-      } catch {
+      } catch (error) {
+        if (signal.aborted) throw new PcoError('timeout', TOO_SLOW);
+        // Cut off half way, as opposed to complete but not JSON.
+        if (!(error instanceof SyntaxError)) {
+          throw new PcoError('network', 'The connection to Planning Center was lost');
+        }
         throw new PcoError('protocol', 'Planning Center sent a response that is not JSON');
       }
       return body;

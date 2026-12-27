@@ -695,6 +695,7 @@ describe('REST convenience routes and resource reads', () => {
       'network.host': '127.0.0.1',
       'network.port': 8080,
       'network.https': false,
+      'security.adminPinLength': 4,
       'startup.mode': 'onOpen',
       'venue.createHouseLook': true,
       'playback.backTimeSec': null,

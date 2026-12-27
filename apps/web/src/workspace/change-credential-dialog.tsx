@@ -1,7 +1,9 @@
+import { PASSWORD_MIN_LENGTH } from '@beacon/core';
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useClient } from '../api/session.js';
+import { usePinLength } from '../api/admin.js';
+import { useClient, useMe } from '../api/session.js';
 import { errorMessage } from '../lib/errors.js';
 import { Button } from '../ui/button.js';
 import controls from '../ui/controls.module.css';
@@ -10,8 +12,6 @@ import { ErrorBanner, Field } from '../ui/field.js';
 import { useToast } from '../ui/toast.js';
 import styles from '../panels/import-show-dialog.module.css';
 
-const MIN = { pin: 4, password: 8 } as const;
-
 /** The user menu's "Change PIN or password…": for your own account, no Admin needed. */
 export function ChangeCredentialDialog(props: {
   open: boolean;
@@ -19,6 +19,7 @@ export function ChangeCredentialDialog(props: {
 }) {
   const { t } = useTranslation();
   const client = useClient();
+  const pinLength = usePinLength(useMe().actor.role, props.open);
   const toast = useToast();
   const [kind, setKind] = useState<'pin' | 'password'>('pin');
   const [current, setCurrent] = useState('');
@@ -35,9 +36,10 @@ export function ChangeCredentialDialog(props: {
     setError(null);
   }, [props.open]);
 
-  const tooShort = next.length > 0 && next.length < MIN[kind];
+  const min = kind === 'pin' ? pinLength : PASSWORD_MIN_LENGTH;
+  const tooShort = next.length > 0 && next.length < min;
   const mismatch = again.length > 0 && again !== next;
-  const valid = current.length > 0 && next.length >= MIN[kind] && again === next;
+  const valid = current.length > 0 && next.length >= min && again === next;
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -97,7 +99,7 @@ export function ChangeCredentialDialog(props: {
           error={
             tooShort
               ? t(kind === 'pin' ? 'setup.pinTooShort' : 'setup.passwordTooShort', {
-                  min: MIN[kind],
+                  min,
                 })
               : undefined
           }

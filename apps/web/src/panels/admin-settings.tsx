@@ -1,4 +1,4 @@
-import { cuelistUpdate, settingsUpdate } from '@beacon/core';
+import { ADMIN_PIN_LENGTH_MAX, PIN_MIN_LENGTH, cuelistUpdate, settingsUpdate } from '@beacon/core';
 import type { Settings, SettingsPatch } from '@beacon/core';
 import { useState } from 'react';
 import type { ReactNode } from 'react';
@@ -36,6 +36,8 @@ export interface SettingsDraft {
   host: string;
   port: string;
   https: boolean;
+  /** The shortest PIN an Admin may be given. */
+  adminPinLength: string;
   startupMode: Settings['startup.mode'];
   /** Auto-save (SPEC §13): automatic snapshots of the open show. */
   autosaveEnabled: boolean;
@@ -58,6 +60,7 @@ export type SettingsErrorKey =
   | 'restoreHouseReleaseSec'
   | 'host'
   | 'port'
+  | 'adminPinLength'
   | 'autosaveIntervalMinutes'
   | 'autosaveChanges'
   | 'autosaveKeep'
@@ -80,6 +83,7 @@ export function draftFrom(settings: Settings): SettingsDraft {
     host: settings['network.host'],
     port: String(settings['network.port']),
     https: settings['network.https'],
+    adminPinLength: String(settings['security.adminPinLength'] ?? PIN_MIN_LENGTH),
     startupMode: settings['startup.mode'],
     autosaveEnabled: settings['autosave.enabled'] ?? true,
     autosaveIntervalEnabled: settings['autosave.intervalEnabled'] ?? true,
@@ -198,12 +202,12 @@ export function buildSettingsPatch(
     active: boolean,
     limits: { min: number; max: number },
     errorKey: SettingsErrorKey,
-    key: AutosaveNumberKey,
+    key: NumberKey,
   ) => {
     const parsed = parseWhole(text, limits.min, limits.max);
     if (typeof parsed === 'string') {
       if (active) errors[errorKey] = parsed;
-    } else if (parsed !== (settings[key] ?? AUTOSAVE_NUMBER_DEFAULTS[key])) {
+    } else if (parsed !== (settings[key] ?? NUMBER_DEFAULTS[key])) {
       patch[key] = parsed;
     }
   };
@@ -236,6 +240,14 @@ export function buildSettingsPatch(
     'restorePoints.service.idleHours',
   );
 
+  whole(
+    draft.adminPinLength,
+    true,
+    { min: PIN_MIN_LENGTH, max: ADMIN_PIN_LENGTH_MAX },
+    'adminPinLength',
+    'security.adminPinLength',
+  );
+
   return { patch, errors };
 }
 
@@ -248,7 +260,8 @@ type AutosaveBooleanKey =
   | 'restorePoints.showLock.onlyIfChanged'
   | 'restorePoints.service.enabled'
   | 'restorePoints.pco.enabled';
-type AutosaveNumberKey =
+type NumberKey =
+  | 'security.adminPinLength'
   | 'autosave.intervalMinutes'
   | 'autosave.changes'
   | 'autosave.keep'
@@ -263,7 +276,8 @@ const AUTOSAVE_BOOLEAN_DEFAULTS: Record<AutosaveBooleanKey, boolean> = {
   'restorePoints.service.enabled': true,
   'restorePoints.pco.enabled': true,
 };
-const AUTOSAVE_NUMBER_DEFAULTS: Record<AutosaveNumberKey, number> = {
+const NUMBER_DEFAULTS: Record<NumberKey, number> = {
+  'security.adminPinLength': PIN_MIN_LENGTH,
   'autosave.intervalMinutes': 30,
   'autosave.changes': 50,
   'autosave.keep': 48,
@@ -660,6 +674,27 @@ function SettingsForm({ settings }: { settings: Settings }) {
           checked={draft.restorePco}
           onChange={(value) => set('restorePco', value)}
         />
+      </Group>
+
+      <Group title={t('admin.settings.signIn')}>
+        <div className={admin.formGrid}>
+          <Field
+            label={t('admin.settings.adminPinLength')}
+            hint={t('admin.settings.adminPinLengthHint')}
+            error={errorText('adminPinLength')}
+          >
+            <input
+              className={controls.input}
+              type="number"
+              inputMode="numeric"
+              min={PIN_MIN_LENGTH}
+              max={ADMIN_PIN_LENGTH_MAX}
+              step={1}
+              value={draft.adminPinLength}
+              onChange={(event) => set('adminPinLength', event.target.value)}
+            />
+          </Field>
+        </div>
       </Group>
 
       <Group title={t('admin.settings.server')} note={t('admin.settings.serverNote')}>

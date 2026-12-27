@@ -8,18 +8,23 @@ const GESTURE_MS = 2000;
 
 /**
  * Tells the person (on the `limits` topic) and the audit log what limits did to a command. A
- * gesture gets one audit entry, written when it ends, with the furthest value asked for.
+ * gesture gets one audit entry, written when it ends, with the furthest value asked for. `flush`
+ * ends all of them now, for a server that shuts down.
  */
-export function limitsMiddleware(): CommandMiddleware<ServerContext> {
+export function limitsMiddleware(): CommandMiddleware<ServerContext> & { flush(): void } {
   interface Open {
     hits: Map<string, LimitHit>;
     timer: NodeJS.Timeout;
+    end: () => void;
   }
   const open = new Map<string, Open>();
   const keyOf = (hit: LimitHit) => `${hit.ruleId}|${hit.fixtureId}|${hit.attribute}|${hit.outcome}`;
   const distance = (hit: LimitHit) => Math.abs((hit.asked ?? 0) - (hit.allowed ?? 0));
   return {
     name: 'limits',
+    flush() {
+      for (const gesture of [...open.values()]) gesture.end();
+    },
     after(call) {
       const { ctx } = call;
       const { services, actor, limitHits } = ctx;
@@ -44,7 +49,8 @@ export function limitsMiddleware(): CommandMiddleware<ServerContext> {
       if (gesture) gesture.timer.refresh();
       else {
         const hits = new Map<string, LimitHit>();
-        const timer = setTimeout(() => {
+        const end = () => {
+          clearTimeout(timer);
           open.delete(key);
           const all = [...hits.values()];
           recordAudit(services, {
@@ -54,9 +60,10 @@ export function limitsMiddleware(): CommandMiddleware<ServerContext> {
             input: limitAuditOf(command, all),
             ok: all.every((hit) => hit.outcome !== 'refused' && hit.outcome !== 'kept'),
           });
-        }, GESTURE_MS);
+        };
+        const timer = setTimeout(end, GESTURE_MS);
         timer.unref();
-        gesture = { hits, timer };
+        gesture = { hits, timer, end };
         open.set(key, gesture);
       }
       for (const hit of limitHits) {

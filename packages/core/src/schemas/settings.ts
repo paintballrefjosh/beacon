@@ -7,6 +7,7 @@ import { backFromFirstSchema } from './cuelist.js';
 import { presetUnlinkModeSchema } from './preset-family.js';
 import { inputSourceSchema } from './hardware.js';
 import { ignoredConsoleSchema } from './surface.js';
+import { ADMIN_PIN_LENGTH_MAX, PIN_MIN_LENGTH } from './user.js';
 import { defaultOutputConfig, outputConfigSchema } from './output.js';
 
 /** Default bind address: loopback only (SPEC §9.1, §14). LAN access is an explicit Admin setting. */
@@ -37,6 +38,11 @@ const writableShape = {
    * are sent to HTTPS. Applied on restart.
    */
   'network.https': z.boolean(),
+  /**
+   * SPEC §14: the shortest PIN an Admin account may be given (4 is the shortest for everyone).
+   * PINs that were set before keep working; their owner is reminded at sign-in.
+   */
+  'security.adminPinLength': z.number().int().min(PIN_MIN_LENGTH).max(ADMIN_PIN_LENGTH_MAX),
   /** SPEC §3.4: start the server on boot, or only when Beacon is opened. */
   'startup.mode': z.enum(['onOpen', 'onBoot']),
   /** SPEC §4.1: create the default House Lights preset and cuelist for new venues. */
@@ -123,6 +129,7 @@ export const writableSettingsSchema = z.object({
   'network.host': writableShape['network.host'].default(DEFAULT_NETWORK_HOST),
   'network.port': writableShape['network.port'].default(DEFAULT_NETWORK_PORT),
   'network.https': writableShape['network.https'].default(false),
+  'security.adminPinLength': writableShape['security.adminPinLength'].default(PIN_MIN_LENGTH),
   'startup.mode': writableShape['startup.mode'].default('onOpen'),
   'venue.createHouseLook': writableShape['venue.createHouseLook'].default(true),
   'playback.backTimeSec': writableShape['playback.backTimeSec'].default(null),
@@ -165,6 +172,7 @@ export const settingsPatchSchema = z
     'network.host': writableShape['network.host'].optional(),
     'network.port': writableShape['network.port'].optional(),
     'network.https': writableShape['network.https'].optional(),
+    'security.adminPinLength': writableShape['security.adminPinLength'].optional(),
     'startup.mode': writableShape['startup.mode'].optional(),
     'venue.createHouseLook': writableShape['venue.createHouseLook'].optional(),
     'playback.backTimeSec': writableShape['playback.backTimeSec'].optional(),

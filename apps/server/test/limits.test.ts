@@ -13,6 +13,7 @@ import type {
   ProgrammerBuffer,
 } from '@beacon/core';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { SystemDb } from '../src/system/system-db.js';
 import { createToken, disposeAll } from './helpers.js';
 import { callTool, mcpClient, mcpRig, textOf } from './mcp-helpers.js';
 import { addFixtures, harness, rgbwPar } from './rig-helpers.js';
@@ -209,6 +210,16 @@ describe('a limit that restricts', () => {
     const [entry] = await entries();
     expect(entry?.input).toMatchObject({ count: 1, hits: [{ asked: 1, allowed: 0.8 }] });
   }, 10_000);
+
+  it('writes the entry of a drag that a shutdown cuts short', async () => {
+    const { h, ids, prog } = await rig();
+    await h.ok('programmer.setValues', { values: { [ids[0]]: { Dimmer: raw(1) } } }, prog);
+    const { dataDir } = h.server.services;
+    await h.server.close();
+    const system = new SystemDb(dataDir);
+    expect(system.audit.query({ command: 'limit.hit' })).toHaveLength(1);
+    system.close();
+  });
 
   it('filters the audit log by what limits did, and lists what admins did', async () => {
     const { h, ids, prog, op } = await rig();

@@ -73,6 +73,7 @@ import { ProPresenterManager } from './integrations/propresenter/manager.js';
 import type { ProPresenterManagerOptions } from './integrations/propresenter/manager.js';
 import { propresenterRoutes } from './integrations/propresenter/routes.js';
 import { timecodeRoutes } from './http/routes-timecode.js';
+import { DOCS_PATH, registerSecurityHeaders } from './http/security-headers.js';
 import { registerStaticWeb, resolveWebDir } from './http/static-web.js';
 import { API_PREFIX, decorateRequests, isSameOrigin, mountRoutes } from './http/route.js';
 import type { RouteDef } from './http/route.js';
@@ -601,6 +602,7 @@ export function createServer(options: ServerOptions): BeaconServer {
     });
   });
 
+  const limitsLog = limitsMiddleware();
   const registry = createRegistry({
     onMiddlewareError: (error, middleware) =>
       app.log.error({ err: error, middleware }, 'command middleware failed'),
@@ -620,7 +622,7 @@ export function createServer(options: ServerOptions): BeaconServer {
     .use(auditMiddleware())
     .use(rateLimitMiddleware(options.rateLimit ?? { capacity: 100, refillPerSec: 50 }))
     .use(appsMiddleware())
-    .use(limitsMiddleware())
+    .use(limitsLog)
     .use(undoMiddleware())
     .use(changesMiddleware())
     .use(autoSaveMiddleware());
@@ -640,10 +642,7 @@ export function createServer(options: ServerOptions): BeaconServer {
   registerLibraryBodyParsers(app);
   void app.register(fastifyCookie);
   registerAuthHook(app, services.auth);
-  app.addHook('onSend', (_request, reply, payload, done) => {
-    void reply.header('x-content-type-options', 'nosniff');
-    done(null, payload);
-  });
+  registerSecurityHeaders(app, resolveWebDir(options.web));
 
   const routes: RouteDef[] = [];
   routes.push(
@@ -680,7 +679,7 @@ export function createServer(options: ServerOptions): BeaconServer {
   const mcp = registerMcp(app, deps, { version: SERVER_VERSION, ...options.mcp });
   registerStaticWeb(app, options.web);
 
-  app.get('/api/docs', (_request, reply) =>
+  app.get(DOCS_PATH, (_request, reply) =>
     reply.type('text/html; charset=utf-8').send(docsHtml(resolveWebDir(options.web))),
   );
 
@@ -827,6 +826,8 @@ export function createServer(options: ServerOptions): BeaconServer {
     } catch (error) {
       app.log.error({ err: error }, 'engine did not stop cleanly');
     }
+    // Nothing runs commands any more: log the gestures that were still going on.
+    limitsLog.flush();
     catalog.close();
     system.close();
   });

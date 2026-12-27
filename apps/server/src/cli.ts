@@ -174,7 +174,7 @@ export async function resetPinCommand(
       }
       const kind = user.credentialKind;
       const label = kind === 'pin' ? 'PIN' : 'password';
-      const min = kind === 'pin' ? PIN_MIN_LENGTH : PASSWORD_MIN_LENGTH;
+      const min = kind === 'pin' ? auth.pinLengthFor(user.role) : PASSWORD_MIN_LENGTH;
       const first = await io.askSecret(
         `New ${label} for ${user.name} (at least ${min} characters, not shown): `,
       );

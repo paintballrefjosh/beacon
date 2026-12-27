@@ -10,7 +10,7 @@ import type { Role, User } from '@beacon/core';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useUsers } from '../api/admin.js';
+import { usePinLength, useUsers } from '../api/admin.js';
 import { useMe } from '../api/session.js';
 import { useCommand } from '../api/use-command.js';
 import { formatDateTime } from '../i18n/format.js';
@@ -28,12 +28,17 @@ import { defineSection } from '../settings/section-definition.js';
 type Dialog = { kind: 'create' } | { kind: 'pin'; user: User } | { kind: 'delete'; user: User };
 
 /** Why a PIN cannot be used, or `null` when it is fine. Exported for tests. */
-export function pinProblem(pin: string, confirm: string): 'short' | 'mismatch' | null {
-  if (pin.length < PIN_MIN_LENGTH) return 'short';
+export function pinProblem(
+  pin: string,
+  confirm: string,
+  min: number = PIN_MIN_LENGTH,
+): 'short' | 'mismatch' | null {
+  if (pin.length < min) return 'short';
   return pin === confirm ? null : 'mismatch';
 }
 
 function PinFields(props: {
+  min: number;
   pin: string;
   confirm: string;
   onPin: (value: string) => void;
@@ -41,12 +46,12 @@ function PinFields(props: {
   showErrors: boolean;
 }) {
   const { t } = useTranslation();
-  const problem = pinProblem(props.pin, props.confirm);
+  const problem = pinProblem(props.pin, props.confirm, props.min);
   return (
     <>
       <Field
         label={t('admin.users.pin')}
-        hint={t('admin.users.pinHint', { count: PIN_MIN_LENGTH })}
+        hint={t('admin.users.pinHint', { count: props.min })}
         error={props.showErrors && problem === 'short' ? t('admin.users.pinShort') : undefined}
       >
         <input
@@ -106,7 +111,8 @@ function CreateUserDialog({ open, onClose }: { open: boolean; onClose: () => voi
     setSubmitted(false);
   };
   const nameProblem = name.trim().length === 0;
-  const pinIssue = pinProblem(pin, confirm);
+  const min = usePinLength(role, open);
+  const pinIssue = pinProblem(pin, confirm, min);
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -154,6 +160,7 @@ function CreateUserDialog({ open, onClose }: { open: boolean; onClose: () => voi
           </select>
         </Field>
         <PinFields
+          min={min}
           pin={pin}
           confirm={confirm}
           onPin={setPin}
@@ -195,6 +202,7 @@ function ResetPinDialog({ user, onClose }: { user: User | null; onClose: () => v
   const [pin, setPin] = useState('');
   const [confirm, setConfirm] = useState('');
   const [submitted, setSubmitted] = useState(false);
+  const min = usePinLength(user?.role ?? null, user !== null);
   const close = () => {
     setPin('');
     setConfirm('');
@@ -211,7 +219,7 @@ function ResetPinDialog({ user, onClose }: { user: User | null; onClose: () => v
   const submit = (event: FormEvent) => {
     event.preventDefault();
     setSubmitted(true);
-    if (!user || pinProblem(pin, confirm)) return;
+    if (!user || pinProblem(pin, confirm, min)) return;
     setPinCommand.mutate({ userId: user.id, pin });
   };
   return (
@@ -223,6 +231,7 @@ function ResetPinDialog({ user, onClose }: { user: User | null; onClose: () => v
     >
       <form onSubmit={submit} className={admin.stack} noValidate>
         <PinFields
+          min={min}
           pin={pin}
           confirm={confirm}
           onPin={setPin}

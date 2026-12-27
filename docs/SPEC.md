@@ -1844,6 +1844,11 @@ Binding {
 - The Planning Center secret is encrypted in the database (AES-256-GCM) with a key in
   `<data>/secret.key`, so a copy of the database alone does not give it away. Without that file Planning
   Center has to be connected again.
+- **Shortest PIN for Admins** (**General settings > Sign-in**, `security.adminPinLength`, 4 to 12, default 4):
+  holds whenever an Admin account gets a PIN, also from the command line. PINs set before keep working;
+  `POST /auth/login` then answers with `adminPinLength` and the UI asks the Admin to change theirs.
+- Pages carry a Content-Security-Policy: scripts only from Beacon itself, no other site may frame it.
+  Every answer has `nosniff`, `Referrer-Policy: same-origin` and `X-Frame-Options: SAMEORIGIN`.
 - Tokens are shown once, stored hashed, and revocable. They can optionally expire.
 - CORS restricted to the server's own origin unless an Admin adds origins.
 - All input validated with zod at the command boundary.

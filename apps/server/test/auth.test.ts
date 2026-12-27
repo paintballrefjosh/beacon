@@ -253,6 +253,59 @@ describe('changing your own PIN or password', () => {
   });
 });
 
+describe('the shortest PIN for Admins', () => {
+  const change = (server: TestServer, cookie: string, body: object) =>
+    api(server, 'PUT', v1('/auth/credential'), { cookie, body });
+
+  it('holds for new PINs of Admins only, and reminds who has a shorter one', async () => {
+    const server = await makeServer();
+    const { auth, system } = server.services;
+    const pin = (secret: string) => ({ kind: 'pin' as const, secret });
+    const root = await auth.createUser({ name: 'Root', role: 'admin', credential: pin('1234') });
+    system.settings.set('security.adminPinLength', 6);
+
+    // The old PIN still works, with a reminder.
+    const old = await api<{ adminPinLength?: number }>(server, 'POST', v1('/auth/login'), {
+      body: { name: 'Root', pin: '1234' },
+    });
+    expect([old.status, old.body.adminPinLength]).toEqual([200, 6]);
+    const cookie = `beacon_session=${old.cookies[0]?.value}`;
+
+    const short = await api<ErrorBody>(server, 'POST', v1('/users'), {
+      cookie,
+      body: { name: 'Two', role: 'admin', pin: '12345' },
+    });
+    expect(short.status).toBe(400);
+    expect(short.body.error.message).toMatch(/at least 6 digits/);
+    const own = { current: '1234', pin: '54321' };
+    expect((await change(server, cookie, own)).status).toBe(400);
+    await expect(auth.updateUser(root.id, { credential: pin('54321') })).rejects.toThrow(/6/);
+
+    // Others, and passwords, are as before.
+    const operator = { name: 'Olga', role: 'operator' as const, credential: pin('1111') };
+    const olga = await auth.createUser(operator);
+    await expect(
+      auth.updateUser(olga.id, { role: 'admin', credential: pin('2222') }),
+    ).rejects.toThrow(/6/);
+    await auth.createUser({
+      name: 'Pw',
+      role: 'admin',
+      credential: { kind: 'password', secret: 'long enough' },
+    });
+
+    expect((await change(server, cookie, { current: '1234', pin: '654321' })).status).toBe(200);
+    for (const body of [
+      { name: 'Root', pin: '654321' },
+      { name: 'Olga', pin: '1111' },
+      { name: 'Pw', password: 'long enough' },
+    ]) {
+      const res = await api(server, 'POST', v1('/auth/login'), { body });
+      expect(res.status).toBe(200);
+      expect(res.body).not.toHaveProperty('adminPinLength');
+    }
+  });
+});
+
 describe('login lockout', () => {
   it('a burst of simultaneous guesses gets no more tries than one after another', async () => {
     const server = await makeServer();

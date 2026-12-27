@@ -14,7 +14,7 @@ import type {
 } from '@beacon/core';
 import { FailureThrottle } from './throttle.js';
 import type { ThrottleOptions } from './throttle.js';
-import { burnVerification, hashSecret, verifySecret } from './passwords.js';
+import { PIN_MIN_LENGTH, burnVerification, hashSecret, verifySecret } from './passwords.js';
 import type { NewCredential } from './passwords.js';
 import { publicToken, publicUser } from '../system/accounts-store.js';
 import type { TokenRecord, UserRecord } from '../system/accounts-store.js';
@@ -37,6 +37,8 @@ export interface AuthOptions {
 
 export interface LoginResult {
   user: User;
+  /** Set when an Admin signed in with a PIN shorter than Admins now need: that length. */
+  adminPinLength?: number;
   /** The raw session id for the cookie. Only its hash is stored. */
   sessionId: string;
   expiresAt: Date;
@@ -131,12 +133,25 @@ export class AuthService {
     return this.#sys.users.count() === 0;
   }
 
+  /** The shortest PIN an account with this role may be given. */
+  pinLengthFor(role: Role): number {
+    return role === 'admin' ? this.#sys.settings.get('security.adminPinLength') : PIN_MIN_LENGTH;
+  }
+
+  #checkPinLength(role: Role, credential: NewCredential | undefined): void {
+    const min = this.pinLengthFor(role);
+    if (credential?.kind === 'pin' && credential.secret.length < min) {
+      throw BeaconError.validation(`The PIN of an Admin needs at least ${min} digits`);
+    }
+  }
+
   async createUser(input: {
     name: string;
     role: Role;
     credential: NewCredential;
     layoutLocked?: boolean | undefined;
   }): Promise<User> {
+    this.#checkPinLength(input.role, input.credential);
     const secretHash = await hashSecret(input.credential.secret);
     return publicUser(
       this.#sys.users.create({
@@ -191,6 +206,7 @@ export class AuthService {
     if (losesAdmin && this.#sys.users.countEnabledAdmins(id) === 0) {
       throw BeaconError.conflict('There must always be at least one enabled Admin');
     }
+    this.#checkPinLength(patch.role ?? current.role, patch.credential);
     const secretHash = patch.credential ? await hashSecret(patch.credential.secret) : undefined;
     const updated = this.#sys.users.update(id, {
       ...(patch.name !== undefined ? { name: patch.name } : {}),
@@ -265,8 +281,12 @@ export class AuthService {
     });
     this.#sys.users.touchLogin(record.id);
     this.#sys.sessions.purgeExpired();
+    const min = this.pinLengthFor(record.role);
     return {
       user: publicUser(this.#sys.users.require(record.id)),
+      ...(record.credentialKind === 'pin' && input.secret.length < min
+        ? { adminPinLength: min }
+        : {}),
       sessionId,
       expiresAt: new Date(this.#now() + this.#sessionTtlMs),
     };
@@ -285,6 +305,7 @@ export class AuthService {
     ip?: string | undefined;
   }): Promise<User> {
     const record = this.#sys.users.require(input.userId);
+    this.#checkPinLength(record.role, input.credential);
     const key = throttleKey(record.name, input.ip ?? 'unknown', record);
     const end = this.#userThrottle.begin(key);
     try {

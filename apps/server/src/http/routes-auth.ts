@@ -120,11 +120,13 @@ export function authRoutes(deps: RouteDeps): RouteDef[] {
       summary: 'Sign in with name and PIN/password',
       description:
         'Sets an HTTP-only, SameSite=Strict session cookie. Repeated failures for the same ' +
-        'name and address are locked out with exponential backoff (429, `Retry-After`).',
+        'name and address are locked out with exponential backoff (429, `Retry-After`). ' +
+        '`adminPinLength` is there when an Admin signed in with a PIN shorter than that, the ' +
+        'length the `security.adminPinLength` setting now asks for.',
       tags: ['Auth'],
       auth: 'public',
       body: loginBodySchema,
-      response: userResponse,
+      response: userResponse.extend({ adminPinLength: z.number().int().optional() }),
       responses: { 401: 'Wrong name or PIN/password', 429: 'Locked out after repeated failures' },
       async handler({ request, reply, body }) {
         const secret = body.pin ?? body.password ?? '';
@@ -143,7 +145,8 @@ export function authRoutes(deps: RouteDeps): RouteDef[] {
           }),
         );
         setSessionCookie(reply, login);
-        return { user: login.user };
+        const { user, adminPinLength } = login;
+        return { user, ...(adminPinLength !== undefined ? { adminPinLength } : {}) };
       },
     }),
 

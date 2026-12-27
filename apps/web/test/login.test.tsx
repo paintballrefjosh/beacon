@@ -77,7 +77,9 @@ describe('Login screen', () => {
     }
     expect(screen.getByLabelText('PIN')).toHaveValue('1234');
     await user.click(screen.getByRole('button', { name: 'Sign in' }));
-    await waitFor(() => expect(login).toHaveBeenCalledWith({ name: 'Sarah', pin: '1234' }));
+    await waitFor(() =>
+      expect(login).toHaveBeenCalledWith({ name: 'Sarah', pin: '1234' }, expect.anything()),
+    );
   });
 
   it('keeps Sign in disabled until a name and PIN are entered', async () => {
@@ -110,7 +112,10 @@ describe('Login screen', () => {
     await user.type(screen.getByLabelText('Password'), 'correct horse');
     await user.keyboard('{Enter}');
     await waitFor(() =>
-      expect(login).toHaveBeenCalledWith({ name: 'Sarah', password: 'correct horse' }),
+      expect(login).toHaveBeenCalledWith(
+        { name: 'Sarah', password: 'correct horse' },
+        expect.anything(),
+      ),
     );
   });
 });

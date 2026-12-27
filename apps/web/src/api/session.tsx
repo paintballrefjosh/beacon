@@ -21,7 +21,12 @@ export type AuthState =
   | { status: 'error'; error: unknown }
   | { status: 'setup' }
   | { status: 'anonymous'; notice?: 'sessionExpired' | 'loggedOut' }
-  | { status: 'authenticated'; me: Me };
+  | {
+      status: 'authenticated';
+      me: Me;
+      /** Just signed in with a PIN shorter than Admins now need: that length. */
+      shortPin?: number;
+    };
 
 export interface AuthApi {
   state: AuthState;
@@ -117,8 +122,10 @@ export function AuthProvider({ client: provided, createSocket, children }: AuthP
 
   const login = useCallback(
     async (input: LoginInput) => {
-      await client.login(input);
-      setState({ status: 'authenticated', me: await client.me() });
+      let shortPin: number | undefined;
+      await client.login(input, { onShortPin: (min) => (shortPin = min) });
+      const me = await client.me();
+      setState({ status: 'authenticated', me, ...(shortPin ? { shortPin } : {}) });
     },
     [client],
   );

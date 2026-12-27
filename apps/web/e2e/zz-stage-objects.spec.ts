@@ -393,6 +393,8 @@ test('Ctrl+C, Ctrl+V and Ctrl+D copy room objects in Edit layout only', async ({
   // Pasting again steps further away, and Ctrl+D duplicates the selection (the new copy).
   await page.keyboard.press('Control+v');
   await expect.poll(count).toBe(start + 2);
+  // The server has it; wait until the page has it too, selected.
+  await expect(page.getByRole('textbox', { name: 'Name' })).toHaveValue('Vocal 3');
   await page.keyboard.press('Control+d');
   await expect.poll(count).toBe(start + 3);
   // Each Ctrl+Z takes back exactly one of them.

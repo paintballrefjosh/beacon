@@ -1,9 +1,10 @@
+import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { brotliCompressSync, brotliDecompressSync } from 'node:zlib';
 import { afterEach, describe, expect, it } from 'vitest';
 import { resolveWebDir } from '../src/http/static-web.js';
-import { api, disposeAll, makeServer, makeTempDir } from './helpers.js';
+import { api, disposeAll, makeServer, makeTempDir, v1 } from './helpers.js';
 
 afterEach(disposeAll);
 
@@ -38,6 +39,29 @@ describe('static web UI', () => {
     const route = await api<string>(server, 'GET', '/workspace/shows?x=1');
     expect(route.status).toBe(200);
     expect(route.body).toContain('Beacon test app');
+  });
+
+  it('tells browsers to run only its own scripts, and not to show it inside other sites', async () => {
+    const web = makeWebDir();
+    const code = '\n  hello();\n';
+    writeFileSync(join(web, 'index.html'), `<script>${code}</script><script src="/a.js"></script>`);
+    const server = await makeServer({ web });
+    const hash = createHash('sha256').update(code).digest('base64');
+
+    for (const url of ['/', '/workspace', '/popout.html']) {
+      const { headers } = await api(server, 'GET', url);
+      const policy = String(headers['content-security-policy']);
+      expect(policy, url).toContain(`script-src 'self' 'sha256-${hash}';`);
+      expect(policy).toContain("frame-ancestors 'self'");
+      expect(headers['x-frame-options']).toBe('SAMEORIGIN');
+      expect(headers['referrer-policy']).toBe('same-origin');
+    }
+    const docs = await api(server, 'GET', '/api/docs');
+    expect(String(docs.headers['content-security-policy'])).not.toContain('script-src');
+    expect(String(docs.headers['content-security-policy'])).toContain('frame-ancestors');
+    const data = await api(server, 'GET', v1('/health'));
+    expect(data.headers['content-security-policy']).toBeUndefined();
+    expect(data.headers['x-content-type-options']).toBe('nosniff');
   });
 
   it('sends the precompressed copy to browsers that accept it', async () => {
