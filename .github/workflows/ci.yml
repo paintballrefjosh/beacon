@@ -31,6 +31,32 @@ jobs:
       - run: pnpm build
       - run: pnpm test
 
+  # The real app in Chromium, split over runners. Screenshots of failures are kept with the run.
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm --filter @beacon/web exec playwright install --with-deps chromium
+      - run: pnpm --filter @beacon/web e2e --shard=${{ matrix.part }}/4
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: browser-tests-${{ matrix.part }}
+          path: apps/web/e2e/test-results
+          retention-days: 7
+
   # Known advisories in what ships. Reported, not blocking: a new advisory must not stop a fix.
   audit:
     runs-on: ubuntu-latest
