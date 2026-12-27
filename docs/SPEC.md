@@ -1468,6 +1468,10 @@ when; the change is pushed as `settings` events (`showLock`, `showLockedBy`).
     restart and a reboot until another one is chosen, and two computers signed in as the same user
     do not overwrite each other. The older per-page layouts are still there, renamed *Save this page
     as… / Rename page layout / Delete page layout*.
+  - **A layout that cannot be loaded is never overwritten.** While the server cannot be reached the page
+    waits and keeps asking. If the server answers with errors (asked 4 times), the default layout opens
+    with a message, and changes to it are not saved until a shared layout is loaded or the page is
+    reloaded.
   - **Unsaved changes are flagged.** When the arrangement differs from the shared layout loaded on this
     computer, the Layout menu button shows an amber dot, the loaded layout is marked *(changed)* in the
     menu, and the status bar says *Layout: X (unsaved changes)*. "Differs" compares which panels are

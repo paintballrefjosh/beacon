@@ -494,6 +494,20 @@ describe('PageLayouts: which layout a page opens with, and what gets saved', () 
     expect(layouts.snapshotFor('custom', false)).toEqual(snapshot('mine'));
   });
 
+  it('saves nothing over layouts that could not be read, until a whole one is chosen', async () => {
+    const { store, saved } = fakeStore();
+    const layouts = new PageLayouts(store, 'u');
+    layouts.loadFailed();
+    await layouts.record('2d', snapshot('default'));
+    await layouts.setActive('3d');
+    expect(layouts.snapshotFor('2d', false)).toEqual(snapshot('default'));
+    expect(saved).toEqual([]);
+
+    await layouts.adoptShared('s1', doc({ '2d': snapshot('shared') }));
+    await layouts.record('3d', snapshot('mine'));
+    expect(saved).toHaveLength(2);
+  });
+
   it('starts on the page the user was on, else the published page, else the role’s page', () => {
     const { store } = fakeStore();
     const layouts = new PageLayouts(store, 'u');

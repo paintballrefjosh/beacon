@@ -545,6 +545,7 @@
     "resetToRole": "Reset this page to default",
     "resetDone": "This page is back to its default layout.",
     "restoreFailed": "Could not load layout \"{{name}}\".",
+    "loadFailed": "Your saved layout could not be loaded, so you see the default one. Changes to it are not saved. Reload the page to try again.",
     "enablePlacement": "Remember monitors for pop-outs",
     "enablePlacementHint": "Lets Beacon put pop-out windows back on the right screen",
     "placementEnabled": "Pop-out windows will be restored to their screens.",

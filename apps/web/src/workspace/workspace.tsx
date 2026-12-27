@@ -25,6 +25,7 @@ import type { PanelDefinition } from '../panels/panel-definition.js';
 import { ConfirmDialog, PromptDialog } from '../ui/dialog.js';
 import { ShortcutsDialog } from './shortcuts-dialog.js';
 import { useToast } from '../ui/toast.js';
+import { loadWithRetry } from './load-with-retry.js';
 import { layoutForPage, resolveLayoutSpec } from './default-layouts.js';
 import type { PanelPlacement } from './default-layouts.js';
 import { openPanel } from './layout-manager.js';
@@ -135,6 +136,8 @@ function WorkspaceShell({ layoutStore: provided }: WorkspaceProps) {
   const layouts = useMemo(() => new PageLayouts(store, userKey), [store, userKey]);
   const [loaded, setLoaded] = useState(false);
   const [ready, setReady] = useState(false);
+  /** The server has not answered a few times while the layouts were loaded. */
+  const [waiting, setWaiting] = useState(false);
   /** Named layouts: name -> the page they were saved from (each is offered on that page only). */
   const [namedPages, setNamedPages] = useState<Record<string, PageId>>({});
   const [savingAs, setSavingAs] = useState(false);
@@ -265,23 +268,27 @@ function WorkspaceShell({ layoutStore: provided }: WorkspaceProps) {
 
   // Load every page's saved layout once, then decide which page opens.
   useEffect(() => {
-    let cancelled = false;
+    const stop = new AbortController();
     void (async () => {
       try {
-        const stored = await store.load(userKey);
-        if (cancelled) return;
+        const stored = await loadWithRetry(() => store.load(userKey), {
+          signal: stop.signal,
+          onWaiting: () => setWaiting(true),
+        });
+        if (!stored) return;
         layouts.load(stored);
         setNamedPages(namedPagesOf(stored.named));
         void refreshShared();
-      } catch (error) {
-        if (!cancelled) reportError(error);
+      } catch {
+        if (stop.signal.aborted) return;
+        layouts.loadFailed();
+        toast.push({ kind: 'error', message: tRef.current('layout.loadFailed') });
       }
-      if (!cancelled) setLoaded(true);
+      setWaiting(false);
+      setLoaded(true);
     })();
-    return () => {
-      cancelled = true;
-    };
-  }, [store, userKey, layouts, reportError, refreshShared]);
+    return () => stop.abort();
+  }, [store, userKey, layouts, refreshShared, toast]);
 
   useEffect(() => {
     if (!loaded) return;
@@ -728,7 +735,7 @@ function WorkspaceShell({ layoutStore: provided }: WorkspaceProps) {
               ))
             ) : (
               <div className={styles.loading} role="status">
-                {t('pages.loading')}
+                {t(waiting ? 'splash.waiting' : 'pages.loading')}
               </div>
             )}
           </ScreenAccessContext.Provider>

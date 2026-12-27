@@ -26,6 +26,8 @@ export class PageLayouts {
   #roleDefault: LayoutDocument | null = null;
   /** The page being shown; saved with the layouts so the next sign-in starts there. */
   #active: PageId | null = null;
+  /** False while what is saved is unknown: saving then would replace it with the defaults. */
+  #keep = true;
   readonly #listeners = new Set<() => void>();
 
   constructor(store: LayoutStore, userKey: string) {
@@ -37,6 +39,15 @@ export class PageLayouts {
   load(stored: StoredLayouts): void {
     this.#current = stored.current;
     this.#roleDefault = stored.roleDefault ?? null;
+    this.#keep = true;
+  }
+
+  /**
+   * The saved layouts could not be read. The defaults are shown, and changes to them are not saved,
+   * so the user's own layouts are still there the next time.
+   */
+  loadFailed(): void {
+    this.#keep = false;
   }
 
   /** Called after the working layout changed (a page was arranged, a shared layout was loaded). */
@@ -57,6 +68,8 @@ export class PageLayouts {
    * restored from it by the workspace). It stays until another one is chosen, also after a restart.
    */
   adoptShared(sharedId: string, document: LayoutDocument): Promise<void> {
+    // A whole layout the user chose: it replaces the saved one, also when that could not be read.
+    this.#keep = true;
     return this.#save(withSharedId(document, sharedId));
   }
 
@@ -123,6 +136,7 @@ export class PageLayouts {
   #save(document: LayoutDocument): Promise<void> {
     this.#current = this.#active ? withActivePage(document, this.#active) : document;
     for (const listener of [...this.#listeners]) listener();
+    if (!this.#keep) return Promise.resolve();
     return this.#store.saveCurrent(this.#userKey, this.#current);
   }
 

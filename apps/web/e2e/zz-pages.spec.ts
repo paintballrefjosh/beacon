@@ -385,6 +385,54 @@ test('a customised page survives a reload, and "Reset this page" brings the defa
   expect(viz).toBeGreaterThan(0.7);
 });
 
+test('a layout that cannot be loaded at first is asked for again, and never overwritten', async ({
+  page,
+}) => {
+  await signIn(page, 'Admin', '1234', '#/3d');
+  const clock = pageRoot(page, '3d').locator('.dv-tab').filter({ hasText: 'Clock' });
+  await page.getByRole('button', { name: 'Add panel' }).click();
+  await page.getByRole('menuitem', { name: /Clock/ }).click();
+  await expect(clock).toHaveCount(1);
+  await expect(page.getByTestId('layout-undo')).toBeEnabled();
+
+  // The connection drops while the page reloads: it waits, says so, and shows the saved layout.
+  const layouts = (url: URL) => url.pathname === '/api/v1/layouts';
+  let lost = 0;
+  await page.route(layouts, async (route) => {
+    if (route.request().method() !== 'GET' || lost >= 4) return route.fallback();
+    lost++;
+    await route.abort('connectionreset');
+  });
+  await page.reload();
+  await expect(page.getByText('Waiting for the Beacon server…')).toBeVisible();
+  await expect(clock).toHaveCount(1, { timeout: 10_000 });
+  expect(lost).toBe(4);
+  await page.unroute(layouts);
+
+  // The server keeps answering with an error: the default is shown, and changes are not saved.
+  const writes: string[] = [];
+  await page.route(layouts, async (route) => {
+    if (route.request().method() !== 'GET') {
+      writes.push(route.request().method());
+      return route.fallback();
+    }
+    await route.fulfill({
+      status: 500,
+      json: { error: { code: 'INTERNAL', message: 'broken' } },
+    });
+  });
+  await page.reload();
+  await expect(page.getByText(/Your saved layout could not be loaded/)).toBeVisible();
+  await expect(clock).toHaveCount(0);
+  await page.getByRole('button', { name: 'Add panel' }).click();
+  await page.getByRole('menuitem', { name: /Output Monitor/ }).click();
+  await page.waitForTimeout(3500); // longer than the wait before an autosave
+  await page.unroute(layouts);
+  await page.reload();
+  await expect(clock).toHaveCount(1);
+  expect(writes).toEqual([]);
+});
+
 test('layout undo works per page', async ({ page }) => {
   await signIn(page, 'Admin', '1234', '#/2d');
   const undo = page.getByTestId('layout-undo');
