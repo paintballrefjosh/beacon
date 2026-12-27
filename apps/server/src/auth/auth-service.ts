@@ -62,6 +62,14 @@ const DAY = 24 * 60 * 60 * 1000;
 
 const ROLE_RANK: Record<Role, number> = { operator: 0, programmer: 1, admin: 2 };
 
+/**
+ * What wrong guesses are counted under. The stored hash is part of it, so a new PIN or password
+ * starts without the old one's lockout, also when `reset-pin` set it from outside this process.
+ */
+function throttleKey(name: string, ip: string, record: UserRecord | undefined): string {
+  return `${name.toLowerCase()}|${ip}|${record?.secretHash ?? ''}`;
+}
+
 /** Authentication, sessions, API tokens and account administration. */
 export class AuthService {
   readonly #sys: SystemDb;
@@ -228,14 +236,13 @@ export class AuthService {
     userAgent?: string | undefined;
   }): Promise<LoginResult> {
     const ip = input.ip ?? 'unknown';
-    const userKey = `${input.name.toLowerCase()}|${ip}`;
+    const record = this.#sys.users.getByName(input.name);
+    const userKey = throttleKey(input.name, ip, record);
     // Both count the attempt before the (slow) hash, so simultaneous guesses cannot slip through.
     const endUser = this.#userThrottle.begin(userKey);
     let endIp: (() => void) | undefined;
-    let record: UserRecord | undefined;
     try {
       endIp = this.#ipThrottle.begin(ip);
-      record = this.#sys.users.getByName(input.name);
       let ok = false;
       if (record && !record.disabled) ok = await verifySecret(record.secretHash, input.secret);
       else await burnVerification(input.secret);
@@ -278,7 +285,7 @@ export class AuthService {
     ip?: string | undefined;
   }): Promise<User> {
     const record = this.#sys.users.require(input.userId);
-    const key = `${record.name.toLowerCase()}|${input.ip ?? 'unknown'}`;
+    const key = throttleKey(record.name, input.ip ?? 'unknown', record);
     const end = this.#userThrottle.begin(key);
     try {
       if (!(await verifySecret(record.secretHash, input.current))) {

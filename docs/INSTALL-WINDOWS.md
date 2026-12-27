@@ -148,12 +148,16 @@ missing, install the Microsoft Visual C++ Redistributable (x64).
 Windows Script Host. If it is disabled by policy, start it with
 `powershell.exe -ExecutionPolicy Bypass -WindowStyle Hidden -File "%LOCALAPPDATA%\Programs\Beacon\Beacon-Tray.ps1"`.
 
-**I lost the Admin login.** With Beacon stopped, open Command Prompt and run
+**I forgot my PIN or password.** Another Admin can set a new one in Beacon. If nobody can sign in,
+open Command Prompt on the Beacon PC (Beacon may keep running) and run
 
 ```
 cd /d "%LOCALAPPDATA%\Programs\Beacon"
-node.exe app\main.js create-admin --name Admin --pin 1234
+node.exe app\main.js reset-pin --name Admin
 ```
+
+with your account's name instead of `Admin`. It asks for the new PIN twice and does not show what you
+type. If you also forgot the name, leave out `--name Admin` and it lists the accounts.
 
 **Beacon keeps running after sign-out / shutdown.** It does not: the server is a normal program
 in your session. DMX output stops when you sign out or shut down. A Windows service for

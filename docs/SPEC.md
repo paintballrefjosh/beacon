@@ -1830,7 +1830,10 @@ Binding {
 - Localhost-only by default. LAN access is opt-in with a warning, and HTTPS is optional (§9.1).
 - Fixture files and MVR files are parsed in a worker thread with a time and memory limit, never on the
   main thread.
-- PINs/passwords hashed with argon2id. Lockout/backoff on repeated failures.
+- PINs/passwords hashed with argon2id. Lockout/backoff on repeated failures; a new PIN starts without it.
+- Forgotten PIN: `reset-pin --name <name>` on the server machine, also while the server runs. It asks for
+  the new PIN without showing it, signs the account out everywhere and is written to the audit log.
+  Disabled accounts are refused.
 - Tokens are shown once, stored hashed, and revocable. They can optionally expire.
 - CORS restricted to the server's own origin unless an Admin adds origins.
 - All input validated with zod at the command boundary.

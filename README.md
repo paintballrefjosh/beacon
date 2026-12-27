@@ -41,6 +41,8 @@ pnpm build
 # 1. Create the first Admin (works while the server is stopped or running).
 node apps/server/dist/main.js create-admin --name Admin --pin 1234
 
+#    Forgot a PIN later: node apps/server/dist/main.js reset-pin --name Admin
+
 # 2. Run the server. For development (TypeScript source, no build needed) use instead:
 #      pnpm --filter @beacon/server dev
 node apps/server/dist/main.js

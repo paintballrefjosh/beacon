@@ -45,14 +45,14 @@ Work through these in order. Items that don't touch the same code can run in par
 
 ### Found in the review of 2026-12-25
 
-- [ ] OSC: a list of allowed senders, like Network MIDI has.
+- [ ] OSC: a list of allowed senders, like Network MIDI has. Low priority: OSC is not used here (2026-12-26).
 - [x] **Daily backup** to another drive or network folder (§13), not released yet: Setup > Backups, Back up now,
       a message when one fails, and `restore-backup` to put everything back.
 - [ ] Run the Playwright browser tests on GitHub.
 - [x] **Cleaning up** (§13), not released yet: delete snapshots in the Shows panel; the three newest upgrade copies
       of each file are kept.
 - [ ] Protect the Planning Center secret and the data folder's permissions.
-- [ ] Reset a forgotten PIN from the command line.
+- [x] **Reset a forgotten PIN** from the command line (§14), not released yet: `reset-pin --name <name>`.
 - [ ] Smaller: browser security headers, 6-digit PINs for admins, a time limit on Planning Center
       replies, audit entries from the last two seconds before a shutdown, dependency updates, leftover
       code and comments in playback.

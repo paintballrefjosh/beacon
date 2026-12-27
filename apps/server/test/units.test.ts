@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { BeaconError } from '@beacon/core';
 import type { ShowChangeEvent } from '@beacon/core';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -376,6 +378,128 @@ describe('create-admin CLI', () => {
     // Credentials are hashed with argon2id.
     expect(system.users.getByName('Lee')?.secretHash).toMatch(/^\$argon2id\$/);
     system.close();
+  });
+});
+
+describe('reset-pin CLI', () => {
+  const capture = (answers?: (string | undefined)[]) => {
+    const out: string[] = [];
+    const err: string[] = [];
+    const asked: string[] = [];
+    return {
+      out,
+      err,
+      asked,
+      io: {
+        out: (l: string) => void out.push(l),
+        err: (l: string) => void err.push(l),
+        ...(answers
+          ? {
+              askSecret: (question: string) => {
+                asked.push(question);
+                return Promise.resolve(answers.shift());
+              },
+            }
+          : {}),
+      },
+    };
+  };
+  const login = (server: ReturnType<typeof createServer>, name: string, pin: string) =>
+    api(server, 'POST', v1('/auth/login'), { body: { name, pin } });
+
+  it('works beside a running server: ends sessions and the lockout, and is audited', async () => {
+    const dataDir = makeTempDir();
+    const server = createServer({ dataDir, logLevel: 'silent' });
+    await server.app.ready();
+    try {
+      await server.services.auth.createUser({
+        name: 'Root',
+        role: 'admin',
+        credential: { kind: 'pin', secret: '1234' },
+      });
+      const cookie = `beacon_session=${(await login(server, 'Root', '1234')).cookies[0]?.value}`;
+      expect((await api(server, 'GET', v1('/auth/me'), { cookie })).status).toBe(200);
+      for (let i = 0; i < 5; i++) await login(server, 'Root', '0000');
+      expect((await login(server, 'Root', '1234')).status).toBe(429);
+
+      const { io, out } = capture();
+      const args = ['reset-pin', '--name', 'root', '--pin', '86420', '--data-dir', dataDir];
+      expect(await runCli(args, {}, io)).toBe(0);
+      expect(out[0]).toMatch(/"Root" has a new PIN/);
+
+      expect((await api(server, 'GET', v1('/auth/me'), { cookie })).status).toBe(401);
+      expect((await login(server, 'Root', '1234')).status).toBe(401);
+      expect((await login(server, 'Root', '86420')).status).toBe(200);
+      const [entry] = server.services.system.audit.query({ command: 'user.setPin' });
+      expect(entry?.actor.displayName).toBe('beacon-server CLI');
+      expect(JSON.stringify(entry)).not.toContain('86420');
+    } finally {
+      await server.close();
+    }
+  });
+
+  it('asks twice for the kind of secret the account has', async () => {
+    const dataDir = makeTempDir();
+    const quiet = capture().io;
+    await createAdminCommand({ dataDir, name: 'Lee', pin: '1234' }, quiet);
+    await createAdminCommand({ dataDir, name: 'Sam', password: 'a long one' }, quiet);
+    const run = async (name: string, answers: (string | undefined)[]) => {
+      const captured = capture(answers);
+      const code = await runCli(
+        ['reset-pin', '--name', name, '--data-dir', dataDir],
+        {},
+        captured.io,
+      );
+      return { ...captured, code };
+    };
+    const hashes = () => {
+      const system = new SystemDb(dataDir);
+      const list = system.users.list().map((u) => u.secretHash);
+      system.close();
+      return list;
+    };
+
+    const before = hashes();
+    expect((await run('Lee', ['5678', '5679'])).err[0]).toMatch(/not the same/);
+    expect((await run('Lee', ['12', '12'])).err[0]).toMatch(/Nothing was changed/);
+    expect((await run('Lee', [undefined])).code).toBe(1);
+    expect((await run('Sam', ['short', 'short'])).code).toBe(1);
+    expect(hashes()).toEqual(before);
+
+    const lee = await run('Lee', ['5678', '5678']);
+    expect([lee.code, lee.asked[0]]).toEqual([0, expect.stringContaining('New PIN for Lee')]);
+    const sam = await run('Sam', ['another long one', 'another long one']);
+    expect([sam.code, sam.asked[0]]).toEqual([0, expect.stringContaining('New password for Sam')]);
+    const after = hashes();
+    expect(after[0]).not.toBe(before[0]);
+    expect(after[1]).not.toBe(before[1]);
+  });
+
+  it('says what is wrong, and never makes a new data folder', async () => {
+    const dataDir = makeTempDir();
+    const { io, err } = capture();
+    const run = (...args: string[]) =>
+      runCli(['reset-pin', '--data-dir', dataDir, ...args], {}, io);
+
+    expect(await run('--name', 'Lee', '--pin', '5678')).toBe(1);
+    expect(err.at(-1)).toMatch(/no Beacon data/);
+    expect(existsSync(join(dataDir, 'system.sqlite'))).toBe(false);
+
+    await createAdminCommand({ dataDir, name: 'Lee', pin: '1234' }, io);
+    await createAdminCommand({ dataDir, name: 'Gone', pin: '1234' }, io);
+    const system = new SystemDb(dataDir);
+    system.users.update(system.users.getByName('Gone')?.id ?? '', { disabled: true });
+    system.close();
+
+    expect(await run()).toBe(2);
+    expect(err.at(-1)).toMatch(/Lee \(admin\)\n {2}Gone \(admin, disabled\)/);
+    expect(await run('--name', 'Nobody', '--pin', '5678')).toBe(1);
+    expect(err.at(-1)).toMatch(/no account "Nobody"/);
+    expect(await run('--name', 'Gone', '--pin', '5678')).toBe(1);
+    expect(err.at(-1)).toMatch(/disabled/);
+    expect(await run('--name', 'Lee')).toBe(2);
+    expect(err.at(-1)).toMatch(/--pin/);
+    expect(await run('--name', 'Lee', '--pin', '5678', '--password', 'a long one')).toBe(1);
   });
 });
 
