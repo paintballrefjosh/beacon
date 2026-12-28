@@ -18,7 +18,27 @@ Work through these in order. Items that don't touch the same code can run in par
 - [x] **Vista import: more shows** (§4.1): closed 2026-12-22 without trying more shows or checking
       effect speed and direction and CMY color on the rig; problems are handled as they come up.
 
-- [x] **Review fixes, first four**, not released yet:
+- [ ] **Two-way link with the custom slides app** (§9): the church's own app that will replace ProPresenter
+      (C#, .NET 10, Avalonia, Skia); Companion maybe later. Triggers and macros go both ways: a slide can
+      play a cue, and a cue can trigger a slide or macro. The user chooses per connection: send, receive
+      or both. Must not loop when each side triggers the other.
+  - [x] Released in 0.35: `cue.events` says who started or released a cue (`by`), and a C# client with an
+        example (`integrations/dotnet-client`): plays cues, hears about cues, send/receive/both, reconnects.
+  - [x] Macros on cues (§12.2), released in 0.35: an app offers its macros, a cue runs them when it starts,
+        and Setup > Integrations > Apps sets send/receive/both. Cuelist setting to also run them on Back and
+        direct starts (default off).
+
+### Found in the review of 2026-12-25
+
+- [ ] OSC: a list of allowed senders, like Network MIDI has. Low priority: OSC is not used here (2026-12-26).
+- [ ] Performance, only if shows get much bigger: recompile only what changed, import shows off the main
+      thread, serialize live updates once for all screens.
+- [ ] Ideas: a pre-service check, a backup server that takes over, undo that survives a restart,
+      GDTF-Share downloads, seeing who else edits a cue.
+
+## Released in 0.35
+
+- [x] **Review fixes, first four**:
   - **API tokens follow their creator** (§9.1): deleting a user revokes the tokens they made,
     disabling stops them, and a lower role lowers them too. **Upgrade note for the release:** tokens
     made by accounts that are already deleted stop working; make new ones.
@@ -27,41 +47,23 @@ Work through these in order. Items that don't touch the same code can run in par
     and Beacon reconnects by itself.
   - **Back on the air after a crash** (§3.4): the Windows tray starts the server again and the
     running cues, masters and blackout come back.
-
-- [x] **API: playing cuelists** (§9.2), not released yet: plain addresses to play (`go`), go back, pause,
+- [x] **API: playing cuelists** (§9.2): plain addresses to play (`go`), go back, pause,
       resume and release a cuelist, play a cue, set a master and release everything. Every cuelist and
       cue address takes the number as well as the id. Guide with examples: [API.md](API.md).
-- [x] **Show Lock lets API tokens play** (§9.3, §11.4), not released yet: tokens and Companion can run playback
+- [x] **Show Lock lets API tokens play** (§9.3, §11.4): tokens and Companion can run playback
       commands while the show is locked, as control surfaces already could. AI assistants still cannot.
-- [ ] **Two-way link with the custom slides app** (§9): the church's own app that will replace ProPresenter
-      (C#, .NET 10, Avalonia, Skia); Companion maybe later. Triggers and macros go both ways: a slide can
-      play a cue, and a cue can trigger a slide or macro. The user chooses per connection: send, receive
-      or both. Must not loop when each side triggers the other.
-  - [x] Not released yet: `cue.events` says who started or released a cue (`by`), and a C# client with an
-        example (`integrations/dotnet-client`): plays cues, hears about cues, send/receive/both, reconnects.
-  - [x] Macros on cues (§12.2), not released yet: an app offers its macros, a cue runs them when it starts,
-        and Setup > Integrations > Apps sets send/receive/both. Cuelist setting to also run them on Back and
-        direct starts (default off).
-
-### Found in the review of 2026-12-25
-
-- [ ] OSC: a list of allowed senders, like Network MIDI has. Low priority: OSC is not used here (2026-12-26).
-- [x] **Daily backup** to another drive or network folder (§13), not released yet: Setup > Backups, Back up now,
+- [x] **Daily backup** to another drive or network folder (§13): Setup > Backups, Back up now,
       a message when one fails, and `restore-backup` to put everything back.
 - [x] **Browser tests on GitHub**, in four parts beside the other checks; screenshots of failures are kept 7 days.
-- [x] **Cleaning up** (§13), not released yet: delete snapshots in the Shows panel; the three newest upgrade copies
+- [x] **Cleaning up** (§13): delete snapshots in the Shows panel; the three newest upgrade copies
       of each file are kept.
-- [x] **Planning Center secret and data folder** (§14), not released yet: the secret is encrypted, and other
+- [x] **Planning Center secret and data folder** (§14): the secret is encrypted, and other
       accounts on the computer cannot open the data folder (Linux, macOS).
-- [x] **Reset a forgotten PIN** from the command line (§14), not released yet: `reset-pin --name <name>`.
-- [x] **Smaller fixes** (§14), not released yet: browser security headers, a setting for the shortest PIN of Admins,
+- [x] **Reset a forgotten PIN** from the command line (§14): `reset-pin --name <name>`.
+- [x] **Smaller fixes** (§14): browser security headers, a setting for the shortest PIN of Admins,
       a time limit on whole Planning Center replies, limit entries from the last two seconds before a shutdown.
-- [x] **Dependency updates and leftover code** (playback), not released yet. Left for later: TypeScript 7, until
+- [x] **Dependency updates and leftover code** (playback). Left for later: TypeScript 7, until
       typescript-eslint supports it.
-- [ ] Performance, only if shows get much bigger: recompile only what changed, import shows off the main
-      thread, serialize live updates once for all screens.
-- [ ] Ideas: a pre-service check, a backup server that takes over, undo that survives a restart,
-      GDTF-Share downloads, seeing who else edits a cue.
 
 ## Released in 0.34
 
@@ -560,7 +562,7 @@ Small fixes:
 ## Guardrails and compliance (design approved: docs/design/limits.md)
 
 - [x] **Limits (guardrails)** and the **Compliance page**: all three phases are done.
-- [x] The last things from the design: see "Done, not released yet".
+- [x] The last things from the design: see "Released in 0.34".
 - Decided (2026-11-24):
   - Each rule has an admin setting: **report** (flag it on the compliance page, allow it) or
     **restrict** (block or clamp the change).
