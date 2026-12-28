@@ -84,6 +84,28 @@ describe('setup guide', () => {
     stop();
   });
 
+  it('leaves the keyboard in a field used right after a new step opens', async () => {
+    // A busy computer draws the next frame late; the heading must not take the keyboard back then.
+    const frame = vi
+      .spyOn(window, 'requestAnimationFrame')
+      .mockImplementation((run) => window.setTimeout(() => run(performance.now()), 90));
+    try {
+      const user = userEvent.setup({ delay: 20 });
+      const program = setup();
+      renderProgram(<SetupGuide open onClose={vi.fn()} />, { program });
+      await user.click(await screen.findByRole('radio', { name: /Not now/ }));
+      for (const step of ['lights', 'fixtures', 'test', 'network', 'people']) {
+        await user.click(next());
+        await onStep(step);
+        expect(screen.getByRole('heading', { level: 3 })).toHaveFocus();
+      }
+      await user.type(screen.getByLabelText('Name'), 'Sam');
+      expect(screen.getByLabelText('Name')).toHaveValue('Sam');
+    } finally {
+      frame.mockRestore();
+    }
+  });
+
   it('can be skipped through without changing anything', async () => {
     const user = userEvent.setup();
     const program = setup();

@@ -1,7 +1,7 @@
 import { PIN_MIN_LENGTH, showCreate, showOpen, userCreate, venueCreate } from '@beacon/core';
 import type { ShowId } from '@beacon/core';
 import { useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAdminSettings } from '../api/admin.js';
 import { useStatus } from '../api/queries.js';
@@ -71,6 +71,8 @@ export function SetupGuide({ open, onClose }: { open: boolean; onClose: () => vo
   const [pin, setPin] = useState('');
   const fileInput = useRef<HTMLInputElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  /** Next or Back was pressed, so the heading of the new step takes the keyboard. */
+  const moved = useRef(false);
   /** The venue made by an attempt that then failed, so trying again does not make a second one. */
   const madeVenue = useRef<string | null>(null);
   const madeShow = useRef<ShowId | null>(null);
@@ -97,9 +99,15 @@ export function SetupGuide({ open, onClose }: { open: boolean; onClose: () => vo
   const goTo = (next: number) => {
     setError(null);
     setStep(STEPS[Math.min(Math.max(next, 0), STEPS.length - 1)] ?? 'done');
-    // The screen changed under the button: take keyboard and screen reader users along.
-    requestAnimationFrame(() => heading.current?.focus());
+    moved.current = true;
   };
+  // The screen changed under the button: take keyboard and screen reader users along. At once, not a
+  // frame later: by then someone may be typing in a field of the new step.
+  useLayoutEffect(() => {
+    if (!moved.current) return;
+    moved.current = false;
+    heading.current?.focus();
+  }, [step]);
 
   const personFilled = person.trim() !== '' || pin !== '';
   const valid: Record<Step, boolean> = {
