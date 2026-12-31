@@ -7,7 +7,9 @@ import {
   playbackEventSchema,
   programmerEventSchema,
   proPresenterEventPayloadSchema,
+  appChangedEventSchema,
   appsEventSchema,
+  cuelistsChangedEventSchema,
   macroRunSchema,
   rdmEventSchema,
   showChangeEventSchema,
@@ -25,7 +27,9 @@ import type {
   PlaybackEvent,
   ProgrammerBuffer,
   ProPresenterEventPayload,
+  AppChangedEvent,
   AppsEvent,
+  CuelistsChangedEvent,
   MacroRun,
   RdmEvent,
   ShowChangeEvent,
@@ -115,6 +119,10 @@ export interface TopicEventMap {
   apps: AppsEvent;
   /** Macros this app has to run (API tokens only, see `app.announce`). */
   macros: MacroRun;
+  /** Which way Beacon works with this app (API tokens only): on subscribing and on a change. */
+  'app.changed': AppChangedEvent;
+  /** A list of cues to choose from is out of date (`show.view`). */
+  'cuelists.changed': CuelistsChangedEvent;
 }
 
 export type KnownTopic = keyof TopicEventMap;
@@ -145,6 +153,8 @@ const TOPIC_SCHEMAS: Readonly<Record<string, z.ZodType>> = {
   limits: limitNoticeSchema,
   apps: appsEventSchema,
   macros: macroRunSchema,
+  'app.changed': appChangedEventSchema,
+  'cuelists.changed': cuelistsChangedEventSchema,
 };
 
 /** The schema that validates events of `topic`, if the topic has a fixed payload. */

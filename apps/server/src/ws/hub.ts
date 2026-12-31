@@ -15,7 +15,7 @@ import { ARTNET_TOPIC } from '../hardware/artnet-devices.js';
 import type { BusEvent } from '../events/bus.js';
 import type { RouteDeps } from '../http/deps.js';
 import { FixtureStateSource } from '../playback/state-stream.js';
-import { MACROS_TOPIC } from '../integrations/apps/apps-service.js';
+import { APP_CHANGED_TOPIC, MACROS_TOPIC } from '../integrations/apps/apps-service.js';
 import { PROPRESENTER_TOPIC } from '../integrations/propresenter/manager.js';
 import { TIMECODE_TOPIC } from '../timecode/timecode-service.js';
 import { createContext } from '../services.js';
@@ -337,6 +337,10 @@ export class WsHub {
       for (const data of services.timecode.sources()) {
         this.#send(session, { type: 'event', topic: TIMECODE_TOPIC, data });
       }
+    }
+    if (topics.includes(APP_CHANGED_TOPIC) && session.actor.kind === 'token') {
+      const data = { direction: services.apps.directionOf(session.actor) };
+      this.#send(session, { type: 'event', topic: APP_CHANGED_TOPIC, data });
     }
     if (topics.includes(FIXTURE_STATE_TOPIC)) {
       // Forget what this client has so the next tick sends a full state.

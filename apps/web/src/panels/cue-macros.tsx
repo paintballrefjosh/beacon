@@ -1,18 +1,20 @@
 import { MAX_CUE_MACROS } from '@beacon/core';
-import type { ConnectedApp, CueMacro } from '@beacon/core';
+import type { AppMacro, ConnectedApp, CueMacro } from '@beacon/core';
 import { useTranslation } from 'react-i18next';
 import { useApps } from '../api/apps.js';
 import { Button } from '../ui/button.js';
 import controls from '../ui/controls.module.css';
-import { Field } from '../ui/field.js';
 import styles from './cue-macros.module.css';
+import { MacroPicker } from './macro-picker.js';
 
 const keyOf = (macro: Pick<CueMacro, 'app' | 'id'>) =>
   JSON.stringify([macro.app.toLowerCase(), macro.id]);
 
+type Offered = AppMacro & { app: string };
+
 /** What the apps offer, once per app name (two computers may run the same app). */
-function offered(apps: readonly ConnectedApp[]): Map<string, CueMacro> {
-  const out = new Map<string, CueMacro>();
+function offered(apps: readonly ConnectedApp[]): Map<string, Offered> {
+  const out = new Map<string, Offered>();
   for (const app of apps) {
     for (const macro of app.macros) {
       const choice = { app: app.name, ...macro };
@@ -35,8 +37,7 @@ export function CueMacros(props: {
   const apps = useApps();
   const choices = offered(apps.data ?? []);
   const chosen = new Set(macros.map(keyOf));
-  const free = [...choices].filter(([key]) => !chosen.has(key));
-  const names = [...new Set(free.map(([, macro]) => macro.app))];
+  const free = [...choices.values()].filter((macro) => !chosen.has(keyOf(macro)));
 
   return (
     <div className={styles.root}>
@@ -61,7 +62,9 @@ export function CueMacros(props: {
                       ? ` · ${t('cueMacros.gone')}`
                       : apps.data && !online
                         ? ` · ${t('apps.offline')}`
-                        : ''}
+                        : now?.available === false
+                          ? ` · ${t('cueMacros.unavailable')}`
+                          : ''}
                   </span>
                 </span>
                 {canEdit ? (
@@ -81,29 +84,10 @@ export function CueMacros(props: {
         <p className={controls.hint}>{t('cueMacros.noApps')}</p>
       ) : null}
       {canEdit && free.length > 0 && macros.length < MAX_CUE_MACROS ? (
-        <Field label={t('cueMacros.add')}>
-          <select
-            className={controls.select}
-            value=""
-            onChange={(event) => {
-              const macro = choices.get(event.target.value);
-              if (macro) onChange([...macros, macro]);
-            }}
-          >
-            <option value="">{t('cueMacros.choose')}</option>
-            {names.map((app) => (
-              <optgroup key={app} label={app}>
-                {free
-                  .filter(([, macro]) => macro.app === app)
-                  .map(([key, macro]) => (
-                    <option key={key} value={key}>
-                      {macro.name}
-                    </option>
-                  ))}
-              </optgroup>
-            ))}
-          </select>
-        </Field>
+        <MacroPicker
+          macros={free}
+          onPick={({ app, id, name }) => onChange([...macros, { app, id, name }])}
+        />
       ) : null}
     </div>
   );

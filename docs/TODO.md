@@ -27,6 +27,8 @@ Work through these in order. Items that don't touch the same code can run in par
   - [x] Macros on cues (§12.2), released in 0.35: an app offers its macros, a cue runs them when it starts,
         and Setup > Integrations > Apps sets send/receive/both. Cuelist setting to also run them on Back and
         direct starts (default off).
+  - [x] After 0.35: search and groups in the macro picker, with pictures; apps learn which macros are in use,
+        when cuelists change and which direction is set; play requests can expire.
 
 ### Found in the review of 2026-12-25
 

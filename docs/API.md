@@ -109,6 +109,34 @@ curl -X PATCH -H "$AUTH" -H "Content-Type: application/json" \
 
 Changes show up at once for everyone who has Beacon open, and are listed in the Audit Log.
 
+### Not playing a cue too late
+
+A GO that arrives late is worse than none. Add `expiresAt` to go, back, pause, resume, release or playing
+one cue, and Beacon does nothing after that time:
+
+```sh
+curl -X POST -H "$AUTH" "$BEACON/cuelists/5/go?expiresAt=1798243202000"
+```
+
+The time is in milliseconds since 1970 **by Beacon's clock**, which may differ from yours:
+`POST /commands/system.ping` answers with `serverTime`. A late request gets 409, and `details.now` in the
+error is the time it is for Beacon.
+
+## Letting people choose a cue
+
+`GET /cuelists?include=cues&fields=id,number,name` has just what a list to choose from needs. Without
+`fields` every cue comes with all its light values.
+
+Subscribe to `cuelists.changed` on the WebSocket (see below) to know when to read it again:
+
+```json
+{ "showId": "01a2…", "cuelistIds": ["01a2…"] }
+```
+
+It comes when cuelists or cues are made, deleted, renamed or renumbered, when a cue's macros change, and
+when another show opens; not when only lights change. `cuelistIds` is `null` when all of them may be
+different, and `showId` is `null` when no show is open.
+
 ## Hearing about cues
 
 To react when a cue plays, keep a WebSocket open to `/api/v1/ws` (`ws://`, or `wss://` with HTTPS). Sign
@@ -161,12 +189,32 @@ Your program can offer macros, such as "Next slide", for people to put on cues i
 4. When the cue starts, the program gets the macro's `id` and `name` with the cue's `cuelistId`, `cueId`,
    `cueNumber` and `cueName`, on the topic `macros`.
 
+Beacon lists macros in the order you send them, and people can search them. More fields help them choose:
+
+| Field         | Meaning                                                                            |
+| ------------- | ---------------------------------------------------------------------------------- |
+| `id`, `name`  | Required, up to 200 characters. Keep the `id` the same when you rename the macro   |
+| `group`       | A heading to list it under, such as the song a slide is from                       |
+| `description` | A line under the name, up to 500 characters                                        |
+| `image`       | A small PNG, JPEG or WebP as `data:image/…;base64,…`, up to 4096 characters        |
+| `available`   | `false`: you keep it for the cues that have it, but nobody can add it to a cue now |
+
+A list has at most 1000 macros and 1 MB. A cue that has a macro you no longer offer shows it as gone, so ask
+which ones are in use before you leave any out. This looks at every show, not only the open one:
+
+```sh
+curl -H "$AUTH" $BEACON/apps/me/macros-in-use
+# [{"id": "next", "showId": "01a2…", "cuelistId": "01a2…", "cueId": "01a2…"}]
+```
+
 Macros run when GO, a follow or timecode starts the cue. A setting of the cuelist also runs them on Back
 and when a cue is started directly. A program is not asked to run the macros of a cue it started itself.
 
 Cues remember a program by the **name of its token**. **Setup → Integrations → Apps** shows whether it is
 connected, and sets whether Beacon sends to it, receives from it, or both. When receiving is off, its
-playback requests get 403.
+playback requests get 403. Subscribe to `app.changed` to be told: `{"direction": "both"}` comes right after
+subscribing and each time somebody changes it. It is `both`, `send` (Beacon only sends to the program),
+`receive` (it only listens to it) or `off`.
 
 ## A client for C#
 

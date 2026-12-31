@@ -17,7 +17,8 @@ export const appAnnounce = defineCommand({
     'For a program with an API token: tell Beacon which macros it can run, each time it connects ' +
     'and when they change (the list replaces the previous one). Cues can then run them: ' +
     'subscribe to the `macros` WebSocket topic to be told when. Beacon remembers the list while ' +
-    'the program is away. Works while Show Lock is on.',
+    'the program is away. `group`, `description`, `image` and `available` only help people ' +
+    'choose; the list keeps its order. Works while Show Lock is on.',
   input: z.object({ macros: z.array(appMacroSchema).max(1000) }),
   output: connectedAppSchema,
 });

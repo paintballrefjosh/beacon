@@ -21,6 +21,19 @@ import type { RouteDef } from './route.js';
 const tags = ['Playback'];
 const auth = { permission: 'playback.run' } as const;
 
+/** A GO that comes late is worse than one that does not come, so the sender can set a limit. */
+const playQuery = z.object({
+  expiresAt: z.coerce
+    .number()
+    .int()
+    .min(0)
+    .optional()
+    .describe(
+      "Do nothing after this time (milliseconds since 1970 by Beacon's clock, which " +
+        '`system.ping` tells) and answer 409 with `details.now`, the time it is.',
+    ),
+});
+
 /**
  * Playing cuelists over REST (SPEC §9.2): plain addresses for the `cuelist.*` playback commands.
  * Pause and resume are apart, so a request that is sent twice does not undo itself.
@@ -30,6 +43,14 @@ export function cuelistActionRoutes(deps: RouteDeps): RouteDef[] {
   const run = (actor: Actor | null, name: string, input: unknown, requestId: string) =>
     executeCommand(deps, actor as Actor, name, input, requestId);
   const idOf = (ref: string) => cuelistIdOf(openProgramReader(services).program, ref);
+  const inTime = ({ expiresAt }: z.output<typeof playQuery>) => {
+    const now = services.now();
+    if (expiresAt === undefined || now <= expiresAt) return;
+    throw BeaconError.conflict('This request came too late, so nothing was played', {
+      expiresAt,
+      now,
+    });
+  };
 
   return [
     defineRoute({
@@ -61,9 +82,12 @@ export function cuelistActionRoutes(deps: RouteDeps): RouteDef[] {
       tags,
       auth,
       params: cuelistParams,
+      query: playQuery,
       response: cuelistGo.output,
-      handler: ({ actor, params, request }) =>
-        run(actor, 'cuelist.go', { cuelistId: idOf(params.id) }, request.id),
+      handler: ({ actor, params, query, request }) => {
+        inTime(query);
+        return run(actor, 'cuelist.go', { cuelistId: idOf(params.id) }, request.id);
+      },
     }),
     defineRoute({
       method: 'POST',
@@ -73,9 +97,12 @@ export function cuelistActionRoutes(deps: RouteDeps): RouteDef[] {
       tags,
       auth,
       params: cuelistParams,
+      query: playQuery,
       response: cuelistBack.output,
-      handler: ({ actor, params, request }) =>
-        run(actor, 'cuelist.back', { cuelistId: idOf(params.id) }, request.id),
+      handler: ({ actor, params, query, request }) => {
+        inTime(query);
+        return run(actor, 'cuelist.back', { cuelistId: idOf(params.id) }, request.id);
+      },
     }),
     defineRoute({
       method: 'POST',
@@ -87,9 +114,17 @@ export function cuelistActionRoutes(deps: RouteDeps): RouteDef[] {
       tags,
       auth,
       params: cuelistParams,
+      query: playQuery,
       response: cuelistPause.output,
-      handler: ({ actor, params, request }) =>
-        run(actor, 'cuelist.pause', { cuelistId: idOf(params.id), paused: true }, request.id),
+      handler: ({ actor, params, query, request }) => {
+        inTime(query);
+        return run(
+          actor,
+          'cuelist.pause',
+          { cuelistId: idOf(params.id), paused: true },
+          request.id,
+        );
+      },
     }),
     defineRoute({
       method: 'POST',
@@ -99,9 +134,17 @@ export function cuelistActionRoutes(deps: RouteDeps): RouteDef[] {
       tags,
       auth,
       params: cuelistParams,
+      query: playQuery,
       response: cuelistPause.output,
-      handler: ({ actor, params, request }) =>
-        run(actor, 'cuelist.pause', { cuelistId: idOf(params.id), paused: false }, request.id),
+      handler: ({ actor, params, query, request }) => {
+        inTime(query);
+        return run(
+          actor,
+          'cuelist.pause',
+          { cuelistId: idOf(params.id), paused: false },
+          request.id,
+        );
+      },
     }),
     defineRoute({
       method: 'POST',
@@ -113,10 +156,13 @@ export function cuelistActionRoutes(deps: RouteDeps): RouteDef[] {
       tags,
       auth,
       params: cuelistParams,
+      query: playQuery,
       body: cuelistRelease.input.omit({ cuelistId: true }),
       response: cuelistRelease.output,
-      handler: ({ actor, params, body, request }) =>
-        run(actor, 'cuelist.release', { cuelistId: idOf(params.id), ...body }, request.id),
+      handler: ({ actor, params, query, body, request }) => {
+        inTime(query);
+        return run(actor, 'cuelist.release', { cuelistId: idOf(params.id), ...body }, request.id);
+      },
     }),
     defineRoute({
       method: 'PUT',
@@ -139,8 +185,10 @@ export function cuelistActionRoutes(deps: RouteDeps): RouteDef[] {
       tags,
       auth,
       params: cueParams,
+      query: playQuery,
       response: cuelistJump.output,
-      handler: ({ actor, params, request }) => {
+      handler: ({ actor, params, query, request }) => {
+        inTime(query);
         const cue = cueOf(openProgramReader(services).program, params);
         return run(actor, 'cuelist.jump', { cuelistId: cue.cuelistId, cueId: cue.id }, request.id);
       },

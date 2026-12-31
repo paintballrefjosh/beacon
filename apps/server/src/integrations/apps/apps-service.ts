@@ -8,6 +8,7 @@ import type {
   CueEvent,
   CueRecord,
   MacroRun,
+  MacroUse,
 } from '@beacon/core';
 import type { Database as Db } from 'better-sqlite3';
 import { z } from 'zod';
@@ -16,6 +17,7 @@ import type { TokenRecord, TokenStore } from '../../system/accounts-store.js';
 
 export const APPS_TOPIC = 'apps';
 export const MACROS_TOPIC = 'macros';
+export const APP_CHANGED_TOPIC = 'app.changed';
 
 const storedSchema = z.object({
   direction: appDirectionSchema.default('both'),
@@ -35,6 +37,7 @@ export class AppsService {
   readonly #bus: EventBus;
   readonly #now: () => number;
   readonly #cue: (cueId: string) => { cue: CueRecord; macrosOnDirect: boolean } | undefined;
+  readonly #cueMacros: () => (MacroUse & { app: string })[];
   /** Every app's row, by token id. */
   readonly #apps = new Map<string, Stored>();
   /** Tokens with a connection that listens for macros. */
@@ -48,12 +51,15 @@ export class AppsService {
     now: () => number;
     /** A cue of the open show, and whether its cuelist runs macros on a direct start. */
     cue: (cueId: string) => { cue: CueRecord; macrosOnDirect: boolean } | undefined;
+    /** The macros on the cues of every show. */
+    cueMacros: () => (MacroUse & { app: string })[];
   }) {
     this.#db = options.db;
     this.#tokens = options.tokens;
     this.#bus = options.bus;
     this.#now = options.now;
     this.#cue = options.cue;
+    this.#cueMacros = options.cueMacros;
     const rows = this.#db.prepare('SELECT token_id, data FROM apps').all() as {
       token_id: string;
       data: string;
@@ -102,7 +108,24 @@ export class AppsService {
     const app = this.#apps.get(id);
     if (!app || this.#tokens.get(id)?.revokedAt)
       throw BeaconError.notFound('App not found', { id });
-    return this.#save(id, { ...app, direction });
+    const saved = this.#save(id, { ...app, direction });
+    this.#bus.publish({
+      topic: APP_CHANGED_TOPIC,
+      data: { direction },
+      actor: { kind: 'token', id },
+    });
+    return saved;
+  }
+
+  /** The cues, in every show, that run a macro of the asking app. */
+  macrosInUse(actor: Actor): MacroUse[] {
+    if (actor.kind !== 'token') {
+      throw BeaconError.forbidden('Only a program with an API token has macros');
+    }
+    const { name } = this.#tokens.require(actor.id);
+    return this.#cueMacros()
+      .filter((use) => sameName(use.app, name))
+      .map(({ id, showId, cuelistId, cueId }) => ({ id, showId, cuelistId, cueId }));
   }
 
   #save(id: string, app: Stored): ConnectedApp {
@@ -127,16 +150,19 @@ export class AppsService {
 
   // ---- directions --------------------------------------------------------------------------
 
+  /** Which way Beacon works with this caller; both until somebody chose. */
+  directionOf(actor: Actor): AppDirection {
+    return (actor.kind === 'token' && this.#apps.get(actor.id)?.direction) || 'both';
+  }
+
   /** Whether Beacon may tell this caller about cues. */
   mayHear(actor: Actor): boolean {
-    const app = actor.kind === 'token' ? this.#apps.get(actor.id) : undefined;
-    return !app || sends(app.direction);
+    return sends(this.directionOf(actor));
   }
 
   /** Whether this caller may run playback commands. */
   mayPlay(actor: Actor): boolean {
-    const app = actor.kind === 'token' ? this.#apps.get(actor.id) : undefined;
-    return !app || receives(app.direction);
+    return receives(this.directionOf(actor));
   }
 
   /** The WebSocket hub: the tokens that listen for macros now. */

@@ -18,6 +18,9 @@ const SHOTS = process.env['E2E_SHOTS'];
 const PORT = Number(process.env['E2E_PORT'] ?? 18080) + 42;
 const BASE = `http://127.0.0.1:${PORT}`;
 
+const PICTURE =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
 let stopServer: (() => Promise<void>) | undefined;
 let token = '';
 let cuelistId = '';
@@ -82,6 +85,8 @@ async function connectApp(): Promise<{ ran: string[]; close: () => void }> {
       macros: [
         { id: 'next', name: 'Next slide' },
         { id: 'logo', name: 'Show logo' },
+        { id: 'v1', name: 'Amazing Grace - Verse 1', group: 'Amazing Grace', image: PICTURE },
+        { id: 'old', name: 'Be Thou My Vision - Verse 1', available: false },
       ],
     }),
   });
@@ -140,9 +145,18 @@ test('a cue runs a macro of a connected app', async ({ page }) => {
   };
   await openCue('1');
   await expect(dialog).toContainText('This cue runs no macros.');
-  await dialog.getByLabel('Add a macro').selectOption({ label: 'Next slide' });
-  await dialog.getByLabel('Add a macro').selectOption({ label: 'Show logo' });
-  await expect(dialog.getByLabel('Add a macro')).toHaveCount(0); // nothing left to add
+  const found = dialog.getByRole('group', { name: 'Macros to add' }).getByRole('button');
+  await expect(found).toHaveCount(4);
+  await expect(dialog.getByRole('heading', { name: 'Slides · Amazing Grace' })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: /^Be Thou/ })).toBeDisabled();
+  await shots(page, 'picker');
+  await found.filter({ hasText: 'Next slide' }).click();
+  await dialog.getByLabel('Add a macro').fill('logo show');
+  await expect(found).toHaveCount(1);
+  await dialog.getByLabel('Add a macro').press('Enter');
+  await expect(dialog).toContainText('No macro matches.');
+  await dialog.getByLabel('Add a macro').fill('');
+  await expect(found).toHaveCount(2);
   await dialog.getByRole('button', { name: 'Remove Next slide' }).click();
   await expect(dialog.getByRole('list', { name: 'Macros' })).toContainText('Show logo');
   await shots(page, 'dialog');

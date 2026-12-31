@@ -1253,7 +1253,7 @@ interactive docs at `/api/docs`.
 | Layouts | `GET/POST /layouts`, `GET/PATCH/DELETE /layouts/{id}` |
 | Users/Tokens | `GET/POST /users`, `…/{id}`, `GET/POST /tokens`, `DELETE /tokens/{id}` |
 | Audit | `GET /audit?since=&actor=` |
-| Connected apps | `GET /apps`; the `app.announce` and `app.setDirection` commands (§12.2) |
+| Connected apps | `GET /apps`, `GET /apps/me/macros-in-use`; the `app.announce` and `app.setDirection` commands (§12.2) |
 | Commands | `POST /commands/{name}` (see §9.3), `GET /commands` (registry listing) |
 
 All mutating requests are commands under the hood and are undoable where applicable.
@@ -1705,7 +1705,12 @@ Binding {
   such app is connected the cue plays all the same and everybody gets a message naming what did not
   run (`apps` topic, `missed`). Setup > Integrations > Apps lists the apps and sets the direction of
   each: **send** (cue events and macros go to it), **receive** (it may run playback commands), both
-  (default) or off.
+  (default) or off, and the app hears its own direction on `app.changed`. A macro may have a `group`,
+  `description`, small `image` and `available: false` (kept for the cues that have it); the picker lists
+  macros under app and group and searches them. `GET /apps/me/macros-in-use` tells an app which cues of
+  every show run its macros. For choosing a cue in an app: `GET /cuelists?include=cues&fields=id,number,name`
+  and the `cuelists.changed` topic. Playing takes `?expiresAt=` (Beacon's clock) and is refused with
+  CONFLICT after it.
 - MTC timecode cues.
 - Phone/tablet remote (`/remote`), three tabs: **Focus** (select a fixture, identify/highlight, simple
   attribute control), **Presets** and **Playback** (GO, Back, Pause, release).

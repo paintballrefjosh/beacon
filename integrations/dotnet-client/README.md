@@ -32,15 +32,21 @@ await beacon.GoToAsync(slide.CuelistId, slide.CueId);
   `MacroRequested` are not raised. Beacon has the same choice under **Setup → Integrations → Apps**; a
   direction works only when both sides allow it.
 - **Macros:** call `SetMacrosAsync` again when the list changes. Keep a macro's id the same when you rename
-  it. Cues remember your app by the **name of its token**, so give a new token the same name.
+  it. A `Group`, `Description` or small `Image` helps people find it. `GetMacrosInUseAsync()` tells which
+  macros cues have, in every show: keep those in the list, with `Available = false` if they cannot run now. Cues remember your app by the **name of its token**, so give a new token the same name.
 - **No loops:** `CueChanged` leaves out cues your app played, and those cues do not run its macros. A follow after such a cue is reported,
   because Beacon started that one itself; `By` is then `null`.
 - **Threads:** events arrive on a background thread. In Avalonia, use `Dispatcher.UIThread.Post`.
 - **Lost connection:** the client reconnects by itself. Cues played in the meantime are not reported
   afterwards.
+- **Changes in Beacon:** `CuelistsChanged` tells when to call `GetCuelistsAsync()` again, and
+  `AllowedChanged` which direction Beacon's own setting allows. Both come whatever `Direction` is.
 - **Failed requests** throw `BeaconException` when Beacon refuses, `HttpRequestException` when it
-  cannot be reached and `TaskCanceledException` after 5 seconds. They are not repeated, so an old GO
-  never arrives late.
+  cannot be reached and `TaskCanceledException` after 5 seconds. They are not repeated, and Beacon refuses
+  a play request that reaches it later than that, so an old GO never plays. Give a shorter time with
+  `within`: `GoAsync(list, TimeSpan.FromSeconds(2))`.
+- **Beacon 0.35 and older** work too, without the notices, the macro details and the refusal of late requests;
+  `GetMacrosInUseAsync()` then returns `null`.
 - **Ids or numbers:** both work. Store the ids from `GetCuelistsAsync()`, so renumbering in Beacon does
   not break your slides.
 

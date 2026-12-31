@@ -1,5 +1,5 @@
 import { BeaconError, newId, showSchema, showSettingsSchema } from '@beacon/core';
-import type { Show, ShowId, VenueId } from '@beacon/core';
+import type { MacroUse, Show, ShowId, VenueId } from '@beacon/core';
 import type { Database as Db } from 'better-sqlite3';
 import { SHOW_MIGRATIONS } from '../db/migrations.js';
 import { nowIso } from '../system/util.js';
@@ -51,6 +51,22 @@ export class ShowRepo extends FileRepo {
   /** Shows that use a venue (a venue cannot be deleted while this is non-empty). */
   listForVenue(venueId: string): Show[] {
     return this.list().filter((show) => show.venueId === venueId);
+  }
+
+  /** The macros on the cues of every show, with the app each belongs to. */
+  cueMacros(): (MacroUse & { app: string })[] {
+    return this.tryOpenAll((db, showId) => {
+      // Few cues have macros, so the others are passed over without reading their JSON.
+      const rows = db
+        .prepare(
+          `SELECT json_extract(m.value, '$.id') AS id, json_extract(m.value, '$.app') AS app,
+                  c.cuelist_id AS cuelistId, c.id AS cueId
+           FROM cues c, json_each(c.data, '$.macros') m
+           WHERE instr(c.data, '"macros"') > 0`,
+        )
+        .all() as { id: string; app: string; cuelistId: string; cueId: string }[];
+      return rows.map((row) => ({ ...row, showId }));
+    }).flat();
   }
 
   get(id: string): Show | undefined {

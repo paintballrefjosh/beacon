@@ -1,6 +1,8 @@
 // A small client for the Beacon lighting API. Copy this file into your app; it needs .NET 9 or
 // later and no packages. See README.md next to it.
 
+using System.Globalization;
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Net.WebSockets;
@@ -47,8 +49,35 @@ public sealed record BeaconCuelist(
 
 public sealed record BeaconCue(string Id, string Number, string? Name);
 
-/// <summary>Something your app can do for a cue. Keep the id when you rename it.</summary>
-public sealed record BeaconMacro(string Id, string Name);
+/// <summary>
+/// Something your app can do for a cue. Keep the id when you rename it. Beacon lists macros in the order
+/// you give them; everything but the id and name only helps people choose.
+/// </summary>
+public sealed record BeaconMacro(string Id, string Name)
+{
+    /// <summary>Longest <see cref="Image"/> that Beacon takes, in characters.</summary>
+    public const int MaxImage = 4096;
+
+    /// <summary>Macros with the same group are listed together, such as the slides of one song.</summary>
+    public string? Group { get; init; }
+    /// <summary>Shown under the name, and searched. At most 500 characters.</summary>
+    public string? Description { get; init; }
+    /// <summary>
+    /// A small PNG, JPEG or WebP picture as a data address: "data:image/jpeg;base64,...". When a list gets
+    /// too long to send, the client leaves out the pictures at its end.
+    /// </summary>
+    public string? Image { get; init; }
+    /// <summary>False: it is kept for the cues that have it, but can't be added to more of them now.</summary>
+    public bool? Available { get; init; }
+}
+
+/// <summary>A cue that runs one of your macros. The show need not be the open one.</summary>
+public sealed record BeaconMacroUse(string Id, string ShowId, string CuelistId, string CueId);
+
+/// <summary>
+/// A list of cues to choose from is out of date. No show means none is open; no cuelists means all of them.
+/// </summary>
+public sealed record BeaconCuelistsChange(string? ShowId, IReadOnlyList<string>? CuelistIds);
 
 /// <summary>A cue asks your app to run one of its macros.</summary>
 public sealed record BeaconMacroRun(
@@ -58,6 +87,8 @@ public sealed record BeaconMacroRun(
 public sealed class BeaconException(string code, string message) : Exception(message)
 {
     public string Code { get; } = code;
+    /// <summary>Beacon's time, when it refused a request for coming too late.</summary>
+    internal long? BeaconTime { get; init; }
 }
 
 /// <summary>
@@ -69,6 +100,8 @@ public sealed class BeaconClient : IAsyncDisposable
     private static readonly TimeSpan[] RetryDelays =
         [TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(5), TimeSpan.FromSeconds(10)];
     private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan AnswerTimeout = TimeSpan.FromSeconds(5);
+    private const int MaxAnnouncement = 1000 * 1000; // bytes; Beacon takes 1 MiB
 
     private readonly HttpClient _http;
     private readonly Uri _socketUri;
@@ -76,6 +109,8 @@ public sealed class BeaconClient : IAsyncDisposable
     private readonly CancellationTokenSource _stop = new();
     private Task? _listening;
     private volatile BeaconMacro[]? _macros;
+    private long _clock = NoClock; // Beacon's clock minus this computer's running time, in milliseconds
+    private const long NoClock = long.MinValue;
 
     /// <param name="server">Beacon's address, such as http://192.168.1.20:8080</param>
     /// <param name="token">An API token made for this app only (Admin, API Tokens).</param>
@@ -84,7 +119,7 @@ public sealed class BeaconClient : IAsyncDisposable
         _token = token;
         Direction = direction;
         var api = new Uri(server, "/api/v1/");
-        _http = new HttpClient { BaseAddress = api, Timeout = TimeSpan.FromSeconds(5) };
+        _http = new HttpClient { BaseAddress = api, Timeout = AnswerTimeout };
         _http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
         _socketUri = new UriBuilder(new Uri(api, "ws"))
         {
@@ -111,50 +146,82 @@ public sealed class BeaconClient : IAsyncDisposable
     public event Action<BeaconMacroRun>? MacroRequested;
 
     /// <summary>
+    /// Cuelists or cues were made, deleted, renamed or renumbered, a cue's macros changed, or another show
+    /// opened. Raised whatever the <see cref="Direction"/>. Beacon 0.35 and older do not tell.
+    /// </summary>
+    public event Action<BeaconCuelistsChange>? CuelistsChanged;
+
+    /// <summary>
+    /// What Beacon's own setting allows, seen from this app: with Send it may play cues. Raised on connecting
+    /// and when somebody changes it. Beacon 0.35 and older do not tell.
+    /// </summary>
+    public event Action<BeaconDirection>? AllowedChanged;
+
+    /// <summary>
     /// The connection came up (true), or was lost or could not be made (false, with the reason).
     /// Beacon does not repeat what happened in between.
     /// </summary>
     public event Action<bool, string?>? ConnectionChanged;
 
     /// <summary>
-    /// One of your own handlers of <see cref="CueChanged"/> or <see cref="MacroRequested"/> failed.
+    /// One of your own handlers of <see cref="CueChanged"/>, <see cref="MacroRequested"/>,
+    /// <see cref="CuelistsChanged"/> or <see cref="AllowedChanged"/> failed.
     /// </summary>
     public event Action<Exception>? HandlerFailed;
 
     // ---- playing ---------------------------------------------------------------------------------
     // Each returns null, and does nothing, while Direction does not include Send. A failed request is
-    // not repeated: a GO that arrives late is worse than one that does not arrive.
+    // not repeated: a GO that arrives late is worse than one that does not arrive. For the same reason
+    // Beacon refuses one that reaches it more than `within` after you asked (5 seconds if you do not say),
+    // and the call then ends with TaskCanceledException. Beacon 0.35 and older may still play it.
 
     /// <summary>Play the next cue.</summary>
-    public Task<BeaconCuelistState?> GoAsync(string cuelist, CancellationToken cancel = default) =>
-        PlayAsync($"cuelists/{Esc(cuelist)}/go", cancel);
+    public Task<BeaconCuelistState?> GoAsync(
+        string cuelist, TimeSpan? within = null, CancellationToken cancel = default) =>
+        PlayAsync($"cuelists/{Esc(cuelist)}/go", within, cancel);
 
     /// <summary>Play one cue.</summary>
-    public Task<BeaconCuelistState?> GoToAsync(string cuelist, string cue, CancellationToken cancel = default) =>
-        PlayAsync($"cuelists/{Esc(cuelist)}/cues/{Esc(cue)}/go", cancel);
+    public Task<BeaconCuelistState?> GoToAsync(
+        string cuelist, string cue, TimeSpan? within = null, CancellationToken cancel = default) =>
+        PlayAsync($"cuelists/{Esc(cuelist)}/cues/{Esc(cue)}/go", within, cancel);
 
     /// <summary>Go back to the previous cue.</summary>
-    public Task<BeaconCuelistState?> BackAsync(string cuelist, CancellationToken cancel = default) =>
-        PlayAsync($"cuelists/{Esc(cuelist)}/back", cancel);
+    public Task<BeaconCuelistState?> BackAsync(
+        string cuelist, TimeSpan? within = null, CancellationToken cancel = default) =>
+        PlayAsync($"cuelists/{Esc(cuelist)}/back", within, cancel);
 
     /// <summary>Hold a running fade. Does nothing when nothing is moving.</summary>
-    public Task<BeaconCuelistState?> PauseAsync(string cuelist, CancellationToken cancel = default) =>
-        PlayAsync($"cuelists/{Esc(cuelist)}/pause", cancel);
+    public Task<BeaconCuelistState?> PauseAsync(
+        string cuelist, TimeSpan? within = null, CancellationToken cancel = default) =>
+        PlayAsync($"cuelists/{Esc(cuelist)}/pause", within, cancel);
 
-    public Task<BeaconCuelistState?> ResumeAsync(string cuelist, CancellationToken cancel = default) =>
-        PlayAsync($"cuelists/{Esc(cuelist)}/resume", cancel);
+    public Task<BeaconCuelistState?> ResumeAsync(
+        string cuelist, TimeSpan? within = null, CancellationToken cancel = default) =>
+        PlayAsync($"cuelists/{Esc(cuelist)}/resume", within, cancel);
 
     /// <summary>Fade the cuelist out.</summary>
-    public Task<BeaconCuelistState?> ReleaseAsync(string cuelist, CancellationToken cancel = default) =>
-        PlayAsync($"cuelists/{Esc(cuelist)}/release", cancel);
+    public Task<BeaconCuelistState?> ReleaseAsync(
+        string cuelist, TimeSpan? within = null, CancellationToken cancel = default) =>
+        PlayAsync($"cuelists/{Esc(cuelist)}/release", within, cancel);
 
     // ---- reading ---------------------------------------------------------------------------------
 
     /// <summary>The cuelists of the open show with their cues, to choose from in your app.</summary>
     public async Task<IReadOnlyList<BeaconCuelist>> GetCuelistsAsync(CancellationToken cancel = default)
     {
-        using var response = await _http.GetAsync("cuelists?include=cues", cancel).ConfigureAwait(false);
+        using var response = await _http.GetAsync("cuelists?include=cues&fields=id,number,name", cancel).ConfigureAwait(false);
         return await ReadAsync(response, BeaconJson.Default.BeaconCuelistArray, cancel).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// The cues, in every show, that run one of your macros: keep offering those. Null when Beacon is too old
+    /// to tell (0.35).
+    /// </summary>
+    public async Task<IReadOnlyList<BeaconMacroUse>?> GetMacrosInUseAsync(CancellationToken cancel = default)
+    {
+        using var response = await _http.GetAsync("apps/me/macros-in-use", cancel).ConfigureAwait(false);
+        if (response.StatusCode == HttpStatusCode.NotFound) return null;
+        return await ReadAsync(response, BeaconJson.Default.BeaconMacroUseArray, cancel).ConfigureAwait(false);
     }
 
     // ---- macros ------------------------------------------------------------------------------------
@@ -165,8 +232,21 @@ public sealed class BeaconClient : IAsyncDisposable
     /// </summary>
     public async Task SetMacrosAsync(IEnumerable<BeaconMacro> macros, CancellationToken cancel = default)
     {
-        _macros = [.. macros];
+        _macros = Fit([.. macros]);
         if (Connected) await AnnounceAsync(cancel).ConfigureAwait(false);
+    }
+
+    /// <summary>The macros without the pictures that would make the list too long to send.</summary>
+    private static BeaconMacro[] Fit(BeaconMacro[] macros)
+    {
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(new Announcement(macros), BeaconJson.Default.Announcement).Length;
+        for (var i = macros.Length - 1; i >= 0 && bytes > MaxAnnouncement; i--)
+        {
+            if (macros[i].Image is not { } image) continue;
+            bytes -= image.Length;
+            macros[i] = macros[i] with { Image = null };
+        }
+        return macros;
     }
 
     private async Task AnnounceAsync(CancellationToken cancel)
@@ -242,6 +322,7 @@ public sealed class BeaconClient : IAsyncDisposable
         using var response = await _http.GetAsync("auth/me", limit.Token).ConfigureAwait(false);
         var me = await ReadAsync(response, BeaconJson.Default.Me, limit.Token).ConfigureAwait(false);
         await AnnounceAsync(limit.Token).ConfigureAwait(false);
+        await ReadClockAsync(limit.Token).ConfigureAwait(false);
 
         socket.Options.SetRequestHeader("Authorization", $"Bearer {_token}");
         // Notice a cable that was pulled, or a computer that went to sleep.
@@ -251,8 +332,28 @@ public sealed class BeaconClient : IAsyncDisposable
         await socket.SendAsync(
             """{"type":"subscribe","id":"cues","topics":["cue.events","macros"]}"""u8.ToArray(),
             WebSocketMessageType.Text, true, limit.Token).ConfigureAwait(false);
+        // Apart, because an older Beacon refuses these.
+        await socket.SendAsync(
+            """{"type":"subscribe","id":"notices","topics":["cuelists.changed","app.changed"]}"""u8.ToArray(),
+            WebSocketMessageType.Text, true, limit.Token).ConfigureAwait(false);
         return me.Actor.Id;
     }
+
+    /// <summary>
+    /// Learn what time it is for Beacon, whose clock may differ from this computer's, to say until when a
+    /// play command is wanted.
+    /// </summary>
+    private async Task ReadClockAsync(CancellationToken cancel)
+    {
+        var asked = Environment.TickCount64;
+        using var response = await _http.PostAsJsonAsync(
+            "commands/system.ping", new PingInput(), BeaconJson.Default.PingInput, cancel).ConfigureAwait(false);
+        var ping = await ReadAsync(response, BeaconJson.Default.Ping, cancel).ConfigureAwait(false);
+        SetClock(ping.ServerTime.ToUnixTimeMilliseconds(), asked);
+    }
+
+    private void SetClock(long beaconTime, long asked) =>
+        Interlocked.Exchange(ref _clock, beaconTime - (asked + Environment.TickCount64) / 2);
 
     /// <summary>Pass on cue events until the connection ends; returns why it did.</summary>
     private async Task<string> ReceiveAsync(ClientWebSocket socket, string me)
@@ -279,11 +380,14 @@ public sealed class BeaconClient : IAsyncDisposable
         var type = message.GetProperty("type").GetString();
         if (type == "error")
         {
+            if (message.TryGetProperty("id", out var id) && id.GetString() == "notices") return; // an older Beacon
             var error = message.GetProperty("error").Deserialize(BeaconJson.Default.ErrorDetail);
             throw new BeaconException(error?.Code ?? "INTERNAL", error?.Message ?? "Beacon refused the connection");
         }
-        if (type != "event" || !Direction.HasFlag(BeaconDirection.Receive)) return;
+        if (type != "event") return;
         var topic = message.GetProperty("topic").GetString();
+        // Notices are not triggers, so they come whatever the direction.
+        if (topic is "macros" or "cue.events" && !Direction.HasFlag(BeaconDirection.Receive)) return;
         var data = message.GetProperty("data");
         try
         {
@@ -295,6 +399,21 @@ public sealed class BeaconClient : IAsyncDisposable
             {
                 var cue = data.Deserialize(BeaconJson.Default.BeaconCueEvent);
                 if (cue is not null && cue.By?.Id != me) CueChanged?.Invoke(cue);
+            }
+            else if (topic == "cuelists.changed")
+            {
+                if (data.Deserialize(BeaconJson.Default.BeaconCuelistsChange) is { } change) CuelistsChanged?.Invoke(change);
+            }
+            else if (topic == "app.changed")
+            {
+                AllowedChanged?.Invoke(data.GetProperty("direction").GetString() switch
+                {
+                    // Beacon says it from its own side.
+                    "send" => BeaconDirection.Receive,
+                    "receive" => BeaconDirection.Send,
+                    "off" => BeaconDirection.Off,
+                    _ => BeaconDirection.Both,
+                });
             }
         }
         catch (Exception error)
@@ -311,11 +430,30 @@ public sealed class BeaconClient : IAsyncDisposable
 
     // ---- requests ----------------------------------------------------------------------------------
 
-    private async Task<BeaconCuelistState?> PlayAsync(string path, CancellationToken cancel)
+    private async Task<BeaconCuelistState?> PlayAsync(string path, TimeSpan? within, CancellationToken cancel)
     {
         if (!Direction.HasFlag(BeaconDirection.Send)) return null;
-        using var response = await _http.PostAsync(path, null, cancel).ConfigureAwait(false);
-        return await ReadAsync(response, BeaconJson.Default.BeaconCuelistState, cancel).ConfigureAwait(false);
+        var end = Environment.TickCount64 + (long)(within ?? AnswerTimeout).TotalMilliseconds;
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+        for (var again = false; ; again = true)
+        {
+            var asked = Environment.TickCount64;
+            limit.CancelAfter(TimeSpan.FromMilliseconds(Math.Max(0, end - asked)));
+            var clock = Interlocked.Read(ref _clock);
+            var until = clock == NoClock ? "" : string.Create(CultureInfo.InvariantCulture, $"?expiresAt={end + clock}");
+            using var response = await _http.PostAsync(path + until, null, limit.Token).ConfigureAwait(false);
+            try
+            {
+                return await ReadAsync(response, BeaconJson.Default.BeaconCuelistState, limit.Token).ConfigureAwait(false);
+            }
+            // Refused as late, though there is time left: one of the clocks was set. Nothing was played, so
+            // it can be asked once more by the right time.
+            catch (BeaconException late) when (late.BeaconTime is { } now)
+            {
+                SetClock(now, asked);
+                if (again || Environment.TickCount64 >= end) throw new TaskCanceledException(late.Message, late);
+            }
+        }
     }
 
     private static async Task<T> ReadAsync<T>(
@@ -338,7 +476,10 @@ public sealed class BeaconClient : IAsyncDisposable
             // Not Beacon's own error, such as a page from a proxy.
         }
         throw new BeaconException(
-            error?.Code ?? "INTERNAL", error?.Message ?? $"Beacon answered {(int)response.StatusCode}");
+            error?.Code ?? "INTERNAL", error?.Message ?? $"Beacon answered {(int)response.StatusCode}")
+        {
+            BeaconTime = error?.Details is { ExpiresAt: not null } details ? details.Now : null,
+        };
     }
 
     private static string Esc(string value) => Uri.EscapeDataString(value);
@@ -347,15 +488,22 @@ public sealed class BeaconClient : IAsyncDisposable
 internal sealed record Me(BeaconActor Actor);
 internal sealed record Announcement(BeaconMacro[] Macros);
 internal sealed record AnnounceResult(string Id);
-internal sealed record ErrorDetail(string Code, string Message);
+internal sealed record PingInput;
+internal sealed record Ping(DateTimeOffset ServerTime);
+internal sealed record ErrorDetail(string Code, string Message, LateDetails? Details = null);
+internal sealed record LateDetails(long? ExpiresAt = null, long? Now = null);
 internal sealed record ErrorBody(ErrorDetail? Error);
 
 // Generated serializers, so the client also works in a trimmed or ahead-of-time compiled app.
-[JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
+[JsonSourceGenerationOptions(JsonSerializerDefaults.Web, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(BeaconCuelist[]))]
 [JsonSerializable(typeof(BeaconCuelistState))]
 [JsonSerializable(typeof(BeaconCueEvent))]
 [JsonSerializable(typeof(BeaconMacroRun))]
+[JsonSerializable(typeof(BeaconMacroUse[]))]
+[JsonSerializable(typeof(BeaconCuelistsChange))]
+[JsonSerializable(typeof(PingInput))]
+[JsonSerializable(typeof(Ping))]
 [JsonSerializable(typeof(Announcement))]
 [JsonSerializable(typeof(AnnounceResult))]
 [JsonSerializable(typeof(Me))]

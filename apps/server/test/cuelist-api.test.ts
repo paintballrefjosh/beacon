@@ -66,6 +66,36 @@ describe('playing cuelists over the API', () => {
     expect((await playing()).activeCueId).toBeNull();
   });
 
+  it('plays nothing for a request that comes after its time', async () => {
+    const { h, cues, call, playing } = await setup();
+    const { now } = h.clock;
+    expect((await call('POST', `/cuelists/5/go?expiresAt=${now}`)).status).toBe(200);
+    for (const path of ['go', 'back', 'pause', 'resume', 'release', 'cues/2/go']) {
+      const late = await call('POST', `/cuelists/5/${path}?expiresAt=${now - 1}`);
+      expect(late.status, path).toBe(409);
+      expect(late.body['error']).toMatchObject({
+        code: 'CONFLICT',
+        details: { expiresAt: now - 1, now },
+      });
+    }
+    expect((await playing()).activeCueId).toBe(cues[0]?.id);
+    expect((await call('POST', '/cuelists/5/go?expiresAt=soon')).status).toBe(400);
+  });
+
+  it('lists only what is needed to choose a cue', async () => {
+    const { list, cues, call } = await setup();
+    const read = async (query: string) =>
+      (await call<object[]>('GET', `/cuelists?${query}`)).body[0]; // then the house lights
+    expect(await read('include=cues&fields=id,number,name')).toEqual({
+      id: list.id,
+      number: 5,
+      name: 'Worship',
+      cues: cues.map(({ id, number, name }) => ({ id, number, name })),
+    });
+    expect(await read('fields=name')).toEqual({ name: 'Worship' });
+    expect((await call('GET', '/cuelists?fields=values')).status).toBe(400);
+  });
+
   it('refuses what is not there or not allowed', async () => {
     const { h, call } = await setup();
     for (const path of ['/cuelists/9/go', '/cuelists/5/cues/7/go']) {

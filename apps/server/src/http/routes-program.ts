@@ -44,6 +44,18 @@ const cuelistListItemSchema = cuelistRecordSchema.extend({
   cues: z.array(cueRecordSchema).optional(),
 });
 
+/** What `?fields=` can ask for: enough to choose a cue from a list. */
+const LIST_FIELDS = ['id', 'number', 'name'] as const;
+type ListField = (typeof LIST_FIELDS)[number];
+const fieldsSchema = z
+  .string()
+  .transform((text) => text.split(','))
+  .pipe(z.array(z.enum(LIST_FIELDS)).min(1))
+  .describe('Only these fields of each cuelist and cue, separated by commas: id, number, name');
+
+const only = <T extends Record<ListField, unknown>>(item: T, fields: readonly ListField[]) =>
+  Object.fromEntries(LIST_FIELDS.filter((f) => fields.includes(f)).map((f) => [f, item[f]]));
+
 /**
  * Groups, presets, cuelists and cues of the open show and its venue (SPEC §9.2). Reads come
  * straight from the databases; every mutation runs the matching command, so it is validated,
@@ -278,15 +290,26 @@ export function programRoutes(deps: RouteDeps): RouteDef[] {
       summary: 'List cuelists',
       description:
         'Cuelists of the open show ordered by number, each with its cue count. ' +
-        '`?include=cues` adds the cues, ordered by cue number.',
+        '`?include=cues` adds the cues, ordered by cue number. `?fields=id,number,name` leaves ' +
+        'everything else out of both, for a program that only shows a list to choose from.',
       tags: ['Cuelists'],
       auth: { permission: 'show.view' },
-      query: z.object({ include: z.enum(['cues']).optional() }),
+      query: z.object({
+        include: z.enum(['cues']).optional(),
+        fields: fieldsSchema.optional(),
+      }),
       response: z.array(cuelistListItemSchema),
       handler: ({ query }) => {
         const { program } = openProgramReader(services);
         return program.cuelists().map((list) => {
           const cues = program.cues(list.id);
+          const { fields } = query;
+          if (fields) {
+            return {
+              ...only(list, fields),
+              ...(query.include === 'cues' ? { cues: cues.map((cue) => only(cue, fields)) } : {}),
+            };
+          }
           return {
             ...list,
             cueCount: cues.length,

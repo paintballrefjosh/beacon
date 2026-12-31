@@ -68,6 +68,7 @@ import { BackupService } from './backup/backup-service.js';
 import { pruneUpgradeCopies } from './db/prune-upgrade-copies.js';
 import { backupRoutes } from './http/routes-backup.js';
 import { appRoutes, appsMiddleware } from './integrations/apps/apps-commands.js';
+import { announceCuelistChanges } from './events/cuelists-changed.js';
 import { AppsService } from './integrations/apps/apps-service.js';
 import { ProPresenterManager } from './integrations/propresenter/manager.js';
 import type { ProPresenterManagerOptions } from './integrations/propresenter/manager.js';
@@ -569,6 +570,7 @@ export function createServer(options: ServerOptions): BeaconServer {
         const list = cue && reader.cuelist(cue.cuelistId);
         return cue && { cue, macrosOnDirect: list?.macrosOnDirect ?? false };
       },
+      cueMacros: () => catalog.shows.cueMacros(),
     }),
     timecode,
     uploads: createUploads(now),
@@ -636,6 +638,7 @@ export function createServer(options: ServerOptions): BeaconServer {
   );
   const hub = new WsHub(deps, options.ws);
   services.apps.start();
+  announceCuelistChanges(bus, () => system.settings.currentShowId);
 
   decorateRequests(app);
   registerErrorHandling(app);

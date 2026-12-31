@@ -149,10 +149,12 @@ export type PlaybackTopicEvent = z.infer<typeof playbackTopicEventSchema>;
  * source status; see `timecodeEventSchema`), `artnet` (the Art-Net device list, a full
  * `artnetSnapshotSchema` each time), `limits` (what a limit did to the subscriber's own changes;
  * see `limitNoticeSchema`), `apps` (connected apps; see `appsEventSchema`), `macros` (macros the
- * subscribing app has to run; see `macroRunSchema`) and `output:N[-M]` (raw DMX).
+ * subscribing app has to run; see `macroRunSchema`), `app.changed` (the subscribing app's own
+ * direction; see `appChangedEventSchema`), `cuelists.changed` (what a list of cues to choose from
+ * shows; see `cuelistsChangedEventSchema`) and `output:N[-M]` (raw DMX).
  */
 export const TOPIC_PATTERN =
-  /^(?:playback|show\.changes|state:fixtures|programmer|rdm|audit|engine\.stats|engine\.events|cue\.events|surfaces|propresenter|timecode|artnet|limits|apps|macros|output:[1-9]\d*(?:-[1-9]\d*)?)$/;
+  /^(?:playback|show\.changes|state:fixtures|programmer|rdm|audit|engine\.stats|engine\.events|cue\.events|surfaces|propresenter|timecode|artnet|limits|apps|macros|app\.changed|cuelists\.changed|output:[1-9]\d*(?:-[1-9]\d*)?)$/;
 
 export const topicSchema = z.string().regex(TOPIC_PATTERN, 'unknown topic');
 export type Topic = z.infer<typeof topicSchema>;
@@ -175,7 +177,9 @@ export type ParsedTopic =
         | 'artnet'
         | 'limits'
         | 'apps'
-        | 'macros';
+        | 'macros'
+        | 'app.changed'
+        | 'cuelists.changed';
     }
   | { kind: 'output'; from: number; to: number };
 
@@ -225,12 +229,26 @@ export const cueEventSchema = z.object({
 });
 export type CueEvent = z.infer<typeof cueEventSchema>;
 
+/**
+ * Payload of a `cuelists.changed` event: a list of cues to choose from is out of date. Sent when
+ * cuelists or cues of the open show are made, deleted, renamed or renumbered, when a cue's macros
+ * change, and when another show opens; not when only the lights of a cue change.
+ */
+export const cuelistsChangedEventSchema = z.object({
+  /** The open show; null when none is. */
+  showId: showIdSchema.nullable(),
+  /** The cuelists to read again (one may be gone); null: all of them. */
+  cuelistIds: z.array(z.string()).nullable(),
+});
+export type CuelistsChangedEvent = z.infer<typeof cuelistsChangedEventSchema>;
+
 /** Typed data schema for the topics with a fixed payload. */
 export const EVENT_DATA_SCHEMAS = {
   playback: playbackEventSchema,
   'show.changes': showChangeEventSchema,
   'engine.events': engineEventSchema,
   'cue.events': cueEventSchema,
+  'cuelists.changed': cuelistsChangedEventSchema,
   surfaces: surfaceEventSchema,
   propresenter: proPresenterEventPayloadSchema,
   timecode: timecodeEventSchema,
